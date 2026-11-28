@@ -39,6 +39,8 @@ import { prepareGraphForSave } from './components/nodeParamSchema';
 import { usePersistedState } from './utils/usePersistedState';
 import { useGraphStore, useMovementPositionsListener, useAudioErrorListener, useAudioStateListener, useCueRecallListener, useSupervisorListener } from './store/useGraphStore';
 import { useMoveEditorStore } from './store/useMoveEditorStore';
+import { LoadPathModal } from './components/modals/LoadPathModal';
+import { StopLoadConfirmModal } from './components/modals/StopLoadConfirmModal';
 
 /// Fenêtre run détachée — la MÊME surface jeu que l'app principale
 /// (instrument unifié, pas de seconde implémentation divergente). Monte
@@ -690,6 +692,8 @@ function AppMain() {
       {/* Garde "unsaved changes" — armée par guardDirty (Load, Recent,
           Quit, fermeture fenêtre). Save first / Discard / Cancel. */}
       <UnsavedChangesModal />
+      {activeAppModal === 'load-path' && <LoadPathModal />}
+      <StopLoadConfirmModal />
       {activeAppModal === 'new-show' && (
         <ConfirmModal
           title="New Show"

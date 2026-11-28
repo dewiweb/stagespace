@@ -97,8 +97,13 @@ interface MoveEditorStore {
   // Modal applicative pilotée par la menubar (settings/about/new-show
   // confirm) — un seul champ plutôt qu'un booléen par modale ; montée au
   // niveau App pour survivre à tout démontage de la menubar.
-  activeAppModal: 'settings' | 'about' | 'new-show' | null;
-  setActiveAppModal: (m: 'settings' | 'about' | 'new-show' | null) => void;
+  activeAppModal: 'settings' | 'about' | 'new-show' | 'load-path' | null;
+  setActiveAppModal: (m: 'settings' | 'about' | 'new-show' | 'load-path' | null) => void;
+  /// B7 — « stop & load ? » : chemin du show dont le chargement a été
+  /// refusé par la garde playback. La modale propose d'arrêter les moves
+  /// puis de retenter — le refus sec laissait l'opérateur deviner.
+  pendingStopLoad: string | null;
+  setPendingStopLoad: (p: string | null) => void;
 
   // Actions
   setCurrent: (anim: Move) => void;
@@ -309,6 +314,8 @@ export const useMoveEditorStore = create<MoveEditorStore>((set, get) => {
   setShortcutsOpen: (on) => set({ shortcutsOpen: on }),
   activeAppModal: null,
   setActiveAppModal: (m) => set({ activeAppModal: m }),
+  pendingStopLoad: null,
+  setPendingStopLoad: (p) => set({ pendingStopLoad: p }),
 
   setCurrent: (anim) => set({ current: anim }),
 

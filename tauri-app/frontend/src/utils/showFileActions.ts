@@ -3,6 +3,7 @@ import { useGraphStore } from '../store/useGraphStore';
 import { useSessionStore } from '../store/useSessionStore';
 import { guardDirty } from './sessionSafety';
 import { toast } from './toast-helpers';
+import { checkTauri } from './tauri';
 
 /// Actions fichier partagées Toolbar + MenuBar — une seule implémentation
 /// des dialogs .hfg/.hol pour que les deux points d'entrée fassent
@@ -37,16 +38,41 @@ export function loadShow(): void {
 }
 
 async function doLoadShow(): Promise<void> {
+  // B7 — le dialog natif Tauri n'existe pas dans un navigateur (bridge
+  // remote) : fallback sur la saisie d'un chemin SERVEUR — le backend
+  // lit le fichier lui-même (`load_graph_from_file`), la machine qui
+  // fait tourner les engines est celle qui compte en opération à distance.
+  if (!checkTauri()) {
+    const { useMoveEditorStore } = await import('../store/useMoveEditorStore');
+    useMoveEditorStore.getState().setActiveAppModal('load-path');
+    return;
+  }
   try {
     const result = await open({
       filters: [{ name: 'STAGESPACE Show', extensions: ['hfg', 'json'] }],
       multiple: false,
     });
     if (result) {
-      await useGraphStore.getState().loadGraphFromFile(result as string);
-      toast.success('Show loaded');
+      await loadPathWithStopOffer(result as string);
     }
   } catch (e) {
+    console.error('Load show failed:', e);
+    toast.error(`Load show failed: ${e}`);
+  }
+}
+
+/// Charge un chemin en proposant « stop & load » si la garde playback
+/// refuse — partagé par le dialog natif, le fallback web et les récents.
+export async function loadPathWithStopOffer(filePath: string): Promise<void> {
+  try {
+    await useGraphStore.getState().loadGraphFromFile(filePath);
+    toast.success('Show loaded');
+  } catch (e) {
+    if (String(e).includes('during playback')) {
+      const { useMoveEditorStore } = await import('../store/useMoveEditorStore');
+      useMoveEditorStore.getState().setPendingStopLoad(filePath);
+      return;
+    }
     console.error('Load show failed:', e);
     toast.error(`Load show failed: ${e}`);
   }
@@ -55,15 +81,7 @@ async function doLoadShow(): Promise<void> {
 /// Recent files — même chemin que loadShow sans la boîte de dialogue.
 export function loadShowFromPath(filePath: string): void {
   guardDirty(`Load ${basename(filePath)}`, () => {
-    void (async () => {
-      try {
-        await useGraphStore.getState().loadGraphFromFile(filePath);
-        toast.success('Show loaded');
-      } catch (e) {
-        console.error('Load show failed:', e);
-        toast.error(`Load show failed: ${e}`);
-      }
-    })();
+    void loadPathWithStopOffer(filePath);
   });
 }
 

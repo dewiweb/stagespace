@@ -191,7 +191,7 @@ pose est un composant de sélection visuelle déjà disponible.
 | ~~B4~~ Exemple enrichi — **traité** : 3 poses canoniques dans le .hfg, round-trip live vérifié, 10/10 tests gardiens | ~~S~~ | captures |
 | B5 | Question sémantique du geste/axe `front` — contradiction gelée, à trancher | — | gelé en 0.6.x |
 | ~~B8~~ Faux positif « missing required node signalout » — **traité** : le validateur exigeait SignalOut même sur graphe vide, alors que vide = « pas de modulation » (état par défaut, accepté comme reset à la compile). Tout utilisateur ouvrant l'onglet Modulation d'un move sans modulation voyait « 1 error ». Fix : exigence seulement si le graphe est non-vide + test de régression | ~~S~~ | validation owner A2.1, 28 nov. |
-| B7 | **Console web/remote sans chargement de show** : File→Open utilise le dialog natif Tauri, inexistant dans un navigateur — or le dev-bridge sert explicitement l'opération à distance (`0.0.0.0:4173`). Fallback requis : saisie d'un chemin serveur (résolu côté backend, comme `/stagespace/show/load`) ou upload fichier→temp backend. Le flux doit aussi proposer « stop & load ? » au lieu du refus sec pendant la lecture (le garde est correct, le UX non), et vérifier la visibilité du toast de refus | M | session owner 28 nov. |
+| ~~B7~~ **traité** (lot 5, 28 nov.) : fallback web = modale de saisie d'un chemin serveur (`LoadPathModal` — le backend lit le fichier lui-même via `load_graph_from_file`, aucun upload requis) + « stop & load ? » (`StopLoadConfirmModal` — le refus playback propose stopper les moves puis charger au lieu du toast sec, partagé dialog natif/récents/fallback via `loadPathWithStopOffer`) | ~~M~~ | session owner 28 nov. |
 | B9 | **Resync d'état d'une page fraîchement connectée** : un browser qui se connecte au bridge après le chargement d'un show ne resynchronise pas les slots (état purement frontend, aucune réconciliation au boot) — cause des échecs de capture en série puppeteer. À caractériser : faut-il un bootstrap d'état backend→frontend ou documenter la limitation ? | M | chantier captures + session A2.1 |
 | ~~B6~~ **traité** (29 nov.) : copie canonique `global` dans le store — `buildShowEnvelope` et le cue store la lisent au lieu du buffer d'édition. Bug cousin corrigé au passage : capture de cue en contexte slot (même corruption) + `resetToDefault` qui écrivait le localStorage global en contexte slot. 6 tests de régression | ~~S~~ | lot 1 |
 
@@ -210,8 +210,7 @@ changement architectural :
 - ~~A2.6-9~~ clarification scope — **traitée** (lot 1, 29 nov.)
 - A4.1+A4.5 infra doc minimale (skeleton + lint)
 - B2 si périmètre confirmé · ~~B6~~ **traité** (lot 1)
-- B7 console web (fallback chargement + « stop & load ? ») · B9 resync état
-  — les deux ensemble : même chantier « opération à distance »
+- ~~B7~~ console web **traité** (lot 5) · B9 resync état — reste seul du chantier « opération à distance »
 
 **0.9.0 « documentation structurée »** — A4.2+A4.3+A4.4 : le livre
 complet en ligne et in-app, cas d'usage.
