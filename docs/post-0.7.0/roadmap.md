@@ -70,10 +70,10 @@ Modulation existant et confirme/infirme qu'il fait le job fonctionnellement.
 | # | Item | Taille | Notes |
 |---|------|--------|-------|
 | ~~A2.1~~ | ~~Validation owner~~ — **validé 28 nov.** : dropdown peuplé (preuve visuelle), persistence per-move OK, macros+params ciblables en per-move ; le fossé confirmé = invisibilité du scope (+ un bug trouvé et corrigé : B8) | — | fait |
-| A2.2 | Clic-droit sur param modulable → « Modulate » créant un SignalOut pré-câblé | M | raccourci d'accès, pas nouveau moteur |
-| A2.3 | Dot-modulation cliquable (navigue vers la modulation source) | S | |
-| A2.4 | Section manuel + capture dédiée au domaine signal — y compris le **modèle de scope** per-move/global | S | |
-| A2.5 | Limite by design à documenter : params structurels non modulables (compile-baked) | — | doc seulement |
+| ~~A2.2~~ | ~~Clic-droit sur param modulable → « Modulate » créant un SignalOut pré-câblé~~ — **traité** : chaîne minimale LFO→Out, réutilisation sans doublon si la cible existe | ~~M~~ | lot 6, 28 nov. |
+| ~~A2.3~~ | ~~Dot-modulation cliquable~~ — **traité** : navigation vers l'onglet Modulation + focus de la chaîne source | ~~S~~ | lot 6 |
+| ~~A2.4~~ | ~~Section manuel + capture dédiée~~ — **traité** : annexe A.10 réécrite + `screenshots/23-modulation.png` régénérable par script | ~~S~~ | lot 6 |
+| ~~A2.5~~ | ~~Limite by design documentée~~ — params structurels compile-baked explicitement exclus dans A.10 | — | lot 6 |
 | ~~A2.6~~ | ~~Badge de scope~~ — **traité** : sélecteur segmenté `Move: <slot> / Global` dans la barre de tabs de l'onglet Modulation, validé en live | ~~S~~ | lot 1, 29 nov. |
 | ~~A2.7~~ | ~~Accès global~~ — **traité** : unifié avec A2.6, le sélecteur bascule `setContext` localement | ~~S~~ | lot 1 |
 | ~~A2.8~~ | ~~ModChips~~ — **traité** : globales lues depuis la copie canonique (visibles en tout contexte) + chips per-move préfixées du slot pour les slots en lecture | ~~S~~ | lot 1 |
@@ -120,11 +120,11 @@ Objectif : doc complète et structurée (exemples, cas d'usage), en ligne
 
 | # | Item | Taille |
 |---|------|--------|
-| A4.1 | Choix du générateur (mdBook vs VitePress) + skeleton GitHub Pages déployé en CI | M |
+| ~~A4.1~~ | ~~Choix du générateur + skeleton GitHub Pages~~ — **traité** : mdBook (`docs/book`), build scripté, workflow Pages (lot 9, 28 nov.) | ~~M~~ |
 | A4.2 | Restructuration du contenu existant en chapitres (manuel → livre) | M |
 | A4.3 | Rédaction cas d'usage concrets (les 4 conduites A–D sont la matière) | M |
 | A4.4 | Panneau d'aide in-app servant le même markdown | M |
-| A4.5 | Lint CI des références d'images + doc de la recette captures | S |
+| ~~A4.5~~ | ~~Lint CI des références d'images + recette captures~~ — **traité** : `scripts/check_docs_links.mjs` en CI + recette dans `docs/README.md` (lot 9) | ~~S~~ |
 
 ## A5 — Transform per-move : la fiction de l'inspecteur
 
@@ -186,13 +186,13 @@ pose est un composant de sélection visuelle déjà disponible.
 | # | Item | Taille | Origine |
 |---|------|--------|---------|
 | ~~B1~~ Poseramp endpoint — **traité** : frame finale exacte à t=T avant la sortie du worker (+ fade-out clampé à 0), test de régression dédié | ~~M~~ | sessions 0.7.0 |
-| B2 | Findings F1–F5 de la validation e2e 0.6.8 | ? | e2e-validation-0.6.8.md (dossier courant) |
+| ~~B2~~ | ~~Findings F1–F5~~ — **traité** : F1 cue armée en Jeu, F2 scroll initial Conduite, F3 floats compacts dans le log OSC, F4 compteur ×N réel ; F5 déjà corrigé dans le merge runtime (manual positions émettent sans move) | ~~S/M~~ | lot 8, 28 nov. |
 | ~~B3~~ plugin-examples — **traité** : clés `ports` obsolètes retirées des 3 manifests, chemin packer lemniscate corrigé | ~~S~~ | audit 0.7.0 |
 | ~~B4~~ Exemple enrichi — **traité** : 3 poses canoniques dans le .hfg, round-trip live vérifié, 10/10 tests gardiens | ~~S~~ | captures |
 | B5 | Question sémantique du geste/axe `front` — contradiction gelée, à trancher | — | gelé en 0.6.x |
 | ~~B8~~ Faux positif « missing required node signalout » — **traité** : le validateur exigeait SignalOut même sur graphe vide, alors que vide = « pas de modulation » (état par défaut, accepté comme reset à la compile). Tout utilisateur ouvrant l'onglet Modulation d'un move sans modulation voyait « 1 error ». Fix : exigence seulement si le graphe est non-vide + test de régression | ~~S~~ | validation owner A2.1, 28 nov. |
 | ~~B7~~ **traité** (lot 5, 28 nov.) : fallback web = modale de saisie d'un chemin serveur (`LoadPathModal` — le backend lit le fichier lui-même via `load_graph_from_file`, aucun upload requis) + « stop & load ? » (`StopLoadConfirmModal` — le refus playback propose stopper les moves puis charger au lieu du toast sec, partagé dialog natif/récents/fallback via `loadPathWithStopOffer`) | ~~M~~ | session owner 28 nov. |
-| B9 | **Resync d'état d'une page fraîchement connectée** : un browser qui se connecte au bridge après le chargement d'un show ne resynchronise pas les slots (état purement frontend, aucune réconciliation au boot) — cause des échecs de capture en série puppeteer. À caractériser : faut-il un bootstrap d'état backend→frontend ou documenter la limitation ? | M | chantier captures + session A2.1 |
+| ~~B9~~ | ~~Resync d'état d'une page fraîchement connectée~~ — **traité** : `initShowSync` tire `get_show_snapshot` au boot, avec garde playback + retry de convergence déjà existants | ~~M~~ | lot 7, 28 nov. |
 | ~~B6~~ **traité** (29 nov.) : copie canonique `global` dans le store — `buildShowEnvelope` et le cue store la lisent au lieu du buffer d'édition. Bug cousin corrigé au passage : capture de cue en contexte slot (même corruption) + `resetToDefault` qui écrivait le localStorage global en contexte slot. 6 tests de régression | ~~S~~ | lot 1 |
 
 ---
@@ -204,18 +204,18 @@ pose est un composant de sélection visuelle déjà disponible.
 **0.8.0 « ergonomie & vérité »** — le lot cohérent UX+doc, faisable sans
 changement architectural.
 
-**État au 28-29 nov. — 5 lots livrés et pushés :**
+**État au 28-29 nov. — 9 lots livrés :**
 - **lot 1** `bb87b18` — ~~A2.6+A2.7+A2.8+A2.9~~ clarification scope modulation + ~~B6~~ sérialisation : sélecteur Move/Global dans la barre de tabs, chips par origine, copie canonique `global` dans le store, labels friendly, saisie libre des params
 - **lot 2** `5aeb34e` — ~~A5~~ transform : vraie transform per-move (spawn seede le spatial, `set_move_macro` live, cues capturent/restaurent) × global clarifié — composition validée live au bridge (3 × 1.5 = 4.5 exact)
 - **lot 3** `102b40b` — ~~A6~~ track IDs : syntaxe ranges `1-4, 7, 9-12` (miroir CLI), picker visuel TrackGrid dans le node Objects, affichage condensé partagé
 - **lot 4** `b70c50f` — ~~A3~~ toggles viewers : T/I clavier, ViewToggles overlay toolbar 3D + radar, menus contextuels vue au clic-droit canvas
 - **lot 5** `e278ea1` — ~~B7~~ console web : fallback chemin serveur (`LoadPathModal`) + « stop & load ? » (`StopLoadConfirmModal`)
+- **lot 6** `0748d40` — ~~A2.2–A2.5~~ accès modulation : clic-droit « Modulate », dot cliquable, focus de chaîne, manuel + capture dédiée
+- **lot 7** `9bb067d` — ~~B9~~ resync page fraîche : pull initial du snapshot host au boot, gardé pendant playback
+- **lot 8** `983d53e` — ~~B2~~ findings e2e F1–F4 traités, F5 confirmé déjà corrigé dans le runtime
+- **lot 9** `9268211` — ~~A4.1+A4.5~~ infra doc minimale : skeleton mdBook/Pages + lint CI images + recette captures
 
-**Reste pour clore 0.8.0 :**
-- A2.2+A2.3+A2.4 accès modulation (~~prérequis A2.1~~ **validé** le 28 nov.)
-- A4.1+A4.5 infra doc minimale (skeleton + lint)
-- B9 resync état page fraîche — seul restant du chantier « opération à distance »
-- B2 si périmètre confirmé
+**0.8.0 est fonctionnellement complète** — restent la version/release metadata et la vérification complète avant tag.
 
 **0.9.0 « documentation structurée »** — A4.2+A4.3+A4.4 : le livre
 complet en ligne et in-app, cas d'usage.
