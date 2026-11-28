@@ -819,7 +819,11 @@ where
                     let state = AudioState {
                         bpm: bpm_detector.bpm_data(),
                         amplitude: Some(AmplitudeData {
-                            rms: rms.clamp(0.0, 1.0),
+                            // RMS perceptuel, comme les bandes : l'oreille et
+                            // les modulateurs travaillent en dB, pas en
+                            // amplitude linéaire où la musique courante reste
+                            // visuellement collée à 2–5%.
+                            rms: magnitude_to_unit_db(rms),
                             bass: bass.clamp(0.0, 1.0),
                             mid: mid.clamp(0.0, 1.0),
                             high: high.clamp(0.0, 1.0),
@@ -928,6 +932,17 @@ mod tests {
         assert_eq!(silence.bass, 0.0);
         assert_eq!(silence.mid, 0.0);
         assert_eq!(silence.high, 0.0);
+    }
+
+    #[test]
+    fn rms_uses_the_same_perceptual_db_scale() {
+        assert!(magnitude_to_unit_db(1.0) > 0.99);
+        let music_level = magnitude_to_unit_db(0.03);
+        assert!(
+            music_level > 0.45 && music_level < 0.55,
+            "RMS -30dB should sit near half scale, got {music_level}"
+        );
+        assert_eq!(magnitude_to_unit_db(0.0), 0.0);
     }
 
     #[test]

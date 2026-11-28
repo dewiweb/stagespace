@@ -179,6 +179,7 @@ const Bar: React.FC<{ label: string; value: number; color: string }> = ({ label,
 
 const SpectrumView: React.FC<{ spectrum: number[]; fftSize: number; sampleRate: number }> = ({ spectrum, fftSize, sampleRate }) => {
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
+  const smoothedRef = React.useRef<number[]>([]);
 
   React.useEffect(() => {
     const canvas = canvasRef.current;
@@ -201,14 +202,33 @@ const SpectrumView: React.FC<{ spectrum: number[]; fftSize: number; sampleRate: 
     const minHz = 20;
     const maxHz = Math.max(minHz * 2, nyquist);
 
+    // Les valeurs publiées sont déjà en échelle perceptuelle dB. Pour en
+    // faire un vrai analyseur de bandes, on revient temporairement en
+    // magnitude linéaire, on somme l'énergie de la bande, puis on repasse en
+    // dB. Cela reproduit beaucoup mieux la réponse d'un spectromètre musical
+    // qu'un simple max de bins FFT isolés.
+    const toLinear = (v: number) => Math.pow(10, ((v - 1) * 60) / 20);
+    const toPerceptual = (lin: number) => Math.max(0, Math.min(1, (20 * Math.log10(Math.max(lin, 1e-6)) + 60) / 60));
+    const previous = smoothedRef.current;
+    if (previous.length !== bars) smoothedRef.current = Array.from({ length: bars }, () => 0);
+    const smoothed = smoothedRef.current;
+
     for (let i = 0; i < bars; i++) {
       const f0 = minHz * Math.pow(maxHz / minHz, i / bars);
       const f1 = minHz * Math.pow(maxHz / minHz, (i + 1) / bars);
       const start = Math.max(0, Math.floor(f0 / binHz));
       const end = Math.min(spectrum.length, Math.max(Math.ceil(f1 / binHz), start + 1));
-      let val = 0;
-      for (let j = start; j < end; j++) val = Math.max(val, spectrum[j] ?? 0);
-      const barH = val * h;
+      let power = 0;
+      for (let j = start; j < end; j++) {
+        const lin = toLinear(spectrum[j] ?? 0);
+        power += lin * lin;
+      }
+      const raw = toPerceptual(Math.sqrt(power));
+      // Attack rapide, release plus lent : lisible comme un analyseur musical,
+      // sans figer les pics ni laisser le bruit trembler frame par frame.
+      const k = raw > smoothed[i] ? 0.68 : 0.24;
+      smoothed[i] += (raw - smoothed[i]) * k;
+      const barH = smoothed[i] * h;
       const hue = 200 + (i / bars) * 80;
       ctx.fillStyle = `hsl(${hue}, 80%, 50%)`;
       ctx.fillRect(i * barWidth, h - barH, barWidth - 1, barH);
