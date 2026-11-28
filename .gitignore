@@ -36,3 +36,6 @@ plugin-examples/**/*.ssx
 
 # Scratch local (audits Puppeteer, essais) — jamais versionné
 .scratch/
+
+# Generated docs book staging
+.docs-build/

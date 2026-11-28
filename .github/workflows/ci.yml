@@ -175,6 +175,15 @@ jobs:
       - name: E2E CLI workflow tests
         run: bash tests/e2e_cli_test.sh
 
+  docs:
+    name: Docs
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check Markdown image references
+        run: node scripts/check_docs_links.mjs
+
   # ─── Frontend (React + TypeScript + Vitest) ───
   frontend:
     name: Frontend

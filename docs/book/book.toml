@@ -1,0 +1,11 @@
+[book]
+title = "STAGESPACE Manual"
+authors = ["dewiweb"]
+language = "en"
+multilingual = false
+src = "src"
+
+[output.html]
+default-theme = "navy"
+preferred-dark-theme = "navy"
+curly-quotes = true
