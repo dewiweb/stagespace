@@ -75,7 +75,7 @@ cd tauri-app/frontend
 npm install              # Install deps
 npm run dev              # Dev server (Vite)
 npm run build            # Production build (tsc + vite build)
-npm test                 # Run tests (665 tests, vitest)
+npm test                 # Run tests (670 tests, vitest)
 npm run contracts        # Regenerate TS types from Rust (ts-rs → src/types/generated/)
 npm run test:watch       # Watch mode
 npx tsc -b               # Type check (build mode — `tsc --noEmit` is vacuous on the solution-style root tsconfig)
@@ -132,9 +132,9 @@ CI fails if the committed files drift from the Rust sources.
 |-------|-------|
 | Rust engines | 608 |
 | Tauri backend | 128 |
-| Frontend (vitest) | 665 |
+| Frontend (vitest) | 670 |
 | E2E CLI | ~100 assertions |
-| **Total** | **~1500** |
+| **Total** | **~1505** |
 
 ## Live Show Safety Features
 

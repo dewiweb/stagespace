@@ -5,6 +5,7 @@ import { toast } from '../utils/toast-helpers';
 import Modal from './ui/Modal';
 import EmptyState from './ui/EmptyState';
 import { Settings, ListOrdered } from 'lucide-react';
+import { formatTrackIds, validateTrackIdsInput } from '../utils/trackIds';
 
 const MERGE_STRATEGIES = [
   { value: 'override', label: 'Override — strongest fade wins', hint: 'Latest/fading-in move takes contested tracks' },
@@ -69,7 +70,7 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
   const viewerTopOrientation = useGraphStore((s) => s.viewerTopOrientation);
   const setViewerTopOrientation = useGraphStore((s) => s.setViewerTopOrientation);
 
-  const [oscIdsStr, setOscIdsStr] = React.useState(manualOscIds.join(','));
+  const [oscIdsStr, setOscIdsStr] = React.useState(formatTrackIds(manualOscIds));
   const [audioDevices, setAudioDevices] = React.useState<{ id: string; name: string }[]>([]);
   // Tabs par domaine — 8 sections plates étaient illisibles ; regroupées
   // par métier opérateur (réseau, tracking, salle, show, audio).
@@ -112,17 +113,16 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
 
   const handleOscIdsChange = (value: string) => {
     setOscIdsStr(value);
-    const tokens = value.split(',').map((t) => t.trim()).filter((t) => t !== '');
-    const bad = tokens.filter((t) => !/^\d+$/.test(t));
-    if (bad.length > 0) {
+    const { ids, invalid } = validateTrackIdsInput(value);
+    if (invalid.length > 0) {
       // Ne pas appliquer silencieusement — "abc;;9" devenait [9] sans
       // prévenir (63 IDs perdus). La saisie reste visible, le store garde
       // la dernière liste valide.
-      setOscIdsError(`Ignored — invalid entries: ${bad.join(', ')}`);
+      setOscIdsError(`Ignored — invalid entries: ${invalid.join(', ')}`);
       return;
     }
     setOscIdsError(null);
-    setManualOscIds(tokens.map((t) => parseInt(t, 10)));
+    setManualOscIds(ids);
   };
 
   const handleOscInPortApply = async () => {
@@ -547,7 +547,7 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               value={oscIdsStr}
               onChange={(e) => handleOscIdsChange(e.target.value)}
               className="w-full px-2.5 py-1.5 bg-gray-900 text-white text-xs rounded border border-gray-700 focus:border-stagespace-accent focus:outline-none font-mono"
-              placeholder="1,2,3..."
+              placeholder="1-8, 12, 14-16"
             />
             {oscIdsError && (
               <p className="text-stagespace-danger text-xs mt-1.5">{oscIdsError}</p>

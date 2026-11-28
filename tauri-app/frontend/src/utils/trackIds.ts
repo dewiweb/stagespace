@@ -34,6 +34,32 @@ export function parseTrackIds(text: string, maxRange = 512): number[] {
   return [...out].sort((x, y) => x - y);
 }
 
+
+/// Validation stricte pour les champs de configuration : contrairement à
+/// `parseTrackIds` (tolérant pendant la frappe dans les nodes), ici une
+/// entrée invalide doit être visible et ne pas écraser la config précédente.
+/// La syntaxe acceptée est exactement celle du parseur partagé : nombres,
+/// ranges inclusifs `a-b`, mixité comma-séparée. Les ranges plus larges que
+/// `maxRange` sont refusées au lieu d'être silencieusement ignorées.
+export function validateTrackIdsInput(
+  text: string,
+  maxRange = 512,
+): { ids: number[]; invalid: string[] } {
+  const tokens = text.split(',').map((t) => t.trim()).filter((t) => t !== '');
+  const invalid: string[] = [];
+  for (const token of tokens) {
+    const range = token.match(/^(\d+)\s*-\s*(\d+)$/);
+    if (range) {
+      const a = parseInt(range[1], 10);
+      const b = parseInt(range[2], 10);
+      if (Math.abs(b - a) > maxRange) invalid.push(token);
+      continue;
+    }
+    if (!/^\d+$/.test(token)) invalid.push(token);
+  }
+  return { ids: parseTrackIds(text, maxRange), invalid };
+}
+
 /// Format compact : [1,2,3,4,7,9,10,12] → "1-4, 7, 9-10, 12".
 /// Les plages de 2+ consécutifs deviennent `a-b` (un range de 2 = "a,b"
 /// serait aussi long — mais la lecture "9-10" est sans ambiguïté).

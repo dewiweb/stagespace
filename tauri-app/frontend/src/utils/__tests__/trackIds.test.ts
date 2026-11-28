@@ -1,6 +1,6 @@
 /// <reference types="vitest/globals" />
 import { describe, it, expect } from 'vitest';
-import { parseTrackIds, formatTrackIds } from '../trackIds';
+import { parseTrackIds, formatTrackIds, validateTrackIdsInput } from '../trackIds';
 
 describe('parseTrackIds', () => {
   it('parses plain comma lists', () => {
@@ -26,6 +26,25 @@ describe('parseTrackIds', () => {
   });
   it('caps absurd ranges (typo protection)', () => {
     expect(parseTrackIds('1-9999')).toEqual([]);
+  });
+});
+
+
+describe('validateTrackIdsInput', () => {
+  it('accepts plain lists, ranges, and mixed syntax for settings fields', () => {
+    expect(validateTrackIdsInput('1-8')).toEqual({ ids: [1, 2, 3, 4, 5, 6, 7, 8], invalid: [] });
+    expect(validateTrackIdsInput('1-4, 7, 9-12').invalid).toEqual([]);
+    expect(validateTrackIdsInput('1-4, 7, 9-12').ids).toEqual([1, 2, 3, 4, 7, 9, 10, 11, 12]);
+  });
+
+  it('keeps invalid tokens visible instead of silently applying a partial list', () => {
+    const r = validateTrackIdsInput('1-4, abc, 9');
+    expect(r.invalid).toEqual(['abc']);
+    expect(r.ids).toEqual([1, 2, 3, 4, 9]);
+  });
+
+  it('rejects oversized ranges explicitly', () => {
+    expect(validateTrackIdsInput('1-9999').invalid).toEqual(['1-9999']);
   });
 });
 
