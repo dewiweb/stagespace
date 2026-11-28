@@ -202,15 +202,20 @@ pose est un composant de sélection visuelle déjà disponible.
 **0.7.x (patchs)** — ~~B1, B3, B4~~ **traités** (28 nov.) · ~~B8~~ faux positif validation signal **traité** (28 nov., session A2.1) — la voie est libre pour 0.8.0
 
 **0.8.0 « ergonomie & vérité »** — le lot cohérent UX+doc, faisable sans
-changement architectural :
-- ~~A5.1+A5.2~~ transform (lot 2) · ~~A6~~ track IDs (lot 3) · ~~A3~~ toggles viewers (lot 4) — **traités**, 28 nov.
-- A3.1+A3.2+A3.3 toggles viewers
-- A2.2+A2.3+A2.4 accès modulation (~~prérequis A2.1~~ **validé** le 28 nov. —
-  le cœur fonctionne, le problème est l'invisibilité du scope)
-- ~~A2.6-9~~ clarification scope — **traitée** (lot 1, 29 nov.)
+changement architectural.
+
+**État au 28-29 nov. — 5 lots livrés et pushés :**
+- **lot 1** `bb87b18` — ~~A2.6+A2.7+A2.8+A2.9~~ clarification scope modulation + ~~B6~~ sérialisation : sélecteur Move/Global dans la barre de tabs, chips par origine, copie canonique `global` dans le store, labels friendly, saisie libre des params
+- **lot 2** `5aeb34e` — ~~A5~~ transform : vraie transform per-move (spawn seede le spatial, `set_move_macro` live, cues capturent/restaurent) × global clarifié — composition validée live au bridge (3 × 1.5 = 4.5 exact)
+- **lot 3** `102b40b` — ~~A6~~ track IDs : syntaxe ranges `1-4, 7, 9-12` (miroir CLI), picker visuel TrackGrid dans le node Objects, affichage condensé partagé
+- **lot 4** `b70c50f` — ~~A3~~ toggles viewers : T/I clavier, ViewToggles overlay toolbar 3D + radar, menus contextuels vue au clic-droit canvas
+- **lot 5** `e278ea1` — ~~B7~~ console web : fallback chemin serveur (`LoadPathModal`) + « stop & load ? » (`StopLoadConfirmModal`)
+
+**Reste pour clore 0.8.0 :**
+- A2.2+A2.3+A2.4 accès modulation (~~prérequis A2.1~~ **validé** le 28 nov.)
 - A4.1+A4.5 infra doc minimale (skeleton + lint)
-- B2 si périmètre confirmé · ~~B6~~ **traité** (lot 1)
-- ~~B7~~ console web **traité** (lot 5) · B9 resync état — reste seul du chantier « opération à distance »
+- B9 resync état page fraîche — seul restant du chantier « opération à distance »
+- B2 si périmètre confirmé
 
 **0.9.0 « documentation structurée »** — A4.2+A4.3+A4.4 : le livre
 complet en ligne et in-app, cas d'usage.
