@@ -37,6 +37,7 @@ export interface ParamDef {
   step?: number;
   min?: number;
   max?: number;
+  modulable?: boolean;
 }
 
 // ── Dérivés du catalogue Rust (node_spec.rs → nodeSpecs.json) ────────────────
@@ -53,6 +54,7 @@ function specToParamDef(p: ParamSpec): ParamDef {
     step: p.step ?? undefined,
     min: p.min ?? undefined,
     max: p.max ?? undefined,
+    modulable: p.modulable,
   };
 }
 

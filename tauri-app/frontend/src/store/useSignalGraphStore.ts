@@ -79,6 +79,7 @@ interface SignalGraphState {
   /// Bascule le contexte d'édition — charge le graphe de modulation du
   /// slot (ou le global) dans le store.
   setContext: (slotId: string | null, slotGraph?: { nodes: GraphNode[]; edges: Edge[] } | null) => void;
+  primeParamModulation: (target: string) => { outId: string; sourceId: string | null; created: boolean };
 
   // Compile et pousse le graph signal au backend (scope global —
   // `update_signal_graph` avec movement_id null → MergeRuntime).
@@ -193,6 +194,36 @@ export const useSignalGraphStore = create<SignalGraphState>((set, get) => ({
         edges: slotGraph?.edges ?? [],
       });
     }
+  },
+
+  primeParamModulation: (target) => {
+    const existing = get().nodes.find(
+      (n) => n.data.type === 'SignalOut' && n.data.params?.target === target,
+    );
+    if (existing) return { outId: existing.id, sourceId: null, created: false };
+
+    history.record(get().nodes, get().edges);
+    const maxX = get().nodes.reduce((m, n) => Math.max(m, n.position.x), 80);
+    const maxY = get().nodes.reduce((m, n) => Math.max(m, n.position.y), 120);
+    const empty = get().nodes.length === 0;
+    const x = empty ? 100 : maxX + 260;
+    const y = empty ? 160 : Math.min(maxY + 40, 520);
+    const source = makeNode('SignalLfo', { x, y }, {
+      waveform: 'sine',
+      frequency: 0.2,
+      amplitude: 1.0,
+      center: 0.0,
+      phase: 0.0,
+    });
+    const out = makeNode('SignalOut', { x: x + 230, y }, {
+      target,
+      amount: 0.1,
+    });
+    const nodes = [...get().nodes, source, out];
+    const edges = [...get().edges, makeEdge(source.id, out.id)];
+    set({ nodes, edges });
+    persist(get(), nodes, edges);
+    return { outId: out.id, sourceId: source.id, created: true };
   },
 
   updateNodeData: (id, data) => {

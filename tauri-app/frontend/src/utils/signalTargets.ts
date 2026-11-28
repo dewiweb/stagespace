@@ -105,11 +105,11 @@ export function signalTargetLabel(target: string, moveNodes: GraphNode[]): strin
 
 /// Clés des params de `node` ciblés par un SignalOut du graphe signal —
 /// utilisé pour l'indicateur "modulé" sur les rows de params du sub-graph.
-export function modulatedParamKeys(
+export function modulatedParamTargets(
   node: GraphNode,
   signalNodes: GraphNode[],
-): Set<string> {
-  const out = new Set<string>();
+): Map<string, string[]> {
+  const out = new Map<string, string[]>();
   const type = node.data.type;
   for (const n of signalNodes) {
     if (n.data.type !== 'SignalOut') continue;
@@ -120,9 +120,19 @@ export function modulatedParamKeys(
     if (sep < 0) continue;
     const seg = rest.slice(0, sep);
     const key = rest.slice(sep + 1);
-    if (seg === node.id || seg === type) out.add(key);
+    if (seg !== node.id && seg !== type) continue;
+    const list = out.get(key) ?? [];
+    if (!list.includes(target)) list.push(target);
+    out.set(key, list);
   }
   return out;
+}
+
+export function modulatedParamKeys(
+  node: GraphNode,
+  signalNodes: GraphNode[],
+): Set<string> {
+  return new Set(modulatedParamTargets(node, signalNodes).keys());
 }
 
 /// Nettoie les cibles SignalOut qui référencent des nodes supprimés :

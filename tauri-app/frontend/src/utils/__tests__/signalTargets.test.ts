@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   signalTargetOptions,
   modulatedParamKeys,
+  modulatedParamTargets,
   clearTargetsForRemovedNodes,
   MACRO_TARGETS,
 } from '../signalTargets';
@@ -52,6 +53,16 @@ describe('modulatedParamKeys', () => {
     expect(modulatedParamKeys(moveNode('s1', 'Scale'), sig)).toEqual(new Set(['x', 'y']));
     expect(modulatedParamKeys(moveNode('s2', 'Scale'), sig)).toEqual(new Set(['y']));
     expect(modulatedParamKeys(moveNode('r1', 'Rotate'), sig)).toEqual(new Set());
+  });
+});
+
+describe('modulatedParamTargets', () => {
+  it('expose les cibles exactes derrière chaque param modulé', () => {
+    const sig = [sigOut('o1', 'param:s1:x'), sigOut('o2', 'param:Scale:y')];
+    const targets = modulatedParamTargets(moveNode('s1', 'Scale'), sig);
+    expect(targets.get('x')).toEqual(['param:s1:x']);
+    expect(targets.get('y')).toEqual(['param:Scale:y']);
+    expect(targets.has('z')).toBe(false);
   });
 });
 

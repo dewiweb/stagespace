@@ -45,7 +45,20 @@ async function main() {
   const page = await browser.newPage();
   await page.setViewport({ width: W, height: H, deviceScaleFactor: 1 });
   await page.evaluateOnNewDocument(() => {
-    try { localStorage.setItem('stagespace-welcomed', '1'); } catch {}
+    try {
+      localStorage.setItem('stagespace-welcomed', '1');
+      localStorage.setItem('stagespace-signal-graph-v1', JSON.stringify({
+        nodes: [
+          { id: 'doc-lfo', type: 'custom', position: { x: 80, y: 180 }, data: { label: 'SignalLfo', type: 'SignalLfo', params: { waveform: 'sine', frequency: 0.2, amplitude: 1, center: 0, phase: 0 } } },
+          { id: 'doc-map', type: 'custom', position: { x: 330, y: 180 }, data: { label: 'SignalMap', type: 'SignalMap', params: { in_min: -1, in_max: 1, out_min: -8, out_max: 8, clamp: true } } },
+          { id: 'doc-out', type: 'custom', position: { x: 580, y: 180 }, data: { label: 'SignalOut', type: 'SignalOut', params: { target: 'yaw', amount: 0.6 } } },
+        ],
+        edges: [
+          { id: 'doc-e1', source: 'doc-lfo', target: 'doc-map', sourceHandle: 'out', targetHandle: 'signal' },
+          { id: 'doc-e2', source: 'doc-map', target: 'doc-out', sourceHandle: 'out', targetHandle: 'signal' },
+        ],
+      }));
+    } catch {}
   });
 
   const go = async (url) => {
@@ -212,7 +225,7 @@ async function main() {
   }
 
   // ════ ATELIER — édition d'un move (node editor) ════
-  if (want('05-node-editor|03-edit')) {
+  if (want('05-node-editor|03-edit|23-modulation')) {
     // clic sur la row du premier move = selectSlotForEditing
     await page.evaluate(() => {
       const cells = [...document.querySelectorAll('td, div')].filter((d) =>
@@ -333,6 +346,23 @@ async function main() {
     await nav('Score');
     await sleep(1200);
     await shot('22-score');
+  }
+
+  if (want('23-modulation')) {
+    await go(BRIDGE);
+    await nav('Atelier');
+    await sleep(800);
+    await clickAt(/^expert$/i, 0);
+    await sleep(1000);
+    await clickAt(/^modulation$/i, 0);
+    await sleep(500);
+    await clickAt(/^global$/i, 0);
+    await sleep(1000);
+    await page.evaluate(() => {
+      document.querySelectorAll('.animate-fadein').forEach((el) => el.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    });
+    await sleep(300);
+    await shot('23-modulation');
   }
 
   await browser.close();

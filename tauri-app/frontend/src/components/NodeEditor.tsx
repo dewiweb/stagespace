@@ -34,6 +34,8 @@ import { healEdgesForRemoval } from '../utils/graphHeal';
 import { stripFrames, isFrameNode } from '../utils/frameNode';
 import { presetsUsingType } from '../utils/shapePresets';
 import { toast } from '../utils/toast-helpers';
+import { useModulationNavStore } from '../store/useModulationNavStore';
+import { chainUpstream } from '../utils/signalModChips';
 import { safeInvoke as invoke } from '../utils/tauri';
 import { issuesByNode, nodeIssueClass, type GraphIssue } from '../utils/graphIssues';
 import type { PluginKind } from '../types/generated/PluginKind';
@@ -80,6 +82,8 @@ export const NodeEditor: React.FC = () => {
   // Tab: "sub" = graph du slot édité, "global" = graph global (post-processing),
   // "signal" = graph de modulation (domaine scalaire → deltas de macros)
   const [activeTab, setActiveTab] = useState<'sub' | 'global' | 'signal'>('sub');
+  const [focusSignalNodeIds, setFocusSignalNodeIds] = useState<string[] | null>(null);
+  const clearFocusSignalNodes = useCallback(() => setFocusSignalNodeIds(null), []);
 
   // Nom du slot édité (pour l'afficher dans le tab sub-graph)
   const editingSlotId = useGraphStore((s) => s.editingSlotId);
@@ -114,6 +118,45 @@ export const NodeEditor: React.FC = () => {
   useEffect(() => {
     setSignalContext(editingSlotId, editingSlotSignalGraph);
   }, [editingSlotId]); // eslint-disable-line react-hooks/exhaustive-deps -- rebind on slot switch only
+
+  const modulationNavRequest = useModulationNavStore((s) => s.request);
+  useEffect(() => {
+    if (!modulationNavRequest) return;
+    const req = modulationNavRequest;
+    useModulationNavStore.getState().clear();
+    const graphState = useGraphStore.getState();
+    const slot = graphState.moveSlots.find((sl) => sl.id === req.slotId);
+    if (!slot) {
+      toast.warning('Modulation target slot no longer exists');
+      return;
+    }
+    if (graphState.editingSlotId !== req.slotId) {
+      graphState.selectSlotForEditing(req.slotId);
+    }
+    setSignalContext(req.slotId, slot.signalGraph ?? null);
+
+    let outId: string | null = null;
+    if (req.kind === 'modulate') {
+      const primed = useSignalGraphStore.getState().primeParamModulation(req.target);
+      outId = primed.outId;
+      if (primed.created) {
+        toast.info('Modulation created — conservative amount 0.1, edit it in the Modulation tab');
+      }
+    }
+
+    const sig = useSignalGraphStore.getState();
+    const out = (outId ? sig.nodes.find((n) => n.id === outId) : undefined)
+      ?? sig.nodes.find((n) => n.data.type === 'SignalOut' && n.data.params?.target === req.target);
+    if (!out) {
+      toast.warning('No modulation source found for this param');
+      return;
+    }
+    setActiveTab('signal');
+    setFocusSignalNodeIds([
+      ...chainUpstream(out.id, sig.nodes, sig.edges).map((n) => n.id),
+      out.id,
+    ]);
+  }, [modulationNavRequest, setSignalContext]);
 
   // Moves actifs (pour highlight les MoveRef dont le move est actif)
   const movements = useGraphStore((s) => s.movements);
@@ -776,6 +819,8 @@ export const NodeEditor: React.FC = () => {
               : 'Click nodes in the palette — Start with: Objects → Duration → Circular → Output'
         }
         graphIssues={graphIssues}
+        focusNodeIds={activeTab === 'signal' ? focusSignalNodeIds : null}
+        onFocusHandled={clearFocusSignalNodes}
         issuesOpen={issuesOpen}
         onToggleIssues={() => setIssuesOpen((o) => !o)}
       >

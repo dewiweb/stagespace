@@ -7,9 +7,11 @@ import { useSignalGraphStore } from '../store/useSignalGraphStore';
 import { PARAM_SCHEMA, pluginNodeSchema, pluginParamsOnSwitch, type ParamDef, type NodeParamValue, type GraphNode } from './nodeParamSchema';
 import { isSourceNode, isTerminalNode, isBinaryComposite, getInputPorts, getOutputPorts, PORT_COLORS } from '../utils/connectionRules';
 import { parseTrackIds } from '../utils/trackIds';
-import { signalTargetOptions, modulatedParamKeys, signalTargetLabel } from '../utils/signalTargets';
+import { signalTargetOptions, modulatedParamTargets, signalTargetLabel } from '../utils/signalTargets';
 import { LinkedTracksField, NODE_INPUT_CLS } from './editor/LinkedTracksField';
 import { ParamInput } from './ParamInput';
+import ContextMenu from './ui/ContextMenu';
+import { useModulationNavStore } from '../store/useModulationNavStore';
 import { PORT_TEXT_COLORS } from '../utils/connectionRules';
 
 const AUDIO_NODE_TYPES = new Set(['BPM', 'AudioAmplitude', 'AudioSpectrum', 'AudioAmplitudeFalloff']);
@@ -25,6 +27,7 @@ type AppNode = Node<CustomNodeData>;
 const CustomNode: React.FC<NodeProps<AppNode>> = ({ data, id }) => {
   const [expanded, setExpanded] = useState(false);
   const [trackIdsText, setTrackIdsText] = useState<string | null>(null);
+  const [paramMenu, setParamMenu] = useState<{ x: number; y: number; key: string; label: string } | null>(null);
   const updateNodeData = useGraphStore((s) => s.updateNodeData);
   // Nodes du graph global : les params s'écrivent dans le store global
   // (le pushGlobalGraph debounced du NodeEditor propage au backend)
@@ -72,9 +75,10 @@ const CustomNode: React.FC<NodeProps<AppNode>> = ({ data, id }) => {
   );
   // Params de CE node ciblés par la modulation per-move → indicateur dot.
   const isMoveNode = !isGlobalNode && !isSignalNode;
-  const modulated = isMoveNode && editingSlotId && slotSignalNodes
-    ? modulatedParamKeys({ id, data } as unknown as GraphNode, slotSignalNodes)
-    : new Set<string>();
+  const modulatedTargets = isMoveNode && editingSlotId && slotSignalNodes
+    ? modulatedParamTargets({ id, data } as unknown as GraphNode, slotSignalNodes)
+    : new Map<string, string[]>();
+  const modulated = new Set(modulatedTargets.keys());
 
   // Diagnostics backend injectés par NodeEditor (data.issueMessages) —
   // tooltip sur le header listant erreurs/warnings du node.
@@ -340,20 +344,43 @@ const CustomNode: React.FC<NodeProps<AppNode>> = ({ data, id }) => {
       {/* Params */}
       {expanded && schema.length > 0 && (
         <div className="p-3 space-y-2">
-          {schema.map((def) => (
-            <div key={def.key} className="flex flex-col gap-1">
-              <label className="text-gray-400 text-xs font-medium">
-                {def.label}
+          {schema.map((def) => {
+            const canModulate = isMoveNode && !!editingSlotId && def.modulable === true;
+            return (
+            <div
+              key={def.key}
+              className="flex flex-col gap-1"
+              onContextMenu={(e) => {
+                if (!canModulate) return;
+                e.preventDefault();
+                e.stopPropagation();
+                setParamMenu({ x: e.clientX, y: e.clientY, key: def.key, label: def.label });
+              }}
+            >
+              <div className="flex items-center gap-1">
+                <label className="text-gray-400 text-xs font-medium">
+                  {def.label}
+                </label>
                 {modulated.has(def.key) && (
-                  <span
-                    className="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-stagespace-modulation align-middle"
-                    title="Modulated by this move's signal graph"
+                  <button
+                    type="button"
+                    className="nodrag inline-block w-1.5 h-1.5 rounded-full bg-stagespace-modulation align-middle cursor-pointer hover:scale-150 transition-transform"
+                    title={`Modulated by this move's signal graph — click to reveal (${(modulatedTargets.get(def.key) ?? []).join(', ')})`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const target = (modulatedTargets.get(def.key) ?? [])[0];
+                      if (editingSlotId && target) {
+                        useModulationNavStore.getState().requestModulation('reveal', editingSlotId, target);
+                      }
+                    }}
                   />
                 )}
-              </label>
+              </div>
               {renderInput(def)}
             </div>
-          ))}
+            );
+          })}
           {data.type === 'Objects' && (
             <div className="mt-1 pt-2 border-t border-gray-700">
               <LinkedTracksField
@@ -441,6 +468,25 @@ const CustomNode: React.FC<NodeProps<AppNode>> = ({ data, id }) => {
             title={`${p.label} (${p.port_type})`}
           />
         ))}
+
+      {paramMenu && (
+        <ContextMenu
+          x={paramMenu.x}
+          y={paramMenu.y}
+          header={`${displayLabel} · ${paramMenu.label}`}
+          onClose={() => setParamMenu(null)}
+          items={[
+            {
+              label: `Modulate ${paramMenu.label}`,
+              onClick: () => {
+                if (!editingSlotId) return;
+                const target = (modulatedTargets.get(paramMenu.key) ?? [])[0] ?? `param:${id}:${paramMenu.key}`;
+                useModulationNavStore.getState().requestModulation('modulate', editingSlotId, target);
+              },
+            },
+          ]}
+        />
+      )}
     </div>
   );
 };

@@ -35,7 +35,7 @@ const typeLabel = (type: string | undefined, params: Params): string => {
 
 /// Remonte la chaîne amont d'un nœud jusqu'au générateur (pas d'edge
 /// entrante). Cycle-safe : un anneau renvoie la chaîne parcourue.
-const chainUpstream = (
+export const chainUpstream = (
   nodeId: string,
   nodes: GraphNode[],
   edges: Edge[],

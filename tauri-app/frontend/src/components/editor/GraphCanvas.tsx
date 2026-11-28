@@ -56,6 +56,8 @@ interface GraphCanvasProps {
   displayNodes: GraphNode[];
   emptyHint: string;
   graphIssues: GraphIssue[];
+  focusNodeIds?: string[] | null;
+  onFocusHandled?: () => void;
   issuesOpen: boolean;
   onToggleIssues: () => void;
   children?: React.ReactNode;
@@ -146,6 +148,9 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = (p) => {
         <Background color="#1e1e2e" gap={24} />
         <Controls showInteractive={false} />
         <ViewportSync contextKey={p.contextKey} />
+        {p.focusNodeIds && p.onFocusHandled && (
+          <FocusNodes ids={p.focusNodeIds} onDone={p.onFocusHandled} />
+        )}
         <PortLegend nodes={p.displayNodes} />
         <IssuesPanel
           issues={p.graphIssues}
@@ -189,6 +194,19 @@ function ViewportSync({ contextKey }: { contextKey: string }) {
     });
     return () => cancelAnimationFrame(raf);
   }, [contextKey, fitView]);
+  return null;
+}
+
+function FocusNodes({ ids, onDone }: { ids: string[]; onDone: () => void }) {
+  const { fitView } = useReactFlow();
+  useEffect(() => {
+    if (ids.length === 0) return;
+    const raf = requestAnimationFrame(() => {
+      fitView({ nodes: ids.map((id) => ({ id })), duration: 250, padding: 0.4, maxZoom: 1.25 });
+      onDone();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [ids, fitView, onDone]);
   return null;
 }
 
