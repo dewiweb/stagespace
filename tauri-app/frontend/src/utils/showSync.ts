@@ -151,4 +151,6 @@ export async function initShowSync() {
   } catch (e) {
     console.error('[showSync] show-state-changed listen failed:', e);
   }
+
+  void pullNow();
 }
