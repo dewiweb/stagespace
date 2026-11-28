@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 
 export type ContextMenuItem =
   | { separator: true }
@@ -57,7 +58,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ x, y, items, onClose, 
     };
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div
       ref={ref}
       className="fixed z-menu min-w-[180px] bg-gray-900 border border-gray-700 rounded-lg shadow-xl overflow-hidden"
@@ -94,7 +95,8 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ x, y, items, onClose, 
       ))}
 
 
-    </div>
+    </div>,
+    document.body,
   );
 };
 
