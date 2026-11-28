@@ -92,9 +92,21 @@ pub async fn update_animation_state(
     animation: Animation,
     state: State<'_, AppState>,
 ) -> Result<(), IpcError> {
-    let mut movements = lock_or_recover(&state.movements);
+    let sh = Shared::from_state(&state);
+    update_animation_state_inner(&movement_id, animation, &sh)
+}
+
+/// Implémentation testable hors `tauri::State` — même invariant que la
+/// commande IPC : un edit playback/transform recompile le worker sans
+/// perdre la modulation active.
+pub(crate) fn update_animation_state_inner(
+    movement_id: &str,
+    animation: Animation,
+    sh: &Shared,
+) -> Result<(), IpcError> {
+    let mut movements = lock_or_recover(&sh.movements);
     let movement = movements
-        .get_mut(&movement_id)
+        .get_mut(movement_id)
         .ok_or_else(|| IpcError::not_found(format!("Movement {movement_id} not found")))?;
     let osc_ids = movement.osc_ids.clone();
     let anim_state = AnimationState::from_animation(&animation, &osc_ids);
@@ -153,15 +165,22 @@ pub async fn update_animation_state(
         .set_fade(animation.fade_in, animation.fade_out);
 
     // Signal graph per-move : recompile + swap atomique avec le graphe du
-    // move — les cibles `param:` se lient à la table de slots partagée
-    // (sinon on neutralise — l'edit retire la modulation).
+    // move — les cibles `param:` se lient à la table de slots partagée.
+    // IMPORTANT : la modulation live n'est PAS portée par cette commande.
+    // `animation.signal_graph` est une projection de document souvent absente
+    // côté frontend ; la traiter comme un clear effaçait la modulation à
+    // chaque edit playback/transform (speed, scale, yaw…), obligeant à un
+    // repush manuel. La vérité live est le snapshot du Movement, écrit au
+    // spawn et par `update_signal_graph` ; un clear explicite passe par ce
+    // chemin dédié avec un graphe vide.
+    let signal_graph_json = movement.signal_graph.clone();
     let move_graph_json = movement.graph_json.clone();
     let held_positions = movement.runtime.held_positions();
-    let audio_state = lock_or_recover(&state.audio_state);
+    let audio_state = lock_or_recover(&sh.audio_state);
     let move_graph = crate::graph::parser::build_graph_from_json(&move_graph_json, &audio_state)
         .map_err(|e| IpcError::validation(format!("Move graph parse: {e}")))?;
     let slots = stagespace_engines::param_slots::ParamSlots::build(&move_graph);
-    let sig_fn = match &animation.signal_graph {
+    let sig_fn = match &signal_graph_json {
         Some(sig_json) => {
             let sig_graph = crate::graph::parser::build_graph_from_json(sig_json, &audio_state)
                 .map_err(|e| IpcError::validation(format!("Signal graph parse: {e}")))?;
@@ -177,7 +196,7 @@ pub async fn update_animation_state(
     ));
     let compiled = crate::graph::compilation::compile_graph_live(
         &move_graph,
-        &crate::commands::state::Shared::from_state(&state),
+        sh,
         Some(slots.clone()),
         Some(held_positions.clone()),
         pose_ctx,
@@ -189,7 +208,7 @@ pub async fn update_animation_state(
     // engines live (avancerait leur sim_t).
     let sample_fn = crate::graph::compilation::compile_graph_live(
         &move_graph,
-        &crate::commands::state::Shared::from_state(&state),
+        sh,
         Some(slots.clone()),
         Some(held_positions),
         pose_ctx,
@@ -200,7 +219,8 @@ pub async fn update_animation_state(
     movement
         .runtime
         .swap_compiled(compiled, sample_fn, sig_fn, slots);
-    // Sync du snapshot Movement (store_cue le ressortirait stale sinon).
-    movement.signal_graph = animation.signal_graph.clone();
+    // Snapshot Movement inchangé : `update_signal_graph` est le seul writer
+    // live de la modulation. Le recompile ci-dessus ne fait que re-lier la
+    // modulation existante aux ParamSlots fraîchement construits.
     Ok(())
 }

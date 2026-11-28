@@ -185,6 +185,91 @@ mod param_modulation_tests {
         );
         let _ = m;
     }
+    /// Un edit playback/transform (`update_animation_state`) ne doit pas
+    /// neutraliser la modulation déjà poussée : le frontend envoie une
+    /// projection `Animation` dont `signal_graph` est absent, mais ce champ
+    /// n'est pas une demande de clear — la modulation live appartient au
+    /// worker/`update_signal_graph`. Régression 0.8.0 : radius/speed/yaw…
+    /// forçaient l'opérateur à repush la modulation.
+    #[test]
+    fn animation_state_edit_preserves_move_signal_graph() {
+        let sh = make_shared();
+        {
+            let mr = sh.merge_runtime.lock().unwrap();
+            mr.set_osc_ids(vec![7]);
+        }
+        let sig_json: stagespace_engines::GraphJson =
+            serde_json::from_value(signal_graph_json("param:sc:x", 0.5)).unwrap();
+        let spec = MoveSpec {
+            id: "mv-mod-edit".to_string(),
+            name: "Mod edit".to_string(),
+            graph_json: serde_json::from_value(move_graph_json()).unwrap(),
+            osc_ids: vec![7],
+            track_indices: vec![0],
+            is_preview: false,
+            origin: None,
+            duration: 4.0,
+            loop_mode: stagespace_engines::LoopMode::Loop,
+            direction: stagespace_engines::PlayDirection::Forward,
+            fade: None,
+            speed: None,
+            spatial_macros: None,
+            animation_state: None,
+            signal_graph: Some(sig_json),
+            end_mode: stagespace_engines::EndMode::default(),
+            anchor_mode: stagespace_engines::AnchorMode::default(),
+            anchor_target: None,
+            anchor_pose: None,
+            clear_manual_positions: false,
+        };
+        spawn_move_for_recall(spec, &sh).expect("spawn with signal graph");
+
+        // Projection frontend type Inspecteur : playback/transform complet,
+        // mais `signal_graph` absent — ce n'est PAS un clear explicite.
+        let anim = stagespace_engines::Animation {
+            id: "slot-projection".to_string(),
+            name: "Mod edit".to_string(),
+            graph_json: serde_json::from_value(move_graph_json()).unwrap(),
+            signal_graph: None,
+            speed: 1.25, // edit playback/transform quelconque
+            ..Default::default()
+        };
+        crate::commands::animation::update_animation_state_inner("mv-mod-edit", anim, &sh)
+            .expect("animation state update");
+
+        {
+            let movements = sh.movements.lock().unwrap();
+            let m = movements.get("mv-mod-edit").unwrap();
+            assert!(
+                m.signal_graph.is_some(),
+                "le snapshot signal_graph du movement doit survivre à l'edit playback/transform"
+            );
+        }
+
+        // Et la modulation reste effective : param:sc:x +0.5 → rayon ~1.5,
+        // pas retour au rayon de base 1.0.
+        // L'edit réinitialise l'enveloppe de fade du worker — attendre
+        // qu'elle soit terminée. Comme la cible est `param:sc:x` (scale X
+        // asymétrique), le rayon instantané dépend de la phase du cercle :
+        // on mesure le maximum sur un peu plus d'un quart de cycle.
+        std::thread::sleep(std::time::Duration::from_millis(600));
+        let buf = {
+            let movements = sh.movements.lock().unwrap();
+            let m = movements.get("mv-mod-edit").unwrap();
+            m.runtime.position_buffer_arc().expect("buffer")
+        };
+        let mut max_r: f64 = 0.0;
+        for _ in 0..20 {
+            let p = buf.read()[0].1;
+            max_r = max_r.max((p.x * p.x + p.z * p.z).sqrt());
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert!(
+            max_r > 1.35,
+            "modulation per-move perdue après edit playback/transform — max rayon {max_r}, attendu ~1.5"
+        );
+    }
+
     /// `diagnose_graph_inner` : parse failure → issue Error (pas d'erreur
     /// IPC) ; graphe valide → issues vides ; ids frontend présents.
     #[test]
