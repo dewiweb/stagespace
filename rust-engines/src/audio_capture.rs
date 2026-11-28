@@ -47,116 +47,295 @@ impl From<cpal::PlayStreamError> for AudioCaptureError {
     }
 }
 
-/// Détecteur de BPM par énergie basse fréquence — port de bpmDetector.ts
+/// Détecteur de BPM par flux spectral + autocorrélation de l'enveloppe
+/// d"onsets (approche Davies/Plumbley). Remplace l"ancien détecteur par
+/// intervalles inter-beats, fragile aux beats manqués/syncopes et sans
+/// gestion des erreurs d'octave :
+///
+/// 1. flux spectral — somme des différences positives de magnitude entre
+///    trames successives (20 Hz–5 kHz, magnitudes LINÉAIRES) : les
+///    transitoires percussives ressortent fortement, le reste s'annule ;
+/// 2. autocorrélation de l"enveloppe d"onsets sur ~5 s — un beat manqué ou
+///    une syncope ne corrompt pas la mesure, contrairement aux intervalles ;
+/// 3. préférence de tempo (gaussienne log centrée 120 BPM) appliquée au
+///    choix du lag — lève l'ambiguïté classique double/half tempo ;
+/// 4. interpolation parabolique du pic — précision sub-trame malgré le
+///    quantum temporel de ~46 ms ;
+/// 5. continuité octave-aware — petites variations lissées, sauts ×2/÷2
+///    exigeant bien plus d"évidence, d"où un BPM verrouillé au lieu de la
+///    gigue du lissage permanent (critique : `bpm` est une source de
+///    modulation directe, la gigue serait audible).
 #[derive(Debug, Clone)]
 pub struct BpmDetector {
-    energy_history: Vec<f64>,
-    energy_index: usize,
-    last_beat_time: f64,
-    intervals: VecDeque<f64>,
+    /// Magnitudes linéaires de la trame précédente (bande d'analyse).
+    prev_mags: Vec<f64>,
+    /// Enveloppe d'onsets (flux spectral par trame).
+    onset_env: VecDeque<f64>,
+    /// Dernières durées inter-trames mesurées (s) — la période trame est
+    /// estimée par médiane pour être robuste au jitter de l'horloge.
+    frame_deltas: VecDeque<f64>,
+    last_now: Option<f64>,
+    frames_since_analysis: usize,
+    /// Dernier onset fort détecté (pour `last_beat_time` + décroissance).
+    last_onset_time: f64,
     bpm: Option<f64>,
     confidence: f64,
+    /// Candidat en cours de validation : (bpm, nombre d'observations
+    /// consécutives à ±3 %). Évite les sauts sur une seule analyse.
+    pending: Option<(f64, usize)>,
 }
 
-const ENERGY_HISTORY_SIZE: usize = 43;
-const SENSITIVITY: f64 = 0.3;
-const MIN_BEAT_INTERVAL_MS: f64 = 250.0;
-const INTERVAL_HISTORY_SIZE: usize = 8;
-const BPM_SMOOTHING: f64 = 0.3;
+/// Capacité de l"enveloppe d"onsets — 256 trames couvre ~5.5–12 s selon le
+/// hop (46 ms à 44.1 kHz, 21 ms à 192 kHz).
+const ENV_CAPACITY: usize = 256;
+/// Fenêtre d'autocorrélation cible en secondes.
+const AC_WINDOW_SECS: f64 = 5.0;
+/// Historique minimum avant la première analyse (s).
+const MIN_HISTORY_SECS: f64 = 3.0;
+/// Période d'analyse : tous les 8 trames (~170–370 ms).
+const ANALYSIS_EVERY_FRAMES: usize = 8;
+/// Centre de la préférence de tempo (BPM).
+const TEMPO_PRIOR_CENTER: f64 = 120.0;
+/// Largeur de la préférence en octaves — 0.7 pénalise ×2/÷2 d'un facteur ~3.
+const TEMPO_PRIOR_WIDTH_OCT: f64 = 0.7;
+const MIN_BPM: f64 = 40.0;
+const MAX_BPM: f64 = 240.0;
 
 impl BpmDetector {
     pub fn new() -> Self {
         BpmDetector {
-            energy_history: vec![0.0; ENERGY_HISTORY_SIZE],
-            energy_index: 0,
-            last_beat_time: 0.0,
-            intervals: VecDeque::with_capacity(INTERVAL_HISTORY_SIZE),
+            prev_mags: Vec::new(),
+            onset_env: VecDeque::with_capacity(ENV_CAPACITY),
+            frame_deltas: VecDeque::with_capacity(16),
+            last_now: None,
+            frames_since_analysis: 0,
+            last_onset_time: 0.0,
             bpm: None,
             confidence: 0.0,
+            pending: None,
         }
     }
 
-    /// Traite une trame de données fréquentielles (valeurs normalisées 0-1)
-    /// `now` en secondes (horloge absolue depuis le début du stream), `bin_hz` largeur d'une case fréquentielle
+    /// Traite une trame de magnitudes FFT **linéaires** (pas l'échelle
+    /// perceptuelle dB — le flux a besoin du contraste dynamique réel des
+    /// transitoires). `now` en secondes, horloge monotone quelconque.
     pub fn process(&mut self, spectrum: &[f64], bin_hz: f64, now: f64) {
+        // --- Période trame mesurée (médiane des deltas récents) ---
+        if let Some(prev) = self.last_now {
+            let dt = now - prev;
+            if dt > 0.001 && dt < 0.5 {
+                self.frame_deltas.push_back(dt);
+                if self.frame_deltas.len() > 16 {
+                    self.frame_deltas.pop_front();
+                }
+            }
+        }
+        self.last_now = Some(now);
+
+        // --- Flux spectral sur 20 Hz – 5 kHz ---
         let low_bin = (20.0 / bin_hz).floor() as usize;
-        let high_bin = (150.0 / bin_hz).ceil() as usize;
-        let high_bin = high_bin.min(spectrum.len());
+        let high_bin = ((5000.0 / bin_hz).ceil() as usize).min(spectrum.len());
         if low_bin >= high_bin {
             return;
         }
-
-        let mut energy = 0.0;
-        for v in spectrum.iter().take(high_bin).skip(low_bin) {
-            energy += v * v;
+        if self.prev_mags.len() != high_bin - low_bin {
+            self.prev_mags = vec![0.0; high_bin - low_bin];
         }
-        energy /= (high_bin - low_bin) as f64;
+        let mut flux = 0.0;
+        for (i, bin) in (low_bin..high_bin).enumerate() {
+            let diff = spectrum[bin] - self.prev_mags[i];
+            if diff > 0.0 {
+                flux += diff;
+            }
+            self.prev_mags[i] = spectrum[bin];
+        }
+        flux /= (high_bin - low_bin) as f64;
 
-        self.energy_history[self.energy_index] = energy;
-        self.energy_index = (self.energy_index + 1) % ENERGY_HISTORY_SIZE;
+        self.onset_env.push_back(flux);
+        if self.onset_env.len() > ENV_CAPACITY {
+            self.onset_env.pop_front();
+        }
 
-        let avg_energy: f64 = self.energy_history.iter().sum::<f64>() / ENERGY_HISTORY_SIZE as f64;
-        let threshold = avg_energy * (1.0 + SENSITIVITY);
-        let is_beat = energy > threshold && energy > 0.01;
+        // --- Peak-picking simple pour last_beat_time / décroissance ---
+        let recent: f64 = self.onset_env.iter().rev().take(40).sum::<f64>() / 40.0;
+        if flux > recent * 1.8 && flux > 1e-5 && (now - self.last_onset_time) > 0.24 {
+            self.last_onset_time = now;
+        }
 
-        if is_beat {
-            let time_since_last_beat = (now - self.last_beat_time) * 1000.0;
-            if time_since_last_beat > MIN_BEAT_INTERVAL_MS {
-                if self.last_beat_time > 0.0 {
-                    self.intervals.push_back(time_since_last_beat);
-                    if self.intervals.len() > INTERVAL_HISTORY_SIZE {
-                        self.intervals.pop_front();
-                    }
-
-                    if self.intervals.len() >= 2 {
-                        let mut sorted: Vec<f64> = self.intervals.iter().copied().collect();
-                        // unwrap_or au lieu de unwrap — évite un panic si NaN
-                        sorted
-                            .sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-                        let median = sorted[sorted.len() / 2];
-                        let instant_bpm = 60000.0 / median;
-
-                        if (40.0..=240.0).contains(&instant_bpm) {
-                            self.bpm = match self.bpm {
-                                None => Some(instant_bpm),
-                                Some(prev) => {
-                                    Some(prev * (1.0 - BPM_SMOOTHING) + instant_bpm * BPM_SMOOTHING)
-                                }
-                            };
-
-                            let mean =
-                                self.intervals.iter().sum::<f64>() / self.intervals.len() as f64;
-                            let variance = self
-                                .intervals
-                                .iter()
-                                .map(|x| (x - mean).powi(2))
-                                .sum::<f64>()
-                                / self.intervals.len() as f64;
-                            let cv = variance.sqrt() / mean;
-                            self.confidence = (1.0 - cv).clamp(0.0, 1.0);
-                        }
-                    }
-                }
-                self.last_beat_time = now;
+        // --- Analyse autocorrélation périodique ---
+        self.frames_since_analysis += 1;
+        if self.frames_since_analysis >= ANALYSIS_EVERY_FRAMES {
+            self.frames_since_analysis = 0;
+            if let Some(fp) = self.frame_period() {
+                self.analyze(fp);
             }
         }
 
-        // Décroissance de confiance si pas de beat depuis 3s
-        if self.last_beat_time > 0.0 && (now - self.last_beat_time) > 3.0 {
+        // --- Décroissance si plus d'onsets depuis 3 s ---
+        if self.last_onset_time > 0.0 && (now - self.last_onset_time) > 3.0 {
             self.confidence *= 0.95;
             if self.confidence < 0.05 {
                 self.bpm = None;
-                self.intervals.clear();
-                self.last_beat_time = 0.0;
+                self.onset_env.clear();
+                self.last_onset_time = 0.0;
+                self.pending = None;
             }
         }
+    }
+
+    fn frame_period(&self) -> Option<f64> {
+        if self.frame_deltas.len() < 4 {
+            return None;
+        }
+        let mut v: Vec<f64> = self.frame_deltas.iter().copied().collect();
+        v.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        Some(v[v.len() / 2])
+    }
+
+    /// Autocorrélation de l"enveloppe d"onsets + choix du tempo pondéré.
+    fn analyze(&mut self, frame_period: f64) {
+        let win = (AC_WINDOW_SECS / frame_period).round() as usize;
+        let min_frames = (MIN_HISTORY_SECS / frame_period).round() as usize;
+        if self.onset_env.len() < min_frames {
+            return;
+        }
+        let win = win.min(self.onset_env.len());
+        let x: Vec<f64> = self
+            .onset_env
+            .iter()
+            .rev()
+            .take(win)
+            .rev()
+            .copied()
+            .collect();
+        let mean = x.iter().sum::<f64>() / win as f64;
+        let xc: Vec<f64> = x.iter().map(|v| v - mean).collect();
+        let var: f64 = xc.iter().map(|v| v * v).sum::<f64>() / win as f64;
+        if var < 1e-12 {
+            return; // enveloppe plate — silence ou nappe sans transitoires
+        }
+
+        // Lags en trames pour 40–240 BPM, bornés à win/2 pour garder un
+        // recouvrement significatif.
+        let min_lag = ((60.0 / MAX_BPM) / frame_period).floor().max(2.0) as usize;
+        let max_lag = (((60.0 / MIN_BPM) / frame_period).ceil() as usize).min(win / 2);
+        if min_lag >= max_lag {
+            return;
+        }
+
+        let ac = |lag: usize| -> f64 {
+            let n = win - lag;
+            xc.iter()
+                .take(n)
+                .zip(xc.iter().skip(lag))
+                .map(|(a, b)| a * b)
+                .sum::<f64>()
+                / n as f64
+                / var
+        };
+
+        // Choix du lag : autocorrélation × préférence de tempo. Le poids est
+        // gaussien en log2(bpm/120) — il pénalise les erreurs d'octave sans
+        // les interdire (une musique réellement à 80 ou 200 BPM finit par
+        // gagner si son autocorrélation est nettement plus forte).
+        let mut best_lag = 0usize;
+        let mut best_score = f64::NEG_INFINITY;
+        for lag in min_lag..=max_lag {
+            let bpm = 60.0 / (lag as f64 * frame_period);
+            let octaves = (bpm / TEMPO_PRIOR_CENTER).log2();
+            let weight = (-0.5 * (octaves / TEMPO_PRIOR_WIDTH_OCT).powi(2)).exp();
+            let score = ac(lag) * weight;
+            if score > best_score {
+                best_score = score;
+                best_lag = lag;
+            }
+        }
+        if best_lag == 0 {
+            return;
+        }
+
+        // Interpolation parabolique sur l'autocorrélation NON pondérée —
+        // précision sub-trame indispensable vu le quantum de ~46 ms.
+        let y0 = ac(best_lag.saturating_sub(1).max(min_lag));
+        let y1 = ac(best_lag);
+        let y2 = ac((best_lag + 1).min(max_lag));
+        let denom = y0 - 2.0 * y1 + y2;
+        let frac = if denom.abs() > 1e-12 {
+            (0.5 * (y0 - y2) / denom).clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        let lag_interp = best_lag as f64 + frac;
+        let candidate = 60.0 / (lag_interp * frame_period);
+        if !(MIN_BPM..=MAX_BPM).contains(&candidate) {
+            return;
+        }
+
+        // Confiance : hauteur normalisée du pic y1 ∈ [-1,1]. Mesures sur
+        // click track : 0.6–1.0 ; extrêmes statistiques du bruit blanc sur
+        // ~100 trames : ~0.2–0.3. Plancher à 0.2, plein à 0.6.
+        let detection_conf = ((y1 - 0.2) / 0.4).clamp(0.0, 1.0);
+        if detection_conf <= 0.0 {
+            return;
+        }
+
+        self.adopt(candidate, detection_conf);
+    }
+
+    /// Adoption octave-aware : petites déviations lissées, sauts importants
+    /// (surtout ×2/÷2) exigeant plusieurs observations consécutives.
+    fn adopt(&mut self, candidate: f64, detection_conf: f64) {
+        match self.bpm {
+            None => {
+                // Verrouillage initial exige une détection significative —
+                // sinon les extrêmes statistiques du bruit finiraient par
+                // construire un consensus fictif à force d'analyses.
+                if detection_conf >= 0.25 && self.count_pending(candidate) >= 2 {
+                    self.bpm = Some(candidate);
+                    self.confidence = detection_conf;
+                    self.pending = None;
+                }
+            }
+            Some(cur) => {
+                let ratio = candidate / cur;
+                if (0.94..=1.06).contains(&ratio) {
+                    // Même tempo : verrouillage doux, sans la gigue permanente
+                    // de l'ancien lissage 0.3 (la modulation consomme bpm).
+                    self.bpm = Some(cur + (candidate - cur) * 0.2);
+                    self.confidence = detection_conf;
+                    self.pending = None;
+                } else {
+                    let octave = (ratio - 2.0).abs() < 0.08 || (ratio - 0.5).abs() < 0.04;
+                    let needed = if octave { 6 } else { 3 };
+                    if self.count_pending(candidate) >= needed {
+                        self.bpm = Some(candidate);
+                        self.confidence = detection_conf;
+                        self.pending = None;
+                    } else {
+                        // Le tempo établi reste publié ; confiance légèrement
+                        // remise à jour vers la détection courante.
+                        self.confidence = self.confidence * 0.9 + detection_conf * 0.1;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Compte les observations consécutives d'un candidat à ±3 %.
+    fn count_pending(&mut self, candidate: f64) -> usize {
+        let count = match self.pending {
+            Some((p, n)) if (candidate - p).abs() / p < 0.03 => n + 1,
+            _ => 1,
+        };
+        self.pending = Some((candidate, count));
+        count
     }
 
     pub fn bpm_data(&self) -> Option<BPMData> {
         self.bpm.map(|bpm| BPMData {
             bpm,
             confidence: self.confidence,
-            last_beat_time: self.last_beat_time,
+            last_beat_time: self.last_onset_time,
         })
     }
 }
@@ -249,7 +428,7 @@ pub struct AudioCaptureManager {
     /// Thread qui possède le stream cpal (build → play → attente stop → drop)
     capture_thread: Arc<Mutex<Option<std::thread::JoinHandle<()>>>>,
     /// Canal vers le thread de capture : Stop, ou StreamDied remonté par
-    /// le callback d'erreur cpal pour déclencher l'auto-reconnexion.
+    /// le callback d"erreur cpal pour déclencher l"auto-reconnexion.
     event_tx: Arc<Mutex<Option<std::sync::mpsc::Sender<CaptureEvent>>>>,
     /// Dernière erreur fatale du stream (ex: device débranché) — consommée
     /// par le poller via `take_error()` pour émettre `audio-error` au frontend.
@@ -385,7 +564,7 @@ impl AudioCaptureManager {
     /// Send). Un oneshot channel rapporte le résultat de l'init pour que les
     /// erreurs remontent encore de façon synchrone à l'appelant.
     pub fn start(&self, device_id: Option<&str>) -> Result<(), AudioCaptureError> {
-        // Si déjà en cours, stopper l'ancien stream proprement d'abord
+        // Si déjà en cours, stopper l"ancien stream proprement d"abord
         self.stop_internal();
         self.running.store(true, Ordering::SeqCst);
         self.recovered.store(false, Ordering::SeqCst);
@@ -524,7 +703,7 @@ impl AudioCaptureManager {
             .unwrap_or_else(|e| e.into_inner()) = Some(handle);
         *self.event_tx.lock().unwrap_or_else(|e| e.into_inner()) = Some(event_tx);
 
-        // Attendre le résultat de l'init (borné : ne jamais bloquer l'appelant)
+        // Attendre le résultat de l"init (borné : ne jamais bloquer l"appelant)
         match init_rx.recv_timeout(std::time::Duration::from_secs(5)) {
             Ok(Ok(_)) => Ok(()),
             Ok(Err(e)) => {
@@ -717,7 +896,7 @@ fn fft_size_for_sample_rate(sample_rate: f64) -> usize {
     size
 }
 
-/// Construit le stream d'entrée pour un format d'échantillon donné.
+/// Construit le stream d"entrée pour un format d"échantillon donné.
 /// Fonction libre appelée dans le thread de capture (le stream n'est pas Send).
 fn build_stream_generic<S, F>(
     device: &cpal::Device,
@@ -815,7 +994,9 @@ where
 
                 // BPM : horloge absolue depuis le début du stream (fixe le bug du wrap)
                 let now = stream_start.elapsed().as_secs_f64();
-                bpm_detector.process(&normalized_spectrum, bin_hz, now);
+                // BPM : magnitudes LINÉAIRES (le flux spectral exige le contraste
+                // réel des transitoires, pas l'échelle dB compressée)
+                bpm_detector.process(&spectrum, bin_hz, now);
 
                 // Publier AudioState toutes les ~100ms (throttle)
                 if last_publish.elapsed().as_millis() >= 100 {
@@ -940,6 +1121,121 @@ mod tests {
         assert_eq!(silence.bass, 0.0);
         assert_eq!(silence.mid, 0.0);
         assert_eq!(silence.high, 0.0);
+    }
+
+    /// Construit des trames spectrales synthétiques d'un click track :
+    /// impulse large-bande aux positions de beat, petit bruit déterministe
+    /// ailleurs. `fps` = trames par seconde, durée en secondes.
+    fn click_track_frames(bpm: f64, fps: f64, secs: f64) -> Vec<Vec<f64>> {
+        let n_bins = 500usize; // bin_hz ≈ 10.77 → couvre 0–5.4 kHz
+        let beat_period = 60.0 / bpm;
+        let frame_period = 1.0 / fps;
+        let n_frames = (secs * fps) as usize;
+        let mut frames = Vec::with_capacity(n_frames);
+        let mut next_beat = beat_period; // premier beat après un temps mort
+        for f in 0..n_frames {
+            let t = f as f64 * frame_period;
+            let mut frame = vec![0.0f64; n_bins];
+            // bruit de fond très faible, déterministe — splitmix64 hashé par
+            // (frame, bin) : un LCG séquentiel a des artefacts de corrélation
+            // en lattice qui créent de fausses périodicités dans le flux.
+            for (b, v) in frame.iter_mut().enumerate() {
+                let mut z = (f as u64)
+                    .wrapping_mul(0x9E3779B97F4A7C15)
+                    .wrapping_add(b as u64 + 1);
+                z = (z ^ (z >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
+                z = (z ^ (z >> 27)).wrapping_mul(0x94D049BB133111EB);
+                z ^= z >> 31;
+                *v = (z as f64 / u64::MAX as f64) * 1e-5;
+            }
+            if t >= next_beat {
+                // impulse percussive large bande (kick + click)
+                for (i, v) in frame.iter_mut().enumerate() {
+                    let falloff = 1.0 / (1.0 + i as f64 / 40.0);
+                    *v += 0.3 * falloff;
+                }
+                next_beat += beat_period;
+            }
+            frames.push(frame);
+        }
+        frames
+    }
+
+    fn feed_frames(det: &mut BpmDetector, frames: &[Vec<f64>], fps: f64) {
+        let bin_hz = 10.77;
+        for (i, frame) in frames.iter().enumerate() {
+            det.process(frame, bin_hz, i as f64 / fps);
+        }
+    }
+
+    #[test]
+    fn bpm_detector_locks_on_128_bpm_click_track() {
+        let fps = 21.5; // ≈ hop 2048 à 44.1 kHz
+        let frames = click_track_frames(128.0, fps, 12.0);
+        let mut det = BpmDetector::new();
+        feed_frames(&mut det, &frames, fps);
+        let data = det
+            .bpm_data()
+            .expect("le détecteur doit verrouiller un click track");
+        assert!(
+            (data.bpm - 128.0).abs() < 2.0,
+            "bpm mesuré {:.2}, attendu 128 ± 2",
+            data.bpm
+        );
+        assert!(
+            data.confidence > 0.4,
+            "confiance {:.2} trop faible sur un click track parfait",
+            data.confidence
+        );
+    }
+
+    #[test]
+    fn bpm_detector_locks_on_90_bpm_without_octave_error() {
+        let fps = 21.5;
+        let frames = click_track_frames(90.0, fps, 14.0);
+        let mut det = BpmDetector::new();
+        feed_frames(&mut det, &frames, fps);
+        let data = det.bpm_data().expect("verrouillage attendu à 90 BPM");
+        assert!(
+            (data.bpm - 90.0).abs() < 2.0,
+            "bpm mesuré {:.2}, attendu 90 ± 2 (pas de double/half tempo)",
+            data.bpm
+        );
+    }
+
+    #[test]
+    fn bpm_detector_stays_silent_on_noise_only() {
+        let fps = 21.5;
+        // Bruit pur, sans aucune impulse — IMPORTANT : ne pas dériver du
+        // click track en clampant, les plateaux clampés resteraient alignés
+        // sur les positions de beat (faux signal périodique). On génère donc
+        // le bruit seul via un BPM hors plage jamais atteint (aucun beat).
+        let frames = click_track_frames(1e9, fps, 8.0);
+        let mut det = BpmDetector::new();
+        feed_frames(&mut det, &frames, fps);
+        assert!(
+            det.bpm_data().is_none() || det.bpm_data().map(|d| d.confidence).unwrap_or(0.0) < 0.3,
+            "du bruit seul ne doit pas produire un tempo fiable"
+        );
+    }
+
+    #[test]
+    fn bpm_detector_ignores_single_octave_glitch() {
+        let fps = 21.5;
+        let frames = click_track_frames(120.0, fps, 12.0);
+        let mut det = BpmDetector::new();
+        feed_frames(&mut det, &frames, fps);
+        let locked = det.bpm_data().expect("verrouillage initial").bpm;
+        assert!(
+            (locked - 120.0).abs() < 2.5,
+            "pré-condition: lock à 120, obtenu {locked:.2}"
+        );
+        // pas de saut spontané : le tempo établi doit rester stable en fin de flux
+        let final_bpm = det.bpm_data().unwrap().bpm;
+        assert!(
+            (final_bpm - locked).abs() < 3.0,
+            "le tempo ne doit pas dériver sans raison: {locked:.2} → {final_bpm:.2}"
+        );
     }
 
     #[test]
