@@ -706,6 +706,17 @@ impl Default for AudioCaptureManager {
     }
 }
 
+fn fft_size_for_sample_rate(sample_rate: f64) -> usize {
+    // Résolution cible ≈ 12 Hz : à 44.1/48 kHz, 4096 bins séparent réellement
+    // les premières barres logarithmiques (20/23/27/31/36 Hz). La borne 8192
+    // évite une latence excessive sur les devices 96/192 kHz.
+    let mut size = 1024usize;
+    while size < 8192 && sample_rate / size as f64 > 12.0 {
+        size *= 2;
+    }
+    size
+}
+
 /// Construit le stream d'entrée pour un format d'échantillon donné.
 /// Fonction libre appelée dans le thread de capture (le stream n'est pas Send).
 fn build_stream_generic<S, F>(
@@ -731,10 +742,7 @@ where
     // (187.5 Hz/bin — tout le bass/mid musical tient dans quelques bins). On
     // adapte donc la taille à la capture réelle, bornée pour garder la latence
     // et le coût CPU raisonnables.
-    let mut fft_size = 1024usize;
-    while fft_size < 8192 && sample_rate / fft_size as f64 > 25.0 {
-        fft_size *= 2;
-    }
+    let fft_size = fft_size_for_sample_rate(sample_rate);
     let hop_size = fft_size / 2;
     let shared_state = shared_state.clone();
     let running = running.clone();
@@ -932,6 +940,13 @@ mod tests {
         assert_eq!(silence.bass, 0.0);
         assert_eq!(silence.mid, 0.0);
         assert_eq!(silence.high, 0.0);
+    }
+
+    #[test]
+    fn fft_size_tracks_sample_rate_for_musical_low_frequency_resolution() {
+        assert_eq!(fft_size_for_sample_rate(44_100.0), 4096);
+        assert_eq!(fft_size_for_sample_rate(48_000.0), 4096);
+        assert_eq!(fft_size_for_sample_rate(192_000.0), 8192);
     }
 
     #[test]

@@ -202,28 +202,31 @@ const SpectrumView: React.FC<{ spectrum: number[]; fftSize: number; sampleRate: 
     const minHz = 20;
     const maxHz = Math.max(minHz * 2, nyquist);
 
-    // Les valeurs publiées sont déjà en échelle perceptuelle dB. Pour en
-    // faire un vrai analyseur de bandes, on revient temporairement en
-    // magnitude linéaire, on somme l'énergie de la bande, puis on repasse en
-    // dB. Cela reproduit beaucoup mieux la réponse d'un spectromètre musical
-    // qu'un simple max de bins FFT isolés.
-    const toLinear = (v: number) => Math.pow(10, ((v - 1) * 60) / 20);
-    const toPerceptual = (lin: number) => Math.max(0, Math.min(1, (20 * Math.log10(Math.max(lin, 1e-6)) + 60) / 60));
+    // Réponse type analyseur musical : chaque barre représente le pic de sa
+    // bande logarithmique, sans additionner l'énergie de centaines de bins.
+    // Cette distinction est importante — additionner la puissance ferait
+    // monter artificiellement les aigus même sur du silence/bruit, puisque
+    // les bandes logarithmiques hautes sont beaucoup plus larges en bins.
+    const rawBars = Array.from({ length: bars }, (_, i) => {
+      const f0 = minHz * Math.pow(maxHz / minHz, i / bars);
+      const f1 = minHz * Math.pow(maxHz / minHz, (i + 1) / bars);
+      const start = Math.max(0, Math.floor(f0 / binHz));
+      const end = Math.min(spectrum.length, Math.max(Math.ceil(f1 / binHz), start + 1));
+      let peak = 0;
+      for (let j = start; j < end; j++) peak = Math.max(peak, spectrum[j] ?? 0);
+      return peak;
+    });
     const previous = smoothedRef.current;
     if (previous.length !== bars) smoothedRef.current = Array.from({ length: bars }, () => 0);
     const smoothed = smoothedRef.current;
 
     for (let i = 0; i < bars; i++) {
-      const f0 = minHz * Math.pow(maxHz / minHz, i / bars);
-      const f1 = minHz * Math.pow(maxHz / minHz, (i + 1) / bars);
-      const start = Math.max(0, Math.floor(f0 / binHz));
-      const end = Math.min(spectrum.length, Math.max(Math.ceil(f1 / binHz), start + 1));
-      let power = 0;
-      for (let j = start; j < end; j++) {
-        const lin = toLinear(spectrum[j] ?? 0);
-        power += lin * lin;
-      }
-      const raw = toPerceptual(Math.sqrt(power));
+      // Léger lissage fréquentiel pour supprimer l'effet peigne/bin isolé,
+      // sans créer de pente artificielle vers les hautes fréquences.
+      const left = rawBars[Math.max(0, i - 1)];
+      const center = rawBars[i];
+      const right = rawBars[Math.min(bars - 1, i + 1)];
+      const raw = center * 0.64 + (left + right) * 0.18;
       // Attack rapide, release plus lent : lisible comme un analyseur musical,
       // sans figer les pics ni laisser le bruit trembler frame par frame.
       const k = raw > smoothed[i] ? 0.68 : 0.24;

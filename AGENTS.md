@@ -33,7 +33,7 @@ stagespace/
 ```bash
 cd rust-engines
 cargo build              # Build
-cargo test --lib         # Run tests (612 tests, incl. ts-rs export tests)
+cargo test --lib         # Run tests (613 tests, incl. ts-rs export tests)
 cargo clippy --all-targets -- -D warnings  # Lint (CI: --all-targets inclut tests/benches)
 cargo fmt -- --check     # Format check
 ```
@@ -130,7 +130,7 @@ CI fails if the committed files drift from the Rust sources.
 
 | Suite | Count |
 |-------|-------|
-| Rust engines | 612 |
+| Rust engines | 613 |
 | Tauri backend | 128 |
 | Frontend (vitest) | 670 |
 | E2E CLI | ~100 assertions |
