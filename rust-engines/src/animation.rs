@@ -287,7 +287,12 @@ impl AnimationState {
             AudioModSource::SpectrumBand(idx) => audio
                 .spectrum
                 .as_ref()
-                .and_then(|s| s.spectrum.get(*idx).copied())
+                .and_then(|s| {
+                    s.bands
+                        .get(*idx)
+                        .copied()
+                        .or_else(|| s.spectrum.get(*idx).copied())
+                })
                 .unwrap_or(0.0),
         }
     }

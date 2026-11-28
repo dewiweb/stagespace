@@ -167,6 +167,75 @@ impl Default for BpmDetector {
     }
 }
 
+/// Plancher perceptuel de l'analyse spectrale. 60 dB de dynamique garde le
+/// silence proche de zéro tout en rendant les composantes musicales usuelles
+/// (-40…-10 dB) visibles et exploitables par les modulateurs.
+const ANALYSIS_FLOOR_DB: f64 = -60.0;
+
+/// Conversion magnitude linéaire → échelle perceptuelle normalisée 0..1.
+/// Contrairement à la normalisation par le maximum de la frame, cette échelle
+/// est absolue : baisser le volume du player baisse réellement la valeur.
+fn magnitude_to_unit_db(magnitude: f64) -> f64 {
+    let db = 20.0 * magnitude.max(1e-6).log10();
+    ((db - ANALYSIS_FLOOR_DB) / -ANALYSIS_FLOOR_DB).clamp(0.0, 1.0)
+}
+
+fn bin_range(len: usize, bin_hz: f64, low_hz: f64, high_hz: f64) -> (usize, usize) {
+    let start = (low_hz / bin_hz).floor().max(0.0) as usize;
+    let end = (high_hz / bin_hz).ceil().min(len as f64) as usize;
+    (start.min(len), end.max(start.min(len)))
+}
+
+/// Énergie perceptuelle d'une bande en Hertz. La somme quadratique évite
+/// qu'une bande large soit artificiellement avantagée par une simple moyenne/
+/// somme linéaire, tout en conservant les signaux broadband.
+fn band_power_db_unit(magnitudes: &[f64], bin_hz: f64, low_hz: f64, high_hz: f64) -> f64 {
+    let (start, end) = bin_range(magnitudes.len(), bin_hz, low_hz, high_hz);
+    if start >= end {
+        return 0.0;
+    }
+    let power: f64 = magnitudes[start..end]
+        .iter()
+        .map(|v| v * v)
+        .sum::<f64>()
+        .sqrt();
+    magnitude_to_unit_db(power)
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct SpectrumAnalysis {
+    bass: f64,
+    mid: f64,
+    high: f64,
+    bands: Vec<f64>,
+}
+
+/// Découpage musical en Hertz — pas en pourcentage de bins FFT. Les bornes
+/// sont volontairement larges et simples : bass 20–250 Hz, mid 250 Hz–4 kHz,
+/// high 4 kHz→Nyquist. Les 8 bandes modulatrices sont logarithmiques, donc
+/// comparables à la perception musicale plutôt qu'au linéaire FFT.
+fn analyze_magnitude_spectrum(magnitudes: &[f64], bin_hz: f64) -> SpectrumAnalysis {
+    let nyquist = bin_hz * (magnitudes.len().saturating_sub(1)) as f64;
+    let bass = band_power_db_unit(magnitudes, bin_hz, 20.0, 250.0);
+    let mid = band_power_db_unit(magnitudes, bin_hz, 250.0, 4_000.0);
+    let high = band_power_db_unit(magnitudes, bin_hz, 4_000.0, nyquist.max(4_000.0));
+    // 8 bandes log de 20 Hz à ~20 kHz (ratio constant ≈ 2.38).
+    let mut edges = Vec::with_capacity(9);
+    for i in 0..=8 {
+        edges.push(20.0 * (1000.0f64).powf(i as f64 / 8.0));
+    }
+    let bands = edges
+        .windows(2)
+        .map(|w| band_power_db_unit(magnitudes, bin_hz, w[0], w[1].min(nyquist.max(w[0]))))
+        .collect();
+    SpectrumAnalysis {
+        bass,
+        mid,
+        high,
+        bands,
+    }
+}
+
 /// Gestionnaire de capture audio
 ///
 /// Le `cpal::Stream` n'est **pas Send** : il vit et meurt dans un thread de
@@ -657,7 +726,15 @@ where
     // (L R L R …). Sans mixdown, la FFT analyserait L/R alternés = spectre
     // incohérent. On mixe en mono (moyenne des canaux de chaque frame).
     let channels = (config.channels as usize).max(1);
-    let fft_size = 1024usize;
+    // Résolution fréquentielle cible ≈ 25 Hz. 1024 bins suffisent à peine à
+    // 44.1 kHz (43 Hz/bin) et deviennent musicalement inexploitables à 192 kHz
+    // (187.5 Hz/bin — tout le bass/mid musical tient dans quelques bins). On
+    // adapte donc la taille à la capture réelle, bornée pour garder la latence
+    // et le coût CPU raisonnables.
+    let mut fft_size = 1024usize;
+    while fft_size < 8192 && sample_rate / fft_size as f64 > 25.0 {
+        fft_size *= 2;
+    }
     let hop_size = fft_size / 2;
     let shared_state = shared_state.clone();
     let running = running.clone();
@@ -703,50 +780,25 @@ where
                     .unwrap_or_else(|e| eprintln!("[WARN] FFT error: {e}"));
 
                 for (i, c) in fft_output.iter().enumerate() {
-                    spectrum[i] = c.norm() / fft_size as f64;
-                }
-
-                // Normaliser le spectre 0-1
-                let max_val = spectrum.iter().copied().fold(0.0, f64::max).max(1e-12);
-                for v in &mut spectrum {
-                    *v /= max_val;
+                    // Correction de la fenêtre de Hann (gain cohérent 0.5) et
+                    // du spectre single-sided (×2 hors DC/Nyquist). Sans ça une
+                    // sinusoïde full-scale ne culmine qu'à ~0.25 avant toute
+                    // analyse, ce qui rendait l'étalonnage absolu impossible.
+                    let scale = if i == 0 || i + 1 == fft_output.len() {
+                        2.0
+                    } else {
+                        4.0
+                    };
+                    spectrum[i] = c.norm() / fft_size as f64 * scale;
                 }
 
                 let bin_hz = sample_rate / fft_size as f64;
-
-                // Bass / Mid / High
-                let bins = spectrum.len();
-                let bass_end = (bins as f64 * 0.1) as usize;
-                let mid_end = (bins as f64 * 0.4) as usize;
-                let (bass_sum, mid_sum, high_sum) =
-                    spectrum
-                        .iter()
-                        .enumerate()
-                        .fold((0.0, 0.0, 0.0), |(b, m, h), (i, &v)| {
-                            if i < bass_end {
-                                (b + v, m, h)
-                            } else if i < mid_end {
-                                (b, m + v, h)
-                            } else {
-                                (b, m, h + v)
-                            }
-                        });
-
-                let bass = if bass_end > 0 {
-                    bass_sum / bass_end as f64
-                } else {
-                    0.0
-                };
-                let mid = if mid_end > bass_end {
-                    mid_sum / (mid_end - bass_end) as f64
-                } else {
-                    0.0
-                };
-                let high = if bins > mid_end {
-                    high_sum / (bins - mid_end) as f64
-                } else {
-                    0.0
-                };
+                let analysis = analyze_magnitude_spectrum(&spectrum, bin_hz);
+                let bass = analysis.bass;
+                let mid = analysis.mid;
+                let high = analysis.high;
+                let normalized_spectrum: Vec<f64> =
+                    spectrum.iter().map(|&v| magnitude_to_unit_db(v)).collect();
 
                 // RMS depuis les échantillons temporels du bloc
                 let rms = (input_buf.iter().take(fft_size).map(|v| v * v).sum::<f64>()
@@ -755,12 +807,15 @@ where
 
                 // BPM : horloge absolue depuis le début du stream (fixe le bug du wrap)
                 let now = stream_start.elapsed().as_secs_f64();
-                bpm_detector.process(&spectrum, bin_hz, now);
+                bpm_detector.process(&normalized_spectrum, bin_hz, now);
 
                 // Publier AudioState toutes les ~100ms (throttle)
                 if last_publish.elapsed().as_millis() >= 100 {
                     last_publish = std::time::Instant::now();
-                    let spec_clone: Vec<f64> = spectrum.iter().map(|v| v.clamp(0.0, 1.0)).collect();
+                    let spec_clone: Vec<f64> = normalized_spectrum
+                        .iter()
+                        .map(|v| v.clamp(0.0, 1.0))
+                        .collect();
                     let state = AudioState {
                         bpm: bpm_detector.bpm_data(),
                         amplitude: Some(AmplitudeData {
@@ -772,6 +827,8 @@ where
                         spectrum: Some(SpectrumData {
                             spectrum: spec_clone,
                             fft_size,
+                            sample_rate,
+                            bands: analysis.bands.clone(),
                         }),
                     };
                     // try_lock : ne pas bloquer le thread audio temps réel
@@ -810,6 +867,105 @@ fn hann_window(size: usize) -> Vec<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn magnitudes_with_peak(freq: f64, amp: f64, bin_hz: f64, len: usize) -> Vec<f64> {
+        let mut mags = vec![0.0; len];
+        let idx = (freq / bin_hz).round() as usize;
+        if idx < len {
+            mags[idx] = amp;
+        }
+        mags
+    }
+
+    #[test]
+    fn analysis_uses_frequency_bands_not_bin_percentages() {
+        let bin_hz = 44100.0 / 2048.0;
+        let len = 1025;
+        let bass_mags = magnitudes_with_peak(100.0, 0.5, bin_hz, len);
+        let a = analyze_magnitude_spectrum(&bass_mags, bin_hz);
+        assert!(
+            a.bass > 0.8,
+            "100Hz/-6dB should drive bass strongly: {}",
+            a.bass
+        );
+        assert!(a.mid < 0.05, "100Hz must not leak into mid: {}", a.mid);
+        assert!(a.high < 0.05, "100Hz must not leak into high: {}", a.high);
+
+        let mid_mags = magnitudes_with_peak(1_000.0, 0.5, bin_hz, len);
+        let a = analyze_magnitude_spectrum(&mid_mags, bin_hz);
+        assert!(a.mid > 0.8, "1kHz should drive mid strongly: {}", a.mid);
+        assert!(
+            a.bass < 0.05,
+            "1kHz must not be counted as bass: {}",
+            a.bass
+        );
+
+        let high_mags = magnitudes_with_peak(8_000.0, 0.5, bin_hz, len);
+        let a = analyze_magnitude_spectrum(&high_mags, bin_hz);
+        assert!(a.high > 0.8, "8kHz should drive high strongly: {}", a.high);
+        assert!(
+            a.bass < 0.05,
+            "8kHz must not be counted as bass: {}",
+            a.bass
+        );
+    }
+
+    #[test]
+    fn analysis_preserves_absolute_level_instead_of_peak_normalizing() {
+        let bin_hz = 44100.0 / 2048.0;
+        let len = 1025;
+        let loud =
+            analyze_magnitude_spectrum(&magnitudes_with_peak(100.0, 0.5, bin_hz, len), bin_hz);
+        let quiet =
+            analyze_magnitude_spectrum(&magnitudes_with_peak(100.0, 0.05, bin_hz, len), bin_hz);
+        assert!(
+            loud.bass > quiet.bass + 0.25,
+            "absolute level must survive: loud={} quiet={}",
+            loud.bass,
+            quiet.bass
+        );
+        let silence = analyze_magnitude_spectrum(&vec![0.0; len], bin_hz);
+        assert_eq!(silence.bass, 0.0);
+        assert_eq!(silence.mid, 0.0);
+        assert_eq!(silence.high, 0.0);
+    }
+
+    #[test]
+    fn modulation_bands_are_logarithmic_and_frequency_coherent() {
+        let bin_hz = 44100.0 / 2048.0;
+        let len = 1025;
+        let low =
+            analyze_magnitude_spectrum(&magnitudes_with_peak(100.0, 0.5, bin_hz, len), bin_hz);
+        let high =
+            analyze_magnitude_spectrum(&magnitudes_with_peak(8_000.0, 0.5, bin_hz, len), bin_hz);
+        assert_eq!(low.bands.len(), 8);
+        let low_peak = low
+            .bands
+            .iter()
+            .copied()
+            .enumerate()
+            .max_by(|a, b| a.1.partial_cmp(&b.1).unwrap())
+            .unwrap()
+            .0;
+        let high_peak = high
+            .bands
+            .iter()
+            .copied()
+            .enumerate()
+            .max_by(|a, b| a.1.partial_cmp(&b.1).unwrap())
+            .unwrap()
+            .0;
+        assert!(
+            low_peak <= 2,
+            "100Hz peak in low bands, got band {low_peak}"
+        );
+        assert!(
+            high_peak >= 5,
+            "8kHz peak in high bands, got band {high_peak}"
+        );
+        assert!(low.bands[low_peak] > 0.8);
+        assert!(high.bands[high_peak] > 0.8);
+    }
 
     #[test]
     fn reconnect_follows_device_name_after_reordering() {

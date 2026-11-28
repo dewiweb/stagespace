@@ -139,7 +139,7 @@ export default function AudioPanel() {
       {isListening && audioState.spectrum && (
         <div className="space-y-1.5">
           <div className="text-gray-400 text-xs font-medium uppercase tracking-wide">Spectrum</div>
-          <SpectrumView spectrum={audioState.spectrum.spectrum} />
+          <SpectrumView spectrum={audioState.spectrum.spectrum} fftSize={audioState.spectrum.fft_size} sampleRate={audioState.spectrum.sample_rate ?? 44100} />
         </div>
       )}
 
@@ -177,7 +177,7 @@ const Bar: React.FC<{ label: string; value: number; color: string }> = ({ label,
   </div>
 );
 
-const SpectrumView: React.FC<{ spectrum: number[] }> = ({ spectrum }) => {
+const SpectrumView: React.FC<{ spectrum: number[]; fftSize: number; sampleRate: number }> = ({ spectrum, fftSize, sampleRate }) => {
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
 
   React.useEffect(() => {
@@ -190,18 +190,30 @@ const SpectrumView: React.FC<{ spectrum: number[] }> = ({ spectrum }) => {
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
 
+    // Axe logarithmique en Hertz : l'ancien échantillonnage linéaire prenait
+    // un bin isolé tous les ~400 Hz, donc les pics musicaux passaient entre
+    // les barres. Chaque barre agrège maintenant sa bande de fréquence et
+    // prend son maximum perceptuel — le spectre reste absolu (silence = bas).
     const bars = 48;
-    const step = Math.floor(spectrum.length / bars) || 1;
     const barWidth = w / bars;
+    const binHz = sampleRate / Math.max(fftSize, 1);
+    const nyquist = sampleRate / 2;
+    const minHz = 20;
+    const maxHz = Math.max(minHz * 2, nyquist);
 
     for (let i = 0; i < bars; i++) {
-      const val = spectrum[i * step] ?? 0;
+      const f0 = minHz * Math.pow(maxHz / minHz, i / bars);
+      const f1 = minHz * Math.pow(maxHz / minHz, (i + 1) / bars);
+      const start = Math.max(0, Math.floor(f0 / binHz));
+      const end = Math.min(spectrum.length, Math.max(Math.ceil(f1 / binHz), start + 1));
+      let val = 0;
+      for (let j = start; j < end; j++) val = Math.max(val, spectrum[j] ?? 0);
       const barH = val * h;
       const hue = 200 + (i / bars) * 80;
       ctx.fillStyle = `hsl(${hue}, 80%, 50%)`;
       ctx.fillRect(i * barWidth, h - barH, barWidth - 1, barH);
     }
-  }, [spectrum]);
+  }, [spectrum, fftSize, sampleRate]);
 
   return (
     <canvas

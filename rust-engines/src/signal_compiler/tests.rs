@@ -20,6 +20,8 @@ fn audio_with(rms: f64, bass: f64) -> AudioState {
         spectrum: Some(SpectrumData {
             spectrum: vec![0.1, 0.2, 0.3, 0.4],
             fft_size: 4,
+            sample_rate: 4.0,
+            bands: vec![],
         }),
     }
 }

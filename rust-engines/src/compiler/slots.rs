@@ -220,18 +220,24 @@ pub(crate) fn inject_audio_values(
     // Spectre — array + bandes individuelles
     if let Some(spec) = &audio.spectrum {
         let n_bands = 8;
-        let bins_per_band = (spec.spectrum.len() / n_bands).max(1);
-        let bands: Vec<f64> = (0..n_bands)
-            .map(|i| {
-                let start = i * bins_per_band;
-                let end = ((i + 1) * bins_per_band).min(spec.spectrum.len());
-                if start >= end {
-                    return 0.0;
-                }
-                let sum: f64 = spec.spectrum[start..end].iter().sum();
-                sum / (end - start) as f64
-            })
-            .collect();
+        let bands: Vec<f64> = if spec.bands.len() == n_bands {
+            spec.bands.clone()
+        } else {
+            // Back-compat pour un AudioState injecté manuellement sans bandes
+            // précalculées (update_audio_state legacy / tests).
+            let bins_per_band = (spec.spectrum.len() / n_bands).max(1);
+            (0..n_bands)
+                .map(|i| {
+                    let start = i * bins_per_band;
+                    let end = ((i + 1) * bins_per_band).min(spec.spectrum.len());
+                    if start >= end {
+                        return 0.0;
+                    }
+                    let sum: f64 = spec.spectrum[start..end].iter().sum();
+                    sum / (end - start) as f64
+                })
+                .collect()
+        };
         map.insert("spectrum".to_string(), serde_json::json!(bands));
         for (i, val) in bands.iter().enumerate() {
             map.insert(format!("spectrum_band_{i}"), serde_json::json!(val));

@@ -2,7 +2,7 @@ import React from 'react';
 import { X } from 'lucide-react';
 import { Slider } from './ui/Slider';
 import { IconButton } from './ui/IconButton';
-import type { AudioMod, AudioModSource, AudioModTarget } from '../store/useMoveEditorStore';
+import type { AudioMod, AudioModTarget } from '../store/useMoveEditorStore';
 import { useMoveEditorStore } from '../store/useMoveEditorStore';
 import { audioSourceLabel, audioTargetLabel } from '../utils/audioModLabels';
 
@@ -18,7 +18,8 @@ const amountRange = (target: AudioModTarget) =>
     : { max: 2, step: 0.05, decimals: 2 };
 
 export function AudioModAdder({ onAdd, onCancel }: { onAdd: (mod: AudioMod) => void; onCancel: () => void }) {
-  const [source, setSource] = React.useState<AudioModSource>('amplitude_bass');
+  const [sourceKind, setSourceKind] = React.useState<'bpm' | 'amplitude_rms' | 'amplitude_bass' | 'amplitude_mid' | 'amplitude_high' | 'spectrum_band'>('amplitude_bass');
+  const [spectrumBand, setSpectrumBand] = React.useState(0);
   const [target, setTarget] = React.useState<AudioModTarget>('radius_scale');
   const [amount, setAmount] = React.useState(0.5);
 
@@ -33,15 +34,23 @@ export function AudioModAdder({ onAdd, onCancel }: { onAdd: (mod: AudioMod) => v
     <div className="bg-gray-800/80 rounded p-2 space-y-2 border border-stagespace-modulation/40">
       <div>
         <div className="text-gray-400 text-xs mb-0.5">Source</div>
-        <select value={typeof source === 'string' ? source : 'spectrum_band'}
-          onChange={(e) => setSource(e.target.value as AudioModSource)}
+        <select value={sourceKind}
+          onChange={(e) => setSourceKind(e.target.value as typeof sourceKind)}
           className="w-full bg-gray-900 text-white text-xs rounded px-1.5 py-1 border border-gray-700">
           <option value="bpm">BPM</option>
           <option value="amplitude_rms">Amplitude RMS</option>
           <option value="amplitude_bass">Bass</option>
           <option value="amplitude_mid">Mid</option>
           <option value="amplitude_high">High</option>
+          <option value="spectrum_band">Spectrum band</option>
         </select>
+        {sourceKind === 'spectrum_band' && (
+          <select value={spectrumBand}
+            onChange={(e) => setSpectrumBand(parseInt(e.target.value, 10))}
+            className="w-full mt-1 bg-gray-900 text-white text-xs rounded px-1.5 py-1 border border-gray-700">
+            {Array.from({ length: 8 }, (_, i) => <option key={i} value={i}>Band {i}</option>)}
+          </select>
+        )}
       </div>
       <div>
         <div className="text-gray-400 text-xs mb-0.5">Target (macro)</div>
@@ -64,7 +73,7 @@ export function AudioModAdder({ onAdd, onCancel }: { onAdd: (mod: AudioMod) => v
         value={amount} min={0} {...amountRange(target)}
         onChange={setAmount} tone="modulation" />
       <div className="flex gap-1.5">
-        <button onClick={() => onAdd({ source, target, amount, base_value: 0, smoothing: 0.3 })}
+        <button onClick={() => onAdd({ source: sourceKind === 'spectrum_band' ? { spectrum_band: spectrumBand } : sourceKind, target, amount, base_value: 0, smoothing: 0.3 })}
           className="flex-1 py-1.5 bg-stagespace-modulation hover:brightness-110 text-gray-950 text-xs rounded font-medium">
           Add
         </button>

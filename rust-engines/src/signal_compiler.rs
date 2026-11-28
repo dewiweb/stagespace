@@ -548,11 +548,12 @@ fn compile_node(node: &Node) -> std::result::Result<NodeEval, SignalCompileError
                     "mid" => ctx.audio_state.amplitude.as_ref().map(|a| a.mid),
                     "high" => ctx.audio_state.amplitude.as_ref().map(|a| a.high),
                     "bpm" => ctx.audio_state.bpm.as_ref().map(|b| b.bpm / 120.0),
-                    "spectrum" => ctx
-                        .audio_state
-                        .spectrum
-                        .as_ref()
-                        .and_then(|s| s.spectrum.get(index).copied()),
+                    "spectrum" => ctx.audio_state.spectrum.as_ref().and_then(|s| {
+                        s.bands
+                            .get(index)
+                            .copied()
+                            .or_else(|| s.spectrum.get(index).copied())
+                    }),
                     _ => ctx.audio_state.amplitude.as_ref().map(|a| a.rms),
                 }
                 .unwrap_or(0.0);

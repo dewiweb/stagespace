@@ -7,7 +7,7 @@ const AUDIO_DEVICE_STORAGE_KEY = 'stagespace-audio-device';
 export interface AudioState {
   bpm: { bpm: number; confidence: number; last_beat_time: number } | null;
   amplitude: { rms: number; bass: number; mid: number; high: number } | null;
-  spectrum: { spectrum: number[]; fft_size: number } | null;
+  spectrum: { spectrum: number[]; fft_size: number; sample_rate?: number; bands?: number[] } | null;
 }
 
 export interface AudioSlice {

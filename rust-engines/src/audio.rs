@@ -31,6 +31,14 @@ pub struct AmplitudeData {
 pub struct SpectrumData {
     pub spectrum: Vec<f64>,
     pub fft_size: usize,
+    /// Sample rate de capture — indispensable pour interpréter les bins FFT
+    /// en Hertz côté visualisation/analyse.
+    #[serde(default)]
+    pub sample_rate: f64,
+    /// 8 bandes d'analyse logarithmiques déjà normalisées 0..1 — utilisées
+    /// par les modulateurs `SpectrumBand` et l'engine AudioSpectrum.
+    #[serde(default)]
+    pub bands: Vec<f64>,
 }
 
 /// État audio
