@@ -217,6 +217,13 @@ changement architectural.
 
 **0.8.0 est fonctionnellement complète** — restent la version/release metadata et la vérification complète avant tag.
 
+**0.8.1 (hotfix, 29 nov.)** — correctifs post-release validés au bridge réel :
+- `a1cb6fa` modulation préservée lors des edits playback/transform (`update_animation_state` ne clear plus le graphe live absent de la projection frontend)
+- `9250b4b` Settings accepte les ranges de track IDs documentées (`1-8`)
+- `6d78ecf`+`e905d2e` analyse audio musicalement exploitable : bandes bass/mid/high en Hertz, RMS perceptuel dB, FFT adaptative, spectromètre de bandes log lissé
+- `702a702` artefacts spectromètre supprimés (résolution BF, pente de bruit HF)
+- `7c0a914` détection BPM réécrite : flux spectral + autocorrélation + gestion octave, verrouillage stable
+
 **0.9.0 « documentation structurée »** — A4.2+A4.3+A4.4 : le livre
 complet en ligne et in-app, cas d'usage.
 
