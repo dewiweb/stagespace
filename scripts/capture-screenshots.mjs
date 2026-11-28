@@ -15,6 +15,7 @@ const W = 1200, H = 800;
 const filter = process.argv[2] ? new RegExp(process.argv[2]) : null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const want = (name) => !filter || filter.test(name);
+const wantAny = (...names) => names.some(want);
 
 // ─── OSC minimal (show/load + positions pour les poses) ───
 const oscStr = (s) => {
@@ -45,20 +46,7 @@ async function main() {
   const page = await browser.newPage();
   await page.setViewport({ width: W, height: H, deviceScaleFactor: 1 });
   await page.evaluateOnNewDocument(() => {
-    try {
-      localStorage.setItem('stagespace-welcomed', '1');
-      localStorage.setItem('stagespace-signal-graph-v1', JSON.stringify({
-        nodes: [
-          { id: 'doc-lfo', type: 'custom', position: { x: 80, y: 180 }, data: { label: 'SignalLfo', type: 'SignalLfo', params: { waveform: 'sine', frequency: 0.2, amplitude: 1, center: 0, phase: 0 } } },
-          { id: 'doc-map', type: 'custom', position: { x: 330, y: 180 }, data: { label: 'SignalMap', type: 'SignalMap', params: { in_min: -1, in_max: 1, out_min: -8, out_max: 8, clamp: true } } },
-          { id: 'doc-out', type: 'custom', position: { x: 580, y: 180 }, data: { label: 'SignalOut', type: 'SignalOut', params: { target: 'yaw', amount: 0.6 } } },
-        ],
-        edges: [
-          { id: 'doc-e1', source: 'doc-lfo', target: 'doc-map', sourceHandle: 'out', targetHandle: 'signal' },
-          { id: 'doc-e2', source: 'doc-map', target: 'doc-out', sourceHandle: 'out', targetHandle: 'signal' },
-        ],
-      }));
-    } catch {}
+    try { localStorage.setItem('stagespace-welcomed', '1'); } catch {}
   });
 
   const go = async (url) => {
@@ -148,7 +136,7 @@ async function main() {
   }
 
   // ════ JEU — LIVE ════
-  if (want('14-jeu|16-gesture|17-attention|18-dryrun')) {
+  if (wantAny('14-jeu', '16-gesture', '17-attention', '18-dryrun')) {
     // vrai clic souris CDP (isTrusted) en haut du corps du premier pad —
     // la strip de nom en bas = sélection, le corps = transport.
     const padBox = await page.evaluate(() => {
@@ -191,7 +179,7 @@ async function main() {
   await invoke('deactivate_all_moves', {}).catch(() => {});
 
   // ════ CONDUITE ════
-  if (want('11-conduite|15-conduite')) {
+  if (wantAny('11-conduite', '15-conduite')) {
     await nav('Conduite');
     await sleep(900);
   }
@@ -211,7 +199,7 @@ async function main() {
   }
 
   // ════ ATELIER ════
-  if (want('02-atelier|12-atelier|03-edit|05-node|11-spatial')) {
+  if (wantAny('02-atelier', '12-atelier', '03-edit', '05-node', '11-spatial')) {
     await nav('Atelier');
     await sleep(1000);
   }
@@ -225,7 +213,7 @@ async function main() {
   }
 
   // ════ ATELIER — édition d'un move (node editor) ════
-  if (want('05-node-editor|03-edit|23-modulation')) {
+  if (wantAny('05-node-editor', '03-edit')) {
     // clic sur la row du premier move = selectSlotForEditing
     await page.evaluate(() => {
       const cells = [...document.querySelectorAll('td, div')].filter((d) =>
@@ -349,6 +337,22 @@ async function main() {
   }
 
   if (want('23-modulation')) {
+    const snapRes = await invoke('get_show_snapshot', {}).catch(() => null);
+    const snap = snapRes?.ok;
+    if (snap) {
+      snap.signalGraph = {
+        nodes: [
+          { id: 'doc-lfo', type: 'custom', position: { x: 80, y: 180 }, data: { label: 'SignalLfo', type: 'SignalLfo', params: { waveform: 'sine', frequency: 0.2, amplitude: 1, center: 0, phase: 0 } } },
+          { id: 'doc-map', type: 'custom', position: { x: 330, y: 180 }, data: { label: 'SignalMap', type: 'SignalMap', params: { in_min: -1, in_max: 1, out_min: -8, out_max: 8, clamp: true } } },
+          { id: 'doc-out', type: 'custom', position: { x: 580, y: 180 }, data: { label: 'SignalOut', type: 'SignalOut', params: { target: 'yaw', amount: 0.6 } } },
+        ],
+        edges: [
+          { id: 'doc-e1', source: 'doc-lfo', target: 'doc-map', sourceHandle: 'out', targetHandle: 'signal' },
+          { id: 'doc-e2', source: 'doc-map', target: 'doc-out', sourceHandle: 'out', targetHandle: 'signal' },
+        ],
+      };
+      await invoke('set_show_snapshot', { clientId: 'capture-docs', envelope: snap }).catch(() => {});
+    }
     await go(BRIDGE);
     await nav('Atelier');
     await sleep(800);
@@ -357,7 +361,11 @@ async function main() {
     await clickAt(/^modulation$/i, 0);
     await sleep(500);
     await clickAt(/^global$/i, 0);
-    await sleep(1000);
+    for (let i = 0; i < 20; i++) {
+      await sleep(300);
+      if (await page.evaluate(() => document.body.innerText.includes('SignalLfo'))) break;
+    }
+    await sleep(500);
     await page.evaluate(() => {
       document.querySelectorAll('.animate-fadein').forEach((el) => el.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     });
