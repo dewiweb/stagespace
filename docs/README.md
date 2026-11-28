@@ -12,7 +12,7 @@ banner; the table below summarizes it.
 | `console-integration.md` | Driving STAGESPACE from an FOH console via OSC show control | Current |
 | `conduites/` | Four reference show files (A–D) with `.hfg` sources in `examples/` | Current |
 | `screenshots/` | Real app captures referenced by the manual — regenerate with `node ../scripts/capture-screenshots.mjs` from the repo root while the dev bridge runs (`cargo test --test dev_bridge -- --ignored` in `tauri-app/src-tauri`); pass a regex such as `23-modulation` to refresh one capture | Current |
-| `book/` | mdBook skeleton for the online manual — build with `../scripts/build-docs.sh` | Skeleton (0.8.0) — content restructuring is 0.9.0 scope |
+| `book/` | mdBook skeleton + generator decision for the online manual — build with `../scripts/build-docs.sh` (requires mdBook 0.5.4) | Skeleton (0.8.0) — content restructuring is 0.9.0 scope |
 
 ## For developers
 

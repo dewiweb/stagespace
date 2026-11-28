@@ -26,7 +26,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
       - name: Install mdBook
-        run: cargo install mdbook --locked
+        run: cargo install mdbook --locked --version 0.5.4
       - name: Build documentation book
         run: bash scripts/build-docs.sh
       - name: Upload Pages artifact
