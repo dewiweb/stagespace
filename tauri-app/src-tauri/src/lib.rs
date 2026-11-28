@@ -67,6 +67,38 @@ use commands::score::{
 };
 use commands::state::lock_or_recover;
 
+fn compact_f64(v: f64) -> String {
+    let mut s = format!("{v:.2}");
+    while s.contains('.') && s.ends_with('0') {
+        s.pop();
+    }
+    if s.ends_with('.') {
+        s.pop();
+    }
+    if s == "-0" {
+        "0".to_string()
+    } else {
+        s
+    }
+}
+
+fn show_command_log_label(cmd: &stagespace_engines::osc_receiver::ShowCommand) -> String {
+    use stagespace_engines::osc_receiver::ShowCommand as C;
+    match cmd {
+        C::Spatial(k) => format!("Spatial({})", compact_f64(*k)),
+        C::Gesture(name, strength) => format!("Gesture({name}, {})", compact_f64(*strength)),
+        C::Macro(name, v) => format!("Macro({name}, {})", compact_f64(*v)),
+        C::Throw(obj, x, y, z) => format!(
+            "Throw({obj}, {}, {}, {})",
+            compact_f64(*x),
+            compact_f64(*y),
+            compact_f64(*z)
+        ),
+        C::Timecode(tc) => format!("Timecode({})", compact_f64(*tc)),
+        _ => format!("{cmd:?}"),
+    }
+}
+
 // État global de l'application
 pub struct AppState {
     pub audio_state: Arc<Mutex<AudioState>>,
@@ -412,7 +444,7 @@ pub fn setup_backend_runtime<R: tauri::Runtime>(
                 let _ = app_handle.emit(
                     "show-log",
                     serde_json::json!({
-                        "label": format!("{cmd:?} {addr}"),
+                        "label": format!("{} {addr}", show_command_log_label(&cmd)),
                     }),
                 );
                 let _ = app_handle.emit(

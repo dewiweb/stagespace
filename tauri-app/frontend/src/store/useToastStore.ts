@@ -7,6 +7,7 @@ export interface Toast {
   type: ToastType;
   message: string;
   timeout: number; // ms, 0 = sticky
+  count: number;
 }
 
 interface ToastStore {
@@ -31,11 +32,17 @@ export const useToastStore = create<ToastStore>((set, get) => ({
       type = 'warning';
     }
     const id = `toast-${++counter}`;
-    const toast: Toast = { id, type, message, timeout };
+    const toast: Toast = { id, type, message, timeout, count: 1 };
     set((s) => {
       // Dédup : un toast identique déjà affiché n'est pas ré-empilé (un flap
       // qui répète la même erreur ne doit pas remplir l'écran).
-      if (s.toasts.some((t) => t.message === message)) return s;
+      if (s.toasts.some((t) => t.message === message)) {
+        return {
+          toasts: s.toasts.map((t) =>
+            t.message === message ? { ...t, count: t.count + 1 } : t,
+          ),
+        };
+      }
       const newToasts = [...s.toasts, toast];
       // Les sticky (timeout=0) ne sont JAMAIS évincés par du bruit ordinaire —
       // ce sont les alertes critiques (storage full, panic partiel, thread

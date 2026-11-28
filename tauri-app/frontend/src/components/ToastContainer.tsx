@@ -39,19 +39,7 @@ export default function ToastContainer() {
 
   if (toasts.length === 0) return null;
 
-  // Dedup — une rafale de toasts identiques (spam OSC, erreurs répétées)
-  // s'effondre en une entrée ×N au lieu d'une pile qui recouvre la
-  // télémétrie exactement quand il y a le plus à signaler (audit U4).
-  const grouped: { toast: Toast; count: number }[] = [];
-  for (const t of toasts) {
-    const last = grouped[grouped.length - 1];
-    if (last && last.toast.type === t.type && last.toast.message === t.message) {
-      last.count += 1;
-      last.toast = t; // id le plus récent — dismiss purge le groupe
-    } else {
-      grouped.push({ toast: t, count: 1 });
-    }
-  }
+  const grouped = toasts.map((toast) => ({ toast, count: toast.count }));
   // Cap visible — les plus anciens s'effondrent en « +N » plutôt que de
   // monter la pile jusqu'au centre de l'écran.
   const MAX_VISIBLE = 3;

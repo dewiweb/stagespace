@@ -28,9 +28,16 @@ export const ConduiteView: React.FC<{
   // Auto-scroll du log — seulement si l'opérateur est déjà près du bas :
   // remonter lire l'historique ne doit pas être arraché par le TC roulant.
   const logRef = React.useRef<HTMLDivElement>(null);
+  const logInitiallyBottomed = React.useRef(false);
   React.useEffect(() => {
     const el = logRef.current;
-    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 60) {
+    if (!el) return;
+    if (!logInitiallyBottomed.current && (st?.showLog.length ?? 0) > 0) {
+      el.scrollTop = el.scrollHeight;
+      logInitiallyBottomed.current = true;
+      return;
+    }
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 60) {
       el.scrollTop = el.scrollHeight;
     }
   }, [st?.showLog]);

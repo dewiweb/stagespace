@@ -48,6 +48,7 @@ export const PerformView: React.FC = () => {
   const isRecalling = useCuelistStore((s) => s.isRecalling);
   const cues = useCuelistStore((s) => s.cues);
   const currentCueIndex = useCuelistStore((s) => s.currentCueIndex);
+  const armedCueId = useCuelistStore((s) => s.armedCueId);
   const lastTimecode = useCuelistStore((s) => s.lastTimecode);
   const lastTimecodeAt = useCuelistStore((s) => s.lastTimecodeAt);
   const tcChaseEnabled = useCuelistStore((s) => s.tcChaseEnabled);
@@ -104,7 +105,10 @@ export const PerformView: React.FC = () => {
 
   // Conduite : cue courante + suivante (affichage console dans la top bar).
   const curCue = currentCueIndex >= 0 ? cues[currentCueIndex] : null;
-  const nextCue = currentCueIndex + 1 < cues.length ? cues[currentCueIndex + 1] : null;
+  const sequentialNextCue = currentCueIndex + 1 < cues.length ? cues[currentCueIndex + 1] : null;
+  const armedCue = armedCueId ? cues.find((c) => c.id === armedCueId) : undefined;
+  const nextCue = armedCue ?? sequentialNextCue;
+  const nextCueIndex = nextCue ? cues.findIndex((c) => c.id === nextCue.id) : -1;
   // Timecode : HH:MM:SS:FF au fps configuré, "lost" si silence >1s.
   const tcActive = lastTimecode != null && Date.now() - lastTimecodeAt < 1000;
   const tc = lastTimecode == null ? 'TC —' : tcStr(lastTimecode, tcFps);
@@ -248,7 +252,7 @@ export const PerformView: React.FC = () => {
               <span className="text-gray-500 uppercase">Cue </span>
               <span className="text-stagespace-conduite font-semibold truncate">{cueLabel(curCue, currentCueIndex)}</span>
               <span className="text-gray-500 mx-1">→</span>
-              <span className="text-gray-400 truncate">{nextCue ? cueLabel(nextCue, currentCueIndex + 1) : '—'}</span>
+              <span className="text-gray-400 truncate">{nextCue ? cueLabel(nextCue, nextCueIndex) : '—'}</span>
             </span>
           )}
           <ScoreProgress />
