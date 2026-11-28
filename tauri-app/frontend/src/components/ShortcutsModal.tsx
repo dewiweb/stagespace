@@ -10,6 +10,8 @@ const SHORTCUTS: { keys: string; action: string }[] = [
   { keys: 'Shift+Enter', action: 'RECALL next cue — kills all moves, respawns the snapshot' },
   { keys: 'Backspace', action: 'Recall previous cue' },
   { keys: 'Esc', action: 'PANIC — stop all moves, send origin positions' },
+  { keys: 'T', action: 'Toggle trajectories in the viewers' },
+  { keys: 'I', action: 'Toggle idle objects visibility in the viewers' },
   { keys: 'Ctrl+S', action: 'Save show (.hfg) — works while typing' },
   { keys: 'Ctrl+O', action: 'Load show (.hfg) — works while typing' },
   { keys: 'Ctrl+Z', action: 'Undo graph edit' },

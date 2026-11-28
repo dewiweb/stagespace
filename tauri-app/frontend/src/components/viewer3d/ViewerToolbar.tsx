@@ -1,4 +1,5 @@
 import React from 'react';
+import { ViewToggles } from './ViewToggles';
 import { useGraphStore } from '../../store/useGraphStore';
 import { DrawMenuBar } from './DrawToolbar';
 import { GlobalTransformSurface } from '../show/GlobalTransformSurface';
@@ -61,6 +62,11 @@ export const ViewerToolbar: React.FC<ViewerToolbarProps> = ({ isPlaying }) => {
               {v[0].toUpperCase() + v.slice(1)}
             </button>
           ))}
+        </div>
+        {/* A3.1 — toggles visibilité dans la famille vue : T/I au clavier,
+            même état que le menu View. */}
+        <div className={tbGroup}>
+          <ViewToggles />
         </div>
         <span className={tbSep} />
         {drawMode && <DrawMenuBar />}

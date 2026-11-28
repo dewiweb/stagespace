@@ -9,6 +9,8 @@ import { usePoseStore } from '../../store/usePoseStore';
 import { poseGhostEntries } from '../../utils/poseGhosts';
 import { doThrow, doClearPosition } from '../../utils/liveActions';
 import ContextMenu from '../ui/ContextMenu';
+import { ViewToggles } from '../viewer3d/ViewToggles';
+import { buildViewMenuItems } from '../../utils/viewMenuItems';
 import { buildObjectMenuItems } from '../../utils/objectMenuItems';
 import { sourceHex, SOURCE_LABEL, SOURCE_HEX } from '../../utils/sourceColors';
 import { VIZ, UI_HEX } from '../../utils/uiColors';
@@ -125,6 +127,7 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
   const setSelectedObj = useGraphStore((s) => s.setSelectedObjIndex);
   // Menu clic-droit sur un objet — Release/Park/Copy/Paste position.
   const [objMenu, setObjMenu] = React.useState<{ x: number; y: number; obj: number } | null>(null);
+  const [viewMenu, setViewMenu] = React.useState<{ x: number; y: number } | null>(null);
   const zones = useGraphStore((s) => s.zones);
   const graphZones = useGraphStore((s) => s.graphZones);
   // Vue projetée — top/front/side, choisie via le sélecteur dans le
@@ -187,7 +190,12 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
           const d = Math.hypot(px - vx, py - vy);
           if (d < bd) { bd = d; best = Number(id); }
         }
-        setSelectedObj(best >= 0 ? best : null);
+        if (best >= 0) setSelectedObj(best);
+        else {
+          // A3.2 — clic-droit loin de tout objet : options de vue
+          // (trajectoires/idle), même liste partagée que le 3D.
+          setViewMenu({ x: e.clientX, y: e.clientY });
+        }
       }}
       onPointerMove={(e) => {
         const drag = throwDrag.current;
@@ -460,6 +468,11 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
         </marker>
       </defs>
     </svg>
+    {/* A3.1 — toggles visibilité en overlay (coin haut-droit), même
+        composant que la toolbar 3D — un seul geste à apprendre. */}
+    <div className="absolute top-1 right-1 flex gap-0.5 z-overlay">
+      <ViewToggles compact />
+    </div>
     </div>
     {/* Menu clic-droit objet — Release/Park/Copy/Paste position */}
     {objMenu && (
@@ -473,6 +486,15 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
           objectStates[objMenu.obj] ?? 'track',
           emittedPositions[objMenu.obj],
         )}
+      />
+    )}
+    {viewMenu && (
+      <ContextMenu
+        x={viewMenu.x}
+        y={viewMenu.y}
+        header="View"
+        onClose={() => setViewMenu(null)}
+        items={buildViewMenuItems()}
       />
     )}
     {/* Inspect de l'objet sélectionné — composant partagé avec le 3D */}

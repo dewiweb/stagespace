@@ -27,6 +27,7 @@ import { useZoneGestures } from '../../hooks/useZoneGestures';
 import { useSceneGestures } from '../../hooks/useSceneGestures';
 import { SceneInteractionLayers } from './SceneInteractionLayers';
 import ContextMenu from '../ui/ContextMenu';
+import { buildViewMenuItems } from '../../utils/viewMenuItems';
 import { buildObjectMenuItems } from '../../utils/objectMenuItems';
 
 interface Scene3DProps {
@@ -161,12 +162,14 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
   // Menu clic-droit objet — état lu via getState() à l'ouverture (pas de
   // subscription 30Hz à emittedPositions ici).
   const [objMenu, setObjMenu] = useState<{ x: number; y: number; obj: number } | null>(null);
+  const objMenuAt = React.useRef(0);
+  const [viewMenu, setViewMenu] = React.useState<{ x: number; y: number } | null>(null);
   const { handleScenePointerDown, handleScenePointerUp, handleAssignDown } =
     useSceneGestures({
       pickObjectIndexAt,
       // Clic-droit tap sur un objet → menu (Release/Park/Copy/Paste) —
       // instantané reste Ctrl+clic, géré dans le hook.
-      onObjectContextMenu: (obj, x, y) => setObjMenu({ x, y, obj }),
+      onObjectContextMenu: (obj, x, y) => { objMenuAt.current = Date.now(); setObjMenu({ x, y, obj }); },
     });
 
   // Resize observer — merge du handle resize en un seul effect
@@ -259,6 +262,16 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
       <div
         ref={containerRef}
         style={{ flex: 1, overflow: 'hidden', position: 'relative' }}
+        onContextMenu={(e) => {
+          // A3.2 — clic-droit sur le vide : options de vue (traj/idle).
+          // Le raycast objet (onObjectContextMenu) se déclenche en amont
+          // sur le même événement — si un objet a été touché, SON menu
+          // a la priorité et celui-ci ne s'ouvre pas.
+          e.preventDefault();
+          if (Date.now() - objMenuAt.current > 150) {
+            setViewMenu({ x: e.clientX, y: e.clientY });
+          }
+        }}
         onPointerDown={handleScenePointerDown}
         onPointerUp={handleScenePointerUp}
         onPointerMove={(e) => {
@@ -365,6 +378,15 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
           />
         );
       })()}
+      {viewMenu && (
+        <ContextMenu
+          x={viewMenu.x}
+          y={viewMenu.y}
+          header="View"
+          onClose={() => setViewMenu(null)}
+          items={buildViewMenuItems()}
+        />
+      )}
       {/* État vide — aucun move actif, aucun slot en édition : le canvas
           communique la prochaine action au lieu d'afficher une plaine vide.
           pointer-events-none : l'orbit reste utilisable. */}

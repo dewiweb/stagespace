@@ -88,9 +88,9 @@ par-viewer) sauf retour d'usage contraire.
 
 | # | Item | Taille |
 |---|------|--------|
-| A3.1 | Icônes toggle overlay dans le radar et le viewer 3D (même famille que top/front/side) | S |
-| A3.2 | Clic-droit sur canvas viewers → options de vue | S |
-| A3.3 | Raccourcis clavier (`T`/`I` candidats — vérifier conflits live) | S |
+| ~~A3.1~~ | ~~Icônes toggle overlay~~ — **traité** (lot 4, 28 nov.) : composant `ViewToggles` partagé — toolbar 3D (famille vue) + overlay coin radar | ~~S~~ |
+| ~~A3.2~~ | ~~Clic-droit canvas~~ — **traité** : `buildViewMenuItems` partagé — clic-droit loin de tout objet (radar) ou sans hit raycast (3D) → menu Trajectories/Idle | ~~S~~ |
+| ~~A3.3~~ | ~~Raccourcis `T`/`I`~~ — **traité** : T = trajectoires, I = idle (aucun conflit — ni ctrl ni shift, inactifs en saisie), cheatsheet sync | ~~S~~ |
 
 ## A4 — Infrastructure documentaire
 
@@ -203,7 +203,7 @@ pose est un composant de sélection visuelle déjà disponible.
 
 **0.8.0 « ergonomie & vérité »** — le lot cohérent UX+doc, faisable sans
 changement architectural :
-- ~~A5.1+A5.2~~ transform (lot 2) · ~~A6.1+A6.2+A6.3~~ track IDs (lot 3) — **traités**, 28 nov.
+- ~~A5.1+A5.2~~ transform (lot 2) · ~~A6~~ track IDs (lot 3) · ~~A3~~ toggles viewers (lot 4) — **traités**, 28 nov.
 - A3.1+A3.2+A3.3 toggles viewers
 - A2.2+A2.3+A2.4 accès modulation (~~prérequis A2.1~~ **validé** le 28 nov. —
   le cœur fonctionne, le problème est l'invisibilité du scope)
