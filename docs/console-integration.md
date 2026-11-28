@@ -6,6 +6,10 @@ laptop is only for soundcheck and monitoring.
 
 ## Commands (`/stagespace/*`, UDP to `oscInPort`, default 8001)
 
+The table below covers the console-driving essentials — the **complete**
+namespace (poses, gestures, macros, timecode, feedback…) lives in the
+[OSC API reference](osc-api.md).
+
 | Message | Effect |
 |---------|-------|
 | `/stagespace/go` | setlist GO (= Enter) |
