@@ -19,6 +19,7 @@ const PUSH_DEBOUNCE_MS = 800;
 let initialized = false;
 let pushTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingPull = false;
+let initialPullDone = false;
 
 async function pushNow() {
   if (isApplying()) return;
@@ -36,6 +37,11 @@ async function pushNow() {
 }
 
 function schedulePush() {
+  // Bootstrap : tant que le pull initial n'est pas terminé, cette page ne
+  // connaît pas encore l'état hôte. Laisser partir un push ici écrase le
+  // snapshot autoritaire avec le localStorage vide/stale de la page fraîche
+  // (race constatée au reload des captures : signalGraph hôte remplacé par []).
+  if (!initialPullDone) return;
   // Les set() de l'apply déclenchent les subscriptions — repousser le
   // contenu qu'on vient de recevoir créerait un ping-pong entre clients.
   if (isApplying()) return;
@@ -67,7 +73,14 @@ async function pullNow() {
     return;
   }
   pendingPull = false;
-  await s.pullShowFromHost({ quiet: true });
+  const ok = await s.pullShowFromHost({ quiet: true });
+  initialPullDone = ok;
+  if (!ok && !pullRetryTimer) {
+    pullRetryTimer = setTimeout(() => {
+      pullRetryTimer = null;
+      void pullNow();
+    }, PULL_RETRY_MS);
+  }
 }
 
 /// Champs "contenu de show" — un changement de l'un d'eux mérite un push.

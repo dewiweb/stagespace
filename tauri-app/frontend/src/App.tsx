@@ -214,12 +214,10 @@ function AppMain() {
   }, []);
 
   // Show sync : le backend relaie l'enveloppe entre UIs — push débouncé
-  // sur mutation locale, apply sur event d'un pair. Plus l'initial pull
-  // : un store sans slots = client neuf (remote, nouveau navigateur).
+  // sur mutation locale, apply sur event d'un pair, pull initial centralisé
+  // dans initShowSync (avec garde anti-écrasement pendant le bootstrap).
   React.useEffect(() => {
     void initShowSync();
-    const s = useGraphStore.getState();
-    if (s.moveSlots.length === 0) void s.pullShowFromHost({ quiet: true });
   }, []);
 
   // ── Resize des panneaux gauche et droit ──

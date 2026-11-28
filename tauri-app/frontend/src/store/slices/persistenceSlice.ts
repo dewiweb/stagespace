@@ -47,7 +47,7 @@ export interface PersistenceSlice {
   loadShowEnvelope: (envelope: ShowFileEnvelope, opts?: { skipSnapshotPush?: boolean }) => Promise<void>;
   /// Récupère le snapshot du show hébergé par le backend (remote UI) —
   /// `quiet` pour l'auto-pull au boot (pas de toast "rien à récupérer").
-  pullShowFromHost: (opts?: { quiet?: boolean }) => Promise<void>;
+  pullShowFromHost: (opts?: { quiet?: boolean }) => Promise<boolean>;
 }
 
 // Le slice accède aux autres slices via get() — type étendu du store
@@ -720,21 +720,21 @@ export const createPersistenceSlice: StateCreator<PersistenceStore, [], [], Pers
     const active = await invoke<unknown[]>('list_active_moves').catch(() => get().movements);
     if (active.length > 0) {
       if (!opts?.quiet) toast.warning('Cannot sync show during playback — stop all moves first.');
-      return;
+      return false;
     }
     try {
       const snap = await invoke<ShowFileEnvelope | null>('get_show_snapshot');
       if (!snap) {
         if (!opts?.quiet) toast.info('No show on host yet — save or load one first.');
-        return;
+        return true;
       }
       const snapJson = envelopeComparable(snap);
-      if (isDuplicateSyncContent(snapJson)) return; // déjà à jour
+      if (isDuplicateSyncContent(snapJson)) return true; // déjà à jour
       // Contenu identique au nôtre → pas d'apply (évite mutations + echo).
       const local = envelopeComparable(await buildShowEnvelope(get()));
       if (local === snapJson) {
         markApplied(snapJson);
-        return;
+        return true;
       }
       beginApply();
       try {
@@ -744,9 +744,11 @@ export const createPersistenceSlice: StateCreator<PersistenceStore, [], [], Pers
       } finally {
         endApply();
       }
+      return true;
     } catch (e) {
       console.error('[pullShowFromHost]', e);
       if (!opts?.quiet) toast.error(`Show sync failed: ${e}`);
+      return false;
     }
   },
 });
