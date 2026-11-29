@@ -113,6 +113,8 @@ win over what the score writes — automation never fights a hand.
 
 ## Recording — the sequencer listens too
 
+![The recorder round-trip — improvisation becomes editable score](../diagrams/recorder-roundtrip.svg)
+
 `record` (Rec tab, or `/stagespace/rehearsal`) captures live busking —
 slot plays, GOs, solos, gestures, drags, macros — as timestamped typed
 references. On `stop`, the take is **materialized as clips and curves**

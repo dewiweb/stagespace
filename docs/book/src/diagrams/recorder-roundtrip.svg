@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 330" font-family="system-ui, sans-serif">
+  <rect width="720" height="330" rx="10" fill="#16181d"/>
+  <text x="30" y="34" fill="#8a8f9a" font-size="13" letter-spacing="2">THE RECORDER ROUND-TRIP — improvisation becomes the score</text>
+
+  <!-- box: live busking -->
+  <rect x="40" y="70" width="180" height="80" rx="8" fill="#1d2330" stroke="#4fc3f7" stroke-width="1.5"/>
+  <text x="130" y="94" fill="#4fc3f7" font-size="13" font-weight="bold" text-anchor="middle">LIVE BUSKING</text>
+  <text x="130" y="112" fill="#8a8f9a" font-size="10.5" text-anchor="middle">slots · cues · gestures</text>
+  <text x="130" y="126" fill="#8a8f9a" font-size="10.5" text-anchor="middle">positions · macros</text>
+
+  <!-- box: recording -->
+  <rect x="290" y="70" width="180" height="80" rx="8" fill="#2a2230" stroke="#ff7b72" stroke-width="1.5"/>
+  <text x="380" y="94" fill="#ff7b72" font-size="13" font-weight="bold" text-anchor="middle">● REC</text>
+  <text x="380" y="112" fill="#8a8f9a" font-size="10.5" text-anchor="middle">timestamped references —</text>
+  <text x="380" y="126" fill="#8a8f9a" font-size="10.5" text-anchor="middle">never snapshots</text>
+
+  <!-- box: score -->
+  <rect x="290" y="210" width="180" height="80" rx="8" fill="#1a2a22" stroke="#7ee787" stroke-width="1.5"/>
+  <text x="380" y="234" fill="#7ee787" font-size="13" font-weight="bold" text-anchor="middle">SCORE TIMELINE</text>
+  <text x="380" y="252" fill="#8a8f9a" font-size="10.5" text-anchor="middle">clips + editable keyframed</text>
+  <text x="380" y="266" fill="#8a8f9a" font-size="10.5" text-anchor="middle">curves — saved in the .hfg</text>
+
+  <!-- box: playback -->
+  <rect x="40" y="210" width="180" height="80" rx="8" fill="#24231a" stroke="#ffb454" stroke-width="1.5"/>
+  <text x="130" y="234" fill="#ffb454" font-size="13" font-weight="bold" text-anchor="middle">TRANSPORT ▶</text>
+  <text x="130" y="252" fill="#8a8f9a" font-size="10.5" text-anchor="middle">backend clock executes —</text>
+  <text x="130" y="266" fill="#8a8f9a" font-size="10.5" text-anchor="middle">the written show drives live</text>
+
+  <!-- arrows clockwise -->
+  <line x1="220" y1="110" x2="284" y2="110" stroke="#3a3f4c" stroke-width="2"/>
+  <polygon points="290,110 280,105 280,115" fill="#3a3f4c"/>
+  <line x1="380" y1="150" x2="380" y2="204" stroke="#3a3f4c" stroke-width="2"/>
+  <polygon points="380,210 375,200 385,200" fill="#3a3f4c"/>
+  <line x1="290" y1="250" x2="226" y2="250" stroke="#3a3f4c" stroke-width="2"/>
+  <polygon points="220,250 230,245 230,255" fill="#3a3f4c"/>
+  <line x1="130" y1="210" x2="130" y2="156" stroke="#3a3f4c" stroke-width="2"/>
+  <polygon points="130,150 125,160 135,160" fill="#3a3f4c"/>
+  <text x="243" y="100" fill="#5a6070" font-size="10">record</text>
+  <text x="392" y="184" fill="#5a6070" font-size="10">stop = materialize</text>
+  <text x="240" y="240" fill="#5a6070" font-size="10">play</text>
+  <text x="140" y="184" fill="#5a6070" font-size="10">overrides stay live</text>
+
+  <!-- side annotations -->
+  <rect x="510" y="70" width="180" height="220" rx="8" fill="#191d24" stroke="#3a3f4c" stroke-width="1"/>
+  <text x="526" y="96" fill="#8a8f9a" font-size="11" font-weight="bold">the killer detail</text>
+  <text x="526" y="122" fill="#d5d9e0" font-size="10.5">a recorded drag becomes</text>
+  <text x="526" y="138" fill="#d5d9e0" font-size="10.5">a <tspan fill="#7ee787">keyframed curve</tspan> —</text>
+  <text x="526" y="154" fill="#d5d9e0" font-size="10.5">editable point by point,</text>
+  <text x="526" y="170" fill="#d5d9e0" font-size="10.5">not a frozen clip.</text>
+  <line x1="526" y1="186" x2="674" y2="186" stroke="#3a3f4c" stroke-width="1"/>
+  <text x="526" y="208" fill="#8a8f9a" font-size="10.5">exits the loop:</text>
+  <text x="526" y="228" fill="#d5d9e0" font-size="10.5">· flatten cue → snapshot</text>
+  <text x="526" y="244" fill="#d5d9e0" font-size="10.5">  at the cursor into a cue</text>
+  <text x="526" y="264" fill="#d5d9e0" font-size="10.5">· live gestures always win</text>
+  <text x="526" y="280" fill="#d5d9e0" font-size="10.5">  over the playing score</text>
+</svg>

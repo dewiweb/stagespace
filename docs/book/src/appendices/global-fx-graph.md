@@ -11,4 +11,6 @@ The *Global FX* graph (node editor tab) produces no trajectory — it
 - Global modulations (ensemble macros) apply after the merge —
   a fader's `macro:scale` acts on all moves simultaneously.
 
+![Two scopes of transform — move-local before the merge, global-world after](../diagrams/transform-scopes.svg)
+
 ![Spatial FX](../screenshots/11-spatial-fx.png)
