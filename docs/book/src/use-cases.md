@@ -11,7 +11,7 @@ every new requirement or fix gets added here.
 snapshot/scene emits an OSC message, STAGESPACE executes the spatial cues
 in chase. The laptop is only for soundcheck and monitoring.
 
-**What's delivered**: `/stagespace/{go,cue/next,prev,recall,panic,stop,park,unpark,arm,disarm,status,timecode}` + `/slot|slot/stop|solo`; ack + `cue/current|next` feedback to the 4 most recent controllers; `docs/console-integration.md`; `examples/conduite-epilogue.*`; optional fade on `cue/recall`; `set_osc_armed` (dry-run) drivable by OSC.
+**What's delivered**: `/stagespace/{go,cue/next,prev,recall,panic,stop,park,unpark,arm,disarm,status,timecode}` + `/slot|slot/stop|solo`; ack + `cue/current|next` feedback to the 4 most recent controllers; [Console integration](console-integration.md); `examples/conduite-epilogue.*`; optional fade on `cue/recall`; `set_osc_armed` (dry-run) drivable by OSC.
 
 **Open limits**
 - Limited state feedback → **delivered**: `/stagespace/nack` (targeted busy/not-found rejection) + **full-screen Conduite** panel in PerformView (big NOW/NEXT, TC, pending, GO/Prev/Next/Panic touch); Companion stays possible for the console itself.

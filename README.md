@@ -272,9 +272,9 @@ sent as separate messages per the profile's capability matrix
 
 - **[docs/README.md](docs/README.md) — full documentation index by profile, with per-doc status**
 - [AGENTS.md](AGENTS.md) — conventions, build commands, CI
-- [docs/user-manual.md](docs/user-manual.md) — operator manual (views, OSC show-control, OSC-IN + learn, live safety, troubleshooting)
-- [docs/console-integration.md](docs/console-integration.md) — driving STAGESPACE from a console/QLab/Companion
-- [docs/use-cases.md](docs/use-cases.md) — field use cases and open limits
+- [User manual — online book](https://dewiweb.github.io/stagespace/) — operator manual, sources in [docs/book/src/](docs/book/src/) (split per chapter: `manual/`, `appendices/`)
+- [docs/book/src/console-integration.md](docs/book/src/console-integration.md) — driving STAGESPACE from a console/QLab/Companion
+- [docs/book/src/use-cases.md](docs/book/src/use-cases.md) — field use cases and open limits
 - [docs/PLUGINS_WASM.md](docs/PLUGINS_WASM.md) — WASM plugin system (.ssx format, ABI, SDK)
 - [docs/dev-bridge.md](docs/dev-bridge.md) — Remote UI / headless bridge (backend over HTTP+SSE)
 - [MANUAL_TESTING.md](MANUAL_TESTING.md) - Manual testing checklist

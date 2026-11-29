@@ -3,14 +3,14 @@
 /// Usage: node scripts/capture-screenshots.mjs [filtre-regex]
 /// Prérequis: dev-bridge lancé sur localhost:4173 — le script est auto-
 /// suffisant : il charge examples/full-feature-show.hfg et capture 3 poses.
-/// Sortie: docs/screenshots/*.png en 1200×800.
+/// Sortie: docs/book/src/screenshots/*.png en 1200×800.
 import { createRequire } from 'node:module';
 import dgram from 'node:dgram';
 const require = createRequire(new URL('../tauri-app/frontend/package.json', import.meta.url));
 const puppeteer = require('puppeteer');
 
 const BRIDGE = 'http://localhost:4173';
-const OUT = new URL('../docs/screenshots/', import.meta.url).pathname;
+const OUT = new URL('../docs/book/src/screenshots/', import.meta.url).pathname;
 const W = 1200, H = 800;
 const filter = process.argv[2] ? new RegExp(process.argv[2]) : null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

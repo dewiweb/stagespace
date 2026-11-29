@@ -1,0 +1,31 @@
+# Spatial gestures & live expression
+
+Direct expression commands — usable from the console or busking:
+
+| Message | Effect |
+|---------|-------|
+| `/stagespace/throw <obj> <vx> <vy> <vz>` | throws object *obj* with a velocity (ballistic — it drifts and comes back) |
+| `/stagespace/spatial <k>` | global spatial compressor: `k<1` tightens the field, `k>1` expands it — live gesture |
+| `/stagespace/attention <obj>` | freezes all other objects — a single one moves (*change blindness*); `/attention/clear` releases |
+| `/stagespace/gesture <name> [strength]` | composed gesture in one command: `explode` · `converge` · `orbit` · `front` — velocity computed per object |
+| `/stagespace/soundcheck [start\|stop\|next\|prev]` | cyclic per-track probe — walks a ping through each track (spatial identification); default `start` |
+| `/stagespace/rehearsal <action>` | Score recorder — alias `/stagespace/record` (see below) |
+
+![Explode gesture](../screenshots/16-gesture-explode.png) ![Attention stasis](../screenshots/17-attention.png)
+
+**Score recorder** (`/stagespace/rehearsal <action>`, UI in the **Rec**
+tab of the atelier SHOW column) — busking capture:
+
+- `record` — starts capturing the live actions (slots, cues, gestures,
+  positions, macros) as timestamped references
+- `stop` — closes the take and **materializes it as clips/curves of the
+  Score timeline** (appended at the end of the partition, editable —
+  saved in the `.hfg`); outside a recording, `stop` stops the score
+- `play` — plays the partition (Score transport)
+- `clear` — empties the partition
+
+**Pos-tape** (same Rec panel, *Tape* row — UI-only, no OSC command) —
+raw position stream for a remote rehearsal or a renderer-side bounce:
+`rec` captures the positions actually emitted @30 Hz, `play` replays the
+tape at real pace (injected into the merge), `↓ export` writes a
+`.sstape.json`, `↑ import` replays a tape file.

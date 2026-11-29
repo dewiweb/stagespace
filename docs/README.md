@@ -7,12 +7,9 @@ banner; the table below summarizes it.
 
 | Doc | Contents | Status |
 |---|---|---|
-| `user-manual.md` | Complete guide: surfaces (Atelier/Conduite/Jeu), cues, OSC, spatial FX, node reference | Current — mirrored to the wiki User-Manual page |
-| `use-cases.md` | Two field-validated conduites + open limits | Living document |
-| `console-integration.md` | Driving STAGESPACE from an FOH console via OSC show control | Current |
+| `book/` | **The user documentation** — mdBook published to GitHub Pages ([dewiweb.github.io/stagespace](https://dewiweb.github.io/stagespace/)) on every push. All sources are canonical in `book/src/`: `manual/` (§1–13 split per chapter), `appendices/` (A–I), `use-cases.md`, `console-integration.md`, `osc-api.md`, `screenshots/`. Build locally with `../scripts/build-docs.sh` (requires mdBook 0.5.4) | Current — restructured 0.9.0 |
+| `book/src/screenshots/` | Real app captures referenced by the manual — regenerate with `node ../scripts/capture-screenshots.mjs` from the repo root while the dev bridge runs (`cargo test --test dev_bridge -- --ignored` in `tauri-app/src-tauri`); pass a regex such as `23-modulation` to refresh one capture | Current |
 | `conduites/` | Four reference show files (A–D) with `.hfg` sources in `examples/` | Current |
-| `screenshots/` | Real app captures referenced by the manual — regenerate with `node ../scripts/capture-screenshots.mjs` from the repo root while the dev bridge runs (`cargo test --test dev_bridge -- --ignored` in `tauri-app/src-tauri`); pass a regex such as `23-modulation` to refresh one capture | Current |
-| `book/` | mdBook skeleton + generator decision for the online manual — build with `../scripts/build-docs.sh` (requires mdBook 0.5.4) | Skeleton (0.8.0) — content restructuring is 0.9.0 scope |
 
 ## For developers
 
@@ -22,7 +19,7 @@ banner; the table below summarizes it.
 | `PLUGINS_WASM.md` | WASM plugin host spec: `.ssx` format, ABI v1/v2, security limits | Shipped (v0.5.2) — current spec |
 | `gui-refonte-v2.md` | GUI direction: PERFORM/Edit surfaces, Simple/Expert vocabulary | Active direction — supersedes `gui-refactor-plan.md` |
 | `dev-plan-spatial.md` | Object-mixing plan around operator phases (boxing/conduite/live) | Plan — P1–P5 tracks shipped, see roadmap |
-| `../MANUAL_TESTING.md` | Manual QA checklist (visual, audio, OSC, stability) | Current — graph-editor gestures in `user-manual.md` §2.4 |
+| `../MANUAL_TESTING.md` | Manual QA checklist (visual, audio, OSC, stability) | Current — graph-editor gestures in `book/src/manual/graph-editor.md` |
 
 ## Architecture & research
 
