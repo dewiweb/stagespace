@@ -13,14 +13,16 @@ import { cueLabel, cueMeta, tcStr } from '../utils/showFormat';
 import { computeCueGhosts } from '../components/cues/CueAuditionRadar';
 
 
-export function useConduiteBroadcast() {
-  useEffect(() => {
-    const t = setInterval(() => {
-      const cs = useCuelistStore.getState();
-      const gs = useGraphStore.getState();
-      const tcActive = cs.lastTimecode != null && Date.now() - cs.lastTimecodeAt < 1000;
-      const tc = tcStr(cs.lastTimecode ?? 0, gs.timecodeFps);
-      void emit('conduite:state', {
+/// État conduite computé depuis les stores — partagé entre le broadcast
+/// (fenêtre détachée Tauri) et le fallback local de ConduitePage en
+/// contexte navigateur (remote UI / dev bridge), où les stores se
+/// synchronisent via le show-sync et où le broadcast n'existe pas.
+export function computeConduiteState() {
+  const cs = useCuelistStore.getState();
+  const gs = useGraphStore.getState();
+  const tcActive = cs.lastTimecode != null && Date.now() - cs.lastTimecodeAt < 1000;
+  const tc = tcStr(cs.lastTimecode ?? 0, gs.timecodeFps);
+  return {
         cues: cs.cues.map((c, i) => ({
           id: c.id,
           label: cueLabel(c, i),
@@ -62,14 +64,14 @@ export function useConduiteBroadcast() {
           if (ghosts.length === 0) return null;
           return { ghosts, emitted: Object.values(gs.emittedPositions) };
         })(),
-      }).catch(() => {});
-    }, 500);
+  };
+}
 
-    let un: (() => void) | undefined;
-    // go = GO setlist (crossfade, même action que le gros GO de PerformView) ;
-    // next/prev = recall cue — parité avec l'overlay conduite in-app.
-    void safeListen<string>('conduite:cmd', (e) => {
-      const p = e.payload;
+/// Dispatch d'une commande conduite vers les liveActions — partagé entre
+/// le listener `conduite:cmd` (fenêtre détachée Tauri) et l'appel direct
+/// de ConduitePage en navigateur (l'emit frontend ne quitte pas la page
+/// dans le bridge : sans dispatch local, la console FOH serait muette).
+export function dispatchConduiteCommand(p: string) {
       if (p.startsWith('recall:')) {
         doCueRecallById(p.slice(7), undefined, 'conduite-window');
         return;
@@ -142,6 +144,19 @@ export function useConduiteBroadcast() {
           doCueGo('conduite-window');
           break;
       }
+}
+
+export function useConduiteBroadcast() {
+  useEffect(() => {
+    const t = setInterval(() => {
+      void emit('conduite:state', computeConduiteState()).catch(() => {});
+    }, 500);
+
+    let un: (() => void) | undefined;
+    // go = GO setlist (crossfade, même action que le gros GO de PerformView) ;
+    // next/prev = recall cue — parité avec l'overlay conduite in-app.
+    void safeListen<string>('conduite:cmd', (e) => {
+      dispatchConduiteCommand(e.payload);
     }).then((u) => (un = u));
 
     return () => { clearInterval(t); un?.(); };

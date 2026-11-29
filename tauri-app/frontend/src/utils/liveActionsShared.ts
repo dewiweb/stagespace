@@ -6,7 +6,7 @@ import { useCuelistStore } from '../store/useCuelistStore';
 import { broadcastTimerCancel } from './timerBroadcast';
 import { isDetachedWindow } from './safeStorage';
 import { emit } from '@tauri-apps/api/event';
-import { safeInvoke as invoke, silentCatch } from './tauri';
+import { checkTauri, safeInvoke as invoke, silentCatch } from './tauri';
 
 /// Rehearsal capture — bande de commandes horodatée : enregistre ce
 /// que le busking fait vraiment, puis le convertit en CLIPS de la
@@ -88,13 +88,22 @@ export function disarmPending() {
   broadcastTimerCancel();
 }
 
-/// Fenêtre détachée → la commande part sur le fil `conduite:cmd` : la
-/// fenêtre PRINCIPALE exécute (propriétaire unique des actions show —
+/// Fenêtre détachée Tauri → la commande part sur le fil `conduite:cmd` :
+/// la fenêtre PRINCIPALE exécute (propriétaire unique des actions show —
 /// indices, isRecalling, slots toujours frais). Une exécution locale
 /// dans la détachée utilisait son index cue stale et son store local
 /// (revue M5 : mauvaise cue tirée, moves doublés).
+/// Exception navigateur/bridge : il n'y a PAS de main window et le shim
+/// ne propage pas les events frontend — émettre reviendrait à jeter la
+/// commande. Les stores y sont synchronisés par le show-sync (même état
+/// que la page principale à ~500ms près, modèle multi-UI B9) : exécution
+/// locale, comme le fait déjà toute remote UI navigateur complète.
 export function routeDetached(wire: string): boolean {
   if (!isDetachedWindow()) return false;
+  const realTauri = checkTauri()
+    && typeof window !== 'undefined'
+    && !('__STAGESPACE_BRIDGE__' in window);
+  if (!realTauri) return false;
   void emit('conduite:cmd', wire).catch(() => {});
   return true;
 }
