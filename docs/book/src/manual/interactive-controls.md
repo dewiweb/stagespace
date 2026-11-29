@@ -6,7 +6,9 @@ Beyond buttons, several direct controls on the surfaces:
   **top** (X/Y), **front** (X/Z) or **side** (Y/Z) projection — selector
   in the panel header — colored by control source
   (move/manual/hold/park/freeze).
-  **Drag an object = grab & throw** — you physically throw the source.
+  ![Who controls an object — manual positions always win, moves merge below](../diagrams/control-tiers.svg)
+
+**Drag an object = grab & throw** — you physically throw the source.
 - **GestureStrip** (Jeu view): **spatial compression** slider `k`
   (tighten/expand the field live) + EXPLODE/CONVERGE/ORBIT/FRONT gesture
   buttons + attention-stasis release — shared with the `?view=run` window.

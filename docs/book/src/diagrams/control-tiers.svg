@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 410" font-family="system-ui, sans-serif">
+  <rect width="720" height="410" rx="10" fill="#16181d"/>
+  <text x="30" y="36" fill="#8a8f9a" font-size="13" letter-spacing="2">WHO CONTROLS AN OBJECT — per frame, per object</text>
+
+  <!-- TIER 1 -->
+  <rect x="30" y="56" width="420" height="270" rx="8" fill="#1d2330" stroke="#ffb454" stroke-width="1.5"/>
+  <text x="50" y="84" fill="#ffb454" font-size="14" font-weight="bold">TIER 1 — manual positions</text>
+  <text x="50" y="102" fill="#8a8f9a" font-size="11">always win over moves · emit even with no move playing</text>
+
+  <g font-size="12">
+    <text x="50" y="132" fill="#d5d9e0">operator drag · /position OSC</text>
+    <text x="400" y="132" fill="#5a6070" font-size="10" text-anchor="end">release: Ctrl+click / clear</text>
+    <text x="50" y="160" fill="#d5d9e0">throw — ballistic, settles as manual</text>
+    <text x="400" y="160" fill="#5a6070" font-size="10" text-anchor="end">release: clear</text>
+    <text x="50" y="188" fill="#d5d9e0">pos-tape replay · PSN tracking</text>
+    <text x="400" y="188" fill="#5a6070" font-size="10" text-anchor="end">while active</text>
+    <text x="50" y="216" fill="#ff7b72">park — frozen</text>
+    <text x="400" y="216" fill="#5a6070" font-size="10" text-anchor="end">survives recalls + panic — unpark only</text>
+    <text x="50" y="244" fill="#7ee787">held — end:hold memory</text>
+    <text x="400" y="244" fill="#5a6070" font-size="10" text-anchor="end">consumed by the next covering move</text>
+  </g>
+
+  <line x1="50" y1="262" x2="400" y2="262" stroke="#3a3f4c" stroke-width="1"/>
+  <text x="50" y="284" fill="#8a8f9a" font-size="11">one bucket in the merge — the markers differ only in</text>
+  <text x="50" y="300" fill="#8a8f9a" font-size="11"><tspan font-weight="bold" fill="#d5d9e0">lifecycle</tspan>: who may overwrite or consume the position</text>
+
+  <!-- TIER 2 -->
+  <rect x="30" y="340" width="420" height="52" rx="8" fill="#1a2a22" stroke="#7ee787" stroke-width="1.5"/>
+  <text x="50" y="362" fill="#7ee787" font-size="13" font-weight="bold">TIER 2 — playing moves covering the object</text>
+  <text x="50" y="380" fill="#8a8f9a" font-size="11">merged among themselves: fade × weight — or priority/override strategy</text>
+
+  <!-- arrow between tiers -->
+  <line x1="462" y1="196" x2="462" y2="366" stroke="#3a3f4c" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="472" y="280" fill="#5a6070" font-size="10" transform="rotate(90 472 280)">tier 1 preempts</text>
+
+  <!-- right column: fallback truth -->
+  <rect x="492" y="56" width="198" height="336" rx="8" fill="#191d24" stroke="#3a3f4c" stroke-width="1"/>
+  <text x="508" y="84" fill="#8a8f9a" font-size="12" font-weight="bold">and if nothing</text>
+  <text x="508" y="102" fill="#8a8f9a" font-size="12" font-weight="bold">controls it?</text>
+  <text x="508" y="134" fill="#d5d9e0" font-size="11">Nothing is emitted.</text>
+  <text x="508" y="152" fill="#d5d9e0" font-size="11">Origins are not a</text>
+  <text x="508" y="168" fill="#d5d9e0" font-size="11">merge input — they are:</text>
+  <text x="508" y="196" fill="#8a8f9a" font-size="11">· viewer ghosts (idle</text>
+  <text x="508" y="212" fill="#8a8f9a" font-size="11">  tracks display)</text>
+  <text x="508" y="238" fill="#8a8f9a" font-size="11">· panic return targets</text>
+  <text x="508" y="266" fill="#8a8f9a" font-size="11">· anchor reference for</text>
+  <text x="508" y="282" fill="#8a8f9a" font-size="11">  moves at spawn</text>
+  <line x1="508" y1="310" x2="674" y2="310" stroke="#3a3f4c" stroke-width="1"/>
+  <text x="508" y="334" fill="#5a6070" font-size="10">viewer source colors:</text>
+  <text x="508" y="352" font-size="10"><tspan fill="#4fc3f7">■</tspan><tspan fill="#8a8f9a"> move  </tspan><tspan fill="#ffb454">■</tspan><tspan fill="#8a8f9a"> manual  </tspan><tspan fill="#7ee787">■</tspan><tspan fill="#8a8f9a"> hold</tspan></text>
+  <text x="508" y="368" font-size="10"><tspan fill="#ff7b72">■</tspan><tspan fill="#8a8f9a"> park  </tspan><tspan fill="#c792ea">■</tspan><tspan fill="#8a8f9a"> freeze/psn</tspan></text>
+</svg>

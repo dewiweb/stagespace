@@ -23,6 +23,8 @@ Combined, `hold` freezes the object at the arrival point and `current` (or
 `pose`) starts the next move from that point — "continuous" conduite
 without teleportations.
 
+![Chaining moves — end:hold freezes at f(T), anchor:current continues without jump](../diagrams/hold-anchor-chaining.svg)
+
 ## Held is a memory, not a pin
 
 A position written by `End: hold` is an **ephemeral memory**, not a
