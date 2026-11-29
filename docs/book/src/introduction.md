@@ -11,6 +11,11 @@ Node graph → f(t) engines → 60fps merge → OSC → renderer → speakers
 
 This online book is generated from the Markdown sources versioned in the
 repository (`docs/book/src/`) — the manual and the code evolve together.
+**It tracks the `main` branch**: it describes the latest development
+state, which may include features not yet in your release. The exact
+revision of each build is stamped at the bottom of every page. Release
+notes — what changed in each published version — live on the
+[GitHub releases page](https://github.com/dewiweb/stagespace/releases).
 
 Start with [Getting started](manual/getting-started.md), then read the
 field-driven [Use cases](use-cases.md) and the
