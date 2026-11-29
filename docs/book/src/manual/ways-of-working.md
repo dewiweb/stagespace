@@ -1,4 +1,4 @@
-# Two ways of working
+# Ways of working
 
 ## A. Console conduite — the engineer drives from their console
 
@@ -25,3 +25,13 @@ Slots are prepared at soundcheck, fired by number or by finger.
 - **STOP ALL**: stops all moves with a fade (less brutal than PANIC).
 - **Live expression**: macros (scale/shift/rotation/speed), manual
   positions, external faders via OSC-IN mappings.
+
+## C. The Score — the written show, on a timeline
+
+The third way: the show is **written** as a multitrack timeline —
+moves, cues, gestures and automation placed in time, executed by the
+backend clock. Conduite becomes the manual override; the score is the
+plan. And it round-trips with busking: a live improvisation can be
+**recorded into the timeline**, edited, replayed — the written show
+feeds on the improvised one. See [The Score — the show as a
+timeline](score.md).

@@ -57,4 +57,4 @@ banner; the table below summarizes it.
 - `plugin-sdk/README.md` — guest SDK + `stagespace-pack` CLI; `plugin-examples/*/README.md` — three worked examples
 - `examples/` — `.hfg` show files + `conduite-epilogue.md` walkthrough
 - `.devin/rules/` — modularization + Three.js review rules; `.windsurf/rules/context.md` — project genesis
-- GitHub wiki — User Manual, Plugins, Dev-Setup, Home (user-facing pages)
+- ~~GitHub wiki~~ — **discontinued** (0.9.0): the mdBook at [dewiweb.github.io/stagespace](https://dewiweb.github.io/stagespace/) is the single canonical user documentation — richer, versioned with the code, impossible to diverge

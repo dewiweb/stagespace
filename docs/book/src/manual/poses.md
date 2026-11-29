@@ -32,4 +32,4 @@ recall, partial by nature — tracks outside the pose don't move.
 - Composing poses with nothing playing: enable **Idle tracks** in the
   *View* menu — objects without a move stay visible (ghosted at their
   origin) so you can drag them into place before capturing.
-- OSC: `/stagespace/pose/capture|snap|goto|morph|list` (see [section 8](osc-show-control.md)).
+- OSC: `/stagespace/pose/capture|snap|goto|morph|list` (see the [OSC show-control reference](osc-show-control.md)).
