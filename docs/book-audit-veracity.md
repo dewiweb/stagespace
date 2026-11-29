@@ -76,14 +76,26 @@ Vérifié mécaniquement (`.scratch/audit-nodes2/3.mjs`, catalogue
   - `Switch` — livre : « Modifiers », catalogue : **Composite** ;
     `RadiusScale`/`HeightOffset`/`PerTrackDepth`/`Barycenter` — livre :
     « Modifiers », catalogue : **PostProcess**
-- **À trancher** : aligner l'annexe sur la taxonomie palette, ou assumer
-  un découpage pédagogique en le disant explicitement.
+- **CORRIGÉ (session 2)** : annexe réalignée sur la taxonomie palette
+  (labels CATEGORY_META du frontend — Flow / Motion·Geometric /
+  Motion·Simulated / Drawn Paths / Transform / Combine / Spatial Fades /
+  Inputs / Stage FX / Plugins / Signals). Alignement vérifié
+  mécaniquement = parfait. Bonus : 4 descriptions de nodes corrigées
+  contre le catalogue (Switch = A/B pas « plusieurs », Barycenter =
+  origine depuis .hol, Zone/Velocity = pass-through kinematic/channel,
+  MoveRef = source alternative à Merge filtrée par move) ; une
+  affirmation spéculative supprimée (RadiusScale « behind
+  /stagespace/spatial » — spatial passe par set_spatial_compression).
 
-### ⚠️ files-persistence — « Slots — localStorage » suspect
+### ✅ files-persistence — CORRIGÉ (session 2)
 
-Le localStorage ne contient que des graphes nommés (`stagespace_graph_*`,
-persistenceSlice) — la vérité 0.8.x est l'enveloppe `.hfg`. À confirmer
-puis corriger le tableau.
+Le tableau était faux et incomplet. Carte réelle vérifiée dans le code :
+localStorage = slots, setlist, **cues** (`stagespace-cuelist` — le claim
+initial sous-estimait), **graphe global** (`stagespace-global-graph-v4`),
+osc-config, bibliothèque de graphes, prefs UI. Sans miroir localStorage :
+**score, poses, mappings OSC-IN, spatial FX** — perdus au quit sans
+`Ctrl+S`. Chapitre réécrit avec les clés exactes + l'asymétrie qui
+compte + le non-split-brain au chargement.
 
 ## Checklist par chapitre (à cocher au fil de l'audit)
 
@@ -105,14 +117,14 @@ Légende : ☐ non audité · ◐ partiel · ✅ vérifié · ⚠ écarts trouv�
 | osc-in-mappings | ☐ | ☐ | LEARN, handlers→signal |
 | live-safety | ☐ | ☐ | |
 | troubleshooting | ☐ | ☐ | |
-| files-persistence | ⚠ | ☐ | claim localStorage suspect — voir ci-dessus | format .hfg — vérifier les clés d'enveloppe listées |
+| files-persistence | ✅ | ☐ | corrigé session 2 — voir ci-dessus | format .hfg — vérifier les clés d'enveloppe listées |
 | example-conduite | ☐ | ☐ | liens vers examples/*.hfg — vérifier que les fichiers existent ✓ (ls examples/) |
 
 ### Annexes
 
 | Annexe | Faits | Illustrations | Notes |
 |---|---|---|---|
-| A. node-reference | ⚠ | ☐ | taxonomie divergente du catalogue — voir ci-dessus | inventaire des nodes vs compiler — gros candidat d'écarts |
+| A. node-reference | ✅ | ☐ | taxonomie alignée palette + descriptions corrigées — session 2 | inventaire des nodes vs compiler — gros candidat d'écarts |
 | B. draw-mode | ☐ | ☐ | |
 | C. global-fx-graph | ☐ | ☐ | |
 | D. spatial-fx | ☐ | ☐ | |

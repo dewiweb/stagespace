@@ -4,19 +4,21 @@ Nodes are added from the palette (or `Ctrl+K`). **Inputs on top, outputs
 on the bottom.** Ports are typed (Positions, ObjectSet, Duration,
 Signal…) — only valid connections are accepted.
 
-## A.1 Structural — the graph's backbone
+**The sections of this reference mirror the palette groups exactly** —
+the same names, in the same order — so anything you read here is found
+where you expect in the editor.
+
+## A.1 Flow — wire the pipeline
 
 | Node | Role |
 |------|------|
 | `Objects` | source: the move's object/track list |
 | `Duration` | move duration — required to play |
 | `Output` | output: last node before the runtime |
-| `Group` | groups nodes into a subset |
-| `Mix` | mixes two position streams (weighting) |
-| `Sequence` | chains moves over time |
-| `Crossfade` | blend between two inputs |
+| `MoveRef` | alternative source to Merge — output filtered to one move's tracks (movement composition) |
+| `Merge` | resolution strategy when several moves target the same track (override/crossfade/blend/priority — last writer wins) — lives in the **Global FX graph** |
 
-## A.2 Math engines — generated trajectories
+## A.2 Motion · Geometric — deterministic trajectories
 
 `Circular` · `Elliptical` · `Spiral` · `Lissajous` · `Figure8` · `Linear` ·
 `Oscillation` · `PerlinNoise` · `Formation` (group formations:
@@ -24,13 +26,13 @@ line/arc/grid) · `Converge` (convergence toward a point) · `Pendulum` ·
 `RoseCurve` · `Helix` · `Wave` · `CustomTrajectory` · `PoseRamp`
 (per-object ramp to a named pose — the engine behind pose goto/morph)
 
-## A.3 Physics engines — simulation
+## A.3 Motion · Simulated — physical & reactive behaviors
 
 `Bouncing` (bounces) · `Spring` (spring) · `Follow` (pursuit) · `Swarm`
 (flock/boids) · `Avoidance` (mutual avoidance) · `VectorField` (vector
 field)
 
-## A.4 Splines — drawn trajectories
+## A.4 Drawn Paths — splines
 
 | Node | Role |
 |------|------|
@@ -39,38 +41,48 @@ field)
 | `TrimSpline` | extracts a portion of the spline |
 | `OffsetSpline` | offsets the spline in space |
 
-## A.5 Envelopes (ex-Falloffs) — spatial/temporal influence
+## A.5 Transform — reshape a trajectory
+
+`Scale` · `Rotate` · `Offset` · `PhaseShift` · `Mirror` · `Clamp` · `LFO` ·
+`Jitter` · `SpeedScale` · `Delay` · `Freeze`
+
+## A.6 Combine — layer & arrange
+
+`Mix` (mixes two position streams, weighting) · `Group` (groups nodes
+into a subset) · `Sequence` (chains moves over time) · `Crossfade`
+(blend between two inputs) · `Switch` (selects input A or B by index — manual/OSC-driven, not time-sliced like Sequence)
+
+## A.7 Spatial Fades — envelopes (ex-Falloffs)
 
 `TimeFalloff` (envelope over time) · `PointDistanceFalloff` (influence by
 distance to a point) · `DirectionalFalloff` · `AudioAmplitudeFalloff`
-· `AudioFalloff` — an envelope modulates the influence of any parameter.
+— an envelope modulates the influence of any parameter.
 
-## A.6 Modifiers — transformations
-
-`Scale` · `Rotate` · `Offset` · `PhaseShift` · `Mirror` · `Clamp` · `LFO` ·
-`Jitter` · `SpeedScale` · `Delay` · `Freeze` · `Switch` · `RadiusScale` ·
-`HeightOffset` · `PerTrackDepth` · `Barycenter`
-
-## A.7 Sources — external data
+## A.8 Inputs — external drives
 
 `BPM` (audio-IN tempo detection) · `AudioAmplitude` · `AudioSpectrum`
 (per-band FFT) · `OSCInput` (incoming OSC value)
 
-## A.8 Global (post-process) — Global FX graph only
+## A.9 Stage FX — post-process, Global FX graph only
+
+Global processing on the whole field, chained after the merge:
 
 | Node | Role |
 |------|------|
-| `Merge` | resolution strategy when several moves target the same track (override/crossfade/blend/priority — last writer wins) |
-| `Zone` | declares a spatial zone for the Spatial FX panel |
-| `Velocity` | declares a velocity modulation channel |
+| `RadiusScale` | radial scaling relative to origin (`radius_scale` macro) |
+| `HeightOffset` | post-merge vertical offset (`height_offset` macro) |
+| `PerTrackDepth` | per-track depth — interpolates between origin and position (depth mapping) |
+| `Barycenter` | computes the group origin/center from `.hol` track positions |
+| `AudioFalloff` | modulates a param (scale/height) by audio amplitude — musical reactivity |
+| `Zone` | spatial region (sphere/box) pulling object channels toward target values with position — pass-through, doesn't modify positions |
+| `Velocity` | kinematic modulation — object speed/accel/jerk/angular velocity → spatial channel — pass-through |
 | `ManualPosition` | manual position override — reads 3D drags (hand positioning) |
 
-## A.9 Composite & plugins
+## A.10 Plugins
 
-`MoveRef` (references another move — movement composition) · `Plugin`
-(external WASM engine packaged as `.ssx`)
+`Plugin` — external WASM engine packaged as `.ssx` (see appendix F).
 
-## A.10 Signal — modulation graph (*Modulation* tab)
+## A.11 Signals — modulation graph (*Modulation* tab)
 
 The signal graph produces **scalar control values** (LFO, audio, OSC,
 time, random…) and writes them as **additive deltas** into modulation
