@@ -108,12 +108,19 @@ box around the audience where presence is shaped; a sphere that darkens
 (LFE up, gain down) whatever crosses it.
 
 The **`objects`** field restricts which objects the zone affects
-(empty = all).
+(empty = all). You enter **track numbers** — the same numbers you see
+everywhere else in the app — and the panel resolves them through the
+current track mapping. A track that doesn't exist is rejected with an
+explicit hint rather than silently targeting the wrong object.
 
-> **⚠ Indexing pitfall**: object fields in the FX panel expect **0-based
-> object indices** (backend namespace), not the 1-based track numbers shown
-> elsewhere in the UI. Track `/track/1` is object `0`. If a zone seems to
-> affect the wrong object, this is almost always why.
+Two details worth knowing:
+
+- Objects created outside the current mapping (e.g. a zone saved before a
+  remap) display as `#n` — the raw backend object index. You can type `#n`
+  yourself as an escape hatch; ordinary numbers always mean tracks.
+- The filter binds to the mapping **at creation time**: it is stored as
+  backend object indices in the show file. If you remap tracks afterwards,
+  the zone keeps targeting the same *objects*, not the same track numbers.
 
 ### D.4.3 Positional effects — zones that move objects
 
@@ -176,7 +183,7 @@ Modulations are **declared by `Velocity` nodes in the Global FX graph**
 (node editor, *Global FX* tab — see [appendix C](global-fx-graph.md)) — they belong to the show's
 designed layer. The FX panel lists them read-only, so you can see what is
 active without switching views, but you edit them in the graph. They can
-also target a single object — same 0-based indexing caveat as zones.
+also target a single object — by track number, same convention as zones.
 
 ## D.6 Object channels — the static base layer
 

@@ -9,7 +9,9 @@ import {
   SPATIAL_CHANNELS,
   describeChannels,
   describeZoneShape,
-  parseObjectsSpec,
+  objIndexLabel,
+  objIndicesLabel,
+  parseObjectsSpecUI,
   parseVec3,
   type KinematicSourceName,
   type SpatialChannelName,
@@ -89,6 +91,7 @@ export default function SpatialFxPanel() {
   const zoneEditMode = useGraphStore((s) => s.zoneEditMode);
   const setZoneEditMode = useGraphStore((s) => s.setZoneEditMode);
   const oscProfile = useGraphStore((s) => s.oscProfile);
+  const manualOscIds = useGraphStore((s) => s.manualOscIds);
   const [confirmRemove, setConfirmRemove] = React.useState<{ label: string; action: () => void } | null>(null);
 
   // Canaux que le profil OSC courant sérialise réellement — un réglage
@@ -224,6 +227,8 @@ export default function SpatialFxPanel() {
   // centre est invalide ou qu'aucun canal valide n'est saisi ; le hint
   // sous le bouton dit exactement ce qui manque.
   const zoneCenterValid = parseVec3(zA) !== null;
+  const zObjectsParsed = parseObjectsSpecUI(zObjects, manualOscIds);
+  const zoneObjectsValid = !zObjectsParsed.invalid && zObjectsParsed.unknownTracks.length === 0;
   const zoneChannels = Object.fromEntries(
     zChannelRows.map(([c, v]) => [c.toLowerCase(), v])
   );
@@ -234,9 +239,13 @@ export default function SpatialFxPanel() {
     ? zShape === 'sphere'
       ? 'invalid center — format x,y,z (ex: 0,0,0)'
       : 'invalid min — format x,y,z'
-    : !zoneChannelsValid
-      ? 'add at least one channel (e.g. spread = 1) or pick an effect'
-      : null;
+    : zObjectsParsed.invalid
+      ? 'invalid objects — track numbers separated by commas (#n = raw object)'
+      : zObjectsParsed.unknownTracks.length > 0
+        ? `unknown track${zObjectsParsed.unknownTracks.length > 1 ? 's' : ''}: ${zObjectsParsed.unknownTracks.join(',')} — not in the current track mapping`
+        : !zoneChannelsValid
+          ? 'add at least one channel (e.g. spread = 1) or pick an effect'
+          : null;
 
   const handleAddChannelRow = () => {
     const v = parseFloat(zcValue);
@@ -251,7 +260,7 @@ export default function SpatialFxPanel() {
   /// Formulaire → ZoneParams (partagé Add/Update) — null si invalide.
   const zoneParamsFromForm = (): ZoneParams | null => {
     const a = parseVec3(zA);
-    if (!a || !zoneChannelsValid) return null;
+    if (!a || !zoneChannelsValid || !zoneObjectsValid) return null;
     return {
       shape: zShape,
       a,
@@ -259,7 +268,7 @@ export default function SpatialFxPanel() {
       b: zShape === 'box' ? parseVec3(zB) : null,
       falloff: parseFloat(zFalloff) || 0,
       channels: zoneChannels,
-      objects: parseObjectsSpec(zObjects),
+      objects: zObjectsParsed.indices,
       effect: zEffect === 'none'
         ? null
         : { kind: zEffect, strength: parseFloat(zStrength) || 1 },
@@ -291,7 +300,7 @@ export default function SpatialFxPanel() {
         .filter(([, v]) => v !== null && v !== undefined)
         .map(([k, v]) => [(k[0].toUpperCase() + k.slice(1)) as SpatialChannelName, v as number]),
     );
-    setZObjects((z.objects ?? []).join(','));
+    setZObjects(objIndicesLabel(z.objects ?? [], manualOscIds));
     setZEffect(z.effect?.kind ?? 'none');
     setZStrength(String(z.effect?.strength ?? 1));
     setEditingZoneIdx(i);
@@ -333,6 +342,17 @@ export default function SpatialFxPanel() {
         Jerk: 'jerk',
         AngularSpeed: 'angvel',
       };
+      // La saisie parle track number — conversion à la frontière. Un track
+      // inconnu du mapping est rejeté plutôt que résolu vers un mauvais objet.
+      const mObjParsed = parseObjectsSpecUI(mObject, manualOscIds);
+      if (mObjParsed.invalid || mObjParsed.unknownTracks.length > 0 || (mObjParsed.indices?.length ?? 0) > 1) {
+        toast.error(
+          mObjParsed.unknownTracks.length > 0
+            ? `Unknown track: ${mObjParsed.unknownTracks.join(',')} — not in the current track mapping`
+            : 'Invalid object — a single track number (#n = raw object)',
+        );
+        return;
+      }
       await addModulation({
         source: sourceMap[mSource] ?? 'speed',
         channel: mChannel.toLowerCase(),
@@ -340,7 +360,7 @@ export default function SpatialFxPanel() {
         offset: num(mOffset),
         min: num(mMin),
         max: num(mMax),
-        object_index: mObject.trim() === '' ? null : parseInt(mObject, 10),
+        object_index: mObjParsed.indices?.[0] ?? null,
         listener: mSource === 'AngularSpeed' ? parseVec3(mListener) : null,
       });
     } catch (e) {
@@ -350,9 +370,23 @@ export default function SpatialFxPanel() {
   };
 
   const handleSetChannel = async () => {
-    const obj = parseInt(cObject, 10);
     const val = parseFloat(cValue);
-    if (isNaN(obj) || isNaN(val)) return;
+    // Même convention que les zones : track number opérateur → obj_index
+    // backend à la frontière, rejet explicite des tracks inconnus.
+    const parsed = parseObjectsSpecUI(cObject, manualOscIds);
+    const obj = !parsed.invalid && parsed.unknownTracks.length === 0 && parsed.indices?.length === 1
+      ? parsed.indices[0]
+      : null;
+    if (obj === null || isNaN(val)) {
+      if (cObject.trim() !== '' && obj === null) {
+        toast.error(
+          parsed.unknownTracks.length > 0
+            ? `Unknown track: ${parsed.unknownTracks.join(',')} — not in the current track mapping`
+            : 'Invalid object — a single track number (#n = raw object)',
+        );
+      }
+      return;
+    }
     try {
       await setSpatialChannel(obj, cChannel.toLowerCase(), val);
     } catch (e) {
@@ -501,7 +535,7 @@ export default function SpatialFxPanel() {
             type="text"
             value={zObjects}
             onChange={(e) => setZObjects(e.target.value)}
-            placeholder="objects (optional: 0,1,2 — empty = all)"
+            placeholder="tracks (optional: 1,3,5 — empty = all)"
             className={`${inputCls} font-mono`}
           />
           {/* Effet positionnel — déplace les objets mergés à travers la
@@ -585,7 +619,7 @@ export default function SpatialFxPanel() {
                       {describeChannels(zone.channels)}
                       {zone.effect && ` · ${zone.effect.kind}=${zone.effect.strength}`}
                       {zone.falloff > 0 && ` · falloff=${zone.falloff}`}
-                      {zone.objects && ` · objs=[${zone.objects.join(',')}]`}
+                      {zone.objects && ` · tracks=[${objIndicesLabel(zone.objects, manualOscIds)}]`}
                       {!zone.enabled && ' · disabled'}
                     </div>
                   </div>
@@ -641,7 +675,7 @@ export default function SpatialFxPanel() {
           <div className="flex gap-1.5">
             <input type="text" value={mMin} onChange={(e) => setMMin(e.target.value)} placeholder="min (-∞)" className={`${inputCls} font-mono`} />
             <input type="text" value={mMax} onChange={(e) => setMMax(e.target.value)} placeholder="max (+∞)" className={`${inputCls} font-mono`} />
-            <input type="text" value={mObject} onChange={(e) => setMObject(e.target.value)} placeholder="obj (all)" className={`${inputCls} font-mono`} />
+            <input type="text" value={mObject} onChange={(e) => setMObject(e.target.value)} placeholder="track (all)" className={`${inputCls} font-mono`} />
           </div>
           {mSource === 'AngularSpeed' && (
             <div className="flex gap-1.5">
@@ -698,7 +732,7 @@ export default function SpatialFxPanel() {
                   <div className="flex-1 min-w-0">
                     <div className="text-white text-xs font-mono">
                       {mod.source.toLowerCase()} → {mod.channel.toLowerCase()}
-                      {mod.object !== null && ` [obj ${mod.object}]`}
+                      {mod.object !== null && ` [track ${objIndexLabel(mod.object, manualOscIds)}]`}
                     </div>
                     <div className="text-gray-500 text-xs font-mono truncate">
                       ×{mod.scale}
@@ -723,7 +757,7 @@ export default function SpatialFxPanel() {
       >
         <div className="space-y-1.5 mb-2">
           <div className="flex gap-1.5">
-            <input type="text" value={cObject} onChange={(e) => setCObject(e.target.value)} placeholder="obj" className={`${inputCls} font-mono`} />
+            <input type="text" value={cObject} onChange={(e) => setCObject(e.target.value)} placeholder="track" className={`${inputCls} font-mono`} />
             <select value={cChannel} onChange={(e) => setCChannel(e.target.value as SpatialChannelName)} className={selectCls}>
               {SPATIAL_CHANNELS.map((c) => (
                 <option key={c} value={c}>
@@ -750,7 +784,7 @@ export default function SpatialFxPanel() {
             <div className="space-y-0.5 max-h-28 overflow-y-auto">
               {liveEntries.map(([obj, ch]) => (
                 <div key={obj} className="text-[10px] font-mono text-stagespace-derived truncate">
-                  #{obj} · {describeChannels(ch)}
+                  trk {objIndexLabel(parseInt(obj, 10), manualOscIds)} · {describeChannels(ch)}
                 </div>
               ))}
             </div>
@@ -768,7 +802,7 @@ export default function SpatialFxPanel() {
               <div key={obj} className="p-2 bg-gray-800/50 rounded border border-gray-700/50">
                 <div className="flex justify-between items-start">
                   <div className="flex-1 min-w-0">
-                    <div className="text-white text-xs font-mono">obj {obj}</div>
+                    <div className="text-white text-xs font-mono">track {objIndexLabel(parseInt(obj, 10), manualOscIds)}</div>
                     <div className="text-gray-500 text-xs font-mono truncate">{describeChannels(channels)}</div>
                   </div>
                   <button
@@ -796,7 +830,7 @@ export default function SpatialFxPanel() {
                 <div className="text-gray-500 text-xs truncate">
                   {describeChannels(zone.channels)}
                   {zone.falloff > 0 && ` · falloff=${zone.falloff}`}
-                  {zone.objects && ` · objs=[${zone.objects.join(',')}]`}
+                  {zone.objects && ` · tracks=[${objIndicesLabel(zone.objects, manualOscIds)}]`}
                   {!zone.enabled && ' · disabled'}
                 </div>
               </div>
@@ -805,7 +839,7 @@ export default function SpatialFxPanel() {
               <div key={`m${i}`} className="p-2 bg-gray-800/50 rounded border border-gray-700/50">
                 <div className="text-gray-200 text-xs font-mono">
                   {mod.source.toLowerCase()} → {mod.channel.toLowerCase()}
-                  {mod.object !== null && ` [obj ${mod.object}]`}
+                  {mod.object !== null && ` [track ${objIndexLabel(mod.object, manualOscIds)}]`}
                 </div>
                 <div className="text-gray-500 text-xs font-mono truncate">
                   ×{mod.scale}

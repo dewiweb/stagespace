@@ -70,12 +70,72 @@ export function parseVec3(spec: string): [number, number, number] | null {
 }
 
 /// Parse "0,1,2" → [0, 1, 2] (null si vide → tous les objets).
+/// BRUT — obj_indices backend. Pour la saisie opérateur, utiliser
+/// `parseObjectsSpecUI` (l'UI parle track_id, cf. règle namespace AGENTS.md).
 export function parseObjectsSpec(spec: string): number[] | null {
   const parts = spec
     .split(/[,\s]+/)
     .filter(Boolean)
     .map((s) => parseInt(s, 10));
   return parts.length > 0 && parts.every((v) => !isNaN(v)) ? parts : null;
+}
+
+// ─── Conversion namespace track_id ↔ obj_index ───
+// L'opérateur voit des track numbers partout dans l'app (1-based, `/track/N`),
+// le backend parle obj_index (0-based, position dans osc_ids). La conversion
+// se fait à la frontière UI — jamais d'obj_index dans un champ opérateur.
+
+/// Résultat du parse d'une saisie d'objets côté UI.
+export interface ObjectsParseResult {
+  /// obj_indices backend — `null` = champ vide = tous les objets.
+  indices: number[] | null;
+  /// Track numbers absents du mapping courant — l'entrée doit être rejetée
+  /// (sinon on ciblerait silencieusement un autre objet, ou rien).
+  unknownTracks: number[];
+  /// Entrée non parseable (texte libre, `#` seul, nombres négatifs…).
+  invalid: boolean;
+}
+
+/// Parse une saisie opérateur d'objets — les nombres simples sont des
+/// TRACK numbers convertis via le mapping courant ; `#n` est un escape
+/// hatch vers l'obj_index brut (c'est aussi le format d'affichage des
+/// objets hors mapping — le round-trip affichage→saisie est lossless).
+export function parseObjectsSpecUI(spec: string, manualOscIds: number[]): ObjectsParseResult {
+  const tokens = spec.split(/[,\s]+/).filter(Boolean);
+  if (tokens.length === 0) return { indices: null, unknownTracks: [], invalid: false };
+  const indices: number[] = [];
+  const unknownTracks: number[] = [];
+  let invalid = false;
+  for (const tok of tokens) {
+    if (tok.startsWith('#')) {
+      const n = parseInt(tok.slice(1), 10);
+      if (isNaN(n) || n < 0 || String(n) !== tok.slice(1)) invalid = true;
+      else indices.push(n);
+      continue;
+    }
+    const track = parseInt(tok, 10);
+    if (isNaN(track) || String(track) !== tok) {
+      invalid = true;
+      continue;
+    }
+    const idx = manualOscIds.indexOf(track);
+    if (idx < 0) unknownTracks.push(track);
+    else indices.push(idx);
+  }
+  return { indices, unknownTracks, invalid };
+}
+
+/// obj_index → label opérateur : le track number si mappé, `#n` sinon
+/// (objet hors mapping courant — la zone/modulation le cible toujours,
+/// le brut reste véridique).
+export function objIndexLabel(objIndex: number, manualOscIds: number[]): string {
+  const track = manualOscIds[objIndex];
+  return track !== undefined ? String(track) : `#${objIndex}`;
+}
+
+/// Liste d'obj_indices → "1,3,#5" pour affichage dans les rows.
+export function objIndicesLabel(indices: number[], manualOscIds: number[]): string {
+  return indices.map((i) => objIndexLabel(i, manualOscIds)).join(',');
 }
 
 export function describeChannels(channels: SpatialChannels): string {
