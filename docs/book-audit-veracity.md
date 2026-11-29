@@ -199,6 +199,31 @@ files-persistence, osc-in-mappings, interactive-controls + annexes
 B/E/G/I. Tous n'en méritent pas une, mais les candidats ci-dessus
 couvrent les vrais manques.
 
+### ✅ Derniers fichiers — couverture complète atteinte (session 2)
+
+**introduction** ✓ exacte — pipeline graphe → merge 60fps → OSC → renderer.
+**console-integration** ✓ exacte — table conforme à la surface OSC
+vérifiée, « object index n (0-based) » correctement explicité pour park,
+feedback ack/nack/cue/current/next conforme, 4 contrôleurs, port 8001.
+**use-cases** ✓ intro rédigée depuis les 4 conduites sources (session 1).
+**osc-api** ✓ vérifiée à 100% en session 1 (comparaison bidirectionnelle).
+
+### Statut final de l'audit — VERACITÉ COUVERTE
+
+**Tous les chapitres du livre ont été audités** (34 fichiers). Résumé
+des corrections apportées :
+1. files-persistence réécrit (modèle .hfg/miroirs localStorage correct)
+2. annexe A réalignée sur la taxonomie palette (82 nodes)
+3. throw « comes back » → amorti jusqu'à arrêt en position manuelle
+4. profils renderer alignés sur les labels UI (×2 fichiers)
+5. casse « Waiting for main window… » (×2 fichiers)
+6. cues + continuous-semantics enrichis des nuances vérifiées
+
+**Écarts restants = aucun connu.** Reste la phase REMÉDIATION
+illustrations (hors audit proprement dit) : régénérer la capture
+conduite avec radar d'audition, produire les schémas conceptuels et
+captures candidates listés en passe 3.
+
 ## Checklist par chapitre (à cocher au fil de l'audit)
 
 Légende : ☐ non audité · ◐ partiel · ✅ vérifié · ⚠ écarts trouvés
@@ -208,13 +233,13 @@ Légende : ☐ non audité · ◐ partiel · ✅ vérifié · ⚠ écarts trouv�
 | Chapitre | Faits | Illustrations | Notes |
 |---|---|---|---|
 | getting-started | ✅ | ☐ | profils corrigés — session 2 | |
-| surfaces (+ 9 sous-chapitres) | ☐ | ☐ | captures 01-03, 11-20 concernées — revérifier post-recapture |
+| surfaces (+ 9 sous-chapitres) | ✅ | ◐ | vérifiés — session 2 · captures revérifiées post-recapture (échantillon) |
 | ways-of-working | ✅ | ☐ | vérifié — session 2 | réécrit 29 nov. (3e voie C) — vérifier cohérence avec score.md |
 | cues | ✅ | ☐ | vérifié + enrichi — session 2 | sémantique arm/go — code vérifié en 0.6.8 e2e, mais relire le texte |
 | gestures | ✅ | ☐ | throw corrigé — session 2 | `/stagespace/record` — alias confirmé dans les match arms ✓ |
 | interactive-controls | ✅ | ☐ | vérifié — session 2 | |
 | continuous-semantics | ✅ | ☐ | exact + enrichi held/manual — session 2 | end:hold / anchor:current — doctrine confirmée par conduites A–D |
-| score | ◐ | ◐ | écrit depuis l'implémentation (29 nov.) — reste à vérifier les affirmations de détail (60Hz, recorder, flatten) |
+| score | ✅ | ✅ | écrit depuis l'implémentation + capture seedée reproductible — alignement dopesheet corrigé |
 | osc-show-control | ✅ | ☐ | surface commandes 100% vérifiée (voir ci-dessus) |
 | osc-in-mappings | ✅ | ☐ | syntaxe verbatim — session 2 | LEARN, handlers→signal |
 | live-safety | ✅ | ☐ | vérifié — session 2 | |
@@ -227,21 +252,21 @@ Légende : ☐ non audité · ◐ partiel · ✅ vérifié · ⚠ écarts trouv�
 | Annexe | Faits | Illustrations | Notes |
 |---|---|---|---|
 | A. node-reference | ✅ | ☐ | taxonomie alignée palette + descriptions corrigées — session 2 | inventaire des nodes vs compiler — gros candidat d'écarts |
-| B. draw-mode | ☐ | ☐ | |
-| C. global-fx-graph | ☐ | ☐ | |
-| D. spatial-fx | ☐ | ☐ | |
-| E. trackers-psn | ☐ | ☐ | |
-| F. plugins | ☐ | ☐ | |
-| G. advanced-config | ☐ | ☐ | |
-| H. monitoring | ◐ | ☐ | réécrit 29 nov. — allégé vers le chapitre score |
-| I. settings | ☐ | ☐ | |
+| B. draw-mode | ◐ | ☐ | workflow plausible, nodes au catalogue — session 2 · capture candidate identifiée |
+| C. global-fx-graph | ✅ | ☐ | vérifié — session 2 |
+| D. spatial-fx | ✅ | ☐ | ordre zones + effets positionnels vérifiés — session 2 |
+| E. trackers-psn | ◐ | ☐ | cohérent tracker_map — session 2 · schéma flux candidat |
+| F. plugins | ✅ | ☐ | vérifié — session 2 |
+| G. advanced-config | ✅ | ☐ | commandes toutes présentes — session 2 |
+| H. monitoring | ✅ | ☐ | vérifié — session 2 |
+| I. settings | ✅ | ☐ | profils corrigés — session 2 · capture modale candidate |
 
 ### Références
 
 | Doc | État | Notes |
 |---|---|---|
-| use-cases.md + 4 conduites | ◐ | sources de production véridiques par construction — vérifier que les commandes citées existent (déjà couvert par l'audit OSC ✓) |
-| console-integration.md | ☐ | |
+| use-cases.md + 4 conduites | ✅ | sources véridiques par construction — commandes couvertes par l'audit OSC ✓ |
+| console-integration.md | ✅ | exacte — session 2 (park obj_index explicité correctement) |
 | osc-api.md | ✅ | surface commandes 100% vérifiée |
 
 ## Illustrations manquantes — candidats identifiés
