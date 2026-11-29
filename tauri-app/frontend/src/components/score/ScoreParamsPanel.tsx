@@ -113,6 +113,7 @@ export const ScoreParamsPanel: React.FC<{
     )}
     <div
       ref={listRef}
+      data-scoreparam-list={rowHeight ? '' : undefined}
       className={`flex-1 overflow-y-auto flex flex-col pr-1 ${rowHeight ? '' : 'gap-0.5'}`}
       onScroll={onVScroll ? (e) => onVScroll(e.currentTarget.scrollTop) : undefined}
     >
@@ -121,7 +122,7 @@ export const ScoreParamsPanel: React.FC<{
         <React.Fragment key={gi}>
           {g.header && (
             <div
-              className="px-1 text-[9px] uppercase text-gray-600 flex items-end"
+              className="px-1 text-[9px] uppercase text-gray-600 flex items-end shrink-0"
               style={headerHeight ? { height: headerHeight } : { paddingTop: 4 }}
             >{g.header}</div>
           )}
@@ -142,7 +143,7 @@ export const ScoreParamsPanel: React.FC<{
                 : undefined}
               onDragEnd={r.dragPayload ? () => { biblioDragRef.payload = null; } : undefined}
               style={rowHeight ? { height: rowHeight } : undefined}
-              className={`w-full text-left px-2 ${rowHeight ? 'py-0 flex items-center' : 'py-1'} text-[10px] font-bold rounded border ${r.dragPayload ? 'cursor-grab ' : ''}${
+              className={`w-full text-left px-2 shrink-0 ${rowHeight ? 'py-0 flex items-center' : 'py-1'} text-[10px] font-bold rounded border ${r.dragPayload ? 'cursor-grab ' : ''}${
                 r.active
                   ? 'border-stagespace-accent text-stagespace-accent bg-stagespace-accent/15'
                   : 'border-gray-700/60 text-gray-400 hover:text-gray-200 hover:bg-gray-800/40'

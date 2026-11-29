@@ -69,12 +69,41 @@ export const ScoreDopesheet: React.FC<{
     onVScroll?.(e.currentTarget.scrollTop);
   };
 
+  /// Alignement vertical strict avec la colonne PARAMÈTRES : la
+  /// colonne a des en-têtes (onglets, ligne de contexte, paddings)
+  /// que le plot ne reproduit pas — la première rangée de la liste
+  /// commence donc plus bas que le haut du plot. On mesure l'écart
+  /// réel entre les deux conteneurs scrollables (indépendant du
+  /// scroll) et on le répercute en padding interne du contenu.
+  const [topPad, setTopPad] = React.useState(0);
+  const [listH, setListH] = React.useState(0);
+  React.useLayoutEffect(() => {
+    const plotEl = plotRef.current;
+    if (!plotEl) return;
+    // L'attribut est unique dans la page (une seule surface Score) —
+    // recherche globale plutôt qu'un comptage de parents fragile.
+    const listEl = document.querySelector('[data-scoreparam-list]');
+    if (!listEl) {
+      if (topPad !== 0) setTopPad(0);
+      if (listH !== 0) setListH(0);
+      return;
+    }
+    const delta = Math.round(listEl.getBoundingClientRect().top - plotEl.getBoundingClientRect().top);
+    if (delta !== topPad && delta >= 0 && delta < 200) setTopPad(delta);
+    // La colonne défile aussi pour ses rangées sans pendant dans le
+    // plot (bibliothèque draggable) — le contenu du plot doit atteindre
+    // la même hauteur scrollable, sinon le scrollTop synchronisé est
+    // clampé et les rangées se désalignent dès que la liste défile.
+    const sh = (listEl as HTMLElement).scrollHeight;
+    if (sh !== listH) setListH(sh);
+  });
+
   /// Position verticale de chaque rangée — si `groups` est fourni le
   /// plot reproduit sa structure (bandeau header + rangées), sinon
   /// les rangées s'empilent à plat.
   const rowTopOf = React.useMemo(() => {
     const m = new Map<string, number>();
-    let y = 0;
+    let y = topPad;
     if (groups) {
       for (const g of groups) {
         if (g.header) y += DOPE_HEADER_H;
@@ -84,7 +113,7 @@ export const ScoreDopesheet: React.FC<{
       for (const r of rows) { m.set(r.key, y); y += ROW_H; }
     }
     return m;
-  }, [groups, rows]);
+  }, [groups, rows, topPad]);
   const contentH = groups
     ? groups.reduce((h, g) => h + (g.header ? DOPE_HEADER_H : 0) + g.rows.length * ROW_H, 0)
     : rows.length * ROW_H;
@@ -146,7 +175,7 @@ export const ScoreDopesheet: React.FC<{
         {/* Plot — labels dans la colonne PARAMÈTRES (même ordre) ;
             échelle fit-to-width, scroll V sync avec la colonne */}
         <div ref={plotRef} className="flex-1 overflow-x-hidden overflow-y-auto" onScroll={onPlotScroll}>
-          <div className="relative" style={{ width: '100%', height: Math.max(contentH, 1), minHeight: '100%' }}>
+          <div className="relative" style={{ width: '100%', height: Math.max(contentH + topPad, listH, 1), minHeight: '100%' }}>
             {/* Région de boucle */}
             {loopStartMs != null && loopEndMs != null && loopEndMs > loopStartMs && (
               <div className="absolute top-0 bottom-0 bg-stagespace-target/5 border-x border-stagespace-target/20 pointer-events-none"
