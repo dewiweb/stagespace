@@ -178,15 +178,11 @@ cue cyan vs positions émises grises, légende « audition, rien n'est
 **Schémas conceptuels candidats** (non capturables — à dessiner) :
 1. **Système de coordonnées** (coordinates-viewers) — sweet spot, +y
    upstage, x latéral, z vertical. Priorité haute : toujours confus en texte
-2. **Échelle des priorités de sources** (manual > park > move > hold >
-   origin) — doctrine dispersée sur 4 chapitres
-3. **Chaînage hold → anchor:current** (continuous-semantics) — timeline
-   montrant f(T) figé puis repris sans saut
-4. **Round-trip recorder** (score) — impro → capture → courbes →
-   arrangement → flatten cue
-5. **Flux PSN** (trackers-psn) — tracker → tracker_map → merge → position
-6. **Composition deux scopes de transform** (move-local → global-world) —
-   déjà listé session 1
+2. ~~**Échelle des priorités de sources**~~ **PRODUIT** — `diagrams/control-tiers.svg` (deux-étages corrigé)
+3. ~~**Chaînage hold → anchor:current**~~ **PRODUIT** — `diagrams/hold-anchor-chaining.svg`
+4. ~~**Round-trip recorder**~~ **PRODUIT** — `diagrams/recorder-roundtrip.svg`
+5. ~~**Flux PSN**~~ **PRODUIT** — `diagrams/psn-flow.svg`
+6. ~~**Composition deux scopes de transform**~~ **PRODUIT** — `diagrams/transform-scopes.svg`
 
 **Captures candidates** (features non illustrées) :
 1. **Settings modal** — l'annexe I la décrit tab par tab sans image
