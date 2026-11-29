@@ -148,6 +148,57 @@ positionnels Repel/Attract/Dampen/Vortex dans zones.rs.
 sature en faux positifs (150/151) — les labels du livre sont des phrases,
 pas des littéraux. La vérification narrative ciblée reste nécessaire.
 
+### ✅ Passe illustrations — inventaire + vérification visuelle (session 2)
+
+**Inventaire mécanique** : les 21 références d'images du livre résolvent
+toutes — aucun fichier manquant. Captures régénérées sur build v0.8.1
+(session 1).
+
+**Vérification visuelle par échantillon** :
+- `18-dryrun.png` ✓ fidèle — chip DRY-RUN topbar+statusbar, et au passage
+  confirmés : gesture strip complet, tabs SETLIST/CUES/POSES + PADS/POSES/3D,
+  drawer 6 scopes, OVERRIDE chip, légende radar par source, CONSOLE ○
+- `15-conduite-armed.png` ✓ fidèle — arm/go (header « CLICK ARM ·
+  DBL-CLICK RECALL »), CUE GO distinct de SETLIST ▶, log timestampé
+  (ShowLoad/Gesture/Attention), chips LIVE/CONSOLE/TC
+
+**⚠ Lacune d'illustration détectée** : le chapitre conduite décrit le
+**radar d'audition** au centre (« where it will place objects, nothing
+emitted ») — la feature existe (`CueAuditionRadar`, condition :
+`computeCueGhosts(armedCue)` non vide) mais la capture ne le montre pas
+car la cue armée « 3 Bass Drop » n'a pas de positions auditionnables.
+À faire : régénérer la capture en armant une cue avec positions (le seed
+`set_show_snapshot` du script peut forcer ça) — ou illustrer avec une
+seconde capture.
+
+### Passe 3 — illustrations manquantes (analyse complète)
+
+**Schémas conceptuels candidats** (non capturables — à dessiner) :
+1. **Système de coordonnées** (coordinates-viewers) — sweet spot, +y
+   upstage, x latéral, z vertical. Priorité haute : toujours confus en texte
+2. **Échelle des priorités de sources** (manual > park > move > hold >
+   origin) — doctrine dispersée sur 4 chapitres
+3. **Chaînage hold → anchor:current** (continuous-semantics) — timeline
+   montrant f(T) figé puis repris sans saut
+4. **Round-trip recorder** (score) — impro → capture → courbes →
+   arrangement → flatten cue
+5. **Flux PSN** (trackers-psn) — tracker → tracker_map → merge → position
+6. **Composition deux scopes de transform** (move-local → global-world) —
+   déjà listé session 1
+
+**Captures candidates** (features non illustrées) :
+1. **Settings modal** — l'annexe I la décrit tab par tab sans image
+2. **Drawer OSC IN** — mappings + LEARN en action (osc-in-mappings)
+3. **Draw mode** — dessin d'une spline en cours (annexe B)
+4. **Conduite avec radar d'audition visible** — régénérer (voir lacune)
+5. **Inspector** — sélection de tracks par patterns (surfaces-atelier)
+
+**Chapitres sans aucune illustration** : ways-of-working (acceptable —
+conceptuel), continuous-semantics, coordinates-viewers, cues,
+files-persistence, osc-in-mappings, interactive-controls + annexes
+B/E/G/I. Tous n'en méritent pas une, mais les candidats ci-dessus
+couvrent les vrais manques.
+
 ## Checklist par chapitre (à cocher au fil de l'audit)
 
 Légende : ☐ non audité · ◐ partiel · ✅ vérifié · ⚠ écarts trouvés
