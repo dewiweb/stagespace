@@ -20,6 +20,7 @@ use commands::audio::{
     get_audio_state, list_audio_devices, start_audio_capture, start_audio_poller,
     stop_audio_capture, update_audio_state,
 };
+use commands::docs::open_documentation;
 use commands::cue_commands::{
     get_parked_objects, park_object, recall_cue, store_cue, store_score_cue, unpark_object,
 };
@@ -559,6 +560,7 @@ pub fn stagespace_invoke_handler<R: tauri::Runtime>(invoke: tauri::ipc::Invoke<R
         score_timeline_state,
         get_perf_stats,
         discover_osc_targets,
+        open_documentation,
         sample_movement_trajectories,
         sample_movement_trajectory,
         launch_animation,

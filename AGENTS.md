@@ -43,7 +43,7 @@ cargo fmt -- --check     # Format check
 ```bash
 cd tauri-app/src-tauri
 cargo build              # Build
-cargo test --lib         # Run tests (128 tests)
+cargo test --lib         # Run tests (129 tests)
 cargo clippy --all-targets -- -D warnings  # Lint (CI: --all-targets inclut tests)
 
 # Bridge — backend over HTTP/SSE for a plain browser, two modes:
@@ -131,10 +131,10 @@ CI fails if the committed files drift from the Rust sources.
 | Suite | Count |
 |-------|-------|
 | Rust engines | 617 |
-| Tauri backend | 128 |
+| Tauri backend | 129 |
 | Frontend (vitest) | 670 |
 | E2E CLI | ~100 assertions |
-| **Total** | **~1510** |
+| **Total** | **~1515** |
 
 ## Live Show Safety Features
 

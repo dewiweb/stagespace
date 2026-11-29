@@ -8,6 +8,7 @@ import { useSessionStore } from '../store/useSessionStore';
 import { doSetPosition, useSoundcheckStore } from '../utils/liveActionsSpatial';
 import { getGraphClipboardOps } from '../utils/clipboardBus';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { checkTauri, safeInvoke, silentCatch } from '../utils/tauri';
 import {
   writePositionClipboard, readPositionClipboard,
   serializePositionClipboard, parsePositionClipboard,
@@ -481,6 +482,19 @@ export const MenuBar: React.FC = () => {
       label: 'Help',
       entries: [
         { label: 'Keyboard shortcuts', shortcut: '?', onClick: () => setShortcutsOpen(true) },
+        {
+          label: 'Documentation',
+          onClick: () => {
+            // Le webview desktop retiendrait window.open — il faut le
+            // navigateur système. En navigateur/bridge, window.open est
+            // déjà le bon chemin.
+            if (checkTauri() && !('__STAGESPACE_BRIDGE__' in window)) {
+              void safeInvoke('open_documentation').catch(silentCatch);
+            } else {
+              window.open('https://dewiweb.github.io/stagespace/', '_blank', 'noopener');
+            }
+          },
+        },
         { separator: true },
         { label: 'About STAGESPACE', onClick: () => setActiveAppModal('about') },
       ],
