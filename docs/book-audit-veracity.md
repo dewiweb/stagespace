@@ -1,5 +1,25 @@
 # Audit de véracité du livre — chantier en cours
 
+> **REPRISE DE SESSION** — commencer ici. Ordre des prochaines actions :
+> 1. Confirmer l'écart `files-persistence` localStorage (lire
+>    `persistenceSlice.ts` + `showSync.ts` — qu'est-ce qui persiste où)
+>    puis corriger le tableau du chapitre.
+> 2. Corriger la taxonomie de l'annexe A — aligner sur les catégories du
+>    catalogue `nodeSpecs.json` (= la palette UI), décision actée sauf
+>    objection de l'owner.
+> 3. Chapitres narratifs par ordre de risque : `cues` (sémantique
+>    arm/go/tracking), `continuous-semantics` (end:hold/anchor:current),
+>    `gestures`, `interactive-controls`, puis les annexes B–I.
+> 4. Pour chaque tableau du livre qui mirror une structure engine
+>    (settings annexe I, clés d'enveloppe, ports des nodes) — écrire le
+>    script de comparaison mécanique dans `.scratch/` AVANT la lecture
+>    narrative ; ces scripts sont candidats à finir en CI.
+> 5. Pièges machine : voir section « Windows machine quirks » dans
+>    `../AGENTS.md` (node path, mdbook, dev_bridge, captures).
+> 6. Committer l'audit doc mis à jour au fil de l'eau — ne pas attendre
+>    la fin.
+
+
 Vérification point par point de ce que le livre affirme et montre, avant
 A4.4 (le panneau d'aide in-app servira ce contenu — il doit être exact).
 Chaque chapitre doit être vérifié sur trois plans :

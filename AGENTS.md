@@ -281,3 +281,23 @@ recent controllers also receive `/stagespace/cue/current <n> <name>` and
 Cue fields (`Cue`): `mode` (Full|Tracking), `scope` (8 category flags),
 `pre_wait`, `follow`, `timecode`. Tracking cues merge channels/positions
 (never clear-all), never stop unlisted moves; TC-fired recalls skip pre_wait.
+
+## Windows machine quirks (this dev machine)
+
+- **Node/npm**: Git Bash shims in `AppData/Roaming/npm` are broken — use
+  `export PATH="/c/Program Files/nodejs:$PATH"` then `node`/`npm.cmd` directly.
+- **mdbook 0.5.4**: prebuilt binary at `.scratch/mdbook-bin/mdbook.exe` (not
+  in PATH). `--dest-dir` resolves relative to CWD — run from `docs/book/`:
+  `(cd docs/book && ../../.scratch/mdbook-bin/mdbook.exe build --dest-dir ../../target/docs-book)`.
+  The canonical recipe is `scripts/build-docs.sh` (expects mdbook in PATH).
+- **dev_bridge**: do NOT recompile — newer builds crash with
+  STATUS_ENTRYPOINT_NOT_FOUND. Use the existing binary
+  `tauri-app/src-tauri/target/debug/deps/dev_bridge-0555e6d1cd90251c.exe`
+  (serves the frontend dist at http://127.0.0.1:4173, IPC bridge `POST /invoke`).
+- **Frontend dist**: the bridge serves `tauri-app/frontend/dist` from disk —
+  rebuild (`npm run build`) after any frontend change or captures show a stale UI.
+- **Screenshot captures**: `node scripts/capture-screenshots.mjs [regex]` from
+  repo root with the bridge running; `window.__live`/`?score-demo` are DEV-only
+  (absent from the prod dist) — seed via `set_show_snapshot` IPC instead.
+- **OSC-IN test**: UDP 8001; under Git Bash use `MSYS_NO_PATHCONV=1` for
+  `/stagespace/...` addresses in scripts.
