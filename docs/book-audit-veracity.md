@@ -1,0 +1,104 @@
+# Audit de véracité du livre — chantier en cours
+
+Vérification point par point de ce que le livre affirme et montre, avant
+A4.4 (le panneau d'aide in-app servira ce contenu — il doit être exact).
+Chaque chapitre doit être vérifié sur trois plans :
+
+1. **Faits** — commandes, labels UI, noms de nodes, comportements décrits
+   vs implémentation réelle (`rust-engines`, `tauri-app`, `frontend`)
+2. **Illustrations existantes** — les captures montrent-elles l'UI
+   courante (v0.8.x) et ce que le texte prétend ?
+3. **Illustrations manquantes** — captures, schémas, tableaux qui
+   rendraient le propos plus clair (candidats listés par chapitre)
+
+## Résultats transversaux déjà établis
+
+### ✅ Surface OSC show-control — vérifiée à 100%
+
+Comparaison bidirectionnelle entre les match arms de
+`rust-engines/src/osc_receiver/show_control.rs` (source faisant autorité)
+et `osc-api.md` + `manual/osc-show-control.md` :
+
+- **Tout ce qui est documenté est implémenté** — les seuls littéraux
+  absents des match arms (`ack`, `nack`, `pos/state`, `pose/state`,
+  `cue/current`, `cue/next` feedback) sont des messages **sortants**
+  correctement documentés comme feedback, pas des commandes.
+- **Tout ce qui est implémenté est documenté** — aucune commande orpheline.
+
+Script de vérification : `.scratch/audit-osc.mjs` (reproductible).
+
+### ⚠️ Captures périmées — EN CORRECTION
+
+Constat (30 nov.) : toutes les captures sauf `22-score.png` dataient du
+29 nov. 13h16, produites contre un `dist/` frontend v0.6.7 périmé —
+l'UI montrée ne reflète pas les lots 0.7/0.8.x (track pickers, toggles
+viewers, poses en onglet, modulation rescopée, mur de pose-pads…).
+Contre-mesure en cours : recapture complète via
+`scripts/capture-screenshots.mjs` sur dist v0.8.1+ — **et vérification
+visuelle de chaque capture** (la génération est mécanique, pas la
+pertinence du contenu montré).
+
+**Leçon pérenne** : les captures doivent être régénérées après tout
+changement d'UI — ajouter un rappel dans la recette de release ?
+
+## Checklist par chapitre (à cocher au fil de l'audit)
+
+Légende : ☐ non audité · ◐ partiel · ✅ vérifié · ⚠ écarts trouvés
+
+### Manuel
+
+| Chapitre | Faits | Illustrations | Notes |
+|---|---|---|---|
+| getting-started | ☐ | ☐ | |
+| surfaces (+ 9 sous-chapitres) | ☐ | ☐ | captures 01-03, 11-20 concernées — revérifier post-recapture |
+| ways-of-working | ☐ | ☐ | réécrit 29 nov. (3e voie C) — vérifier cohérence avec score.md |
+| cues | ☐ | ☐ | sémantique arm/go — code vérifié en 0.6.8 e2e, mais relire le texte |
+| gestures | ☐ | ☐ | `/stagespace/record` — alias confirmé dans les match arms ✓ |
+| interactive-controls | ☐ | ☐ | |
+| continuous-semantics | ☐ | ☐ | end:hold / anchor:current — doctrine confirmée par conduites A–D |
+| score | ◐ | ◐ | écrit depuis l'implémentation (29 nov.) — reste à vérifier les affirmations de détail (60Hz, recorder, flatten) |
+| osc-show-control | ✅ | ☐ | surface commandes 100% vérifiée (voir ci-dessus) |
+| osc-in-mappings | ☐ | ☐ | LEARN, handlers→signal |
+| live-safety | ☐ | ☐ | |
+| troubleshooting | ☐ | ☐ | |
+| files-persistence | ☐ | ☐ | format .hfg — vérifier les clés d'enveloppe listées |
+| example-conduite | ☐ | ☐ | liens vers examples/*.hfg — vérifier que les fichiers existent ✓ (ls examples/) |
+
+### Annexes
+
+| Annexe | Faits | Illustrations | Notes |
+|---|---|---|---|
+| A. node-reference | ☐ | ☐ | inventaire des nodes vs compiler — gros candidat d'écarts |
+| B. draw-mode | ☐ | ☐ | |
+| C. global-fx-graph | ☐ | ☐ | |
+| D. spatial-fx | ☐ | ☐ | |
+| E. trackers-psn | ☐ | ☐ | |
+| F. plugins | ☐ | ☐ | |
+| G. advanced-config | ☐ | ☐ | |
+| H. monitoring | ◐ | ☐ | réécrit 29 nov. — allégé vers le chapitre score |
+| I. settings | ☐ | ☐ | |
+
+### Références
+
+| Doc | État | Notes |
+|---|---|---|
+| use-cases.md + 4 conduites | ◐ | sources de production véridiques par construction — vérifier que les commandes citées existent (déjà couvert par l'audit OSC ✓) |
+| console-integration.md | ☐ | |
+| osc-api.md | ✅ | surface commandes 100% vérifiée |
+
+## Illustrations manquantes — candidats identifiés
+
+(à compléter au fil de l'audit)
+
+- **Schéma de la composition des scopes de transform** (move-local →
+  global-world) — le modèle à deux scopes de la 0.8.0 est conceptuel,
+  un diagramme vaudrait mille mots (chapitre continuous-semantics ou
+  annexe C)
+- **Tableau des sources de positions par priorité** (manual > park >
+  move > hold > origin) — doctrine « qui gagne » dispersée dans
+  plusieurs chapitres
+- **Schéma du cycle recorder → courbes → arrangement** (score.md) —
+  le round-trip impro→partition est la killer feature mal saisissable
+  en texte seul
+- **Capture du dopesheet aligné** — la recapture 22-score la couvre ✓
+- **Schéma du flux PSN → position → merge** (annexe E)
