@@ -41,6 +41,30 @@ pertinence du contenu montré).
 **Leçon pérenne** : les captures doivent être régénérées après tout
 changement d'UI — ajouter un rappel dans la recette de release ?
 
+### ⚠️ Annexe A (node-reference) — taxonomie divergente du catalogue
+
+Vérifié mécaniquement (`.scratch/audit-nodes2/3.mjs`, catalogue
+`nodeSpecs.json` exporté ts-rs — 82 nodes) :
+
+- **Couverture complète** : les 82 nodes réels sont tous cités ✓
+- **Mais la classification par sections ne correspond pas aux
+  catégories du catalogue** — or ces catégories sont celles de la
+  palette de l'éditeur, donc l'utilisateur cherche au mauvais endroit :
+  - `Group`/`Mix`/`Sequence`/`Crossfade` — livre : « Structural »,
+    catalogue : **Composite**
+  - `AudioFalloff` — livre : « Envelopes », catalogue : **PostProcess**
+  - `Switch` — livre : « Modifiers », catalogue : **Composite** ;
+    `RadiusScale`/`HeightOffset`/`PerTrackDepth`/`Barycenter` — livre :
+    « Modifiers », catalogue : **PostProcess**
+- **À trancher** : aligner l'annexe sur la taxonomie palette, ou assumer
+  un découpage pédagogique en le disant explicitement.
+
+### ⚠️ files-persistence — « Slots — localStorage » suspect
+
+Le localStorage ne contient que des graphes nommés (`stagespace_graph_*`,
+persistenceSlice) — la vérité 0.8.x est l'enveloppe `.hfg`. À confirmer
+puis corriger le tableau.
+
 ## Checklist par chapitre (à cocher au fil de l'audit)
 
 Légende : ☐ non audité · ◐ partiel · ✅ vérifié · ⚠ écarts trouvés
@@ -61,14 +85,14 @@ Légende : ☐ non audité · ◐ partiel · ✅ vérifié · ⚠ écarts trouv�
 | osc-in-mappings | ☐ | ☐ | LEARN, handlers→signal |
 | live-safety | ☐ | ☐ | |
 | troubleshooting | ☐ | ☐ | |
-| files-persistence | ☐ | ☐ | format .hfg — vérifier les clés d'enveloppe listées |
+| files-persistence | ⚠ | ☐ | claim localStorage suspect — voir ci-dessus | format .hfg — vérifier les clés d'enveloppe listées |
 | example-conduite | ☐ | ☐ | liens vers examples/*.hfg — vérifier que les fichiers existent ✓ (ls examples/) |
 
 ### Annexes
 
 | Annexe | Faits | Illustrations | Notes |
 |---|---|---|---|
-| A. node-reference | ☐ | ☐ | inventaire des nodes vs compiler — gros candidat d'écarts |
+| A. node-reference | ⚠ | ☐ | taxonomie divergente du catalogue — voir ci-dessus | inventaire des nodes vs compiler — gros candidat d'écarts |
 | B. draw-mode | ☐ | ☐ | |
 | C. global-fx-graph | ☐ | ☐ | |
 | D. spatial-fx | ☐ | ☐ | |
