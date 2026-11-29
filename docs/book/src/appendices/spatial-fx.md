@@ -47,6 +47,12 @@ Two facts to internalize:
 - **Channels are optional.** A channel that is `None` is simply not sent —
   no OSC traffic, the renderer keeps its own value. Spatial FX only ever
   writes the channels you actually use.
+- **The output profile decides what physically goes out.** Not every
+  renderer protocol serializes every channel — holophonix, for instance,
+  only sends `gain`. The panel keeps this visible: a banner at the top
+  names the channels the current profile sends, and each offending channel
+  in the dropdowns is annotated `(not sent)`. A spread modulation that
+  produces silence is not broken — it is filtered by the profile.
 - **The neutral value of every channel is 0.** This matters for zones
   (D.4): when a zone pulls a channel that nothing else set, it blends from
   0 — so a `gain` zone blends from unity gain, not from silence.
@@ -72,8 +78,13 @@ Meanwhile, **positional zone effects** displace the positions themselves
 positions, modulations see the displaced motion too — a vortex-driven
 orbit registers as speed and angular velocity like any other motion.
 
-The **Readback** section shows the end result of this pipeline per object —
-the truth of what is being sent, without having to listen.
+The **Readback** section (*live — computed by merge*) shows the end result
+of this pipeline per object — the truth of what is being sent, without
+having to listen. Two caveats: an object only appears once it is actually
+emitting positions (a move, a manual position — an object with no position
+source sends nothing and has no row), and values are raw floats, so
+near-zero modulation noise displays in scientific notation (`6.2e-7` means
+"the object is essentially still").
 
 ## D.4 Zones
 
@@ -179,11 +190,18 @@ spread` means a source at 5 units/s gets spread 0.5; clamp `max = 1` keeps
 it in range. A **smoothing** coefficient (one-pole filter) softens the
 measurement: 0 = raw/jittery, close to 1 = very smooth but laggy.
 
-Modulations are **declared by `Velocity` nodes in the Global FX graph**
-(node editor, *Global FX* tab — see [appendix C](global-fx-graph.md)) — they belong to the show's
-designed layer. The FX panel lists them read-only, so you can see what is
-active without switching views, but you edit them in the graph. They can
-also target a single object — by track number, same convention as zones.
+Modulations have **two sources**, mirroring the two zone sources:
+
+- **Manual rules**, created right in the FX panel — source, channel,
+  scale/offset/min/max, optional single-track target. They persist in the
+  show file and are the fast way to sculpt in rehearsal.
+- **Graph rules**, declared by `Velocity` nodes in the Global FX graph
+  (node editor, *Global FX* tab — see [appendix C](global-fx-graph.md)).
+  They belong to the show's designed layer; the panel lists them in the
+  read-only *Graph effects* section at the bottom.
+
+Both apply together — graph rules first, then manual ones. A **smoothing**
+control below the form sets the global one-pole filter coefficient.
 
 ## D.6 Object channels — the static base layer
 
@@ -218,8 +236,10 @@ and for anything that moves objects.
   stays disabled until the zone is valid — center parseable, plus at least
   one channel *or* one effect — and the hint says exactly what is missing.
   `clear all` and every `×` go through a confirmation.
-- **Modulations** — read-only list of the active kinematic rules (edit in
-  the Global FX graph).
+- **Modulations** — creation form for manual kinematic rules (source →
+  channel, scale/offset/min/max, optional track, smoothing), then the list
+  of active manual rules. Graph-declared rules appear separately, read-only,
+  in *Graph effects* at the bottom.
 - **Object channels** — static per-object pins (D.6).
 - **Readback** — live effective channels per object: the real combined
   result of the three layers, without listening.
