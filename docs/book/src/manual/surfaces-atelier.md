@@ -12,3 +12,5 @@
 - **Inspector** (right): Params, Playback (duration/fades/loop/end/anchor),
   Transform, Audio, Tracks (pattern selection: All / None / 1 of 2 / Odd /
   Inverse / 1st half / 2nd half…).
+
+![Inspector — track pattern selection (`1 of 2` applied: tracks 1/3/5/7)](../screenshots/27-inspector-tracks.png)

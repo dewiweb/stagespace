@@ -2,6 +2,8 @@
 
 Wiring an external fader — *OSC IN* scope of the live drawer (Jeu view):
 
+![OSC IN drawer — restored mappings, live values, creation form + LEARN](../screenshots/25-osc-in.png)
+
 | Destination | Effect |
 |-------------|-------|
 | `handler:name` | stored value — readable from the signal graph |

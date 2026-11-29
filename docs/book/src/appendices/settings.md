@@ -3,6 +3,8 @@
 The Settings modal (*Edit → Preferences…*, or click the OSC destination
 in the StatusBar) is organized in tabs:
 
+![Settings — Réseau tab: OSC output/input, remote UI](../screenshots/24-settings.png)
+
 | Tab | Contents |
 |-----|----------|
 | **Réseau** | **OSC output** — renderer host:port + profile (Holophonix · IEM MultiEncoder · IRCAM Spat · ADM-OSC · Generic Cartesian XYZ · Generic Polar AED) + *Discover renderers* · **OSC input** — command receive port (`oscInPort`, default 8001) · **Media sync out** — sends `{prefix}/cue <num> <name>` to a light/video desk on every cue change · **Remote UI** — serve the UI to remote browsers over HTTP (no authentication — trusted networks only) |

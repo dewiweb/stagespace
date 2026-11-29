@@ -81,6 +81,13 @@ async function main() {
     await sleep(3500);
   };
   const shot = async (name) => {
+    // Les toasts traînants (ex. PANIC partiel du bridge headless sans
+    // spatializer) polluent les captures — dismissal click-to-dismiss,
+    // geste réel utilisateur, puis petite pause de sortie d'animation.
+    await page.evaluate(() => {
+      document.querySelectorAll('[role="alert"] [class*="cursor-pointer"]').forEach((t) => t.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    });
+    await sleep(350);
     await page.screenshot({ path: `${OUT}${name}.png` });
     console.log('✓', name);
   };
@@ -465,6 +472,111 @@ async function main() {
     });
     await sleep(300);
     await shot('23-modulation');
+  }
+
+  // ════ SETTINGS — modale par tabs (annexe I) ════
+  if (want('24-settings')) {
+    await nav('Atelier');
+    await sleep(800);
+    const ok = await page.evaluate(() => {
+      const btn = [...document.querySelectorAll('button')].find((b) =>
+        (b.title || '').includes('click: Settings'),
+      );
+      if (btn) { btn.click(); return true; }
+      return false;
+    });
+    if (!ok) console.error('  ✗ settings button not found');
+    await sleep(900);
+    await shot('24-settings');
+    await page.keyboard.press('Escape');
+    await sleep(400);
+  }
+
+  // ════ OSC IN — drawer live, mappings du show exemple ════
+  if (want('25-osc-in')) {
+    await nav('Jeu');
+    await sleep(700);
+    if (await clickAt(/osc in/i, 0)) {
+      await sleep(800);
+      await shot('25-osc-in');
+      await clickAt(/osc in/i, 0);
+      await sleep(300);
+    } else console.error('  ✗ OSC IN scope button not found');
+  }
+
+  // ════ DRAW MODE — spline dessinée en cours (annexe B) ════
+  if (want('26-draw-mode')) {
+    await nav('Atelier');
+    await sleep(1000);
+    // sélectionner le slot spline dans la moves table (DrawSpline présent
+    // → bouton Draw actif) — cibler le TD précisément : un div du même nom
+    // ailleurs dans la page avalerait le clic sans sélectionner.
+    await page.evaluate(() => {
+      const td = [...document.querySelectorAll('td')].find((d) =>
+        (d.textContent || '').trim() === 'Spline Travel',
+      );
+      const tr = td?.closest('tr');
+      tr?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      td?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+    await sleep(1800);
+    const drawOk = await page.evaluate(() => {
+      const btn = [...document.querySelectorAll('button')].find((b) =>
+        (b.title || '').startsWith('Draw —'),
+      );
+      if (btn && !btn.disabled) { btn.click(); return true; }
+      return false;
+    });
+    if (!drawOk) console.error('  ✗ draw button not found/disabled');
+    await sleep(900);
+    // stroke freehand sur la zone canvas centrale — la spline fantôme
+    // reste visible tant que le draw mode est actif.
+    const cx = 620, cy = 420;
+    await page.mouse.move(cx - 200, cy + 80);
+    await page.mouse.down();
+    const pts = 26;
+    for (let i = 0; i <= pts; i++) {
+      const t = i / pts;
+      const x = cx - 200 + t * 420;
+      const y = cy + 80 - Math.sin(t * Math.PI * 1.6) * 160 - t * 60;
+      await page.mouse.move(x, y);
+      await sleep(24);
+    }
+    await page.mouse.up();
+    await sleep(700);
+    await shot('26-draw-mode');
+    await page.keyboard.press('Escape');
+    await sleep(400);
+  }
+
+  // ════ INSPECTOR — sélection de tracks par patterns ════
+  if (want('27-inspector-tracks')) {
+    await nav('Atelier');
+    await sleep(1000);
+    // move en édition (Orbit — 8 tracks) : la section Tracks de
+    // l'Inspector montre la barre de patterns au-dessus de la grille.
+    await page.evaluate(() => {
+      const cells = [...document.querySelectorAll('td, div')].filter((d) =>
+        /Orbit Ensemble/.test(d.textContent) && d.textContent.trim().length < 30,
+      );
+      const row = cells[0]?.closest('tr') || cells[0];
+      row?.click?.();
+      return !!row;
+    });
+    await sleep(1200);
+    // scroll la section Tracks en vue puis appliquer '1 of 2' — la
+    // sélection alternée rend l'effet du pattern visible dans la grille.
+    await page.evaluate(() => {
+      const btns = [...document.querySelectorAll('button')].filter((b) => b.textContent.trim() === '1 of 2');
+      const b = btns[0];
+      if (b) {
+        b.scrollIntoView({ block: 'center' });
+        b.click();
+      }
+      return btns.length;
+    });
+    await sleep(700);
+    await shot('27-inspector-tracks');
   }
 
   await browser.close();

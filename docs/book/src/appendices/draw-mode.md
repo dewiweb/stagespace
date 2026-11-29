@@ -1,5 +1,7 @@
 # B. Draw mode — drawing a trajectory
 
+![Draw mode active — control points and spline in the canvas, Done/Cancel in the toolbar](../screenshots/26-draw-mode.png)
+
 1. Add a drawable node to the edited graph (`DrawSpline`,
    `EvaluateSpline` or `VectorField` in `drawn` mode) — Expert palette or
    spline preset.

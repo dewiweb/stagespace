@@ -185,11 +185,16 @@ cue cyan vs positions émises grises, légende « audition, rien n'est
 6. ~~**Composition deux scopes de transform**~~ **PRODUIT** — `diagrams/transform-scopes.svg`
 
 **Captures candidates** (features non illustrées) :
-1. **Settings modal** — l'annexe I la décrit tab par tab sans image
-2. **Drawer OSC IN** — mappings + LEARN en action (osc-in-mappings)
-3. **Draw mode** — dessin d'une spline en cours (annexe B)
-4. **Conduite avec radar d'audition visible** — régénérer (voir lacune)
-5. **Inspector** — sélection de tracks par patterns (surfaces-atelier)
+1. ~~**Settings modal**~~ **PRODUIT** — `screenshots/24-settings.png` intégré à l'annexe I
+2. ~~**Drawer OSC IN**~~ **PRODUIT** — `screenshots/25-osc-in.png` intégré à osc-in-mappings (a exposé puis validé le fix du refresh des mappings après show load)
+3. ~~**Draw mode**~~ **PRODUIT** — `screenshots/26-draw-mode.png` intégré à l'annexe B
+4. ~~**Conduite avec radar d'audition visible**~~ **RÉGÉNÉRÉ** — `screenshots/15-conduite-armed.png`
+5. ~~**Inspector**~~ **PRODUIT** — `screenshots/27-inspector-tracks.png` intégré à surfaces-atelier (`1 of 2` appliqué, tracks 1/3/5/7)
+
+Bonus remédiation : `screenshots/10-conduite-detached.png` n'était plus
+noire — vrai bug produit corrigé (console détachée inutilisable en
+navigateur/bridge : fallback de calcul local depuis les stores
+synchronisés + dispatch local des commandes hors webview Tauri réel).
 
 **Chapitres sans aucune illustration** : ways-of-working (acceptable —
 conceptuel), continuous-semantics, coordinates-viewers, cues,
@@ -217,10 +222,13 @@ des corrections apportées :
 5. casse « Waiting for main window… » (×2 fichiers)
 6. cues + continuous-semantics enrichis des nuances vérifiées
 
-**Écarts restants = aucun connu.** Reste la phase REMÉDIATION
-illustrations (hors audit proprement dit) : régénérer la capture
-conduite avec radar d'audition, produire les schémas conceptuels et
-captures candidates listés en passe 3.
+**Écarts restants = aucun connu.** Phase REMÉDIATION illustrations
+**terminée** (session 3) : les 6 schémas conceptuels produits et vérifiés
+visuellement (chevauchement `+z` corrigé sur coordinate-system.svg), les
+5 captures candidates produites et intégrées aux chapitres. Deux vrais
+bugs produit ont été exposés par les captures et corrigés : console
+détachée muette/noire en navigateur, mappings OSC IN invisibles après
+show load.
 
 ## Checklist par chapitre (à cocher au fil de l'audit)
 
