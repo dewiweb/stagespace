@@ -33,7 +33,7 @@
 [A. Node reference](appendices/node-reference.md)
 [B. Draw mode](appendices/draw-mode.md)
 [C. Global FX graph](appendices/global-fx-graph.md)
-[D. Spatial FX workflow](appendices/spatial-fx.md)
+[D. Spatial FX — complete guide](appendices/spatial-fx.md)
 [E. External trackers (PSN)](appendices/trackers-psn.md)
 [F. `.ssx` plugins (WASM engines)](appendices/plugins.md)
 [G. Advanced config (backend)](appendices/advanced-config.md)
