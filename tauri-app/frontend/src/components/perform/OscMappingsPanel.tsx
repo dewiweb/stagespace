@@ -19,6 +19,13 @@ export const OscMappingsPanel: React.FC = () => {
   const [liveValues, setLiveValues] = React.useState<Record<string, number[]>>({});
   const mappings = Array.from(oscMappings.values());
 
+  // Mount : re-pull backend — les mappings restaurés par un show load (ou
+  // modifiés par une autre UI sync) ne passent pas par le store local.
+  React.useEffect(() => {
+    void useGraphStore.getState().refreshOscMappings?.();
+     
+  }, []);
+
   // Valeurs live : poll léger — l'opérateur voit son fader bouger dans la
   // liste (feedback immédiat du learn ET du mapping).
   React.useEffect(() => {

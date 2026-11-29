@@ -88,6 +88,11 @@ export interface OscSlice {
   removeOscMapping: (address: string) => Promise<void>;
   setOscMappingEnabled: (address: string, enabled: boolean) => Promise<void>;
   listOscMappings: () => Promise<Array<OscMapping>>;
+  /// Re-pull backend → store UI. Nécessaire après un show load (les
+  /// mappings sont restaurés côté backend directement) et au montage du
+  /// panneau — sinon la liste affiche un état vide alors que les mappings
+  /// restaurés sont actifs (panneau trompeur, mappings invisibles).
+  refreshOscMappings: () => Promise<void>;
   getOscValue: (handler: string) => Promise<number[]>;
   getAllOscValues: () => Promise<Record<string, number[]>>;
   /// OSC learn : capture le prochain message entrant (bouge le fader)
@@ -134,6 +139,10 @@ export const createOscSlice: StateCreator<OscSlice, [], [], OscSlice> = (set, ge
       console.error('Failed to list OSC mappings:', e);
       return [];
     }
+  },
+  refreshOscMappings: async () => {
+    const mappings = (await get().listOscMappings().catch(() => [])) ?? [];
+    set({ oscMappings: new Map(mappings.map((m) => [m.address, m])) });
   },
 
   getOscValue: async (handler) => {

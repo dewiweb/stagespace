@@ -52,6 +52,7 @@ export interface PersistenceSlice {
 
 // Le slice accède aux autres slices via get() — type étendu du store
 type PersistenceStore = PersistenceSlice & {
+  refreshOscMappings?: () => Promise<void>;
   nodes: GraphNode[];
   edges: Edge[];
   movements: { id: string }[];
@@ -495,6 +496,10 @@ export const createPersistenceSlice: StateCreator<PersistenceStore, [], [], Pers
       // mappings de l'ancien show resteraient actifs en silence (leak).
       await invoke('osc_clear_mappings').catch(silentCatch);
     }
+    // Le restore écrit directement dans le backend — sans re-pull, le
+    // panneau OSC IN afficherait « No mappings yet » alors que les
+    // mappings restaurés sont actifs.
+    await get().refreshOscMappings?.();
 
     // 3b-pose. Poses — contenu de show backend-owned : remplacement
     //     atomique de la table (une seule commande — pas de risque de
