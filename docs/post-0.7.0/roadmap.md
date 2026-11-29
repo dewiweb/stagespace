@@ -122,7 +122,7 @@ Objectif : doc complète et structurée (exemples, cas d'usage), en ligne
 |---|------|--------|
 | ~~A4.1~~ | ~~Choix du générateur + skeleton GitHub Pages~~ — **traité** : mdBook (`docs/book`), build scripté, workflow Pages (lot 9, 28 nov.) | ~~M~~ |
 | ~~A4.2~~ | ~~Restructuration du contenu existant en chapitres~~ — **traité** (29 nov.) : manuel splité en 22 chapitres + 9 annexes dans `docs/book/src/` (sources canoniques, l'arbre du repo = la découpe du livre), numérotation déléguée à mdBook, renvois textuels convertis en liens, use-cases/console-integration/osc-api/screenshots déplacés dans le book, `user-manual.md` supprimé, build sans staging | ~~M~~ |
-| A4.3 | Rédaction cas d'usage concrets (les 4 conduites A–D sont la matière) | M |
+| ~~A4.3~~ | ~~Rédaction cas d'usage concrets~~ — **traité** (30 nov.) : les 4 conduites A–D intégrées au livre (`book/src/use-cases/`, suffix chapters à plat — mdBook refuse la niche en zone suffixe), intro réécrite avec clés de lecture transversales | ~~M~~ |
 | A4.4 | Panneau d'aide in-app servant le même markdown | M |
 | ~~A4.5~~ | ~~Lint CI des références d'images + recette captures~~ — **traité** : `scripts/check_docs_links.mjs` en CI + recette dans `docs/README.md` (lot 9) | ~~S~~ |
 

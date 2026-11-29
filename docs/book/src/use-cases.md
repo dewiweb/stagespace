@@ -1,7 +1,34 @@
-# Use cases — to amend/complete
+# Use cases
 
-Two field-validated scenarios and their open limits. Living document:
-every new requirement or fix gets added here.
+Four reference productions — full running sheets with their `.hfg`
+show files in `examples/` — followed by two field-validated scenarios
+and their open limits. Living document: every new requirement or fix
+gets added here.
+
+## The four reference conduites
+
+Each is a complete production document: patch, running sheet with the
+exact OSC commands, and safety notes. Together they cover the three
+[ways of working](manual/ways-of-working.md) and every advanced
+feature of the engine — read them as recipes.
+
+| | Production | Way | What it demonstrates |
+|---|---|---|---|
+| **A** | [ORBE — acousmatic](use-cases/orbe-acousmatique.md) | cues + pads | **One gesture at a time** — the attention rule as an aesthetic; `end:hold` freezes at the closest point, park as protection, canon via Sequence + phase offset |
+| **B** | [GRID — DJ set](use-cases/grid-dj-spatial.md) | busking | **Seamless chaining** — `end:hold` → `anchor:current` without ever stopping a move; solo/unsolo, slot pads, TC chase, vection dosage |
+| **C** | [SILLAGE — dance theatre](use-cases/sillage-theatre.md) | tracking | **PSN follow-me** — continuous `/stagespace/position` streams, park as protection of tracked objects against recalls, tracking cues that don't touch the trackers |
+| **D** | [TRAVERSE — multimedia](use-cases/traverse-multimedia.md) | everything | **Full-scale orchestration** — 40 objects, master video TC, permanently parked live musicians, generative layers, busking inside a timecoded show |
+
+Reading keys shared by all four:
+
+- **Park is a protection, not just a freeze** — parked objects are never
+  written by any recall. For live sources it's the safety mechanism.
+- **Never stop a move you mean to chain** — `end:hold` freezes it in
+  place, `anchor:current` on the next resumes from there. A
+  `slot/stop` in between breaks the continuity.
+- **`disarm`/`arm`** — the show runs, nothing goes out: rehearsal mode.
+- **Panic is a technical emergency only** — it jumps everything back to
+  `trackpos` origins, which a performer on stage would hear.
 
 ---
 

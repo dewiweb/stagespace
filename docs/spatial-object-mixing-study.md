@@ -84,7 +84,7 @@ What research imposes on the design of a position system for object mixing:
 
 ---
 
-## 3. The four conduites (`docs/conduites/`)
+## 3. The four conduites (`docs/book/src/use-cases/`)
 
 | Doc | Genre | What it requires |
 |---|---|---|

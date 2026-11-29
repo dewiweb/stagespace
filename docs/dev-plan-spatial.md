@@ -5,7 +5,7 @@
 > `ROADMAP_GRAPH_GLOBAL.md` (implementation status — the P1–P5 spatial
 > tracks shipped).
 
-Derived from `docs/spatial-object-mixing-study.md` + `docs/conduites/`
+Derived from `docs/spatial-object-mixing-study.md` + `docs/book/src/use-cases/`
 (acceptance spec). Structured around the **three phases of the
 operator's work**:
 

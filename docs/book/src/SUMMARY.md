@@ -43,5 +43,9 @@
 ---
 
 [Use cases](use-cases.md)
+[A. ORBE — acousmatic](use-cases/orbe-acousmatique.md)
+[B. GRID — DJ set](use-cases/grid-dj-spatial.md)
+[C. SILLAGE — dance theatre](use-cases/sillage-theatre.md)
+[D. TRAVERSE — multimedia](use-cases/traverse-multimedia.md)
 [Console integration](console-integration.md)
 [OSC API reference](osc-api.md)

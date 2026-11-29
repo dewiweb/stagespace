@@ -9,7 +9,6 @@ banner; the table below summarizes it.
 |---|---|---|
 | `book/` | **The user documentation** — mdBook published to GitHub Pages ([dewiweb.github.io/stagespace](https://dewiweb.github.io/stagespace/)) on every push. All sources are canonical in `book/src/`: `manual/` (§1–13 split per chapter), `appendices/` (A–I), `use-cases.md`, `console-integration.md`, `osc-api.md`, `screenshots/`. Build locally with `../scripts/build-docs.sh` (requires mdBook 0.5.4) | Current — restructured 0.9.0 |
 | `book/src/screenshots/` | Real app captures referenced by the manual — regenerate with `node ../scripts/capture-screenshots.mjs` from the repo root while the dev bridge runs (`cargo test --test dev_bridge -- --ignored` in `tauri-app/src-tauri`); pass a regex such as `23-modulation` to refresh one capture | Current |
-| `conduites/` | Four reference show files (A–D) with `.hfg` sources in `examples/` | Current |
 
 ## For developers
 
