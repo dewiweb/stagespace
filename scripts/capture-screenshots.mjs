@@ -13,7 +13,21 @@ const require = createRequire(new URL('../tauri-app/frontend/package.json', impo
 const puppeteer = require('puppeteer');
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SHOW_PATH = path.join(REPO_ROOT, 'examples', 'full-feature-show.hfg').replace(/\\/g, '/');
+// Copie enrichie du show exemple : la cue « Bass Drop » (celle que la
+// capture conduite arme) reçoit des manual_positions pour que le radar
+// d'audition soit visible sur 15-conduite-armed — l'original intact.
+const SRC_SHOW = path.join(REPO_ROOT, 'examples', 'full-feature-show.hfg');
+const CAPTURE_SHOW = path.join(REPO_ROOT, '.scratch', 'full-feature-capture.hfg');
+fs.mkdirSync(path.dirname(CAPTURE_SHOW), { recursive: true });
+{
+  const env = JSON.parse(fs.readFileSync(SRC_SHOW, 'utf8'));
+  const bass = (env.cues ?? []).find((c) => c.name === 'Bass Drop');
+  if (bass && Object.keys(bass.manual_positions ?? {}).length === 0) {
+    bass.manual_positions = { '0': [-3.5, -2, 0.5], '1': [2.5, 1, 1], '2': [4, 3.5, 0], '3': [-1, 4.5, 1.5] };
+  }
+  fs.writeFileSync(CAPTURE_SHOW, JSON.stringify(env));
+}
+const SHOW_PATH = CAPTURE_SHOW.replace(/\\/g, '/');
 const BRIDGE = 'http://localhost:4173';
 // fileURLToPath — `.pathname` produirait `/C:/...` (chemin cassé sous Windows).
 const OUT = fileURLToPath(new URL('../docs/book/src/screenshots/', import.meta.url)) + '/';

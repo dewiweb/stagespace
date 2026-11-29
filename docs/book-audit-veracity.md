@@ -167,9 +167,11 @@ toutes — aucun fichier manquant. Captures régénérées sur build v0.8.1
 emitted ») — la feature existe (`CueAuditionRadar`, condition :
 `computeCueGhosts(armedCue)` non vide) mais la capture ne le montre pas
 car la cue armée « 3 Bass Drop » n'a pas de positions auditionnables.
-À faire : régénérer la capture en armant une cue avec positions (le seed
-`set_show_snapshot` du script peut forcer ça) — ou illustrer avec une
-seconde capture.
+**RÉSOLU (session 2)** : le script génère désormais une copie enrichie
+du show (`.scratch/full-feature-capture.hfg` — la cue « Bass Drop »
+reçoit 4 manual_positions) et la capture montre le radar : 4 fantômes
+cue cyan vs positions émises grises, légende « audition, rien n'est
+émis » visible.
 
 ### Passe 3 — illustrations manquantes (analyse complète)
 
