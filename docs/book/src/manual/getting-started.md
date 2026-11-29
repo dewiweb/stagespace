@@ -20,6 +20,6 @@ these 4 words:
 1. Import your **`.hol`** project (*File → Import Holophonix project…*) to
    populate the tracks — or define **manual OSC ids** in Settings.
 2. Configure **OSC out**: address, port, renderer profile
-   (Holophonix / Spat / IEM / ADM / generic XYZ / generic AED) —
+   (Holophonix / IRCAM Spat / IEM / ADM-OSC / Generic Cartesian / Generic Polar) —
    *Edit → Preferences…*, or click the OSC destination in the StatusBar.
 3. Positions stream at **60 fps** as soon as a move is playing.

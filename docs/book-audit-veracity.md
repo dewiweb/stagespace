@@ -125,6 +125,29 @@ tab Rec dans la SHOW column, soundcheck cyclique.
 (confirmé dans ShortcutsModal), radar drag = grab & throw, projections
 top/front/side.
 
+### ✅ Session 2 (suite) — surfaces, annexes, petits chapitres
+
+**Corrigés** : noms de profils renderer alignés sur l'UI (« Generic
+Cartesian / Generic Polar » au lieu de « generic XYZ / AED ») dans
+settings + getting-started · casse réelle « Waiting for main window… ».
+
+**Vérifiés exacts** : compteurs des conduites exemples (epilogue 19
+cues/14 moves, orbe 24/8/6 — comptés mécaniquement dans les .hfg) ·
+seuil TC lost 1s (`lastTimecodeAt < 1000`) · LEARN timeout 10s ·
+syntaxe mappings `handler:/macro:/channel:/position:` verbatim dans
+oscSlice.ts · hold pads ≥350ms · catégories templates (orbits, gestures,
+shaped, transitions, layers) · tabs SHOW column (Moves/Cues/Poses/FX/
+Rec/Log) · CONSOLE ● <5s · UNSOLO · commandes advanced-config
+(set_venue_config/distance_reality/media_sync/presets) toutes présentes ·
+`/stagespace/pose/morph` existe bien en OSC (l'annexe poses avait raison —
+c'est la table AGENTS.md qui l'omet) · ordre d'évaluation des zones
+(graph_zones puis extend des zones dessinées, loop_core.rs) · effets
+positionnels Repel/Attract/Dampen/Vortex dans zones.rs.
+
+**Note méthodologique** : la passe mécanique sur les labels UI en gras
+sature en faux positifs (150/151) — les labels du livre sont des phrases,
+pas des littéraux. La vérification narrative ciblée reste nécessaire.
+
 ## Checklist par chapitre (à cocher au fil de l'audit)
 
 Légende : ☐ non audité · ◐ partiel · ✅ vérifié · ⚠ écarts trouvés
@@ -133,20 +156,20 @@ Légende : ☐ non audité · ◐ partiel · ✅ vérifié · ⚠ écarts trouv�
 
 | Chapitre | Faits | Illustrations | Notes |
 |---|---|---|---|
-| getting-started | ☐ | ☐ | |
+| getting-started | ✅ | ☐ | profils corrigés — session 2 | |
 | surfaces (+ 9 sous-chapitres) | ☐ | ☐ | captures 01-03, 11-20 concernées — revérifier post-recapture |
-| ways-of-working | ☐ | ☐ | réécrit 29 nov. (3e voie C) — vérifier cohérence avec score.md |
+| ways-of-working | ✅ | ☐ | vérifié — session 2 | réécrit 29 nov. (3e voie C) — vérifier cohérence avec score.md |
 | cues | ✅ | ☐ | vérifié + enrichi — session 2 | sémantique arm/go — code vérifié en 0.6.8 e2e, mais relire le texte |
 | gestures | ✅ | ☐ | throw corrigé — session 2 | `/stagespace/record` — alias confirmé dans les match arms ✓ |
 | interactive-controls | ✅ | ☐ | vérifié — session 2 | |
 | continuous-semantics | ✅ | ☐ | exact + enrichi held/manual — session 2 | end:hold / anchor:current — doctrine confirmée par conduites A–D |
 | score | ◐ | ◐ | écrit depuis l'implémentation (29 nov.) — reste à vérifier les affirmations de détail (60Hz, recorder, flatten) |
 | osc-show-control | ✅ | ☐ | surface commandes 100% vérifiée (voir ci-dessus) |
-| osc-in-mappings | ☐ | ☐ | LEARN, handlers→signal |
-| live-safety | ☐ | ☐ | |
-| troubleshooting | ☐ | ☐ | |
+| osc-in-mappings | ✅ | ☐ | syntaxe verbatim — session 2 | LEARN, handlers→signal |
+| live-safety | ✅ | ☐ | vérifié — session 2 | |
+| troubleshooting | ✅ | ☐ | seuils vérifiés — session 2 | |
 | files-persistence | ✅ | ☐ | corrigé session 2 — voir ci-dessus | format .hfg — vérifier les clés d'enveloppe listées |
-| example-conduite | ☐ | ☐ | liens vers examples/*.hfg — vérifier que les fichiers existent ✓ (ls examples/) |
+| example-conduite | ✅ | ☐ | compteurs exacts — session 2 | liens vers examples/*.hfg — vérifier que les fichiers existent ✓ (ls examples/) |
 
 ### Annexes
 

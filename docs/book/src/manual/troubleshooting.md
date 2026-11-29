@@ -14,5 +14,5 @@ validation, failed show load, panel crash. A rejected OSC command gets a
 ![Error toasts — backend refusals surface as bottom-right notifications](../screenshots/13-atelier-orbe.png)
 | Move playing in silence | Tracks outside OSC list / dry-run | `LIVE` vs `DRY-RUN` + OSC destination in StatusBar |
 | Everything frozen, unresponsive | Dead backend | **BACKEND ✕** chip in StatusBar |
-| Black conduite window | Main window closed / not broadcasting | "WAITING FOR MAIN WINDOW…" |
+| Black conduite window | Main window closed / not broadcasting | "Waiting for main window…" |
 | Graph not applied to live | Failed hot-swap | Error pill in StatusBar (persists after the toast) |
