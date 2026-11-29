@@ -4,6 +4,8 @@
   audience; **+y** points in the direction of the audience's gaze toward
   the scene (upstage — the stage front is therefore at −y); **x** is the
   lateral axis, **z** is height (up). Units are meters.
+![Coordinate system — origin at the sweet spot, +y upstage, x lateral, z up](../diagrams/coordinate-system.svg)
+
 - **Viewer orientation** (Settings → *Show* → *Visualiseurs*): top and
   side views can put **+Y at the top of the screen** (`upstage-up`,
   default) or **−Y** (`downstage-up`) — the 3D viewer and the radar always
