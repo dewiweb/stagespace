@@ -4,7 +4,7 @@ Direct expression commands — usable from the console or busking:
 
 | Message | Effect |
 |---------|-------|
-| `/stagespace/throw <obj> <vx> <vy> <vz>` | throws object *obj* with a velocity (ballistic — it drifts and comes back) |
+| `/stagespace/throw <obj> <vx> <vy> <vz>` | throws object *obj* with a velocity in m/s — ballistic, damped (~2/s): it drifts and **settles where the damping leaves it**, as a manual position (clearable like any other) |
 | `/stagespace/spatial <k>` | global spatial compressor: `k<1` tightens the field, `k>1` expands it — live gesture |
 | `/stagespace/attention <obj>` | freezes all other objects — a single one moves (*change blindness*); `/attention/clear` releases |
 | `/stagespace/gesture <name> [strength]` | composed gesture in one command: `explode` · `converge` · `orbit` · `front` — velocity computed per object |

@@ -22,3 +22,19 @@ Playback section of the atelier Inspector):
 Combined, `hold` freezes the object at the arrival point and `current` (or
 `pose`) starts the next move from that point — "continuous" conduite
 without teleportations.
+
+## Held is a memory, not a pin
+
+A position written by `End: hold` is an **ephemeral memory**, not a
+pinned position: when a new move starts on the same track, the hold is
+consumed and the move takes over — otherwise the held position would win
+the post-process priority (manual > move) and nail the object in place
+for the whole move. In contrast, a manual position **you** placed (3D
+drag, `/stagespace/position`) is operator intent: it is never consumed
+and wins over any move until you clear it
+(`/stagespace/position/clear`).
+
+This is what makes chaining safe to improvise: hold-freeze an object,
+then hand it to the next move whenever you want — it will pick up from
+the frozen point (with `anchor: current`) instead of staying nailed
+there.

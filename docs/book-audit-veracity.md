@@ -97,6 +97,34 @@ osc-config, bibliothèque de graphes, prefs UI. Sans miroir localStorage :
 `Ctrl+S`. Chapitre réécrit avec les clés exactes + l'asymétrie qui
 compte + le non-split-brain au chargement.
 
+### ✅ Chapitres narratifs — cues / continuous-semantics / gestures / interactive-controls (session 2)
+
+**cues** — vérifié dans `useCuelistStore` + `cue_commands.rs` : les 8
+catégories de scope confirmées (moves, channels, positions, zones,
+global_graph, signal_graph, macros, osc_mappings), « Tracking ne tue
+jamais un move non listé » verbatim dans le code. Chapitre enrichi des
+nuances vérifiées : l'arm est **consommé** au fire (sinon le GO suivant
+re-tirerait la cue courante), tout timer pre_wait/follow est annulé par
+toute nouvelle action, TC-fired skippe le pre_wait, warning si follow
+sans cue suivante. Terminologie « by object index » supprimée
+(imprécise — le merge est aligné sur la liste des tracks).
+
+**continuous-semantics** — déjà exact (modes end/anchor confirmés).
+Enrichi de la distinction vérifiée dans les tests engine : **held =
+mémoire éphémère consommée par le prochain move**, manual opérateur =
+jamais consommée et prioritaire — c'est ce qui rend le chaînage sûr à
+improviser.
+
+**gestures** — ⚠ un vrai écart corrigé : le throw « drifts and comes
+back » était **faux** — l'intégration est `pos += v·dt` amortie ~2/s,
+l'objet s'immobilise où l'amortissement le laisse en position manuelle
+(`integrate_thrown` dans frame_helpers.rs). Vérifiés ✓ : pos-tape ~30Hz,
+tab Rec dans la SHOW column, soundcheck cyclique.
+
+**interactive-controls** — vérifiés ✓ : OVERRIDE chip, Ctrl+click release
+(confirmé dans ShortcutsModal), radar drag = grab & throw, projections
+top/front/side.
+
 ## Checklist par chapitre (à cocher au fil de l'audit)
 
 Légende : ☐ non audité · ◐ partiel · ✅ vérifié · ⚠ écarts trouvés
@@ -108,10 +136,10 @@ Légende : ☐ non audité · ◐ partiel · ✅ vérifié · ⚠ écarts trouv�
 | getting-started | ☐ | ☐ | |
 | surfaces (+ 9 sous-chapitres) | ☐ | ☐ | captures 01-03, 11-20 concernées — revérifier post-recapture |
 | ways-of-working | ☐ | ☐ | réécrit 29 nov. (3e voie C) — vérifier cohérence avec score.md |
-| cues | ☐ | ☐ | sémantique arm/go — code vérifié en 0.6.8 e2e, mais relire le texte |
-| gestures | ☐ | ☐ | `/stagespace/record` — alias confirmé dans les match arms ✓ |
-| interactive-controls | ☐ | ☐ | |
-| continuous-semantics | ☐ | ☐ | end:hold / anchor:current — doctrine confirmée par conduites A–D |
+| cues | ✅ | ☐ | vérifié + enrichi — session 2 | sémantique arm/go — code vérifié en 0.6.8 e2e, mais relire le texte |
+| gestures | ✅ | ☐ | throw corrigé — session 2 | `/stagespace/record` — alias confirmé dans les match arms ✓ |
+| interactive-controls | ✅ | ☐ | vérifié — session 2 | |
+| continuous-semantics | ✅ | ☐ | exact + enrichi held/manual — session 2 | end:hold / anchor:current — doctrine confirmée par conduites A–D |
 | score | ◐ | ◐ | écrit depuis l'implémentation (29 nov.) — reste à vérifier les affirmations de détail (60Hz, recorder, flatten) |
 | osc-show-control | ✅ | ☐ | surface commandes 100% vérifiée (voir ci-dessus) |
 | osc-in-mappings | ☐ | ☐ | LEARN, handlers→signal |
