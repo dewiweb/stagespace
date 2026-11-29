@@ -6,11 +6,17 @@
 /// Sortie: docs/book/src/screenshots/*.png en 1200×800.
 import { createRequire } from 'node:module';
 import dgram from 'node:dgram';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 const require = createRequire(new URL('../tauri-app/frontend/package.json', import.meta.url));
 const puppeteer = require('puppeteer');
 
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SHOW_PATH = path.join(REPO_ROOT, 'examples', 'full-feature-show.hfg').replace(/\\/g, '/');
 const BRIDGE = 'http://localhost:4173';
-const OUT = new URL('../docs/book/src/screenshots/', import.meta.url).pathname;
+// fileURLToPath — `.pathname` produirait `/C:/...` (chemin cassé sous Windows).
+const OUT = fileURLToPath(new URL('../docs/book/src/screenshots/', import.meta.url)) + '/';
 const W = 1200, H = 800;
 const filter = process.argv[2] ? new RegExp(process.argv[2]) : null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -38,9 +44,16 @@ const oscPos = (obj, x, y, z) => {
 const oscClearAll = () => oscSend(Buffer.concat([oscStr('/stagespace/position/clearall'), oscStr(',')]));
 
 async function main() {
+  // Chrome : CHROME_BIN explicite prioritaire ; sinon le cache puppeteer
+  // standard (toutes plateformes) — le chemin linux hardcodé historique
+  // n'est conservé que s'il existe réellement.
+  const legacyLinuxChrome = '/home/dewi/.cache/puppeteer/chrome/linux-131.0.6778.204/chrome-linux64/chrome';
+  const executablePath =
+    process.env.CHROME_BIN ||
+    (fs.existsSync(legacyLinuxChrome) ? legacyLinuxChrome : undefined);
   const browser = await puppeteer.launch({
     headless: true,
-    executablePath: process.env.CHROME_BIN || '/home/dewi/.cache/puppeteer/chrome/linux-131.0.6778.204/chrome-linux64/chrome',
+    executablePath,
     args: ['--no-sandbox', '--force-device-scale-factor=1'],
   });
   const page = await browser.newPage();
@@ -85,7 +98,7 @@ async function main() {
   // ═══ PROLOGUE — état déterministe ═══
   await go(BRIDGE);
   console.log('— chargement du show exemple…');
-  oscShowLoad('/home/dewi/newhome/Github/stagespace/examples/full-feature-show.hfg');
+  oscShowLoad(SHOW_PATH);
   // attendre que les slots apparaissent (enveloppe appliquée)
   for (let i = 0; i < 20; i++) {
     await sleep(700);
@@ -331,8 +344,75 @@ async function main() {
   }
 
   if (want('22-score')) {
+    // Seed d'une vraie partition via l'enveloppe — le Score vide serait
+    // une capture trompeuse : le mode vaut par ses clips liés, courbes,
+    // lanes globales, markers, boucle. Références les entités réelles du
+    // show exemple (slot-*/cue-* de full-feature-show.hfg).
+    const snapRes = await invoke('get_show_snapshot', {}).catch(() => null);
+    const snap = snapRes?.ok;
+    if (snap) {
+      snap.score = {
+        durationMs: 58_000,
+        laneStates: { 'obj-7': { mode: 'stacked' }, 'obj-8': { mode: 'stacked' } },
+        clips: [
+          // Moves — copies liées multi-lanes, tuiles repeat, fades.
+          { id: 'sc-orbit', ref: { type: 'slot', slotId: 'slot-orbit' }, startMs: 2_000, durationMs: 12_000, repeatEveryMs: 4_000, fadeInMs: 800, fadeOutMs: 1_500,
+            curves: { speed: [{ t: 0, v: 1 }, { t: 4_000, v: 1.8 }, { t: 9_000, v: 0.6 }, { t: 12_000, v: 1 }], scale: [{ t: 0, v: 1 }, { t: 6_000, v: 1.4 }, { t: 12_000, v: 0.9 }] } },
+          { id: 'sc-spiral', ref: { type: 'slot', slotId: 'slot-spiral' }, startMs: 10_000, durationMs: 10_000, repeatEveryMs: 5_000 },
+          { id: 'sc-pursuit', ref: { type: 'slot', slotId: 'slot-pursuit' }, startMs: 18_000, durationMs: 12_000 },
+          // Chevauche Pursuit sur T7/T8 (stacked → sous-lignes).
+          { id: 'sc-spline', ref: { type: 'slot', slotId: 'slot-spline' }, startMs: 26_000, durationMs: 14_000 },
+          { id: 'sc-bass', ref: { type: 'slot', slotId: 'slot-bass' }, startMs: 32_000, durationMs: 16_000, repeatEveryMs: 8_000, fadeInMs: 400, fadeOutMs: 2_000 },
+          // Conductor — barrières d'état + événements gestuels.
+          { id: 'sc-cue1', ref: { type: 'cue', cueId: 'cue-ouverture' }, startMs: 2_000 },
+          { id: 'sc-gest', ref: { type: 'gesture', name: 'explode', strength: 4 }, startMs: 16_000 },
+          { id: 'sc-cue2', ref: { type: 'cue', cueId: 'cue-ensemble' }, startMs: 24_000 },
+          { id: 'sc-throw', ref: { type: 'throw', vel: [0, 4, 0] }, startMs: 36_000, trackIds: [5, 6] },
+          { id: 'sc-attn', ref: { type: 'attention' }, startMs: 40_000, trackIds: [2] },
+          { id: 'sc-attnrel', ref: { type: 'attention' }, startMs: 44_000 },
+          { id: 'sc-stop', ref: { type: 'stopAll' }, startMs: 56_000 },
+          // Lane OSC — orchestration externe (lumière, vidéo).
+          { id: 'sc-osc1', ref: { type: 'osc', addr: '/light/scene/2', args: '1.0' }, startMs: 24_000 },
+          { id: 'sc-osc2', ref: { type: 'osc', addr: '/video/blackout', args: '' }, startMs: 56_000 },
+        ],
+        globalFxCurves: {
+          radius_scale: [{ t: 0, v: 1 }, { t: 28_000, v: 1.5 }, { t: 56_000, v: 1 }],
+          yaw: [{ t: 0, v: 0 }, { t: 56_000, v: 90 }],
+        },
+        modulationCurves: {
+          '/score/energy': [{ t: 0, v: 0 }, { t: 20_000, v: 1 }, { t: 40_000, v: 0.3 }, { t: 56_000, v: 0 }],
+        },
+        objectCurves: {
+          'obj-1': { depth: [{ t: 0, v: 1 }, { t: 28_000, v: 0.3 }, { t: 56_000, v: 1 }] },
+        },
+        spatialFxCurves: {},
+        markers: [
+          { id: 'mk-intro', ms: 0, name: 'Intro' },
+          { id: 'mk-montee', ms: 16_000, name: 'Montée' },
+          { id: 'mk-climax', ms: 26_000, name: 'Climax' },
+          { id: 'mk-retombee', ms: 40_000, name: 'Retombée' },
+          { id: 'mk-final', ms: 56_000, name: 'Final' },
+        ],
+        loopStartMs: 16_000,
+        loopEndMs: 48_000,
+      };
+      await invoke('set_show_snapshot', { clientId: 'capture-docs', envelope: snap }).catch((e) => console.error('  ✗ score seed:', e));
+      await sleep(600);
+    }
+    await go(BRIDGE);
     await nav('Score');
-    await sleep(1200);
+    await sleep(1500);
+    // Zoom out ×4 (60→16 px/s) — la partition entière tient dans le cadre.
+    for (let i = 0; i < 4; i++) await clickAt(/^−$/, 0);
+    // Lanes resserrées au minimum — T1→T8 toutes visibles dans le viewport.
+    await page.evaluate(() => {
+      const input = document.querySelector('input[type="range"].w-16');
+      if (!input) return;
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(input, '24');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await sleep(600);
     await shot('22-score');
   }
 
