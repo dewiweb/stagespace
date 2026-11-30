@@ -306,6 +306,18 @@ impl MergeRuntime {
     }
 
     /// Efface toutes les règles de modulation
+    /// Clear sélectif pour le recall de cue : retire les modulations de
+    /// contenu de scène (remplacées par le snapshot) mais préserve les
+    /// interventions `live_only` — le busking survit au changement de scène.
+    pub fn clear_modulations_keep_live(&self) {
+        let mut guard = self
+            .channel_modulations
+            .write()
+            .unwrap_or_else(|e| e.into_inner());
+        let survivors: Vec<_> = (**guard).iter().filter(|m| m.live_only).cloned().collect();
+        *guard = Arc::new(survivors);
+    }
+
     pub fn clear_modulations(&self) {
         *self
             .channel_modulations

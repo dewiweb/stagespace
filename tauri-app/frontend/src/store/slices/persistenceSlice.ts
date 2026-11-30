@@ -330,6 +330,7 @@ function modulationToParams(m: ChannelModulation): ModulationParams {
     max: m.max,
     object_index: m.object,
     listener: m.listener ?? null,
+    live_only: m.live_only ?? null,
   };
 }
 

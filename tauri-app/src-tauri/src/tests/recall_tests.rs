@@ -583,10 +583,34 @@ mod recall_tests {
             mr.add_zone(make_zone(false)).expect("scene zone");
             mr.add_zone(make_zone(true)).expect("live zone");
         }
+        // Modulations : même concept unifié « intervention live vs contenu
+        // de scène » — une règle live_only survit, les autres sont remplacées.
+        let make_mod = |live_only: bool| {
+            let mut m = stagespace_engines::ChannelModulation::new(
+                stagespace_engines::KinematicSource::Speed,
+                SpatialChannel::Spread,
+                1.0,
+            );
+            m.live_only = live_only;
+            m
+        };
+        {
+            let mr = sh.merge_runtime.lock().unwrap();
+            mr.add_modulation(make_mod(false)).expect("scene mod");
+            mr.add_modulation(make_mod(true)).expect("live mod");
+        }
         let mut cue = make_cue();
         cue.zones = Some(vec![make_zone(false)]);
+        cue.channel_modulations = Some(vec![make_mod(false)]);
         recall_cue_inner(cue, sh.clone()).expect("recall");
         let mr = sh.merge_runtime.lock().unwrap();
+        let mods = mr.modulations();
+        assert_eq!(mods.len(), 2, "modulation capturée + survivante");
+        assert!(
+            mods.iter().any(|m| m.live_only),
+            "la modulation live_only survit"
+        );
+        assert_eq!(mods.iter().filter(|m| !m.live_only).count(), 1);
         let zones = mr.zones();
         assert_eq!(
             zones.len(),

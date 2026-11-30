@@ -105,6 +105,11 @@ pub struct ChannelModulation {
     /// `#[serde(default)]` pour la rétrocompat des cues persistées.
     #[serde(default)]
     pub listener: [f64; 3],
+    /// Intervention live jetable (busking) — opt-out du contenu de scène :
+    /// exclue des captures de cues ET survit aux recalls. Même concept que
+    /// `Zone::live_only` — « intervention live vs contenu de scène ».
+    #[serde(default)]
+    pub live_only: bool,
 }
 
 impl ChannelModulation {
@@ -118,6 +123,7 @@ impl ChannelModulation {
             min: f64::NEG_INFINITY,
             max: f64::INFINITY,
             listener: [0.0, 0.0, 0.0],
+            live_only: false,
         }
     }
 
@@ -158,6 +164,9 @@ impl ChannelModulation {
                 .get("listener")
                 .and_then(np::flex_vec3)
                 .unwrap_or([0.0, 0.0, 0.0]),
+            // Une modulation déclarée dans le graphe est du design — le
+            // busking jetable ne vit que dans la couche panneau.
+            live_only: false,
         })
     }
 }

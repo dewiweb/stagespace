@@ -53,6 +53,9 @@ export interface ModulationParams {
   object_index?: number | null;
   /// Position du listener pour 'angvel' (défaut : origine)
   listener?: [number, number, number] | null;
+  /// Intervention live jetable (busking) — exclue des captures de cues et
+  /// survit aux recalls. Défaut false = contenu de scène capturé.
+  live_only?: boolean | null;
 }
 
 /// Parse "gain=0.5,spread=1" → { gain: 0.5, spread: 1 }.

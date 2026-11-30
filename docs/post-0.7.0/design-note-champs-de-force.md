@@ -267,3 +267,43 @@ F1 avant F3 est l'ordre délibéré — **ordre et catalogue validés par l'owne
 puis attaquer l'état. F2 est indépendant et peut glisser avant ou après
 F1 — mais les champs inertiels (F3) exigent que la question des couches
 soit au moins tranchée conceptuellement, d'où cette note.
+
+---
+
+## 10. F2 — modèle arrêté : intervention live vs contenu de scène
+
+*(Arrêté en session avec l'owner, implémenté dans `8449117` + extension modulations.)*
+
+**Le concept unifié** : toute entité opérateur (zone, modulation) est soit du
+**contenu de scène** (capturée dans les cues, restaurée au recall), soit une
+**intervention live jetable** — busking. Le système connaissait déjà cette
+dualité sans la nommer : un objet **parké** survit aux recalls et au panic —
+c'est la même sémantique pour les positions, implémentée ad-hoc.
+
+**Les décisions :**
+
+1. **Contenu de scène par défaut** — une zone/modulation créée dans le panneau
+   FX est capturée dans les cues. C'est le bon défaut : ces entités sont le
+   plus souvent de la partition spatiale designée, pas du busking, et le
+   panneau est une meilleure surface de sculpture que l'éditeur de nodes
+   (feedback visuel immédiat).
+2. **`live_only` en opt-out** — le flag exclut l'entité des captures de cues
+   ET la fait survivre aux recalls (clear sélectif `clear_*_keep_live`).
+   Le scénario justifiant le concept : un recall de cue *pendant* une
+   intervention live ne doit pas détruire le travail de l'opérateur.
+3. **Le .hfg capture tout** — le fichier show embarque l'état de travail
+   complet, zones live_only incluses avec leur flag. L'utilisateur trie à
+   l'usage. L'asymétrie est cohérente : le cue est un snapshot d'*état de
+   scène* (live_only n'en fait partie par définition), le show est le
+   *document* complet.
+4. **Le graphe reste la couche design structurelle** — les nodes Zone/Velocity
+   extraits du graphe sont du design par définition (`live_only: false`
+   hardcodé à l'extraction) : le busking jetable ne vit que dans la couche
+   panneau.
+5. **En live, l'interaction première** est activer/désactiver et tweaker les
+   paramètres des entités existantes — l'automatisation par courbes existe
+   déjà partiellement dans le score (`zone:<i>:<field>`, `mod:<key>:<field>`).
+
+**Reste à faire dans F2 :** l'attribution readback par couche — chaque valeur
+effective attribuée à sa couche responsable (graphe/panneau/modulation/
+automation). Indispensable à mesure que les paramètres s'automatisent.

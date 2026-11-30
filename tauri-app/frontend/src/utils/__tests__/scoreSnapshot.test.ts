@@ -133,6 +133,7 @@ describe('scoreSnapshot — arrangement → cue', () => {
     const rule: ChannelModulation = {
       object: null, source: 'Speed', channel: 'Spread',
       scale: 1, offset: 0, min: null, max: null, listener: [0, 0, 0],
+      live_only: false,
     };
     useScoreStore.setState({
       clips: [clip({ id: 'cM', ref: { type: 'chanMods', modulations: [rule] }, startMs: 0 })],

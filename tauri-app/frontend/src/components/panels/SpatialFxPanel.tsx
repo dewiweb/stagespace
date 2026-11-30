@@ -194,6 +194,7 @@ export default function SpatialFxPanel() {
 
   // ── Modulation form state ──
   const [mSource, setMSource] = React.useState<KinematicSourceName>('Speed');
+  const [mLiveOnly, setMLiveOnly] = React.useState(false);
   const [mChannel, setMChannel] = React.useState<SpatialChannelName>('Spread');
   const [mScale, setMScale] = React.useState('0.1');
   const [mOffset, setMOffset] = React.useState('');
@@ -414,6 +415,7 @@ export default function SpatialFxPanel() {
         max: num(mMax),
         object_index: mObjParsed.indices?.[0] ?? null,
         listener: mSource === 'AngularSpeed' ? parseVec3(mListener) : null,
+        live_only: mLiveOnly,
       });
     } catch (e) {
       console.error('Failed to add modulation:', e);
@@ -803,6 +805,15 @@ export default function SpatialFxPanel() {
               />
             </div>
           )}
+          <label className="flex items-center gap-1.5 text-xs text-gray-400 cursor-pointer select-none" title="Live-only intervention (busking): excluded from cue captures, survives recalls — the scene content default keeps it captured">
+            <input
+              type="checkbox"
+              checked={mLiveOnly}
+              onChange={(e) => setMLiveOnly(e.target.checked)}
+              className="accent-stagespace-accent"
+            />
+            live only
+          </label>
           <button
             onClick={handleAddModulation}
             disabled={isNaN(parseFloat(mScale))}

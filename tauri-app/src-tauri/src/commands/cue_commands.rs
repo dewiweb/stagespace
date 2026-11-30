@@ -82,7 +82,13 @@ pub async fn store_cue(
         let merge_rt = lock_or_recover(&state.merge_runtime);
         (
             merge_rt.object_channels(),
-            merge_rt.modulations(),
+            // Les modulations live_only (busking jetable) ne sont pas
+            // capturées — le contenu de scène seul entre dans le snapshot.
+            merge_rt
+                .modulations()
+                .into_iter()
+                .filter(|m| !m.live_only)
+                .collect(),
             // Les zones live_only (busking jetable) ne sont pas capturées —
             // le contenu de scène seul entre dans le snapshot.
             merge_rt
@@ -762,7 +768,7 @@ pub(crate) fn recall_cue_inner(
             .as_ref()
             .filter(|_| !tracking || scope.channels)
         {
-            merge_rt.clear_modulations();
+            merge_rt.clear_modulations_keep_live();
             for rule in mods.iter() {
                 // Un cue au-delà du cap tronque au lieu d'échouer le recall
                 // entier — les 64 premières règles suffisent en pratique.

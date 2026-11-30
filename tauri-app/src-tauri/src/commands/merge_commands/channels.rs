@@ -99,6 +99,9 @@ pub struct ModulationParams {
     pub object_index: Option<usize>,
     /// Position du listener pour la source `angvel` (défaut : origine)
     pub listener: Option<[f64; 3]>,
+    /// Intervention live jetable (busking) : exclue des captures de cues
+    /// et survit aux recalls. Défaut false = contenu de scène capturé.
+    pub live_only: Option<bool>,
 }
 
 /// Ajoute une règle de modulation cinématique (vitesse/accélération/jerk
@@ -135,6 +138,7 @@ pub async fn add_channel_modulation(
     if let Some(l) = params.listener {
         rule.listener = require_finite_vec3("listener", l)?;
     }
+    rule.live_only = params.live_only.unwrap_or(false);
     let merge_rt = lock_or_recover(&state.merge_runtime);
     merge_rt.add_modulation(rule).map_err(IpcError::validation)
 }
