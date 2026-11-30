@@ -487,6 +487,15 @@ export function useRenderLoop({
             mat.opacity = 1.0;
             mat.transparent = false;
             // Même feedback assign pour les objets sans position live.
+            // Hiérarchie unifiée avec les deux autres chemins de rendu
+            // (animé-live, statique) : sélection > hover > base — un objet
+            // idle pendant qu'un move joue est aussi survolable/sélectionnable
+            // qu'au repos, sinon le hover semble « ne marcher qu'en play ».
+            const idleSelected =
+              storeState.selectedObjIndex === objIdx || storeState.manipSelection.has(objIdx);
+            const idleHovered =
+              storeState.hoveredEntity?.kind === 'object' &&
+              storeState.hoveredEntity.index === objIdx;
             if (storeState.assignMode && editingSlot) {
               if (focusedTracks.has(objIdx)) {
                 mat.emissive.set(VIZ.obj.assignMember);
@@ -495,14 +504,21 @@ export function useRenderLoop({
                 mat.opacity = 0.3;
                 mat.transparent = true;
               }
+            } else if (idleSelected) {
+              mat.emissive.set(VIZ.obj.selected);
+            } else if (idleHovered) {
+              mat.emissive.set(VIZ.obj.hover);
             }
             // Fantôme au repos — après la normalisation matériau : très
             // estompé, aucun emissive (ce n'est pas une position live).
             // Sans origine connue, showIdle affiche quand même en fantôme.
+            // Sélection/hover percent l'estompage : signal « cliquable ».
             if (!mp && (rp || showIdle) && !storeState.assignMode) {
-              mat.emissive.set(VIZ.obj.off);
-              mat.opacity = unfocused ? 0.1 : 0.15;
+              mat.opacity = idleSelected || idleHovered ? 0.55 : unfocused ? 0.1 : 0.15;
               mat.transparent = true;
+              if (!idleSelected && !idleHovered) {
+                mat.emissive.set(VIZ.obj.off);
+              }
             }
           }
         });
