@@ -131,6 +131,7 @@ describe('scoreSnapshot — arrangement → cue', () => {
 
   it('chanMods clip + courbe mod:…:scale → règle patchée', async () => {
     const rule: ChannelModulation = {
+      id: 'mod-test', name: '',
       object: null, source: 'Speed', channel: 'Spread',
       scale: 1, offset: 0, min: null, max: null, listener: [0, 0, 0],
       live_only: false,

@@ -333,6 +333,8 @@ function modulationToParams(m: ChannelModulation): ModulationParams {
     object_index: m.object,
     listener: m.listener ?? null,
     live_only: m.live_only ?? null,
+    id: m.id ?? null,
+    name: m.name ?? null,
   };
 }
 

@@ -61,6 +61,10 @@ export interface ModulationParams {
   /// Intervention live jetable (busking) — exclue des captures de cues et
   /// survit aux recalls. Défaut false = contenu de scène capturé.
   live_only?: boolean | null;
+  /// Identité stable — round-trip save/load. Absent à la création → généré.
+  id?: string | null;
+  /// Nom propre affiché dans le panneau.
+  name?: string | null;
 }
 
 /// Parse "gain=0.5,spread=1" → { gain: 0.5, spread: 1 }.
@@ -255,7 +259,7 @@ export interface SpatialFxSlice {
   removeZone: (id: string) => Promise<void>;
   clearZones: () => Promise<void>;
   addModulation: (params: ModulationParams) => Promise<void>;
-  removeModulation: (index: number) => Promise<void>;
+  removeModulation: (id: string) => Promise<void>;
   clearModulations: () => Promise<void>;
   setKinematicSmoothing: (smoothing: number) => Promise<void>;
   setSpatialChannel: (objectIndex: number, channel: string, value: number) => Promise<void>;
@@ -324,8 +328,8 @@ export const createSpatialFxSlice: StateCreator<SpatialFxSlice, [], [], SpatialF
     await get().refreshSpatialFx();
   },
 
-  removeModulation: async (index) => {
-    await invoke('remove_channel_modulation', { index });
+  removeModulation: async (id) => {
+    await invoke('remove_channel_modulation', { id });
     await get().refreshSpatialFx();
   },
 

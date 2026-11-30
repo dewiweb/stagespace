@@ -270,7 +270,11 @@ impl MergeRuntime {
     /// mal configuré, pas en train de faire de l'art.
     pub const MAX_MODULATIONS: usize = 64;
 
-    pub fn add_modulation(&self, rule: ChannelModulation) -> Result<usize, String> {
+    pub fn add_modulation(&self, mut rule: ChannelModulation) -> Result<usize, String> {
+        // Migration transparente au funnel — même pattern que les zones :
+        // toute modulation entrante sans identité (shows/cues pré-Z1) en
+        // reçoit une, un seul point couvre tous les chemins.
+        rule.ensure_identity();
         let mut guard = self
             .channel_modulations
             .write()
@@ -287,6 +291,23 @@ impl MergeRuntime {
         let index = rules.len() - 1;
         *guard = Arc::new(rules);
         Ok(index)
+    }
+
+    /// Supprime une règle de modulation par identité stable — l'opération
+    /// de référence depuis Z1 : l'index se décale à chaque suppression.
+    pub fn remove_modulation_by_id(&self, id: &str) -> bool {
+        let mut guard = self
+            .channel_modulations
+            .write()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(pos) = guard.iter().position(|m| m.id == id) {
+            let mut rules = (**guard).clone();
+            rules.remove(pos);
+            *guard = Arc::new(rules);
+            true
+        } else {
+            false
+        }
     }
 
     /// Supprime une règle de modulation par index

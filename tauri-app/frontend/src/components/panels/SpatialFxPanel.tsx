@@ -197,6 +197,7 @@ export default function SpatialFxPanel() {
   // ── Modulation form state ──
   const [mSource, setMSource] = React.useState<KinematicSourceName>('Speed');
   const [mLiveOnly, setMLiveOnly] = React.useState(false);
+  const [mName, setMName] = React.useState('');
   const [mChannel, setMChannel] = React.useState<SpatialChannelName>('Spread');
   const [mScale, setMScale] = React.useState('0.1');
   const [mOffset, setMOffset] = React.useState('');
@@ -418,6 +419,7 @@ export default function SpatialFxPanel() {
         max: num(mMax),
         object_index: mObjParsed.indices?.[0] ?? null,
         listener: mSource === 'AngularSpeed' ? parseVec3(mListener) : null,
+        name: mName.trim() === '' ? null : mName.trim(),
         live_only: mLiveOnly,
       });
     } catch (e) {
@@ -817,6 +819,14 @@ export default function SpatialFxPanel() {
               />
             </div>
           )}
+          <input
+            type="text"
+            value={mName}
+            onChange={(e) => setMName(e.target.value)}
+            placeholder="name (optional)"
+            className={inputCls}
+            title="Proper name of the modulation — shown in the list, stable across sessions"
+          />
           <label className="flex items-center gap-1.5 text-xs text-gray-400 cursor-pointer select-none" title="Live-only intervention (busking): excluded from cue captures, survives recalls — the scene content default keeps it captured">
             <input
               type="checkbox"
@@ -863,10 +873,11 @@ export default function SpatialFxPanel() {
           />
         ) : (
           <div className="space-y-1">
-            {modulations.map((mod, i) => (
-              <div key={i} className="p-2 bg-gray-800/50 rounded border border-gray-700/50">
+            {modulations.map((mod) => (
+              <div key={mod.id} className="p-2 bg-gray-800/50 rounded border border-gray-700/50">
                 <div className="flex justify-between items-start">
                   <div className="flex-1 min-w-0">
+                    {mod.name && <div className="text-stagespace-accent text-xs font-medium truncate">{mod.name}</div>}
                     <div className="text-white text-xs font-mono">
                       {mod.source.toLowerCase()} → {mod.channel.toLowerCase()}
                       {mod.object !== null && ` [track ${objIndexLabel(mod.object, manualOscIds)}]`}
@@ -878,7 +889,7 @@ export default function SpatialFxPanel() {
                       {mod.max !== null && ` max=${mod.max}`}
                     </div>
                   </div>
-                  <button onClick={() => setConfirmRemove({ label: `modulation ${i}`, action: () => removeModulation(i).catch((e) => toast.error(`Spatial FX failed: ${e}`)) })} className={removeBtnCls} aria-label="Remove modulation"><X size={11} /></button>
+                  <button onClick={() => setConfirmRemove({ label: mod.name ? `modulation « ${mod.name} »` : 'this modulation', action: () => removeModulation(mod.id).catch((e) => toast.error(`Spatial FX failed: ${e}`)) })} className={removeBtnCls} aria-label="Remove modulation"><X size={11} /></button>
                 </div>
               </div>
             ))}

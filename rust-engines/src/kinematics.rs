@@ -83,6 +83,14 @@ mod serde_pos_inf {
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export)]
 pub struct ChannelModulation {
+    /// Identité stable — serde default pour la rétrocompat des cues/shows
+    /// persistés avant Z1 : une modulation sans id en reçoit un au chargement.
+    #[serde(default)]
+    pub id: String,
+    /// Nom propre affiché — vide par défaut (l'UI affiche alors un
+    /// descriptif source→canal), l'utilisateur le renomme librement.
+    #[serde(default)]
+    pub name: String,
     /// Objet cible — None = tous les objets
     pub object: Option<usize>,
     /// Source cinématique mesurée
@@ -113,8 +121,18 @@ pub struct ChannelModulation {
 }
 
 impl ChannelModulation {
+    /// Migration douce pré-Z1 : une modulation désérialisée sans identité
+    /// en reçoit une — appelé au funnel add_modulation.
+    pub fn ensure_identity(&mut self) {
+        if self.id.is_empty() {
+            self.id = crate::zones::gen_zone_id();
+        }
+    }
+
     pub fn new(source: KinematicSource, channel: SpatialChannel, scale: f64) -> Self {
         Self {
+            id: crate::zones::gen_zone_id(),
+            name: String::new(),
             object: None,
             source,
             channel,
@@ -153,6 +171,8 @@ impl ChannelModulation {
         let max = get("max").unwrap_or(f64::INFINITY);
         let (min, max) = if min <= max { (min, max) } else { (max, min) };
         Ok(ChannelModulation {
+            id: crate::zones::gen_zone_id(),
+            name: String::new(),
             object: params.get("object").and_then(np::flex_usize),
             source,
             channel,

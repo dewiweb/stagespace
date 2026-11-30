@@ -102,6 +102,10 @@ pub struct ModulationParams {
     /// Intervention live jetable (busking) : exclue des captures de cues
     /// et survit aux recalls. Défaut false = contenu de scène capturé.
     pub live_only: Option<bool>,
+    /// Identité stable — round-trip save/load. Absent à la création → généré.
+    pub id: Option<String>,
+    /// Nom propre affiché.
+    pub name: Option<String>,
 }
 
 /// Ajoute une règle de modulation cinématique (vitesse/accélération/jerk
@@ -112,7 +116,7 @@ pub struct ModulationParams {
 pub async fn add_channel_modulation(
     params: ModulationParams,
     state: State<'_, AppState>,
-) -> Result<usize, IpcError> {
+) -> Result<String, IpcError> {
     let mut rule = ChannelModulation::new(
         KinematicSource::from_str(&params.source).map_err(IpcError::validation)?,
         SpatialChannel::from_str(&params.channel).map_err(IpcError::validation)?,
@@ -139,23 +143,32 @@ pub async fn add_channel_modulation(
         rule.listener = require_finite_vec3("listener", l)?;
     }
     rule.live_only = params.live_only.unwrap_or(false);
+    if let Some(id) = params.id.filter(|s| !s.is_empty()) {
+        rule.id = id;
+    }
+    if let Some(name) = params.name {
+        rule.name = name;
+    }
+    let id = rule.id.clone();
     let merge_rt = lock_or_recover(&state.merge_runtime);
-    merge_rt.add_modulation(rule).map_err(IpcError::validation)
+    merge_rt
+        .add_modulation(rule)
+        .map_err(IpcError::validation)?;
+    Ok(id)
 }
 
-/// Supprime une règle de modulation par index
+/// Supprime une règle de modulation par identité stable — même adressage
+/// que les zones depuis Z1 : l'index se décale à chaque suppression.
 #[tauri::command]
 pub async fn remove_channel_modulation(
-    index: usize,
+    id: String,
     state: State<'_, AppState>,
 ) -> Result<(), IpcError> {
     let merge_rt = lock_or_recover(&state.merge_runtime);
-    if merge_rt.remove_modulation(index) {
+    if merge_rt.remove_modulation_by_id(&id) {
         Ok(())
     } else {
-        Err(IpcError::not_found(format!(
-            "No modulation at index {index}"
-        )))
+        Err(IpcError::not_found(format!("No modulation with id {id}")))
     }
 }
 

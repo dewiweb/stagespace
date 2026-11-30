@@ -9,6 +9,16 @@ import type { SpatialChannel } from "./SpatialChannel";
  */
 export type ChannelModulation = { 
 /**
+ * Identité stable — serde default pour la rétrocompat des cues/shows
+ * persistés avant Z1 : une modulation sans id en reçoit un au chargement.
+ */
+id: string, 
+/**
+ * Nom propre affiché — vide par défaut (l'UI affiche alors un
+ * descriptif source→canal), l'utilisateur le renomme librement.
+ */
+name: string, 
+/**
  * Objet cible — None = tous les objets
  */
 object: number | null, 
