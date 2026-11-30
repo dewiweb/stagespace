@@ -134,9 +134,9 @@ export function modRuleKey(r: { source: string; channel: string; object: number 
   return `${src}>${r.channel.toLowerCase()}${r.object != null ? `@${r.object}` : ''}`;
 }
 
-/// Defs SPATIALFX dérivées du doc — `zone:<i>:<field>` par zone
-/// installée (index positionnel), `mod:<key>:<field>` par règle, plus
-/// `ksmooth` + les clés déjà courbées non couvertes.
+/// Defs SPATIALFX dérivées du doc — `zone:<name>:<field>` par zone
+/// installée (adressage sémantique Z2), `mod:<key>:<field>` par règle,
+/// plus `ksmooth` + les clés déjà courbées non couvertes.
 export function spatialFxParamDefsOf(
   clips: { ref: { type: string; zones?: { effect?: unknown; name?: string }[]; modulations?: { source: string; channel: string; object: number | null }[] } }[],
   curves: Record<string, unknown> | undefined,
