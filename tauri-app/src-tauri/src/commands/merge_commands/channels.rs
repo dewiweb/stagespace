@@ -215,6 +215,9 @@ pub struct ZoneParams {
     /// Intervention live jetable (busking) : exclue des captures de cues
     /// et survit aux recalls. Défaut false = contenu de scène capturé.
     pub live_only: Option<bool>,
+    /// Actif/inactif — l'interaction live première (enable/disable sans
+    /// détruire la zone). Défaut true.
+    pub enabled: Option<bool>,
     /// Identité stable — round-trip save/load : une zone restaurée garde
     /// son id pour que l'automation par nom survive au cycle. Absent à la
     /// création → généré.
@@ -301,7 +304,7 @@ fn build_zone(params: ZoneParams) -> Result<Zone, IpcError> {
         falloff: params.falloff.unwrap_or(0.0).max(0.0),
         channels,
         objects: params.objects,
-        enabled: true,
+        enabled: params.enabled.unwrap_or(true),
         effect: params.effect,
         live_only: params.live_only.unwrap_or(false),
         id: params

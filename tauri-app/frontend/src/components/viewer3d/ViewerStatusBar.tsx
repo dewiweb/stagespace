@@ -63,7 +63,6 @@ export const ViewerStatusBar: React.FC<ViewerStatusBarProps> = ({ cursorReadoutR
   const manipulateMode = useGraphStore((s) => s.manipulateMode);
   const assignMode = useGraphStore((s) => s.assignMode);
   const zonePlaceMode = useGraphStore((s) => s.zonePlaceMode);
-  const zoneEditMode = useGraphStore((s) => s.zoneEditMode);
   const splineTool = useGraphStore((s) => s.splineTool);
   const drawView = useGraphStore((s) => s.drawView);
   const controlPoints = useGraphStore((s) => s.controlPoints);
@@ -74,10 +73,9 @@ export const ViewerStatusBar: React.FC<ViewerStatusBarProps> = ({ cursorReadoutR
   // Hint contextuel — les gestes du mode actif, ou l'aide orbit au neutre.
   let hint = 'orbit: drag · zoom: scroll';
   if (drawMode) hint = drawToolHint(splineTool, drawView);
-  else if (manipulateMode) hint = 'drag = move · Shift+click = multi-select · handle = move all · wheel = zoom/scale (Esc)';
+  else if (manipulateMode) hint = 'drag objects or zones = move · wheel over zone = resize · Shift+click = multi-select · handle = move all (Esc)';
   else if (assignMode) hint = 'click objects to toggle their track for this move (Esc)';
   else if (zonePlaceMode) hint = 'click on the floor to set the zone center (Esc)';
-  else if (zoneEditMode) hint = 'drag a zone to move it · wheel over it = resize (Esc)';
 
   return (
     <div className="flex-shrink-0 flex items-center gap-2.5 px-1.5 py-0.5 bg-gray-900/95 border-t border-gray-700/60 min-h-[24px]">

@@ -28,6 +28,7 @@ import { useSceneGestures } from '../../hooks/useSceneGestures';
 import { SceneInteractionLayers } from './SceneInteractionLayers';
 import ContextMenu from '../ui/ContextMenu';
 import { buildViewMenuItems } from '../../utils/viewMenuItems';
+import { buildZoneMenuItems } from '../../utils/zoneMenuItems';
 import { buildObjectMenuItems } from '../../utils/objectMenuItems';
 
 interface Scene3DProps {
@@ -44,6 +45,7 @@ const _floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
 const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const lastHoverRef = useRef(0);
   const controlsRef = useRef<OrbitControls | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const labelRendererRef = useRef<CSS2DRenderer | null>(null);
@@ -71,7 +73,6 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
   const manipulateMode = useGraphStore((s) => s.manipulateMode);
   const assignMode = useGraphStore((s) => s.assignMode);
   const zonePlaceMode = useGraphStore((s) => s.zonePlaceMode);
-  const zoneEditMode = useGraphStore((s) => s.zoneEditMode);
 
   // Multi-movement state — movements et movementPositions sont lus via getState()
   // dans useRenderLoop pour éviter 60 re-renders/seconde.
@@ -119,7 +120,7 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
   usePoseGhosts({ sceneRef });
   const { objectsRef } = useObjects3D({ sceneRef, nObjects, sceneReady });
   const { handleRef, trajectoryLineRef } = useManipulateHandle({ sceneRef, manipulateMode });
-  useInteractionModes({ controlsRef, rendererRef, drawMode, manipulateMode, assignMode, zonePlaceMode, zoneEditMode });
+  useInteractionModes({ controlsRef, rendererRef, drawMode, manipulateMode, assignMode, zonePlaceMode });
 
   // Plan de travail du draw mode — grille de visu créée par useRenderLoop.
   const workPlaneRef = useRef<THREE.Group | null>(null);
@@ -129,6 +130,8 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
   // ── Hooks extraits (handlers d'interaction) ──
   const { drawCanvasRef, marqueeDivRef, handleDrawStart, handleDrawMove, handleDrawEnd, handleDrawDoubleClick } =
     useDrawMode({ cameraRef, containerRef, controlsRef, cursorReadoutRef });
+  const { handleZoomWheel, raycastAt, pickObjectIndexAt, zoneIdAt } =
+    useScenePicking({ cameraRef, controlsRef, containerRef, sceneRef, objectsRef });
   const {
     draggingObject,
     draggingHandle,
@@ -144,32 +147,30 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
     objectsRef,
     handleRef,
     manipulateMode,
+    zoneIdAt,
   });
 
   // ── Gestes extraits — pick/raycast, zones, gestes transverses ──
   // useScenePicking : NDC→raycast + pick objet proximité + zone index + zoom
   // useZoneGestures : place + drag/resize des zones manuelles
   // useSceneGestures : tap-select + release clic-droit + assign
-  const { handleZoomWheel, raycastAt, pickObjectIndexAt, zoneIndexAt } =
-    useScenePicking({ cameraRef, controlsRef, containerRef, sceneRef, objectsRef });
-  const {
-    handleZonePlaceDown,
-    handleZoneEditDown,
-    handleZoneEditMove,
-    handleZoneEditUp,
-    handleZoneEditWheel,
-  } = useZoneGestures({ raycastAt, zoneIndexAt });
+  const { handleZonePlaceDown } = useZoneGestures({ raycastAt });
   // Menu clic-droit objet — état lu via getState() à l'ouverture (pas de
   // subscription 30Hz à emittedPositions ici).
   const [objMenu, setObjMenu] = useState<{ x: number; y: number; obj: number } | null>(null);
   const objMenuAt = React.useRef(0);
+  const [zoneMenu, setZoneMenu] = useState<{ x: number; y: number; zoneId: string } | null>(null);
+  const zoneMenuAt = React.useRef(0);
   const [viewMenu, setViewMenu] = React.useState<{ x: number; y: number } | null>(null);
   const { handleScenePointerDown, handleScenePointerUp, handleAssignDown } =
     useSceneGestures({
       pickObjectIndexAt,
+      raycastAt,
+      zoneIdAt,
       // Clic-droit tap sur un objet → menu (Release/Park/Copy/Paste) —
       // instantané reste Ctrl+clic, géré dans le hook.
       onObjectContextMenu: (obj, x, y) => { objMenuAt.current = Date.now(); setObjMenu({ x, y, obj }); },
+      onZoneContextMenu: (zoneId, x, y) => { zoneMenuAt.current = Date.now(); setZoneMenu({ x, y, zoneId }); },
     });
 
   // Resize observer — merge du handle resize en un seul effect
@@ -268,13 +269,36 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
           // sur le même événement — si un objet a été touché, SON menu
           // a la priorité et celui-ci ne s'ouvre pas.
           e.preventDefault();
-          if (Date.now() - objMenuAt.current > 150) {
+          if (Date.now() - objMenuAt.current > 150 && Date.now() - zoneMenuAt.current > 150) {
             setViewMenu({ x: e.clientX, y: e.clientY });
           }
         }}
         onPointerDown={handleScenePointerDown}
         onPointerUp={handleScenePointerUp}
         onPointerMove={(e) => {
+          // Hover-highlight — feedback pré-sélection : l'entité détectée
+          // sous le pointeur (objet d'abord, zone sinon) est surlignée.
+          // Throttle ~60ms : le raycast à chaque move serait du gaspillage.
+          // Actif hors modes interactifs + en manipulate (ciblage du drag)
+          // — en draw/assign/place le geste a sa propre grammaire.
+          const now = performance.now();
+          if (now - lastHoverRef.current > 60) {
+            lastHoverRef.current = now;
+            const st = useGraphStore.getState();
+            const hoverActive = (!st.drawMode && !st.assignMode && !st.zonePlaceMode) || st.manipulateMode;
+            if (hoverActive) {
+              const objIdx = pickObjectIndexAt(e, { proximityPx: 40 });
+              if (objIdx !== null) {
+                st.setHoveredEntity({ kind: 'object', index: objIdx });
+              } else {
+                const r = raycastAt(e);
+                const zid = r ? zoneIdAt(r) : null;
+                st.setHoveredEntity(zid ? { kind: 'zone', id: zid } : null);
+              }
+            } else if (st.hoveredEntity !== null) {
+              st.setHoveredEntity(null);
+            }
+          }
           // Readout floor-plane hors draw mode (en draw, le handler du
           // canvas overlay écrit les coords sur la feuille de la vue).
           const span = cursorReadoutRef.current;
@@ -294,6 +318,8 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
         }}
         onPointerLeave={() => {
           if (cursorReadoutRef.current) cursorReadoutRef.current.textContent = '';
+          const st = useGraphStore.getState();
+          if (st.hoveredEntity !== null) st.setHoveredEntity(null);
         }}
       >
       {webglFailed && (
@@ -334,7 +360,6 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
           (exclusifs par le slice) : manipulate, assign, place-zone, edit-zone */}
       <SceneInteractionLayers
         drawMode={drawMode}
-        zoneEditMode={zoneEditMode}
         zonePlaceMode={zonePlaceMode}
         assignMode={assignMode}
         manipulateMode={manipulateMode}
@@ -348,11 +373,6 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
         handleDrawDoubleClick={handleDrawDoubleClick}
         handleZoomWheel={handleZoomWheel}
         raycastAt={raycastAt}
-        zoneIndexAt={zoneIndexAt}
-        handleZoneEditDown={handleZoneEditDown}
-        handleZoneEditMove={handleZoneEditMove}
-        handleZoneEditUp={handleZoneEditUp}
-        handleZoneEditWheel={handleZoneEditWheel}
         handleZonePlaceDown={handleZonePlaceDown}
         handleAssignDown={handleAssignDown}
         handleManipulateDown={handleManipulateDown}
@@ -375,6 +395,20 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
               st.objectStates[objMenu.obj] ?? 'track',
               st.emittedPositions[objMenu.obj],
             )}
+          />
+        );
+      })()}
+      {zoneMenu && (() => {
+        const st = useGraphStore.getState();
+        const zone = st.zones.find((z) => z.id === zoneMenu.zoneId);
+        if (!zone) return null;
+        return (
+          <ContextMenu
+            x={zoneMenu.x}
+            y={zoneMenu.y}
+            header={zone.name ? `Zone « ${zone.name} »` : 'Zone'}
+            onClose={() => setZoneMenu(null)}
+            items={buildZoneMenuItems(zone)}
           />
         );
       })()}

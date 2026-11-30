@@ -4,7 +4,7 @@
 /// le raccourci clavier est rappelé dans le title. Même composant en
 /// toolbar 3D et en coin du radar — un seul geste à apprendre.
 import React from 'react';
-import { Waypoints, Eye } from 'lucide-react';
+import { Waypoints, Eye, Box } from 'lucide-react';
 import { useGraphStore } from '../../store/useGraphStore';
 
 export const ViewToggles: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
@@ -12,6 +12,8 @@ export const ViewToggles: React.FC<{ compact?: boolean }> = ({ compact = false }
   const setTraj = useGraphStore((s) => s.setViewerTrajectories);
   const idle = useGraphStore((s) => s.viewerShowIdle);
   const setIdle = useGraphStore((s) => s.setViewerShowIdle);
+  const zones = useGraphStore((s) => s.viewerShowZones);
+  const setZones = useGraphStore((s) => s.setViewerShowZones);
   const cls = (on: boolean) =>
     `${compact ? 'px-1 py-0.5' : 'px-1.5 py-0.5'} text-[10px] rounded flex items-center gap-0.5 transition-colors ${
       on ? 'bg-stagespace-accent text-white' : 'bg-gray-800/70 text-gray-400 hover:text-gray-200'
@@ -31,6 +33,13 @@ export const ViewToggles: React.FC<{ compact?: boolean }> = ({ compact = false }
         title={`Show idle objects — tracks not in a move stay visible (I) — currently ${idle ? 'on' : 'off'}`}
       >
         <Eye size={10} />{!compact && ' Idle'}
+      </button>
+      <button
+        className={cls(zones)}
+        onClick={() => setZones(!zones)}
+        title={`Show zone wireframes — spatial effect regions (Z) — currently ${zones ? 'on' : 'off'}`}
+      >
+        <Box size={10} />{!compact && ' Zones'}
       </button>
     </>
   );

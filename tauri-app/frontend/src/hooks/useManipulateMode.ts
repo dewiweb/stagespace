@@ -5,7 +5,8 @@ import { safeInvoke as invoke } from '../utils/tauri';
 import { useGraphStore } from '../store/useGraphStore';
 import { useMoveEditorStore } from '../store/useMoveEditorStore';
 import { throttleTrailingKeyed } from '../utils/throttle';
-import { fromThree } from '../utils/coords';
+import { fromThree, toThree } from '../utils/coords';
+import { zoneToParams, zoneToParamsResized } from '../store/slices/spatialFxSlice';
 import { doClearPosition } from '../utils/liveActions';
 import { dollyCamera } from '../utils/three';
 
@@ -16,6 +17,10 @@ interface UseManipulateModeParams {
   objectsRef: MutableRefObject<THREE.Mesh[]>;
   handleRef: MutableRefObject<THREE.Mesh | null>;
   manipulateMode: boolean;
+  /// De useScenePicking — id de zone au raycast : les zones sont des
+  /// citoyennes du manipulate-mode au même titre que les objets (drag
+  /// centre, scroll resize) — fin du zoneEditMode orphelin.
+  zoneIdAt?: (r: THREE.Raycaster) => string | null;
 }
 
 /**
@@ -30,9 +35,15 @@ export function useManipulateMode({
   objectsRef,
   handleRef,
   manipulateMode,
+  zoneIdAt,
 }: UseManipulateModeParams) {
   const [draggingObject, setDraggingObject] = useState<number | null>(null);
   const draggingObjectRef = useRef<number | null>(null);
+  // Drag de zone — l'id stable de la zone saisie (null = pas de drag zone).
+  // Même discipline throttle que les objets : un invoke par pointermove
+  // saturerait l'IPC.
+  const draggingZoneRef = useRef<string | null>(null);
+  const lastZonePushRef = useRef(0);
   const [draggingHandle, setDraggingHandle] = useState(false);
   // Ensemble draggé — 1 objet ou toute la manipSelection. Lu par le render
   // loop pour garder les membres visibles pendant le drag.
@@ -130,6 +141,22 @@ export function useManipulateMode({
           if (d < bd) { bd = d; idx = objectsRef.current.indexOf(visibleObjs[i]); }
         }
       }
+      // Résolution unifiée objets/zones — la sélection décide l'ambiguïté
+      // (option arrêtée avec l'utilisateur) : une zone explicitement
+      // sélectionnée prime sur l'objet sous le clic ; à défaut l'objet,
+      // acteur premier de la scène, gagne ; sinon la zone visée est saisie
+      // comme n'importe quel citoyen de la scène.
+      const zid = zoneIdAt?.(raycaster) ?? null;
+      const selZone = useGraphStore.getState().selectedZoneId;
+      const grabZone = zid !== null && (zid === selZone || idx < 0);
+      if (grabZone && zid) {
+        const s = useGraphStore.getState();
+        s.setSelectedZoneId(zid);
+        s.setSelectedObjIndex(null);
+        draggingZoneRef.current = zid;
+        (e.target as HTMLElement).setPointerCapture(e.pointerId);
+        return;
+      }
       if (idx >= 0) {
         // Ctrl+clic = relâcher l'objet tenu en manuel — clic-droit =
         // menu natif webview, Alt+clic = move-fenêtre du WM Linux.
@@ -156,20 +183,22 @@ export function useManipulateMode({
         setDraggingObject(idx);
         (e.target as HTMLElement).setPointerCapture(e.pointerId);
       } else if (!e.shiftKey) {
-        // Clic à vide (ni objet ni handle) = désélection — convention CAD.
+        // Clic à vide (ni objet ni handle ni zone) = désélection —
+        // convention CAD, valable pour les deux types d'entités.
         // Shift maintenu : la sélection survit pour enchaîner les ajouts.
         const s = useGraphStore.getState();
         if (s.manipSelection.size > 0) s.setManipSelection(new Set());
         s.setSelectedObjIndex(null);
+        s.setSelectedZoneId(null);
       }
     },
-    [manipulateMode, cameraRef, containerRef, handleRef, objectsRef],
+    [manipulateMode, cameraRef, containerRef, handleRef, objectsRef, zoneIdAt],
   );
 
   const handleManipulateMove = useCallback(
     (e: React.PointerEvent) => {
       if (!manipulateMode) return;
-      if (draggingObject === null && !draggingHandle) return;
+      if (draggingObject === null && !draggingHandle && draggingZoneRef.current === null) return;
 
       const camera = cameraRef.current;
       const container = containerRef.current;
@@ -182,6 +211,30 @@ export function useManipulateMode({
       );
       const raycaster = new THREE.Raycaster();
       raycaster.setFromCamera(ndc, camera);
+
+      // Drag de zone — le centre suit le pointeur sur le plan horizontal
+      // à la hauteur de la zone (même géométrie que l'ancien zoneEditMode,
+      // même throttle 30Hz que le drag d'objets).
+      if (draggingZoneRef.current !== null) {
+        const now = performance.now();
+        if (now - lastZonePushRef.current < 33) return;
+        lastZonePushRef.current = now;
+        const s = useGraphStore.getState();
+        const zone = s.zones.find((z) => z.id === draggingZoneRef.current);
+        if (!zone) { draggingZoneRef.current = null; return; }
+        const cz = zone.shape.shape === 'sphere'
+          ? zone.shape.center
+          : zone.shape.shape === 'box'
+            ? [(zone.shape.min[0] + zone.shape.max[0]) / 2, (zone.shape.min[1] + zone.shape.max[1]) / 2, (zone.shape.min[2] + zone.shape.max[2]) / 2] as [number, number, number]
+            : [0, 0, 0] as [number, number, number];
+        const [, cy] = toThree(cz[0], cz[1], cz[2]);
+        const pt = new THREE.Vector3();
+        if (!raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -cy), pt)) return;
+        const [bx, by, bz] = fromThree(pt.x, pt.y, pt.z);
+        s.updateZone(zone.id, zoneToParams(zone, [bx, by, bz]))
+          .catch((err) => console.error('zone drag update failed:', err));
+        return;
+      }
 
       // Project on Y = current Y plane
       const currentY = draggingHandle
@@ -279,6 +332,7 @@ export function useManipulateMode({
       // Si on relâche un objet draggé, garder l'override (ne pas effacer)
       setDraggingObject(null);
       setDraggingHandle(false);
+      draggingZoneRef.current = null;
       draggingSetRef.current = new Set();
       dragDeltaRef.current = null;
       dragStartPosRef.current = null;
@@ -303,9 +357,12 @@ export function useManipulateMode({
       if (!manipulateMode) return;
       const camera = cameraRef.current;
       const container = containerRef.current;
-      // Scale la trajectoire SEULEMENT au-dessus du handle — ailleurs la
-      // molette zoome la caméra (avant : scale global → zoom impossible).
-      if (camera && container && handleRef.current) {
+      // Molette unifiée — résolution en couches : handle d'abord (petite
+      // cible précise), zone sous le curseur ensuite (resize — même geste
+      // que le scale du handle), zoom caméra enfin. Fin du zoom impossible
+      // au-dessus d'une zone : le resize ne se déclenche que si le scroll
+      // vise réellement sa surface.
+      if (camera && container) {
         const rect = container.getBoundingClientRect();
         const ndc = new THREE.Vector2(
           ((e.clientX - rect.left) / rect.width) * 2 - 1,
@@ -313,7 +370,23 @@ export function useManipulateMode({
         );
         const raycaster = new THREE.Raycaster();
         raycaster.setFromCamera(ndc, camera);
-        if (raycaster.intersectObject(handleRef.current).length === 0) {
+        const onHandle = handleRef.current
+          ? raycaster.intersectObject(handleRef.current).length > 0
+          : false;
+        if (!onHandle) {
+          const zid = zoneIdAt?.(raycaster) ?? null;
+          if (zid) {
+            const s = useGraphStore.getState();
+            const zone = s.zones.find((z) => z.id === zid);
+            if (zone) {
+              const dir = e.deltaY < 0 ? 1 : -1;
+              const params = zone.shape.shape === 'sphere'
+                ? zoneToParamsResized(zone, { radius: zone.shape.radius + dir * 0.25 })
+                : zoneToParamsResized(zone, { scale: 1 + dir * 0.05 });
+              s.updateZone(zone.id, params).catch((err) => console.error('zone resize failed:', err));
+              return;
+            }
+          }
           dollyCamera(controlsRef?.current ?? null, e.deltaY < 0 ? 0.92 : 1.08);
           return;
         }
@@ -326,7 +399,7 @@ export function useManipulateMode({
       // Aussi mettre à jour les macros legacy
       setMacros({ ...useGraphStore.getState().macros, scale: newScale });
     },
-    [manipulateMode, cameraRef, controlsRef, containerRef, handleRef, setMacros],
+    [manipulateMode, cameraRef, controlsRef, containerRef, handleRef, setMacros, zoneIdAt],
   );
 
   return {

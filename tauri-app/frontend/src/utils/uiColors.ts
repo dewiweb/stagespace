@@ -79,6 +79,7 @@ export const VIZ = {
     preview: '#94a3b8',        // track couverte par un move preview — derived (projeté, rien ne sort)
     previewEmissive: '#1e293b',
     selected: '#555555',       // sélection (clic proximité / manipulate)
+    hover: '#2e2e2e',          // survol — sous la sélection dans la hiérarchie emissive
     hot: '#664400',            // track du move sélectionné
     assignMember: '#1a5c2e',   // membre du slot édité (mode assign)
   },

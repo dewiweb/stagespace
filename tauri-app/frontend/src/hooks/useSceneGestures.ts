@@ -8,9 +8,17 @@ interface UseSceneGesturesParams {
     e: { clientX: number; clientY: number },
     opts?: { proximityPx?: number },
   ) => number | null;
+  /// De useScenePicking — raycaster NDC + id de zone au point : le
+  /// tap-select unifié résout objet d'abord, zone sinon.
+  raycastAt?: (e: { clientX: number; clientY: number }) => import('three').Raycaster | null;
+  zoneIdAt?: (r: import('three').Raycaster) => string | null;
   /// Clic-droit tap sur un objet — le parent ouvre le menu contextuel
   /// (Release/Park/Copy/Paste position). Release instantané = Ctrl+clic.
   onObjectContextMenu?: (obj: number, x: number, y: number) => void;
+  /// Clic-droit tap sur une zone — menu contextuel zone (Edit/Enable/
+  /// Remove). Même résolution que le tap-select : l'objet prime, la zone
+  /// ne reçoit le menu que si aucun objet n'est visé.
+  onZoneContextMenu?: (zoneId: string, x: number, y: number) => void;
 }
 
 /**
@@ -23,7 +31,7 @@ interface UseSceneGesturesParams {
  * (OrbitControls pan/rotate utilisent le drag — le contexte natif est
  * supprimé globalement dans App.tsx).
  */
-export function useSceneGestures({ pickObjectIndexAt, onObjectContextMenu }: UseSceneGesturesParams) {
+export function useSceneGestures({ pickObjectIndexAt, raycastAt, zoneIdAt, onObjectContextMenu, onZoneContextMenu }: UseSceneGesturesParams) {
   const leftDownRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const rightDownRef = useRef<{ x: number; y: number; t: number } | null>(null);
 
@@ -40,7 +48,13 @@ export function useSceneGestures({ pickObjectIndexAt, onObjectContextMenu }: Use
         if (!d) return;
         if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || Date.now() - d.t > 500) return;
         const idx = pickObjectIndexAt(e, { proximityPx: 40 });
-        if (idx !== null) onObjectContextMenu?.(idx, e.clientX, e.clientY);
+        if (idx !== null) {
+          onObjectContextMenu?.(idx, e.clientX, e.clientY);
+        } else if (raycastAt && zoneIdAt) {
+          const r = raycastAt(e);
+          const zid = r ? zoneIdAt(r) : null;
+          if (zid) onZoneContextMenu?.(zid, e.clientX, e.clientY);
+        }
         return;
       }
       if (e.button === 0) {
@@ -51,7 +65,7 @@ export function useSceneGestures({ pickObjectIndexAt, onObjectContextMenu }: Use
         if (!d) return;
         if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || Date.now() - d.t > 500) return;
         const s = useGraphStore.getState();
-        if (s.manipulateMode || s.assignMode || s.drawMode || s.zonePlaceMode || s.zoneEditMode) return;
+        if (s.manipulateMode || s.assignMode || s.drawMode || s.zonePlaceMode) return;
         const idx = pickObjectIndexAt(e, { proximityPx: 40 });
         // Ctrl+clic = release instantané (parité radar — le clic-droit
         // ouvre désormais le menu, le release y est le 1er item).
@@ -60,9 +74,18 @@ export function useSceneGestures({ pickObjectIndexAt, onObjectContextMenu }: Use
           return;
         }
         s.setSelectedObjIndex(idx);
+        if (idx !== null) {
+          s.setSelectedZoneId(null);
+        } else if (raycastAt && zoneIdAt) {
+          // Pas d'objet sous le clic — une zone peut être visée : elle
+          // devient la sélection, exactement comme un objet le serait.
+          const r = raycastAt(e);
+          const zid = r ? zoneIdAt(r) : null;
+          s.setSelectedZoneId(zid);
+        }
       }
     },
-    [pickObjectIndexAt, onObjectContextMenu],
+    [pickObjectIndexAt, raycastAt, zoneIdAt, onObjectContextMenu, onZoneContextMenu],
   );
 
   // Assign — clic sur un objet = toggle de sa track via la même source de

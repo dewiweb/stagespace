@@ -75,6 +75,8 @@ export default function SpatialFxPanel() {
   const refreshSpatialFx = useGraphStore((s) => s.refreshSpatialFx);
   const addZone = useGraphStore((s) => s.addZone);
   const removeZone = useGraphStore((s) => s.removeZone);
+  const manipulateMode = useGraphStore((s) => s.manipulateMode);
+  const setManipulateMode = useGraphStore((s) => s.setManipulateMode);
   const clearZones = useGraphStore((s) => s.clearZones);
   const addModulation = useGraphStore((s) => s.addModulation);
   const removeModulation = useGraphStore((s) => s.removeModulation);
@@ -90,8 +92,6 @@ export default function SpatialFxPanel() {
   const zonePlaceTarget = useGraphStore((s) => s.zonePlaceTarget);
   const setZonePlaceTarget = useGraphStore((s) => s.setZonePlaceTarget);
   const updateZone = useGraphStore((s) => s.updateZone);
-  const zoneEditMode = useGraphStore((s) => s.zoneEditMode);
-  const setZoneEditMode = useGraphStore((s) => s.setZoneEditMode);
   const oscProfile = useGraphStore((s) => s.oscProfile);
   const manualOscIds = useGraphStore((s) => s.manualOscIds);
   const [confirmRemove, setConfirmRemove] = React.useState<{ label: string; action: () => void } | null>(null);
@@ -129,7 +129,6 @@ export default function SpatialFxPanel() {
   React.useEffect(() => {
     return () => {
       useGraphStore.getState().setZonePlaceMode(false);
-      useGraphStore.getState().setZoneEditMode(false);
       useGraphStore.getState().setPendingZonePoint(null);
       useGraphStore.getState().setZonePlaceTarget(null);
     };
@@ -362,6 +361,18 @@ export default function SpatialFxPanel() {
     }
     setEditingZoneId(z.id);
   };
+
+  // « Edit in panel » depuis le menu contextuel du viewer — la requête
+  // transite par le store (le viewer ne connaît pas le panneau) ; elle
+  // est consommée puis effacée pour ne pas recharger à chaque render.
+  const editZoneRequestId = useGraphStore((s) => s.editZoneRequestId);
+  React.useEffect(() => {
+    if (!editZoneRequestId) return;
+    const z = zones.find((zz) => zz.id === editZoneRequestId);
+    useGraphStore.getState().setEditZoneRequestId(null);
+    if (z) loadZoneIntoForm(z);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editZoneRequestId, zones]);
 
   const handleAddZone = async () => {
     const params = zoneParamsFromForm();
@@ -716,15 +727,15 @@ export default function SpatialFxPanel() {
         </div>
         {zones.length > 0 && (
           <button
-            onClick={() => setZoneEditMode(!zoneEditMode)}
+            onClick={() => setManipulateMode(!manipulateMode)}
             className={`w-full mb-1.5 py-1.5 text-xs rounded font-medium transition-colors ${
-              zoneEditMode
+              manipulateMode
                 ? 'bg-stagespace-accent text-gray-950'
                 : 'bg-gray-800 text-gray-400 hover:text-white border border-gray-700'
             }`}
-            title="Edit zones on the scene — drag to move, scroll over a zone to resize"
+            title="Manipulate on scene — zones are citizens like objects: click to select, drag to move, wheel over one to resize"
           >
-            {zoneEditMode ? '✓ Editing on scene — Esc to stop' : '✎ Edit on scene'}
+            {manipulateMode ? '✓ Manipulating on scene — Esc to stop' : '✎ Manipulate on scene'}
           </button>
         )}
         {zones.length === 0 ? (

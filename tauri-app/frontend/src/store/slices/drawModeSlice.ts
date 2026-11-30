@@ -85,7 +85,6 @@ type DrawModeStore = DrawModeSlice & {
   manipulateMode: boolean;
   assignMode: boolean;
   zonePlaceMode: boolean;
-  zoneEditMode: boolean;
 };
 
 export const createDrawModeSlice: StateCreator<DrawModeStore, [], [], DrawModeSlice> = (set, get) => ({
@@ -94,7 +93,7 @@ export const createDrawModeSlice: StateCreator<DrawModeStore, [], [], DrawModeSl
   drawMode: false,
   setDrawMode: (enabled) => {
     set(enabled
-      ? { drawMode: true, manipulateMode: false, assignMode: false, zonePlaceMode: false, zoneEditMode: false }
+      ? { drawMode: true, manipulateMode: false, assignMode: false, zonePlaceMode: false }
       // Quitter le mode abandonne le brouillon — Done a déjà persisté,
       // Cancel/Esc jettent les CPs (sinon ils ressurgissent à la ré-entrée).
       : { drawMode: false, drawnPoints: [], controlPoints: [], cpHistory: [], splineClosed: false, splineTool: 'freehand' as SplineTool, loadedSplineNodeId: null, cpSelection: new Set<number>() });

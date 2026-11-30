@@ -414,6 +414,9 @@ export function useRenderLoop({
             const isSelected =
               storeState.selectedObjIndex === objIdx ||
               storeState.manipSelection.has(objIdx);
+            const isHovered =
+              storeState.hoveredEntity?.kind === 'object' &&
+              storeState.hoveredEntity.index === objIdx;
             if (isPreviewTrack) {
               mat.color.set(VIZ.obj.preview);
               mat.emissive.set(VIZ.obj.previewEmissive);
@@ -421,6 +424,10 @@ export function useRenderLoop({
               // Parité radar : l'objet sélectionné (clic proximité) reçoit
               // le même highlight visible — emissive blanc au lieu de l'anneau.
               mat.emissive.set(VIZ.obj.selected);
+            } else if (isHovered) {
+              // Survol pré-sélection — sous la sélection dans la hiérarchie :
+              // l'opérateur voit ce qu'un clic sélectionnerait avant de cliquer.
+              mat.emissive.set(VIZ.obj.hover);
             } else if (isHighlighted) {
               // Track du move sélectionné : emissive renforcé (blanc chaud)
               mat.emissive.set(VIZ.obj.hot);
@@ -516,7 +523,6 @@ export function useRenderLoop({
           manipMode ||
           storeState.assignMode ||
           storeState.zonePlaceMode ||
-          storeState.zoneEditMode ||
           // Draw aussi : on dessine une trajectoire AUTOUR des objets —
           // une scène vide rendrait le geste aveugle.
           storeState.drawMode;

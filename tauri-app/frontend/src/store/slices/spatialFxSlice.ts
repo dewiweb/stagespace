@@ -40,6 +40,8 @@ export interface ZoneParams {
   /// Intervention live jetable (busking) — exclue des captures de cues et
   /// survit aux recalls. Défaut false = contenu de scène capturé.
   live_only?: boolean | null;
+  /// Actif/inactif — enable/disable live sans détruire la zone. Défaut true.
+  enabled?: boolean | null;
   /// Identité stable — round-trip save/load : une zone restaurée garde son
   /// id. Absent à la création → généré côté backend.
   id?: string | null;
@@ -188,7 +190,7 @@ export function zoneToParams(zone: Zone, center: [number, number, number]): Zone
     Object.entries(zone.channels).filter(([, v]) => v !== null && v !== undefined),
   ) as Record<string, number>;
   if (zone.shape.shape === 'sphere') {
-    return { shape: 'sphere', a: center, radius: zone.shape.radius, b: null, falloff: zone.falloff, channels, objects: zone.objects ?? null, effect: zone.effect ?? null, id: zone.id ?? null, name: zone.name ?? null };
+    return { shape: 'sphere', a: center, radius: zone.shape.radius, b: null, falloff: zone.falloff, channels, objects: zone.objects ?? null, effect: zone.effect ?? null, enabled: zone.enabled ?? true, id: zone.id ?? null, name: zone.name ?? null };
   }
   const half = (k: number) => (zone.shape.shape === 'box' ? (zone.shape.max[k] - zone.shape.min[k]) / 2 : 0);
   return {
@@ -200,6 +202,7 @@ export function zoneToParams(zone: Zone, center: [number, number, number]): Zone
     channels,
     objects: zone.objects ?? null,
     effect: zone.effect ?? null,
+    enabled: zone.enabled ?? true,
     id: zone.id ?? null,
     name: zone.name ?? null,
   };
@@ -229,6 +232,7 @@ export function zoneToParamsResized(zone: Zone, opts: { radius?: number; scale?:
     channels,
     objects: zone.objects ?? null,
     effect: zone.effect ?? null,
+    enabled: zone.enabled ?? true,
     id: zone.id ?? null,
     name: zone.name ?? null,
   };
@@ -243,6 +247,17 @@ export function describeZoneShape(shape: ZoneShape): string {
 
 export interface SpatialFxSlice {
   zones: Zone[];
+  /// Zone sélectionnée dans le viewer — pendant de selectedObjIndex pour
+  /// les objets : c'est elle que le manipulate-mode dragge, que le clic
+  /// droit vise, que le panneau reflète. Exclusion mutuelle avec la
+  /// sélection objet gérée au setter (une seule intention à la fois).
+  selectedZoneId: string | null;
+  setSelectedZoneId: (id: string | null) => void;
+  /// Requête « Edit in panel » depuis le viewer (menu contextuel zone) —
+  /// le panneau FX la consomme et charge la zone dans le formulaire.
+  /// Le viewer ne connaît pas le panneau : le store est le seul pont.
+  editZoneRequestId: string | null;
+  setEditZoneRequestId: (id: string | null) => void;
   modulations: ChannelModulation[];
   objectChannels: Record<number, SpatialChannels>;
   /// Effets déclarés dans le graph global (nodes Zone/Velocity) — read-only,
@@ -269,6 +284,10 @@ export interface SpatialFxSlice {
 
 export const createSpatialFxSlice: StateCreator<SpatialFxSlice, [], [], SpatialFxSlice> = (set, get) => ({
   zones: [],
+  selectedZoneId: null,
+  setSelectedZoneId: (id) => set({ selectedZoneId: id }),
+  editZoneRequestId: null,
+  setEditZoneRequestId: (id) => set({ editZoneRequestId: id }),
   modulations: [],
   objectChannels: {},
   graphZones: [],

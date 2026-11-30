@@ -16,5 +16,9 @@ export function buildViewMenuItems(): ContextMenuItem[] {
       label: `${gs.viewerShowIdle ? '✓ ' : ''}Show idle objects (I)`,
       onClick: () => gs.setViewerShowIdle(!gs.viewerShowIdle),
     },
+    {
+      label: `${gs.viewerShowZones ? '✓ ' : ''}Show zones (Z)`,
+      onClick: () => gs.setViewerShowZones(!gs.viewerShowZones),
+    },
   ];
 }

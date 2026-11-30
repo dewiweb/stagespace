@@ -9,7 +9,6 @@ interface UseInteractionModesParams {
   manipulateMode: boolean;
   assignMode: boolean;
   zonePlaceMode: boolean;
-  zoneEditMode: boolean;
 }
 
 /**
@@ -28,9 +27,8 @@ export function useInteractionModes({
   manipulateMode,
   assignMode,
   zonePlaceMode,
-  zoneEditMode,
 }: UseInteractionModesParams) {
-  const interactMode = drawMode || manipulateMode || assignMode || zonePlaceMode || zoneEditMode;
+  const interactMode = drawMode || manipulateMode || assignMode || zonePlaceMode;
   if (controlsRef.current) {
     controlsRef.current.enabled = !interactMode;
   }

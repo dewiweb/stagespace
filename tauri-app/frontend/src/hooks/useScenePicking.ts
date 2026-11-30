@@ -91,22 +91,23 @@ export function useScenePicking({
     [cameraRef, containerRef, objectsRef, raycastAt],
   );
 
-  // Index de zone manuelle au point écran — meshes tagués
-  // userData.isZone par ZoneVisualization.
-  const zoneIndexAt = useCallback(
-    (raycaster: THREE.Raycaster): number | null => {
+  // Id stable de zone manuelle au point écran — même raycast que
+  /// zoneIndexAt mais lit userData.zoneId : l'identité de référence
+  /// depuis Z1 (l'index décale à chaque suppression).
+  const zoneIdAt = useCallback(
+    (raycaster: THREE.Raycaster): string | null => {
       const scene = sceneRef.current;
       if (!scene) return null;
       const hits = raycaster.intersectObjects(scene.children, true);
       for (const h of hits) {
         let o: THREE.Object3D | null = h.object;
         while (o && o.userData.isZone !== true) o = o.parent;
-        if (o?.userData.isZone === true) return o.userData.zoneIndex as number;
+        if (o?.userData.isZone === true) return (o.userData.zoneId as string) ?? null;
       }
       return null;
     },
     [sceneRef],
   );
 
-  return { handleZoomWheel, raycastAt, pickObjectIndexAt, zoneIndexAt };
+  return { handleZoomWheel, raycastAt, pickObjectIndexAt, zoneIdAt };
 }

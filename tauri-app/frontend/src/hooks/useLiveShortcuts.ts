@@ -175,15 +175,16 @@ export function useLiveShortcuts() {
         // l'entrée de menu Show (doToggleSelectedSlot).
         e.preventDefault();
         doToggleSelectedSlot('keyboard');
-      } else if (e.key === 't' || e.key === 'T' || e.key === 'i' || e.key === 'I') {
-        // A3.3 — toggles viewers au clavier : T = trajectoires, I = idle.
-        // Mêmes setters que le menu View — préférence persistée en un seul
-        // endroit (interactionModesSlice). Ni ctrl ni shift : geste fréquent
-        // en composition, un seul doigt.
+      } else if (e.key === 't' || e.key === 'T' || e.key === 'i' || e.key === 'I' || e.key === 'z' || e.key === 'Z') {
+        // A3.3 — toggles viewers au clavier : T = trajectoires, I = idle,
+        // Z = wireframes de zones. Mêmes setters que le menu View —
+        // préférence persistée en un seul endroit (interactionModesSlice).
+        // Ni ctrl ni shift : geste fréquent en composition, un seul doigt.
         if (e.ctrlKey || e.metaKey || e.altKey) return;
         e.preventDefault();
         const gs = useGraphStore.getState();
         if (e.key === 't' || e.key === 'T') gs.setViewerTrajectories(!gs.viewerTrajectories);
+        else if (e.key === 'z' || e.key === 'Z') gs.setViewerShowZones(!gs.viewerShowZones);
         else gs.setViewerShowIdle(!gs.viewerShowIdle);
       }
     };

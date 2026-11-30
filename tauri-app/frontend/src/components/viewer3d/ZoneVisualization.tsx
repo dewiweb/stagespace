@@ -106,6 +106,7 @@ function buildZoneMeshes(zone: Zone, color: string): THREE.Object3D[] {
 export const ZoneVisualization: React.FC<ZoneVisualizationProps> = ({ sceneRef }) => {
   const zones = useGraphStore((s) => s.zones);
   const graphZones = useGraphStore((s) => s.graphZones);
+  const showZones = useGraphStore((s) => s.viewerShowZones);
   const refreshSpatialFx = useGraphStore((s) => s.refreshSpatialFx);
   const globalNodes = useGlobalGraphStore((s) => s.nodes);
   const groupRef = useRef<THREE.Group | null>(null);
@@ -131,14 +132,21 @@ export const ZoneVisualization: React.FC<ZoneVisualizationProps> = ({ sceneRef }
     }
     const group = new THREE.Group();
     group.name = 'spatial-zones';
-    // userData.zoneIndex sur chaque mesh d'une zone MANUELLE — le mode
-    // zone-edit (Scene3D) les raycaste pour drag le centre / resize.
-    // Les zones déclarées dans le graph global ne sont pas éditables ici
-    // (leur source de vérité est le graphe, pas le slice FX).
-    zones.forEach((z, i) =>
+    // userData.zoneId sur chaque mesh d'une zone MANUELLE — le picking
+    // unifié (hover/tap-select/manipulate) les raycaste par identité
+    // stable. Les zones déclarées dans le graph global ne sont pas
+    // éditables ici (leur source de vérité est le graphe, pas le slice FX).
+    //
+    zones.forEach((z) =>
       buildZoneMeshes(z, MANUAL_COLOR).forEach((m) => {
         m.userData.isZone = true;
-        m.userData.zoneIndex = i;
+        m.userData.zoneId = z.id;
+        // Opacité de base taguée — le boost hover/selection repart d'elle
+        // sans avoir à redeviner le rôle du mesh (fill/wire/shell).
+        if (m instanceof THREE.Mesh) {
+          const mat = m.material as THREE.MeshBasicMaterial;
+          m.userData.baseOpacity = mat.opacity;
+        }
         group.add(m);
       })
     );
@@ -147,6 +155,32 @@ export const ZoneVisualization: React.FC<ZoneVisualizationProps> = ({ sceneRef }
     groupRef.current = group;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zonesKey, sceneRef]);
+
+  // Toggle Z — masquage sans reconstruction : le groupe reste monté,
+  // seule sa visibilité bascule (geste fréquent, zéro coût).
+  useEffect(() => {
+    if (groupRef.current) groupRef.current.visible = showZones;
+  }, [showZones, zonesKey]);
+
+  // Survol pré-sélection — même feedback que les objets (emissive chez
+  // eux, opacité ici, MeshBasicMaterial n'a pas d'emissive) : la zone
+  // détectée sous le pointeur se renforce avant même le clic.
+  const hoveredEntity = useGraphStore((s) => s.hoveredEntity);
+  const selectedZoneId = useGraphStore((s) => s.selectedZoneId);
+  useEffect(() => {
+    const group = groupRef.current;
+    if (!group) return;
+    const hoveredId = hoveredEntity?.kind === 'zone' ? hoveredEntity.id : null;
+    group.children.forEach((m) => {
+      if (!(m instanceof THREE.Mesh) || m.userData.zoneId === undefined) return;
+      const mat = m.material as THREE.MeshBasicMaterial;
+      const base = (m.userData.baseOpacity as number) ?? mat.opacity;
+      // Sélection > survol > base — même hiérarchie que l'emissive objets.
+      if (m.userData.zoneId === selectedZoneId) mat.opacity = Math.min(base * 4.5, 0.95);
+      else if (m.userData.zoneId === hoveredId) mat.opacity = Math.min(base * 3, 0.85);
+      else mat.opacity = base;
+    });
+  }, [hoveredEntity, selectedZoneId, zonesKey]);
 
   // Cleanup à l'unmount — removeFromParent détache du parent réel (le ref
   // scene peut avoir été réassigné entre-temps).

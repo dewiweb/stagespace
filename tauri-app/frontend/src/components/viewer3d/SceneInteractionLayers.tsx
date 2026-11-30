@@ -7,7 +7,6 @@ import * as THREE from 'three';
 /// les overlays plein-écran des modes interactifs + le canvas draw.
 export interface SceneInteractionLayersProps {
   drawMode: boolean;
-  zoneEditMode: boolean;
   zonePlaceMode: boolean;
   assignMode: boolean;
   manipulateMode: boolean;
@@ -22,11 +21,6 @@ export interface SceneInteractionLayersProps {
   handleDrawDoubleClick: (e: React.MouseEvent) => void;
   handleZoomWheel: (e: React.WheelEvent) => void;
   raycastAt: (e: { clientX: number; clientY: number }) => THREE.Raycaster | null;
-  zoneIndexAt: (r: THREE.Raycaster) => number | null;
-  handleZoneEditDown: (e: React.PointerEvent) => void;
-  handleZoneEditMove: (e: React.PointerEvent) => void;
-  handleZoneEditUp: (e: React.PointerEvent) => void;
-  handleZoneEditWheel: (e: React.WheelEvent) => void;
   handleZonePlaceDown: (e: React.PointerEvent) => void;
   handleAssignDown: (e: React.PointerEvent) => void;
   handleManipulateDown: (e: React.PointerEvent) => void;
@@ -65,22 +59,6 @@ export const SceneInteractionLayers: React.FC<SceneInteractionLayersProps> = (p)
       className="absolute z-overlay pointer-events-none border border-stagespace-target/80 bg-stagespace-target/10"
       style={{ display: 'none' }}
     />
-    {p.zoneEditMode && (
-      <div
-        className="absolute inset-0 z-overlay"
-        style={{ cursor: 'move' }}
-        onPointerDown={p.handleZoneEditDown}
-        onPointerMove={p.handleZoneEditMove}
-        onPointerUp={p.handleZoneEditUp}
-        onPointerCancel={p.handleZoneEditUp}
-        onWheel={(e) => {
-          // Resize si la molette est au-dessus d'une zone — sinon zoom.
-          const r = p.raycastAt(e);
-          if (r && p.zoneIndexAt(r) !== null) p.handleZoneEditWheel(e);
-          else p.handleZoomWheel(e);
-        }}
-      />
-    )}
     {p.zonePlaceMode && (
       <div
         className="absolute inset-0 z-overlay"

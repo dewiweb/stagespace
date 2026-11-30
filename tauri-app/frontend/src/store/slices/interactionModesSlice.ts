@@ -2,7 +2,7 @@ import { StateCreator } from 'zustand';
 import { safeSetItem, safeParseStoredJson } from '../../utils/safeStorage';
 
 const VIEWER_PREFS_KEY = 'stagespace.viewer.prefs';
-type ViewerPrefs = { dim?: boolean; ghosts?: boolean; traj?: boolean; idle?: boolean; ori?: 'upstage-up' | 'downstage-up' };
+type ViewerPrefs = { dim?: boolean; ghosts?: boolean; traj?: boolean; idle?: boolean; zones?: boolean; ori?: 'upstage-up' | 'downstage-up' };
 const viewerPrefs = safeParseStoredJson<ViewerPrefs>(VIEWER_PREFS_KEY, {});
 const saveViewerPrefs = (prefs: ViewerPrefs) =>
   safeSetItem(VIEWER_PREFS_KEY, JSON.stringify(prefs));
@@ -14,6 +14,7 @@ const persistViewerPrefs = (get: () => InteractionModesSlice) =>
     ghosts: get().viewerRestGhosts,
     traj: get().viewerTrajectories,
     idle: get().viewerShowIdle,
+    zones: get().viewerShowZones,
     ori: get().viewerTopOrientation,
   });
 
@@ -42,11 +43,13 @@ export interface InteractionModesSlice {
   /// updateZone (édition en place — ordre préservé).
   zonePlaceTarget: string | null;
   setZonePlaceTarget: (id: string | null) => void;
-  /// Édition en place des zones : drag = déplace le centre, molette =
-  /// radius (sphere) / moitié-extent (box). Raycast sur les meshes tagués
-  /// userData.isZone — les zones du graph global ne sont pas concernées.
-  zoneEditMode: boolean;
-  setZoneEditMode: (v: boolean) => void;
+  /// Entité détectée sous le pointeur — feedback pré-sélection : ce qui
+  /// est survolé est ce qu'un clic sélectionnerait (même résolution :
+  /// objet d'abord, zone sinon). Éphémère, non persisté, écrit par le
+  /// pointermove throttlé du viewer, lu par le render loop (emissive
+  /// objets) et ZoneVisualization (opacité).
+  hoveredEntity: { kind: 'object'; index: number } | { kind: 'zone'; id: string } | null;
+  setHoveredEntity: (h: { kind: 'object'; index: number } | { kind: 'zone'; id: string } | null) => void;
   /// Annule draw/manipulate/assign/zone-place. Retourne true si un mode
   /// était actif (Esc consommé — ne doit PAS déclencher le panic).
   cancelInteractionModes: () => boolean;
@@ -68,6 +71,11 @@ export interface InteractionModesSlice {
   /// tout stoppé = viewers vides — impossible de composer une pose.
   viewerShowIdle: boolean;
   setViewerShowIdle: (v: boolean) => void;
+  /// zones : wireframes des zones d'effets dans les viewers. Une scène
+  /// dense en zones devient illisible — l'opérateur les masque d'un geste
+  /// (Z) comme il masque les trajectoires (T) ou les idle (I).
+  viewerShowZones: boolean;
+  setViewerShowZones: (v: boolean) => void;
   /// ori : orientation des vues de dessus (top) ET de profil (side) —
   /// 'upstage-up' = +Y en haut d'écran (avec −X à droite, cohérence
   /// caméra physique), 'downstage-up' = rotation 180° (−Y en haut, +X à
@@ -113,26 +121,23 @@ export const createInteractionModesSlice: StateCreator<Store, [], [], Interactio
   // l'autre reste "actif" (banner) mais mort. zoneEdit l'avait, pas les
   // autres (bug : zoneEdit + manipulate coexistaient).
   setManipulateMode: (v) =>
-    set(v ? { manipulateMode: true, drawMode: false, assignMode: false, zonePlaceMode: false, zoneEditMode: false, ...CLEAR_SPLINE_DRAFT } : { manipulateMode: false, manipSelection: new Set() }),
+    set(v ? { manipulateMode: true, drawMode: false, assignMode: false, zonePlaceMode: false, ...CLEAR_SPLINE_DRAFT } : { manipulateMode: false, manipSelection: new Set() }),
   assignMode: false,
   setAssignMode: (v) =>
-    set(v ? { assignMode: true, drawMode: false, manipulateMode: false, zonePlaceMode: false, zoneEditMode: false, ...CLEAR_SPLINE_DRAFT } : { assignMode: false }),
+    set(v ? { assignMode: true, drawMode: false, manipulateMode: false, zonePlaceMode: false, ...CLEAR_SPLINE_DRAFT } : { assignMode: false }),
   zonePlaceMode: false,
   setZonePlaceMode: (v) =>
-    set(v ? { zonePlaceMode: true, drawMode: false, manipulateMode: false, assignMode: false, zoneEditMode: false, ...CLEAR_SPLINE_DRAFT } : { zonePlaceMode: false }),
+    set(v ? { zonePlaceMode: true, drawMode: false, manipulateMode: false, assignMode: false, ...CLEAR_SPLINE_DRAFT } : { zonePlaceMode: false }),
   pendingZonePoint: null,
   setPendingZonePoint: (p) => set({ pendingZonePoint: p }),
   zonePlaceTarget: null,
   setZonePlaceTarget: (id) => set({ zonePlaceTarget: id }),
-  zoneEditMode: false,
-  setZoneEditMode: (v) =>
-    set(v
-      ? { zoneEditMode: true, drawMode: false, manipulateMode: false, assignMode: false, zonePlaceMode: false, ...CLEAR_SPLINE_DRAFT }
-      : { zoneEditMode: false }),
+  hoveredEntity: null,
+  setHoveredEntity: (h) => set({ hoveredEntity: h }),
   cancelInteractionModes: () => {
-    const { drawMode, manipulateMode, assignMode, zonePlaceMode, zoneEditMode } = get();
-    if (!drawMode && !manipulateMode && !assignMode && !zonePlaceMode && !zoneEditMode) return false;
-    set({ drawMode: false, manipulateMode: false, assignMode: false, zonePlaceMode: false, zoneEditMode: false, manipSelection: new Set(), ...CLEAR_SPLINE_DRAFT });
+    const { drawMode, manipulateMode, assignMode, zonePlaceMode } = get();
+    if (!drawMode && !manipulateMode && !assignMode && !zonePlaceMode) return false;
+    set({ drawMode: false, manipulateMode: false, assignMode: false, zonePlaceMode: false, manipSelection: new Set(), ...CLEAR_SPLINE_DRAFT });
     return true;
   },
   viewerDimUnfocused: viewerPrefs.dim ?? true,
@@ -153,6 +158,11 @@ export const createInteractionModesSlice: StateCreator<Store, [], [], Interactio
   viewerShowIdle: viewerPrefs.idle ?? false,
   setViewerShowIdle: (v) => {
     set({ viewerShowIdle: v });
+    persistViewerPrefs(get);
+  },
+  viewerShowZones: viewerPrefs.zones ?? true,
+  setViewerShowZones: (v) => {
+    set({ viewerShowZones: v });
     persistViewerPrefs(get);
   },
   viewerTopOrientation: viewerPrefs.ori ?? 'upstage-up',
