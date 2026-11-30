@@ -6,6 +6,7 @@ import type { SpatialChannels as RustSpatialChannels } from '../../types/generat
 import type { KinematicSource } from '../../types/generated/KinematicSource';
 import type { Zone } from '../../types/generated/Zone';
 import type { ZoneShape } from '../../types/generated/ZoneShape';
+import type { ZoneEffect } from '../../types/generated/ZoneEffect';
 import type { ChannelModulation } from '../../types/generated/ChannelModulation';
 
 export type { Zone, ZoneShape, ChannelModulation };
@@ -32,9 +33,10 @@ export interface ZoneParams {
   falloff?: number | null;
   channels: Record<string, number>;
   objects?: number[] | null;
-  /// Effet positionnel (repel/attract/dampen/vortex) — déplace les objets
-  /// mergés blendé par l'influence SDF de la zone.
-  effect?: { kind: 'repel' | 'attract' | 'dampen' | 'vortex'; strength: number } | null;
+  /// Effet positionnel — déplace les objets mergés blendé par l'influence
+  /// SDF de la zone. Type complet généré depuis le backend (repel/attract/
+  /// dampen/vortex memoryless + wind/rail/turbulence niveau 1).
+  effect?: ZoneEffect | null;
 }
 
 /// Payload pour `add_channel_modulation`.

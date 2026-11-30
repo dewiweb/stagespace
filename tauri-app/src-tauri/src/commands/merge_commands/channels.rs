@@ -241,6 +241,33 @@ fn build_zone(params: ZoneParams) -> Result<Zone, IpcError> {
         | Some(ZoneEffect::Vortex { strength: s }) => {
             require_finite("effect strength", s)?;
         }
+        Some(ZoneEffect::Wind {
+            direction,
+            strength,
+            drag,
+        }) => {
+            require_finite_vec3("wind direction", direction)?;
+            require_finite("wind strength", strength)?;
+            require_finite("wind drag", drag)?;
+        }
+        Some(ZoneEffect::Rail {
+            direction,
+            strength,
+        }) => {
+            require_finite_vec3("rail direction", direction)?;
+            require_finite("rail strength", strength)?;
+        }
+        Some(ZoneEffect::Turbulence {
+            scale,
+            strength,
+            speed,
+            seed,
+        }) => {
+            require_finite("turbulence scale", scale)?;
+            require_finite("turbulence strength", strength)?;
+            require_finite("turbulence speed", speed)?;
+            require_finite("turbulence seed", seed)?;
+        }
         None => {}
     }
     Ok(Zone {

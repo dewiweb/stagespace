@@ -140,10 +140,13 @@ themselves, blended by the same influence:
 
 | Effect | What it does |
 |---|---|
-| `repel` | Pushes objects **outward**, away from the zone boundary (along the outward gradient), magnitude `strength × influence` per frame |
+| `repel` | Pushes objects **outward**, away from the zone boundary (along the outward gradient), magnitude `strength × influence` |
 | `attract` | Pulls objects **inward**, toward the interior (nearest face/center) |
 | `dampen` | Eases the position toward the zone center — a proportional drag, clamped so it never overshoots |
 | `vortex` | Rotates positions around the zone's **vertical axis** through its center, by `strength × influence` radians |
+| `wind` | Directional push (`direction × strength`) coupled to measured velocity by `drag` — pushing upstream is braked, drifting downstream is carried |
+| `rail` | Magnetic guidance along `direction` — cancels the proportion `strength` (0–1) of the object's **perpendicular** velocity component; motion channels along the axis |
+| `turbulence` | Seeded buffet — displacement fluttering in space and time, pure deterministic function of `(pos, t)`; `scale` = spatial frequency, `speed` = gust rate (0 = frozen field), `seed` picks the field |
 
 Four properties define their character:
 
@@ -161,10 +164,22 @@ Four properties define their character:
 - **`vortex` rotates in the horizontal plane** (around Z in scene
   coordinates) — a whirlpool seen from above, not a tumble.
 
-Because displacement feeds back into position, effects animate: a `repel`
-zone expels intruders over consecutive frames, `vortex` genuinely orbits
-them while they stay inside. Deterministically — the same positions always
-produce the same frame.
+Two consequences of memorylessness, both verified behavior:
+
+- **A static object sits at its displaced position — it does not keep
+  moving.** A `repel` zone does not expel an intruder over consecutive
+  frames; it offsets it once, instantly, and the object rests there.
+  `vortex` does not orbit a static object either — it rotates its position
+  once. What animates is *moving* objects: a trajectory crossing a vortex
+  zone emerges distorted, because every point along it is deflected
+  afresh. Sustained orbital/expulsive behavior is the subject of the
+  inertial force-field milestone (see the 1.0.0 design note), which adds
+  integrated velocity — deliberately a different mechanism.
+- **`wind`/`rail`/`turbulence` are memoryless too, but not position-only.**
+  Wind and rail read the object's *measured* velocity (the same kinematic
+  measurement feeding modulations), turbulence reads time — yet none of
+  them integrates anything. Same positions, same velocities and same time
+  always produce the same frame: deterministic by construction.
 
 ## D.5 Kinematic modulations — movement playing the console
 

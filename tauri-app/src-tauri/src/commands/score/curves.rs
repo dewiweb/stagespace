@@ -197,7 +197,10 @@ fn eval_spatial_fx_param(rt: &stagespace_engines::MergeRuntime, param: &str, v: 
                     stagespace_engines::zones::ZoneEffect::Repel { strength }
                     | stagespace_engines::zones::ZoneEffect::Attract { strength }
                     | stagespace_engines::zones::ZoneEffect::Dampen { strength }
-                    | stagespace_engines::zones::ZoneEffect::Vortex { strength },
+                    | stagespace_engines::zones::ZoneEffect::Vortex { strength }
+                    | stagespace_engines::zones::ZoneEffect::Wind { strength, .. }
+                    | stagespace_engines::zones::ZoneEffect::Rail { strength, .. }
+                    | stagespace_engines::zones::ZoneEffect::Turbulence { strength, .. },
                 ) = z.effect.as_mut()
                 {
                     *strength = v;

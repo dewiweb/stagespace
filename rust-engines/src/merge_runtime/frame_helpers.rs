@@ -385,6 +385,7 @@ pub(super) fn update_kinematics(
     kinematic_smoothing: &Arc<RwLock<f64>>,
     channel_modulations: &Arc<RwLock<Arc<Vec<ChannelModulation>>>>,
     graph_modulations: &Arc<RwLock<Arc<Vec<ChannelModulation>>>>,
+    zones_need_velocity: bool,
     lock_wait_ns: &mut u64,
     lock_sites: &mut HashMap<&'static str, u64>,
     lock_profiling: bool,
@@ -420,7 +421,10 @@ pub(super) fn update_kinematics(
         )
         .is_empty();
     *lock_wait_ns += wait_ns;
-    if has_modulations {
+    // La cinématique tourne si des modulations en ont besoin OU si des
+    // zones à effet vélocité-dépendant (wind/rail) existent — sans ça les
+    // champs niveau 1 seraient calculés sur une vitesse toujours nulle.
+    if has_modulations || zones_need_velocity {
         let present: std::collections::HashSet<usize> =
             transformed.iter().map(|(i, _)| *i).collect();
         for (obj_idx, pos) in transformed {

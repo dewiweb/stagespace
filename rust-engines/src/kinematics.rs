@@ -234,6 +234,12 @@ impl KinematicState {
     /// ω = |d × v| / r² : la composante transverse de la vitesse rapportée
     /// à la distance — c'est ce que le système auditif perçoit (borne
     /// perceptuelle : au-delà de ~90-180°/s la localisation se brouille).
+    /// Vitesse lissée vectorielle (unités/s) — expose la vélocité mesurée
+    /// pour les champs de force niveau 1 (wind/rail dépendent de la vitesse).
+    pub fn velocity(&self) -> Vector3<f64> {
+        self.vel_smooth
+    }
+
     pub fn angular_speed_deg(&self, listener: Vector3<f64>) -> f64 {
         if self.age < 2 {
             return 0.0;

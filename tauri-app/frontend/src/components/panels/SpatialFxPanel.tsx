@@ -145,8 +145,15 @@ export default function SpatialFxPanel() {
   const [zChannelRows, setZChannelRows] = React.useState<[SpatialChannelName, number][]>([]);
   const [zObjects, setZObjects] = React.useState('');
   /// Effet positionnel : 'none' = zone canaux-only (comportement historique).
-  const [zEffect, setZEffect] = React.useState<'none' | 'repel' | 'attract' | 'dampen' | 'vortex'>('none');
+  const [zEffect, setZEffect] = React.useState<'none' | 'repel' | 'attract' | 'dampen' | 'vortex' | 'wind' | 'rail' | 'turbulence'>('none');
   const [zStrength, setZStrength] = React.useState('1');
+  // Params des champs niveau 1 — direction (wind/rail), drag (wind),
+  // scale/speed/seed (turbulence). Strings libres comme le reste du form.
+  const [zDirection, setZDirection] = React.useState('1,0,0');
+  const [zDrag, setZDrag] = React.useState('0.3');
+  const [zTurbScale, setZTurbScale] = React.useState('1');
+  const [zTurbSpeed, setZTurbSpeed] = React.useState('1');
+  const [zTurbSeed, setZTurbSeed] = React.useState('42');
   /// Mode édition : l'index de la zone chargée dans le formulaire —
   /// `null` = création. Sans ça impossible de savoir si les champs
   /// préparent une nouvelle zone ou modifient une existante.
@@ -270,10 +277,41 @@ export default function SpatialFxPanel() {
       falloff: parseFloat(zFalloff) || 0,
       channels: zoneChannels,
       objects: zObjectsParsed.indices,
-      effect: zEffect === 'none'
-        ? null
-        : { kind: zEffect, strength: parseFloat(zStrength) || 1 },
+      effect: buildEffect(),
     };
+  };
+
+  /// Payload d'effet selon le kind — les champs niveau 1 portent leurs
+  /// paramètres propres (direction/drag/scale/speed/seed).
+  const buildEffect = (): import('../../types/generated/ZoneEffect').ZoneEffect | null => {
+    const strength = parseFloat(zStrength) || 1;
+    switch (zEffect) {
+      case 'none':
+        return null;
+      case 'wind':
+        return {
+          kind: 'wind',
+          direction: parseVec3(zDirection) ?? [1, 0, 0],
+          strength,
+          drag: parseFloat(zDrag) || 0,
+        };
+      case 'rail':
+        return {
+          kind: 'rail',
+          direction: parseVec3(zDirection) ?? [1, 0, 0],
+          strength,
+        };
+      case 'turbulence':
+        return {
+          kind: 'turbulence',
+          scale: parseFloat(zTurbScale) || 1,
+          strength,
+          speed: parseFloat(zTurbSpeed) || 0,
+          seed: parseFloat(zTurbSeed) || 42,
+        };
+      default:
+        return { kind: zEffect, strength };
+    }
   };
 
   /// Retour en mode création — champs remis aux défauts.
@@ -304,6 +342,16 @@ export default function SpatialFxPanel() {
     setZObjects(objIndicesLabel(z.objects ?? [], manualOscIds));
     setZEffect(z.effect?.kind ?? 'none');
     setZStrength(String(z.effect?.strength ?? 1));
+    if (z.effect?.kind === 'wind') {
+      setZDirection(z.effect.direction.join(','));
+      setZDrag(String(z.effect.drag));
+    } else if (z.effect?.kind === 'rail') {
+      setZDirection(z.effect.direction.join(','));
+    } else if (z.effect?.kind === 'turbulence') {
+      setZTurbScale(String(z.effect.scale));
+      setZTurbSpeed(String(z.effect.speed));
+      setZTurbSeed(String(z.effect.seed));
+    }
     setEditingZoneIdx(i);
   };
 
@@ -554,6 +602,9 @@ export default function SpatialFxPanel() {
               <option value="attract">attract — pull toward center</option>
               <option value="dampen">dampen — damp toward center</option>
               <option value="vortex">vortex — swirl around center</option>
+              <option value="wind">wind — directional push + drag</option>
+              <option value="rail">rail — channel motion along axis</option>
+              <option value="turbulence">turbulence — seeded buffet</option>
             </select>
             {zEffect !== 'none' && (
               <input
@@ -566,6 +617,56 @@ export default function SpatialFxPanel() {
               />
             )}
           </div>
+          {(zEffect === 'wind' || zEffect === 'rail') && (
+            <input
+              type="text"
+              value={zDirection}
+              onChange={(e) => setZDirection(e.target.value)}
+              placeholder="direction x,y,z"
+              className={`${inputCls} font-mono`}
+              title={zEffect === 'wind'
+                ? 'Wind direction — constant push along this axis'
+                : 'Rail axis — perpendicular motion is cancelled along this axis'}
+            />
+          )}
+          {zEffect === 'wind' && (
+            <input
+              type="text"
+              value={zDrag}
+              onChange={(e) => setZDrag(e.target.value)}
+              placeholder="drag (0 = static push)"
+              className={`${inputCls} font-mono w-40`}
+              title="Velocity coupling — opposing the wind is braked, following it is carried"
+            />
+          )}
+          {zEffect === 'turbulence' && (
+            <div className="flex gap-1.5">
+              <input
+                type="text"
+                value={zTurbScale}
+                onChange={(e) => setZTurbScale(e.target.value)}
+                placeholder="scale"
+                className={`${inputCls} font-mono w-16`}
+                title="Spatial frequency of the buffet"
+              />
+              <input
+                type="text"
+                value={zTurbSpeed}
+                onChange={(e) => setZTurbSpeed(e.target.value)}
+                placeholder="speed"
+                className={`${inputCls} font-mono w-16`}
+                title="Temporal rate of the gusts (0 = frozen field)"
+              />
+              <input
+                type="text"
+                value={zTurbSeed}
+                onChange={(e) => setZTurbSeed(e.target.value)}
+                placeholder="seed"
+                className={`${inputCls} font-mono w-16`}
+                title="Deterministic seed — same seed = same field"
+              />
+            </div>
+          )}
           <button
             onClick={editingZoneIdx !== null ? handleUpdateZone : handleAddZone}
             disabled={!zoneCenterValid || !zoneChannelsValid}

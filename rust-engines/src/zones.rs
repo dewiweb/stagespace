@@ -42,6 +42,79 @@ pub enum ZoneEffect {
     Dampen { strength: f64 },
     /// Déflexion tangentielle autour de l'axe vertical du centre (radians)
     Vortex { strength: f64 },
+    /// Vent — poussée directionnelle constante couplée à la vitesse mesurée
+    /// (niveau 1 : memoryless mais vélocité-dépendant). L'objet au repos est
+    /// décalé de `direction·strength` ; en mouvement, le terme `−vel·drag`
+    /// modèle la traînée : remonter le vent est freiné, le suivre est porté.
+    Wind {
+        direction: [f64; 3],
+        strength: f64,
+        /// Couplage à la vitesse mesurée (0 = poussée statique pure)
+        drag: f64,
+    },
+    /// Rail — guidage magnétique le long d'un axe : le déplacement annule la
+    /// composante de vitesse perpendiculaire au rail (proportion `strength`,
+    /// clampée à [0, 1]). La trajectoire semble se canaliser le long de l'axe.
+    Rail { direction: [f64; 3], strength: f64 },
+    /// Turbulence — buffet déterministe fonction pure de (pos, t) : somme de
+    /// sinusoïdes planes à fréquences incommensurables seedées (niveau 1,
+    /// aucune intégration). `scale` = fréquence spatiale, `speed` = débit
+    /// temporel des rafales.
+    Turbulence {
+        scale: f64,
+        strength: f64,
+        speed: f64,
+        seed: f64,
+    },
+}
+
+/// `true` si l'effet dépend de la vitesse mesurée — le merge doit alors
+/// maintenir la cinématique même sans modulation de canaux.
+pub fn effect_needs_velocity(effect: Option<ZoneEffect>) -> bool {
+    matches!(
+        effect,
+        Some(ZoneEffect::Wind { .. }) | Some(ZoneEffect::Rail { .. })
+    )
+}
+
+/// Vecteur de turbulence déterministe — somme de 3 sinusoïdes planes à
+/// directions/phases incommensurables dérivées du seed par hash. Fonction
+/// pure de (pos, t) : spatialement cohérente (des objets proches subissent
+/// un buffet voisin), temporellement lisse, aucune mémoire. Composantes
+/// dans [-1, 1] environ avant normalisation par le nombre d'ondes.
+pub fn turbulence_vec(
+    pos: &Vector3<f64>,
+    scale: f64,
+    speed: f64,
+    t: f64,
+    seed: u64,
+) -> Vector3<f64> {
+    use std::f64::consts::TAU;
+    let mut out = Vector3::zeros();
+    for wave in 0..3u64 {
+        // Hash du (seed, wave) → direction unitaire, fréquence et phase.
+        let mut h = seed
+            .wrapping_mul(0x9E3779B97F4A7C15)
+            .wrapping_add(wave.wrapping_mul(0xC2B2AE3D27D4EB4F))
+            .wrapping_add(0x165667B19E3779F9);
+        h ^= h >> 30;
+        h = h.wrapping_mul(0xBF58476D1CE4E5B9);
+        h ^= h >> 27;
+        h = h.wrapping_mul(0x94D049BB133111EB);
+        h ^= h >> 31;
+        let a1 = ((h & 0xFFFF) as f64 / 0xFFFF as f64) * TAU;
+        let a2 = (((h >> 16) & 0xFFFF) as f64 / 0xFFFF as f64) * std::f64::consts::PI;
+        let phase = (((h >> 32) & 0xFFFF) as f64 / 0xFFFF as f64) * TAU;
+        // Direction unitaire de l'onde (coordonnées sphériques).
+        let dir = Vector3::new(a2.sin() * a1.cos(), a2.sin() * a1.sin(), a2.cos());
+        // Fréquences incommensurables spatiale/temporelle par onde —
+        // irréductibles entre elles pour éviter les battements périodiques.
+        let k = scale * (1.0 + 0.618_033_988_749_894_9 * wave as f64);
+        let omega = speed * (1.0 + 0.414_213_562_373_095_1 * wave as f64);
+        let phase_val = (dir.dot(pos) * k - omega * t + phase) * TAU;
+        out += dir * phase_val.sin();
+    }
+    out / 3.0
 }
 
 /// Déplacement combiné plafonné — garde-fou contre l'empilement de zones
@@ -177,7 +250,15 @@ impl Zone {
     /// Déplacement positionnel de l'effet à `pos` (blendé par l'influence
     /// SDF+falloff). Sans effet ou hors influence → vecteur nul.
     /// Déterministe : `f(pos)` pur, pas d'accumulation entre frames.
-    pub fn effect_displacement(&self, pos: &Vector3<f64>) -> Vector3<f64> {
+    /// Déplacement de l'effet — `vel` = vitesse mesurée au merge (niveau 1),
+    /// `t` = temps merge pour la turbulence. Les effets niveau 0 ignorent
+    /// les deux : leur déplacement reste un `f(pos)` pur.
+    pub fn effect_displacement(
+        &self,
+        pos: &Vector3<f64>,
+        vel: &Vector3<f64>,
+        t: f64,
+    ) -> Vector3<f64> {
         let Some(effect) = self.effect else {
             return Vector3::zeros();
         };
@@ -205,6 +286,40 @@ impl Zone {
                     0.0, // rotation Z : dz = 0
                 )
             }
+            ZoneEffect::Wind {
+                direction,
+                strength,
+                drag,
+            } => {
+                let d = Vector3::new(direction[0], direction[1], direction[2]);
+                if d.norm_squared() < 1e-12 {
+                    return Vector3::zeros();
+                }
+                // Poussée constante le long du vent + traînée opposée à la
+                // vitesse mesurée — memoryless, mais vélocité-dépendant.
+                let push = d.normalize() * strength - vel * drag;
+                push * influence
+            }
+            ZoneEffect::Rail {
+                direction,
+                strength,
+            } => {
+                let d = Vector3::new(direction[0], direction[1], direction[2]);
+                if d.norm_squared() < 1e-12 {
+                    return Vector3::zeros();
+                }
+                let axis = d.normalize();
+                let v_perp = vel - axis * vel.dot(&axis);
+                // Annulation proportionnelle de la composante perpendiculaire
+                // — strength clampé : 1 = canalisation totale.
+                -v_perp * (strength.clamp(0.0, 1.0) * influence)
+            }
+            ZoneEffect::Turbulence {
+                scale,
+                strength,
+                speed,
+                seed,
+            } => turbulence_vec(pos, scale, speed, t, seed as u64) * (strength * influence),
         }
     }
 
@@ -321,11 +436,17 @@ pub fn any_zone_applies(zones: &[Zone], obj: usize, pos: &Vector3<f64>) -> bool 
 /// Déplacement positionnel combiné de toutes les zones à effet pour cet
 /// objet — somme des déplacements individuels, plafonnée à
 /// `MAX_ZONE_DISPLACEMENT` (garde-fou contre l'empilement de zones fortes).
-pub fn zone_displacement(zones: &[Zone], obj: usize, pos: &Vector3<f64>) -> Vector3<f64> {
+pub fn zone_displacement(
+    zones: &[Zone],
+    obj: usize,
+    pos: &Vector3<f64>,
+    vel: &Vector3<f64>,
+    t: f64,
+) -> Vector3<f64> {
     let mut d = Vector3::zeros();
     for zone in zones {
         if zone.applies_to(obj) && zone.effect.is_some() {
-            d += zone.effect_displacement(pos);
+            d += zone.effect_displacement(pos, vel, t);
         }
     }
     let n = d.norm();
@@ -576,11 +697,11 @@ mod tests {
     fn test_effect_repel_pushes_outward() {
         // Objet à (1,0,0) dedans une sphère centrée origine : ∇SDF = +x.
         let z = effect_zone(ZoneEffect::Repel { strength: 1.0 });
-        let d = z.effect_displacement(&Vector3::new(1.0, 0.0, 0.0));
+        let d = z.effect_displacement(&Vector3::new(1.0, 0.0, 0.0), &Vector3::zeros(), 0.0);
         assert!((d.x - 1.0).abs() < 1e-3 && d.y.abs() < 1e-3, "d={d:?}");
         // Hors influence → nul
         assert_eq!(
-            z.effect_displacement(&Vector3::new(5.0, 0.0, 0.0)),
+            z.effect_displacement(&Vector3::new(5.0, 0.0, 0.0), &Vector3::zeros(), 0.0),
             Vector3::zeros()
         );
     }
@@ -590,7 +711,7 @@ mod tests {
         // strength 1.0 à influence 1.0 → k=1 → déplacement vers le centre.
         let z = effect_zone(ZoneEffect::Dampen { strength: 1.0 });
         let p = Vector3::new(1.0, 0.0, 0.0);
-        let d = z.effect_displacement(&p);
+        let d = z.effect_displacement(&p, &Vector3::zeros(), 0.0);
         let moved = p + d;
         assert!(moved.norm() < 1e-9, "moved={moved:?}");
     }
@@ -599,7 +720,7 @@ mod tests {
     fn test_effect_vortex_tangential() {
         // À (1,0,0), rotation d'angle a autour de l'axe Z du centre.
         let z = effect_zone(ZoneEffect::Vortex { strength: 0.5 });
-        let d = z.effect_displacement(&Vector3::new(1.0, 0.0, 0.0));
+        let d = z.effect_displacement(&Vector3::new(1.0, 0.0, 0.0), &Vector3::zeros(), 0.0);
         assert!(d.y.abs() > 0.0, "tangential deflection expected, d={d:?}");
         assert_eq!(d.z, 0.0);
     }
@@ -611,7 +732,13 @@ mod tests {
             effect_zone(ZoneEffect::Repel { strength: 100.0 }),
             effect_zone(ZoneEffect::Repel { strength: 100.0 }),
         ];
-        let d = zone_displacement(&zones, 0, &Vector3::new(1.0, 0.0, 0.0));
+        let d = zone_displacement(
+            &zones,
+            0,
+            &Vector3::new(1.0, 0.0, 0.0),
+            &Vector3::zeros(),
+            0.0,
+        );
         assert!((d.norm() - MAX_ZONE_DISPLACEMENT).abs() < 1e-9);
     }
 
@@ -626,5 +753,163 @@ mod tests {
         assert_eq!(z.effect, Some(ZoneEffect::Vortex { strength: 0.7 }));
         // channels reste vide — any_zone_applies ne la voit pas (canaux only)
         assert!(z.channels.is_empty());
+    }
+
+    // ═══ Champs niveau 1 (F1) — wind/rail/turbulence, memoryless mais
+    // vélocité-dépendants (wind/rail) ou temps-dépendants (turbulence).
+
+    fn field_zone(effect: ZoneEffect) -> Zone {
+        let mut z = sphere_zone(4.0, 0.0, 0.0);
+        z.effect = Some(effect);
+        z
+    }
+
+    #[test]
+    fn test_wind_pushes_stationary_object() {
+        let z = field_zone(ZoneEffect::Wind {
+            direction: [1.0, 0.0, 0.0],
+            strength: 0.5,
+            drag: 0.0,
+        });
+        // Objet au repos au centre : décalé downstream de strength × influence.
+        let d = z.effect_displacement(&Vector3::new(0.0, 0.0, 0.0), &Vector3::zeros(), 0.0);
+        assert!(
+            (d.x - 0.5).abs() < 1e-9,
+            "poussée constante downstream, got {d:?}"
+        );
+        assert!(d.y.abs() < 1e-9 && d.z.abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_wind_drag_opposes_motion() {
+        let z = field_zone(ZoneEffect::Wind {
+            direction: [1.0, 0.0, 0.0],
+            strength: 0.5,
+            drag: 0.3,
+        });
+        let pos = Vector3::zeros();
+        // Remonter le vent (vel = −x) augmente la poussée effective.
+        let upstream = z.effect_displacement(&pos, &Vector3::new(-1.0, 0.0, 0.0), 0.0);
+        // Suivre le vent (vel = +x) la réduit.
+        let downstream = z.effect_displacement(&pos, &Vector3::new(1.0, 0.0, 0.0), 0.0);
+        assert!(
+            upstream.x > 0.5,
+            "remonter le vent = poussée renforcée, got {upstream:?}"
+        );
+        assert!(
+            downstream.x < 0.5,
+            "suivre le vent = poussée réduite, got {downstream:?}"
+        );
+        // Le terme de traînée est exactement −vel·drag·influence.
+        assert!((upstream.x - (0.5 + 0.3)).abs() < 1e-9);
+        assert!((downstream.x - (0.5 - 0.3)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_rail_cancels_perpendicular_velocity() {
+        let z = field_zone(ZoneEffect::Rail {
+            direction: [1.0, 0.0, 0.0],
+            strength: 1.0,
+        });
+        let pos = Vector3::zeros();
+        // Vitesse pure perpendiculaire (y) : annulée totalement à strength 1.
+        let d = z.effect_displacement(&pos, &Vector3::new(0.0, 2.0, 0.0), 0.0);
+        assert!(
+            (d.y + 2.0).abs() < 1e-9,
+            "perpendiculaire annulée, got {d:?}"
+        );
+        assert!(d.x.abs() < 1e-9);
+        // Vitesse parallèle au rail : aucun déplacement.
+        let d2 = z.effect_displacement(&pos, &Vector3::new(3.0, 0.0, 0.0), 0.0);
+        assert!(d2.norm() < 1e-9, "parallèle libre, got {d2:?}");
+    }
+
+    #[test]
+    fn test_rail_strength_partial() {
+        let z = field_zone(ZoneEffect::Rail {
+            direction: [0.0, 0.0, 1.0],
+            strength: 0.5,
+        });
+        let d = z.effect_displacement(&Vector3::zeros(), &Vector3::new(1.0, 0.0, 0.0), 0.0);
+        // 50 % de la composante perpendiculaire (x) annulée.
+        assert!((d.x + 0.5).abs() < 1e-9, "got {d:?}");
+    }
+
+    #[test]
+    fn test_turbulence_deterministic_and_time_varying() {
+        let z = field_zone(ZoneEffect::Turbulence {
+            scale: 1.0,
+            strength: 1.0,
+            speed: 1.0,
+            seed: 42.0,
+        });
+        let pos = Vector3::new(1.0, 2.0, 3.0);
+        let zero = Vector3::zeros();
+        let a = z.effect_displacement(&pos, &zero, 1.0);
+        let a2 = z.effect_displacement(&pos, &zero, 1.0);
+        assert_eq!(a, a2, "même entrée → même sortie (déterministe)");
+        let b = z.effect_displacement(&pos, &zero, 2.0);
+        assert!(a != b, "le buffet évolue dans le temps");
+        // Borné : la somme normalisée ne dépasse pas strength × influence.
+        assert!(a.norm() <= 1.0 + 1e-9, "norme bornée, got {}", a.norm());
+    }
+
+    #[test]
+    fn test_turbulence_seed_changes_field() {
+        let make = |seed: f64| {
+            field_zone(ZoneEffect::Turbulence {
+                scale: 1.0,
+                strength: 1.0,
+                speed: 1.0,
+                seed,
+            })
+        };
+        let pos = Vector3::new(1.0, 2.0, 3.0);
+        let zero = Vector3::zeros();
+        let a = make(1.0).effect_displacement(&pos, &zero, 0.5);
+        let b = make(2.0).effect_displacement(&pos, &zero, 0.5);
+        assert!(a != b, "des seeds différents → des champs différents");
+    }
+
+    #[test]
+    fn test_turbulence_spatially_coherent() {
+        let z = field_zone(ZoneEffect::Turbulence {
+            scale: 0.5,
+            strength: 1.0,
+            speed: 1.0,
+            seed: 7.0,
+        });
+        let zero = Vector3::zeros();
+        // Deux points proches subissent un buffet voisin (cohérence spatiale).
+        let a = z.effect_displacement(&Vector3::new(1.0, 0.0, 0.0), &zero, 1.0);
+        let b = z.effect_displacement(&Vector3::new(1.01, 0.0, 0.0), &zero, 1.0);
+        assert!(
+            (a - b).norm() < 0.2,
+            "points proches → buffet voisin : (a-b).norm() = {}",
+            (a - b).norm()
+        );
+    }
+
+    #[test]
+    fn test_effect_needs_velocity_flags() {
+        assert!(effect_needs_velocity(Some(ZoneEffect::Wind {
+            direction: [1.0, 0.0, 0.0],
+            strength: 1.0,
+            drag: 0.0,
+        })));
+        assert!(effect_needs_velocity(Some(ZoneEffect::Rail {
+            direction: [1.0, 0.0, 0.0],
+            strength: 1.0,
+        })));
+        assert!(!effect_needs_velocity(Some(ZoneEffect::Turbulence {
+            scale: 1.0,
+            strength: 1.0,
+            speed: 1.0,
+            seed: 0.0,
+        })));
+        assert!(!effect_needs_velocity(Some(ZoneEffect::Repel {
+            strength: 1.0
+        })));
+        assert!(!effect_needs_velocity(None));
     }
 }

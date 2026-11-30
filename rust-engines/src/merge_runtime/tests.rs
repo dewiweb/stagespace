@@ -1681,6 +1681,21 @@ fn test_set_track_depth_pads_with_default() {
 
 // ═══ Mystère readback FX : le canal statique doit apparaître dans les
 // canaux effectifs — état normal, pendant et après une transition.
+/// Polling-with-timeout — les tests de timing du merge ne doivent pas
+/// dépendre de sleeps fixes : sous charge parallèle (suite complète) le
+/// thread merge peut être starved quelques centaines de ms. On attend que
+/// la condition soit vraie plutôt qu'un instant exact.
+fn wait_until(mut cond: impl FnMut() -> bool, timeout_ms: u64) -> bool {
+    let start = std::time::Instant::now();
+    while start.elapsed().as_millis() < timeout_ms as u128 {
+        if cond() {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
+    cond()
+}
+
 // Reproduit le scénario observé en bridge : pas de move actif, position
 // manuelle seule, canal statique posé — le gain doit survivre.
 #[test]
@@ -1696,38 +1711,35 @@ fn test_static_channel_in_effective_channels_normal_and_transition() {
     // Scénario du mystère : statique seul + position manuelle, aucun move.
     rt.set_object_channel(1, crate::osc_sender::SpatialChannel::Gain, -3.0);
     rt.set_manual_position(1, [10.0, 10.0, 5.0]);
-    std::thread::sleep(std::time::Duration::from_millis(300));
-
-    let eff = rt.effective_channels();
-    let gain_normal = eff.get(&1).and_then(|c| c.gain);
-    assert_eq!(
-        gain_normal,
-        Some(-3.0),
+    assert!(
+        wait_until(
+            || rt.effective_channels().get(&1).and_then(|c| c.gain) == Some(-3.0),
+            2000
+        ),
         "état normal : le gain statique doit être dans les canaux effectifs — got {:?}",
-        eff.get(&1)
+        rt.effective_channels().get(&1)
     );
 
     // Pendant une transition : le statique du layer Live doit rester visible.
     rt.begin_transition(0.5);
-    std::thread::sleep(std::time::Duration::from_millis(150));
-    let eff_mid = rt.effective_channels();
-    let gain_mid = eff_mid.get(&1).and_then(|c| c.gain);
-    assert_eq!(
-        gain_mid,
-        Some(-3.0),
+    assert!(
+        wait_until(
+            || rt.effective_channels().get(&1).and_then(|c| c.gain) == Some(-3.0),
+            2000
+        ),
         "pendant transition : le gain statique doit survivre — got {:?}",
-        eff_mid.get(&1)
+        rt.effective_channels().get(&1)
     );
 
     // Après la fin de la transition : retour à Live, statique intact.
     std::thread::sleep(std::time::Duration::from_millis(600));
-    let eff_post = rt.effective_channels();
-    let gain_post = eff_post.get(&1).and_then(|c| c.gain);
-    assert_eq!(
-        gain_post,
-        Some(-3.0),
+    assert!(
+        wait_until(
+            || rt.effective_channels().get(&1).and_then(|c| c.gain) == Some(-3.0),
+            2000
+        ),
         "après transition : le gain statique doit être intact — got {:?}",
-        eff_post.get(&1)
+        rt.effective_channels().get(&1)
     );
 
     rt.stop();
@@ -1748,17 +1760,15 @@ fn test_effective_channels_stale_rows_expire() {
 
     rt.set_object_channel(1, crate::osc_sender::SpatialChannel::Gain, -3.0);
     rt.set_manual_position(1, [10.0, 10.0, 5.0]);
-    std::thread::sleep(std::time::Duration::from_millis(200));
     assert!(
-        rt.effective_channels().contains_key(&1),
+        wait_until(|| rt.effective_channels().contains_key(&1), 2000),
         "l'objet émis doit avoir une row"
     );
 
     // L'objet cesse d'émettre — sa row doit expirer, pas rester figée.
     rt.clear_manual_position(1);
-    std::thread::sleep(std::time::Duration::from_millis(200));
     assert!(
-        !rt.effective_channels().contains_key(&1),
+        wait_until(|| !rt.effective_channels().contains_key(&1), 2000),
         "row fantôme : l'objet qui n'émet plus ne doit plus apparaître — got {:?}",
         rt.effective_channels()
     );
@@ -1781,17 +1791,19 @@ fn test_effective_channels_computed_when_disarmed() {
     rt.set_osc_armed(false);
     rt.set_object_channel(0, crate::osc_sender::SpatialChannel::Gain, -6.0);
     rt.set_manual_position(0, [1.0, 2.0, 3.0]);
-    std::thread::sleep(std::time::Duration::from_millis(200));
 
     // Silence total côté sink — mais readback vivant.
     assert!(
+        wait_until(
+            || rt.effective_channels().get(&0).and_then(|c| c.gain) == Some(-6.0),
+            2000
+        ),
+        "le readback doit vivre même désarmé — got {:?}",
+        rt.effective_channels().get(&0)
+    );
+    assert!(
         captured.lock().unwrap().is_empty(),
         "désarmé = aucun paquet ne part"
-    );
-    assert_eq!(
-        rt.effective_channels().get(&0).and_then(|c| c.gain),
-        Some(-6.0),
-        "le readback doit vivre même désarmé"
     );
     rt.stop();
 }

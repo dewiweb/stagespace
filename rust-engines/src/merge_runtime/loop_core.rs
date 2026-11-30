@@ -813,6 +813,27 @@ impl MergeRuntime {
                 // 4.5 Cinématique : vitesse/accélération/jerk sur les positions
                 // finales (celles réellement envoyées au renderer), dt réel
                 // entre frames pour une mesure correcte même en cas de jitter.
+                let zones_need_velocity = {
+                    let scan = |zs: &[crate::zones::Zone]| {
+                        zs.iter()
+                            .any(|z| z.enabled && crate::zones::effect_needs_velocity(z.effect))
+                    };
+                    let g = timed_lock!(
+                        lock_wait_ns,
+                        lock_sites,
+                        lock_profiling,
+                        "graph_zones.read",
+                        graph_zones_arc.read().unwrap_or_else(|e| e.into_inner())
+                    );
+                    let m = timed_lock!(
+                        lock_wait_ns,
+                        lock_sites,
+                        lock_profiling,
+                        "zones.read",
+                        zones_arc.read().unwrap_or_else(|e| e.into_inner())
+                    );
+                    scan(&g) || scan(&m)
+                };
                 frame_helpers::update_kinematics(
                     &mut kinematic_states,
                     &transformed,
@@ -822,6 +843,7 @@ impl MergeRuntime {
                     &kinematic_smoothing_arc,
                     &channel_modulations_arc,
                     &graph_modulations_arc,
+                    zones_need_velocity,
                     &mut lock_wait_ns,
                     &mut lock_sites,
                     lock_profiling,
@@ -924,7 +946,14 @@ impl MergeRuntime {
                         if held.contains(obj_idx) || manual.contains_key(obj_idx) {
                             continue;
                         }
-                        let d = crate::zones::zone_displacement(&zones, *obj_idx, pos);
+                        // Vélocité mesurée (champs niveau 1 — wind/rail) —
+                        // zéro si l'objet n'a pas encore d'historique cinéma.
+                        let vel = kinematic_states
+                            .get(obj_idx)
+                            .map(|k| k.velocity())
+                            .unwrap_or_else(nalgebra::Vector3::zeros);
+                        let d =
+                            crate::zones::zone_displacement(&zones, *obj_idx, pos, &vel, t_real);
                         if d.norm() > 0.0 {
                             *pos += d;
                             // Post-transform NaN/inf : le clamp MAX_ZONE_

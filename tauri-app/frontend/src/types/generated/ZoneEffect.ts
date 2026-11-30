@@ -5,4 +5,8 @@
  * position mergée des objets non-overridés, blendé par l'influence SDF.
  * Sémantique déterministe : `f(pos, t)` pur, pas d'état intégrateur.
  */
-export type ZoneEffect = { "kind": "repel", strength: number, } | { "kind": "attract", strength: number, } | { "kind": "dampen", strength: number, } | { "kind": "vortex", strength: number, };
+export type ZoneEffect = { "kind": "repel", strength: number, } | { "kind": "attract", strength: number, } | { "kind": "dampen", strength: number, } | { "kind": "vortex", strength: number, } | { "kind": "wind", direction: [number, number, number], strength: number, 
+/**
+ * Couplage à la vitesse mesurée (0 = poussée statique pure)
+ */
+drag: number, } | { "kind": "rail", direction: [number, number, number], strength: number, } | { "kind": "turbulence", scale: number, strength: number, speed: number, seed: number, };
