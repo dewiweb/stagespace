@@ -384,7 +384,6 @@ pub(super) fn update_kinematics(
     dt: f64,
     kinematic_smoothing: &Arc<RwLock<f64>>,
     channel_modulations: &Arc<RwLock<Arc<Vec<ChannelModulation>>>>,
-    graph_modulations: &Arc<RwLock<Arc<Vec<ChannelModulation>>>>,
     zones_need_velocity: bool,
     lock_wait_ns: &mut u64,
     lock_sites: &mut HashMap<&'static str, u64>,
@@ -411,15 +410,7 @@ pub(super) fn update_kinematics(
             .read()
             .unwrap_or_else(|e| e.into_inner())
     )
-    .is_empty()
-        || !timed_lock!(
-            wait_ns,
-            lock_sites,
-            lock_profiling,
-            "graph_modulations.read",
-            graph_modulations.read().unwrap_or_else(|e| e.into_inner())
-        )
-        .is_empty();
+    .is_empty();
     *lock_wait_ns += wait_ns;
     // La cinématique tourne si des modulations en ont besoin OU si des
     // zones à effet vélocité-dépendant (wind/rail) existent — sans ça les

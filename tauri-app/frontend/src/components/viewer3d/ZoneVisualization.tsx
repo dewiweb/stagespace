@@ -1,15 +1,12 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { useGraphStore } from '../../store/useGraphStore';
-import { useGlobalGraphStore } from '../../store/useGlobalGraphStore';
 import type { Zone } from '../../store/slices/spatialFxSlice';
 import { toThree } from '../../utils/coords';
 import { VIZ } from '../../utils/uiColors';
 
 
-// Zones — provenance = fonction : cyan manuelles, violet graph-déclarées.
 const MANUAL_COLOR = VIZ.zoneManual;
-const GRAPH_COLOR = VIZ.zoneGraph;
 
 interface ZoneVisualizationProps {
   sceneRef: React.RefObject<THREE.Scene | null>;
@@ -101,27 +98,14 @@ function buildZoneMeshes(zone: Zone, color: string): THREE.Object3D[] {
 /**
  * Visualisation 3D des zones d'effets spatiaux — volumes translucides
  * (sphere/box) + enveloppe de falloff, pour voir où l'effet agit.
- * Cyan = zones manuelles, violet = zones déclarées dans le graph global.
  */
 export const ZoneVisualization: React.FC<ZoneVisualizationProps> = ({ sceneRef }) => {
   const zones = useGraphStore((s) => s.zones);
-  const graphZones = useGraphStore((s) => s.graphZones);
   const showZones = useGraphStore((s) => s.viewerShowZones);
-  const refreshSpatialFx = useGraphStore((s) => s.refreshSpatialFx);
-  const globalNodes = useGlobalGraphStore((s) => s.nodes);
   const groupRef = useRef<THREE.Group | null>(null);
 
-  // Rafraîchit les effets quand le graph global change (params des nodes
-  // Zone édités → pushGlobalGraph → nouveaux graph_zones côté backend)
-  const globalKey = JSON.stringify(
-    globalNodes.map((n) => [n.data.type, n.data.params]),
-  );
-  useEffect(() => {
-    refreshSpatialFx().catch((e) => console.error(e));
-  }, [globalKey, refreshSpatialFx]);
-
   // (Re)construit les meshes quand la liste des zones change
-  const zonesKey = JSON.stringify([zones, graphZones]);
+  const zonesKey = JSON.stringify(zones);
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
@@ -150,7 +134,6 @@ export const ZoneVisualization: React.FC<ZoneVisualizationProps> = ({ sceneRef }
         group.add(m);
       })
     );
-    graphZones.forEach((z) => buildZoneMeshes(z, GRAPH_COLOR).forEach((m) => group.add(m)));
     scene.add(group);
     groupRef.current = group;
     // eslint-disable-next-line react-hooks/exhaustive-deps

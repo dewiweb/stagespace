@@ -262,8 +262,6 @@ export interface SpatialFxSlice {
   objectChannels: Record<number, SpatialChannels>;
   /// Effets déclarés dans le graph global (nodes Zone/Velocity) — read-only,
   /// gérés via l'éditeur de graphe, pas les commandes manuelles.
-  graphZones: Zone[];
-  graphModulations: ChannelModulation[];
   /// Lissage cinématique — miroir du backend pour persistance dans le show file
   kinematicSmoothing: number;
   refreshSpatialFx: () => Promise<void>;
@@ -307,12 +305,10 @@ export const createSpatialFxSlice: StateCreator<SpatialFxSlice, [], [], SpatialF
   setEditZoneRequestId: (id) => set({ editZoneRequestId: id }),
   modulations: [],
   objectChannels: {},
-  graphZones: [],
-  graphModulations: [],
   kinematicSmoothing: 0.5,
 
   refreshSpatialFx: async () => {
-    const [zones, modulations, objectChannels, graphEffects] = await Promise.all([
+    const [zones, modulations, objectChannels] = await Promise.all([
       invoke<Zone[]>('list_zones').catch((e) => {
         console.error('Failed to list zones:', e);
         return [] as Zone[];
@@ -325,17 +321,11 @@ export const createSpatialFxSlice: StateCreator<SpatialFxSlice, [], [], SpatialF
         console.error('Failed to list spatial channels:', e);
         return {} as Record<number, SpatialChannels>;
       }),
-      invoke<{ zones: Zone[]; modulations: ChannelModulation[] }>('list_graph_effects').catch((e) => {
-        console.error('Failed to list graph effects:', e);
-        return { zones: [] as Zone[], modulations: [] as ChannelModulation[] };
-      }),
     ]);
     set({
       zones,
       modulations,
       objectChannels,
-      graphZones: graphEffects.zones,
-      graphModulations: graphEffects.modulations,
     });
   },
 

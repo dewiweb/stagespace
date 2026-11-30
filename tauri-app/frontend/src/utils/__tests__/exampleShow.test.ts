@@ -145,7 +145,6 @@ describe('loadGraphFromFile — full-feature-show.hfg', () => {
     setInvokeResponse('list_zones', []);
     setInvokeResponse('list_channel_modulations', []);
     setInvokeResponse('list_spatial_channels', {});
-    setInvokeResponse('list_graph_effects', { zones: [], modulations: [] });
     setInvokeResponse('osc_list_mappings', []);
   });
 
@@ -236,7 +235,6 @@ describe('Z2 load-migration — legacy show avec nodes Zone/Velocity', () => {
     setInvokeResponse('list_zones', []);
     setInvokeResponse('list_channel_modulations', []);
     setInvokeResponse('list_spatial_channels', {});
-    setInvokeResponse('list_graph_effects', { zones: [], modulations: [] });
     setInvokeResponse('osc_list_mappings', []);
   });
 

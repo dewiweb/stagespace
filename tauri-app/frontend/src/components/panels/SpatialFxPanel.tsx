@@ -70,8 +70,6 @@ export default function SpatialFxPanel() {
   const zones = useGraphStore((s) => s.zones);
   const modulations = useGraphStore((s) => s.modulations);
   const objectChannels = useGraphStore((s) => s.objectChannels);
-  const graphZones = useGraphStore((s) => s.graphZones);
-  const graphModulations = useGraphStore((s) => s.graphModulations);
   const refreshSpatialFx = useGraphStore((s) => s.refreshSpatialFx);
   const addZone = useGraphStore((s) => s.addZone);
   const removeZone = useGraphStore((s) => s.removeZone);
@@ -976,44 +974,6 @@ export default function SpatialFxPanel() {
         )}
       </Section>
 
-      {/* ── Graph-declared effects (read-only — gérés via l'éditeur de graphe) ── */}
-      {(graphZones.length > 0 || graphModulations.length > 0) && (
-        <div>
-          <h4 className="text-gray-500 text-xs font-semibold uppercase tracking-wider mb-1.5">
-            Graph effects ({graphZones.length + graphModulations.length})
-          </h4>
-          <div className="space-y-1">
-            {graphZones.map((zone, i) => (
-              <div key={`z${i}`} className="p-2 bg-gray-800/50 rounded border border-gray-700/50">
-                <div className="text-gray-200 text-xs font-mono">{describeZoneShape(zone.shape)}</div>
-                <div className="text-gray-500 text-xs truncate">
-                  {describeChannels(zone.channels)}
-                  {zone.falloff > 0 && ` · falloff=${zone.falloff}`}
-                  {zone.objects && ` · tracks=[${objIndicesLabel(zone.objects, manualOscIds)}]`}
-                  {!zone.enabled && ' · disabled'}
-                </div>
-              </div>
-            ))}
-            {graphModulations.map((mod, i) => (
-              <div key={`m${i}`} className="p-2 bg-gray-800/50 rounded border border-gray-700/50">
-                <div className="text-gray-200 text-xs font-mono">
-                  {mod.source.toLowerCase()} → {mod.channel.toLowerCase()}
-                  {mod.object !== null && ` [track ${objIndexLabel(mod.object, manualOscIds)}]`}
-                </div>
-                <div className="text-gray-500 text-xs font-mono truncate">
-                  ×{mod.scale}
-                  {mod.offset !== 0 && ` +${mod.offset}`}
-                  {mod.min !== null && ` min=${mod.min}`}
-                  {mod.max !== null && ` max=${mod.max}`}
-                </div>
-              </div>
-            ))}
-          </div>
-          <p className="text-gray-400 text-xs mt-1.5">
-            Declared by Zone/Velocity nodes in the global graph — edit via the node editor (Global tab).
-          </p>
-        </div>
-      )}
       {confirmRemove && (
         <ConfirmModal
           title="Remove spatial FX"

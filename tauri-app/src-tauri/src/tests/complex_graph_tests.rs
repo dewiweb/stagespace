@@ -93,7 +93,7 @@ mod complex_graph_tests {
         })
     }
 
-    /// Global graph complet : Merge (strategy=blend) → transforms → effets.
+    /// Global graph complet : Merge (strategy=blend) → transforms → Output.
     fn complex_global_graph() -> serde_json::Value {
         serde_json::json!({
             "nodes": [
@@ -105,14 +105,6 @@ mod complex_graph_tests {
                 n("sc", "Scale", serde_json::json!({"scale": 2.0})),
                 n("rot", "Rotate", serde_json::json!({"yaw": 90.0})),
                 n("off", "Offset", serde_json::json!({"x": 1.0, "y": 0.0, "z": 0.0})),
-                n("zone", "Zone", serde_json::json!({
-                    "shape": "sphere", "center": [0, 0, 0], "radius": 2.5,
-                    "falloff": 0.5, "channels": {"spread": 1.0}, "enabled": true
-                })),
-                n("vel", "Velocity", serde_json::json!({
-                    "source": "speed", "channel": "distance",
-                    "scale": 0.1, "offset": 0.0, "min": 0.0, "max": 2.0
-                })),
                 n("out", "Output", serde_json::json!({})),
             ],
             "edges": [
@@ -123,9 +115,6 @@ mod complex_graph_tests {
                 e("g5", "ptd", "sc", "out", "in"),
                 e("g6", "sc", "rot", "out", "in"),
                 e("g7", "rot", "off", "out", "in"),
-                // Capteurs en fan-out du node final (off → Output.in).
-                e("g8", "off", "zone", "out", "in"),
-                e("g9", "off", "vel", "out", "in"),
                 e("g10", "off", "out", "out", "in"),
             ]
         })
@@ -165,14 +154,13 @@ mod complex_graph_tests {
         let audio = AudioState::new();
         let graph = build_graph_from_value(&complex_global_graph(), &audio).expect("parse");
 
-        // Effets extraits : strategy blend + 1 zone + 1 modulation
-        let effects = stagespace_engines::extract_graph_effects(&graph, &[]).expect("effects");
+        // Configuration extraite : strategy blend (Z3 — zones/modulations
+        // ne vivent plus dans le graphe mais dans la collection nommée).
+        let effects = stagespace_engines::extract_graph_effects(&graph).expect("effects");
         assert_eq!(
             effects.strategy,
             Some(stagespace_engines::merge_runtime::MergeStrategy::Blend)
         );
-        assert_eq!(effects.zones.len(), 1);
-        assert_eq!(effects.modulations.len(), 1);
 
         // La chaîne compile et transforme : radius×1.5, height+0.5, scale×2,
         // yaw 90°, offset +1x. Entrée (1,0,0) → (1.5,0.5,0) → (3,1,0) →

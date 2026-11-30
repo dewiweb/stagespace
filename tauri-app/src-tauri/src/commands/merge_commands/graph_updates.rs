@@ -332,12 +332,11 @@ pub async fn update_global_graph(
         let graph = build_graph_from_json(&graph_json, &audio_state)
             .map_err(|e| IpcError::validation(format!("Failed to parse global graph: {e}")))?;
 
-        // Extraire les effets déclarés dans le graph (nodes Zone/Velocity)
-        // avant que le graph soit consommé par la compilation. Le mapping
-        // track→obj_index (params objects/object en namespace opérateur)
-        // est snapshoté avec le même lock court que les macros.
-        let osc_ids = lock_or_recover(&sh.merge_runtime).osc_ids();
-        let effects = stagespace_engines::extract_graph_effects(&graph, &osc_ids)
+        // Extraire la configuration déclarée par la chaîne (stratégie de
+        // merge, MoveRef) avant que le graph soit consommé par la compilation.
+        // Z3 : les capteurs Zone/Velocity n'existent plus — zones et
+        // modulations vivent dans la collection nommée.
+        let effects = stagespace_engines::extract_graph_effects(&graph)
             .map_err(|e| IpcError::internal(format!("Failed to extract graph effects: {e:?}")))?;
 
         // Snapshot des macros (Arc clonable) sous lock court — la compilation du
@@ -352,7 +351,7 @@ pub async fn update_global_graph(
 
         let merge_rt = lock_or_recover(&sh.merge_runtime);
         merge_rt.swap_post_process_fn(post_process_fn);
-        merge_rt.set_graph_effects(effects.zones, effects.modulations, effects.move_ref);
+        merge_rt.set_move_ref(effects.move_ref);
         // Le node Merge peut déclarer la stratégie de résolution de conflit
         // (param `strategy`) — appliquée à chaque push du graphe global.
         if let Some(strategy) = effects.strategy {

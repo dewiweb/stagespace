@@ -129,7 +129,6 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
   const [objMenu, setObjMenu] = React.useState<{ x: number; y: number; obj: number } | null>(null);
   const [viewMenu, setViewMenu] = React.useState<{ x: number; y: number } | null>(null);
   const zones = useGraphStore((s) => s.zones);
-  const graphZones = useGraphStore((s) => s.graphZones);
   // Vue projetée — top/front/side, choisie via le sélecteur dans le
   // header du panneau (PerformView) — mêmes conventions que le viewer 3D,
   // orientation partagée incluse (settings généraux).
@@ -151,7 +150,6 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
     // Les zones incluent leur empreinte dans le fit — sinon une zone
     // lointaine clipperait hors cadre.
     ...zones.flatMap((z) => zoneBounds(z, va, vb)),
-    ...graphZones.flatMap((z) => zoneBounds(z, va, vb)),
   );
   maxRef.current = targetR > maxRef.current
     ? targetR
@@ -279,12 +277,11 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
         <text x="103" y="107" fill={VIZ.faintLabel} fontSize="7" textAnchor="end">FRONT →</text>
       )}
       {/* En front : repère LEFT/RIGHT implicite = ±x, rien à marquer. */}
-      {/* Empreintes des zones — cyan manuelles, violet graph-déclarées.
+      {/* Empreintes des zones — cyan, collection nommée.
           Plein = noyau (influence 1), pointillé = falloff externe.
           Les zones à effet positionnel (repel/vortex…) reçoivent un
           contour renforcé — elles DÉPLACENT les objets maintenant. */}
       {[
-        ...graphZones.map((z) => ({ z, color: VIZ.zoneGraph })),
         ...zones.map((z) => ({ z, color: VIZ.zoneManual })),
       ].map(({ z, color }, zi) => {
         if (!z.enabled) return null;

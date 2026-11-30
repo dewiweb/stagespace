@@ -746,7 +746,7 @@ pub(crate) fn fire_clip(
             let compiled = crate::graph::parser::build_graph_from_json(graph, &audio_state)
                 .map_err(|e| format!("parse: {e}"))
                 .and_then(|g| {
-                    let effects = stagespace_engines::extract_graph_effects(&g, &rt.osc_ids())
+                    let effects = stagespace_engines::extract_graph_effects(&g)
                         .map_err(|e| format!("effects: {e:?}"))?;
                     let f = stagespace_engines::compile_post_process(
                         stagespace_engines::PostProcessCompileParams {
@@ -760,7 +760,7 @@ pub(crate) fn fire_clip(
             match compiled {
                 Ok((f, effects)) => {
                     rt.swap_post_process_fn(f);
-                    rt.set_graph_effects(effects.zones, effects.modulations, effects.move_ref);
+                    rt.set_move_ref(effects.move_ref);
                     if let Some(strategy) = effects.strategy {
                         rt.set_merge_strategy(strategy);
                     }

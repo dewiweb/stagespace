@@ -30,7 +30,6 @@ function showMeshAndLabels(mesh: THREE.Mesh) {
 // Couleurs de tinte des objets affectés par une zone — match
 // ZoneVisualization (tokens VIZ, une seule source).
 const ZONE_MANUAL_TINT = VIZ.zoneManual;
-const ZONE_GRAPH_TINT = VIZ.zoneGraph;
 
 // Types des valeurs store lues dans le render loop
 type MacrosValue = {
@@ -361,8 +360,7 @@ export function useRenderLoop({
 
         // Zones actives — pour le highlight des objets affectés
         const manualZones = storeState.zones ?? [];
-        const graphZones = storeState.graphZones ?? [];
-        const hasZones = manualZones.length > 0 || graphZones.length > 0;
+        const hasZones = manualZones.length > 0;
 
         // Cacher tous les meshes, puis réafficher ceux qui ont une position
         objs.forEach((mesh) => { hideMeshAndLabels(mesh); });
@@ -476,15 +474,12 @@ export function useRenderLoop({
               }
             }
 
-            // Zone influence : tinte l'emissive vers la couleur de la zone
-            // (violet si graph-déclarée domine, cyan si manuelle domine) —
-            // l'objet "s'allume" proportionnellement à son influence.
+            // Zone influence : l'objet "s'allume" proportionnellement à
+            // son influence dans la zone la plus forte (teinte cyan).
             if (hasZones) {
-              const inGraph = strongestZoneInfluence(graphZones, objIdx, p.x, p.y, p.z);
-              const inManual = strongestZoneInfluence(manualZones, objIdx, p.x, p.y, p.z);
-              const influence = Math.max(inGraph, inManual);
+              const influence = strongestZoneInfluence(manualZones, objIdx, p.x, p.y, p.z);
               if (influence > 0) {
-                zoneTint.set(inGraph >= inManual ? ZONE_GRAPH_TINT : ZONE_MANUAL_TINT);
+                zoneTint.set(ZONE_MANUAL_TINT);
                 mat.emissive.lerp(zoneTint, Math.min(influence, 1));
               }
             }

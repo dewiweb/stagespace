@@ -145,50 +145,7 @@ impl ChannelModulation {
         }
     }
 
-    /// Construit une règle depuis les params d'un node graphe `Velocity` :
-    /// `{source, channel, scale, offset, min, max, object}` — `min`/`max`
-    /// acceptent null/vide/absent pour "pas de borne" (±∞) ; les champs
-    /// numériques acceptent les strings de l'éditeur (`"0.5"`).
-    pub fn from_node_params(params: &serde_json::Value) -> Result<Self, String> {
-        use crate::node_params as np;
-        let get = |key: &str| params.get(key).and_then(np::flex_f64);
-        let source = KinematicSource::from_str(
-            params
-                .get("source")
-                .and_then(|v| v.as_str())
-                .unwrap_or("speed"),
-        )?;
-        let channel = SpatialChannel::from_str(
-            params
-                .get("channel")
-                .and_then(|v| v.as_str())
-                .ok_or("Velocity node requires 'channel'")?,
-        )?;
-        // Garde-fou : f64::clamp panique si min > max — un node Velocity
-        // mal configuré tuerait le merge thread. On swap les bornes au
-        // parsing plutôt que de rejeter la règle (le show continue).
-        let min = get("min").unwrap_or(f64::NEG_INFINITY);
-        let max = get("max").unwrap_or(f64::INFINITY);
-        let (min, max) = if min <= max { (min, max) } else { (max, min) };
-        Ok(ChannelModulation {
-            id: crate::zones::gen_zone_id(),
-            name: String::new(),
-            object: params.get("object").and_then(np::flex_usize),
-            source,
-            channel,
-            scale: get("scale").unwrap_or(1.0),
-            offset: get("offset").unwrap_or(0.0),
-            min,
-            max,
-            listener: params
-                .get("listener")
-                .and_then(np::flex_vec3)
-                .unwrap_or([0.0, 0.0, 0.0]),
-            // Une modulation déclarée dans le graphe est du design — le
-            // busking jetable ne vit que dans la couche panneau.
-            live_only: false,
-        })
-    }
+
 }
 
 /// État cinématique d'un objet — positions/vitesses précédentes + mesures
@@ -474,36 +431,9 @@ mod tests {
         assert_eq!(out[&0].presence, Some(10.0));
     }
 
-    #[test]
-    fn test_from_node_params_defaults() {
-        let m = ChannelModulation::from_node_params(&serde_json::json!({
-            "source": "speed", "channel": "spread", "scale": 0.1
-        }))
-        .unwrap();
-        assert_eq!(m.source, KinematicSource::Speed);
-        assert_eq!(m.channel, SpatialChannel::Spread);
-        assert_eq!(m.scale, 0.1);
-        assert_eq!(m.offset, 0.0);
-        assert_eq!(m.min, f64::NEG_INFINITY);
-        assert_eq!(m.max, f64::INFINITY);
-        assert!(m.object.is_none());
-    }
 
-    #[test]
-    fn test_from_node_params_string_forms() {
-        let m = ChannelModulation::from_node_params(&serde_json::json!({
-            "source": "jerk", "channel": "presence",
-            "scale": "0.5", "offset": "0.1",
-            "min": "", "max": "1.0", "object": "2"
-        }))
-        .unwrap();
-        assert_eq!(m.source, KinematicSource::Jerk);
-        assert_eq!(m.scale, 0.5);
-        assert_eq!(m.offset, 0.1);
-        assert_eq!(m.min, f64::NEG_INFINITY); // "" = pas de borne
-        assert_eq!(m.max, 1.0);
-        assert_eq!(m.object, Some(2));
-    }
+
+
 
     #[test]
     fn test_angular_speed_orbiting_object() {
@@ -563,43 +493,16 @@ mod tests {
         }
         let mut states = HashMap::new();
         states.insert(0usize, st);
-        let rule = ChannelModulation::from_node_params(&serde_json::json!({
-            "source": "angvel", "channel": "presence", "listener": [0, 0, 0]
-        }))
-        .unwrap();
+        let rule = ChannelModulation::new(KinematicSource::AngularSpeed, SpatialChannel::Presence, 1.0);
         let out = apply_modulations(&[rule], &states);
         // ω orbital = 1 rad/s → ~57.3°/s (indépendant du rayon)
         let v = out[&0].presence.unwrap();
         assert!((v - 57.30).abs() < 2.0, "presence={v}");
     }
 
-    #[test]
-    fn test_from_node_params_errors() {
-        // channel manquant → erreur
-        assert!(ChannelModulation::from_node_params(&serde_json::json!({})).is_err());
-        // canal inconnu → erreur
-        assert!(ChannelModulation::from_node_params(&serde_json::json!({
-            "channel": "bogus"
-        }))
-        .is_err());
-        // source inconnue → erreur
-        assert!(ChannelModulation::from_node_params(&serde_json::json!({
-            "source": "bogus", "channel": "gain"
-        }))
-        .is_err());
-    }
 
-    #[test]
-    fn test_from_node_params_inverted_bounds_swapped() {
-        // min > max : f64::clamp paniquerait — les bornes sont swappées au
-        // parsing pour ne pas tuer le merge thread.
-        let m = ChannelModulation::from_node_params(&serde_json::json!({
-            "source": "speed", "channel": "spread", "min": 5.0, "max": -5.0
-        }))
-        .unwrap();
-        assert_eq!(m.min, -5.0);
-        assert_eq!(m.max, 5.0);
-    }
+
+
 
     #[test]
     fn test_apply_modulations_inverted_bounds_no_panic() {

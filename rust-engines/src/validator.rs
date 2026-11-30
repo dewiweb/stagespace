@@ -592,12 +592,8 @@ impl Validator {
     /// - la chaîne `in` de l'Output doit remonter jusqu'à EXACTEMENT une
     ///   source (`Merge` ou `MoveRef`) — les transforms s'ordonnent entre
     ///   elle et l'Output ;
-    /// - un capteur (`Zone`/`Velocity`) observe les positions envoyées :
-    ///   son `in` doit être alimenté par le node qui alimente `Output.in`
-    ///   (fan-out du dernier node de la chaîne).
     fn validate_global_chain(graph: &Graph, errors: &mut Vec<(ValidationError, Vec<NodeId>)>) {
         let is_source = |t: &NodeType| matches!(t, NodeType::Merge | NodeType::MoveRef);
-        let is_sensor = |t: &NodeType| matches!(t, NodeType::Zone | NodeType::Velocity);
 
         let Some(output) = graph
             .nodes
@@ -672,25 +668,6 @@ impl Validator {
             )), src_ids.clone()));
         }
 
-        // Capteurs : leur `in` doit venir du node qui alimente l'Output.
-        for node in graph.nodes.values() {
-            if !is_sensor(&node.node_type) {
-                continue;
-            }
-            let fed_by_final = graph
-                .edges
-                .iter()
-                .any(|e| e.to == node.id && e.to_port == "in" && e.from == feeder);
-            if !fed_by_final {
-                errors.push((
-                    ValidationError::InvalidConnection(format!(
-                        "{:?} observes the final positions — connect it to the node feeding Output",
-                        node.node_type
-                    )),
-                    vec![node.id],
-                ));
-            }
-        }
     }
 
     /// Vérifie la compatibilité des comptages (n_objects)
@@ -1054,34 +1031,6 @@ pub fn diagnose(
                     .filter(|n| n.node_type == NodeType::SignalOut)
                     .map(|n| n.id),
             );
-        }
-    }
-    if context == GraphContext::Global {
-        if let Some(output) = graph
-            .nodes
-            .values()
-            .find(|n| n.node_type == NodeType::Output)
-        {
-            let feeder = graph
-                .edges
-                .iter()
-                .find(|e| e.to == output.id && e.to_port == "in")
-                .map(|e| e.from);
-            if let Some(f) = feeder {
-                terminals.extend(
-                    graph
-                        .nodes
-                        .values()
-                        .filter(|n| {
-                            matches!(n.node_type, NodeType::Zone | NodeType::Velocity)
-                                && graph
-                                    .edges
-                                    .iter()
-                                    .any(|e| e.to == n.id && e.to_port == "in" && e.from == f)
-                        })
-                        .map(|n| n.id),
-                );
-            }
         }
     }
     // BFS backward depuis les terminaux → nodes "vivants".

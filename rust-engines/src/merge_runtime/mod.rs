@@ -252,13 +252,6 @@ pub struct MergeRuntime {
     kinematic_smoothing: Arc<RwLock<f64>>,
     /// Zones d'effets spatiaux (P4) — blend des canaux selon la position
     zones: Arc<RwLock<Arc<Vec<crate::zones::Zone>>>>,
-    /// Zones déclarées dans le graph global (nodes `Zone`) — remplacées
-    /// en bloc à chaque `update_global_graph`, évaluées avant les zones
-    /// manuelles (qui gardent le dernier mot sur le blend).
-    graph_zones: Arc<RwLock<Arc<Vec<crate::zones::Zone>>>>,
-    /// Modulations déclarées dans le graph global (nodes `Velocity`) —
-    /// évaluées avant les règles manuelles (priorité aux manuelles).
-    graph_modulations: Arc<RwLock<Arc<Vec<ChannelModulation>>>>,
     /// Node `Barycenter` du graph global : l'origin passée au ctx est
     /// recalculée chaque frame = isobarycentre des `track_positions`
     /// (audit T2 — le node était un no-op silencieux).
@@ -388,8 +381,6 @@ impl MergeRuntime {
             channel_modulations: Arc::new(RwLock::new(Arc::new(Vec::new()))),
             kinematic_smoothing: Arc::new(RwLock::new(0.5)),
             zones: Arc::new(RwLock::new(Arc::new(Vec::new()))),
-            graph_zones: Arc::new(RwLock::new(Arc::new(Vec::new()))),
-            graph_modulations: Arc::new(RwLock::new(Arc::new(Vec::new()))),
             move_ref_id: Arc::new(RwLock::new(None)),
             stale_kill_ids: Arc::new(Mutex::new(Vec::new())),
             signal_fn: Arc::new(Mutex::new(crate::signal_compiler::empty_signal_fn())),

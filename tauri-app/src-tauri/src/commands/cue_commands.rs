@@ -541,8 +541,7 @@ pub(crate) fn recall_cue_inner(
         let graph = build_graph_from_json(global_graph, &audio_state)
             .map_err(|e| IpcError::validation(format!("Failed to parse global graph: {e}")))?;
 
-        let osc_ids = lock_or_recover(&sh.merge_runtime).osc_ids();
-        let effects = stagespace_engines::extract_graph_effects(&graph, &osc_ids)
+        let effects = stagespace_engines::extract_graph_effects(&graph)
             .map_err(|e| IpcError::validation(format!("Failed to extract graph effects: {e:?}")))?;
 
         let macros = lock_or_recover(&sh.merge_runtime).macros();
@@ -554,7 +553,7 @@ pub(crate) fn recall_cue_inner(
 
         let merge_rt = lock_or_recover(&sh.merge_runtime);
         merge_rt.swap_post_process_fn(post_process_fn);
-        merge_rt.set_graph_effects(effects.zones, effects.modulations, effects.move_ref);
+        merge_rt.set_move_ref(effects.move_ref);
         // Idem update_global_graph : un node Merge peut fixer la stratégie.
         if let Some(strategy) = effects.strategy {
             merge_rt.set_merge_strategy(strategy);

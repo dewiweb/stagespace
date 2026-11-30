@@ -386,14 +386,3 @@ pub async fn get_profile_channels(
     Ok(p.supported_channels())
 }
 
-/// Liste les effets déclarés par le graph global (nodes `Zone` / `Velocity`)
-/// — séparés des effets manuels (add_zone/add_channel_modulation).
-#[tauri::command]
-pub async fn list_graph_effects(state: State<'_, AppState>) -> Result<serde_json::Value, IpcError> {
-    let merge_rt = lock_or_recover(&state.merge_runtime);
-    let (zones, modulations) = merge_rt.graph_effects();
-    Ok(serde_json::json!({
-        "zones": zones,
-        "modulations": modulations,
-    }))
-}

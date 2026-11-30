@@ -24,32 +24,12 @@ impl MergeRuntime {
                 .read()
                 .unwrap_or_else(|e| e.into_inner())
                 .clone(),
-            zones: {
-                let mut z = (**self.graph_zones.read().unwrap_or_else(|e| e.into_inner())).clone();
-                z.extend(
-                    self.zones
-                        .read()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .iter()
-                        .cloned(),
-                );
-                z
-            },
-            modulations: {
-                let mut m = (**self
-                    .graph_modulations
-                    .read()
-                    .unwrap_or_else(|e| e.into_inner()))
-                .clone();
-                m.extend(
-                    self.channel_modulations
-                        .read()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .iter()
-                        .cloned(),
-                );
-                m
-            },
+            zones: (**self.zones.read().unwrap_or_else(|e| e.into_inner())).clone(),
+            modulations: (**self
+                .channel_modulations
+                .read()
+                .unwrap_or_else(|e| e.into_inner()))
+            .clone(),
             origin: *self.origin.lock().unwrap_or_else(|e| e.into_inner()),
         }
     }

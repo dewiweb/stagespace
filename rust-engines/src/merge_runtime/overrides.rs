@@ -503,27 +503,9 @@ impl MergeRuntime {
     /// `Velocity`). Appelé à chaque `update_global_graph` — les effets
     /// suivent le cycle de vie du graph, donc persistent via les slots/cues.
     /// Les effets manuels (add_zone/add_modulation) ne sont pas touchés.
-    pub fn set_graph_effects(
-        &self,
-        zones: Vec<crate::zones::Zone>,
-        modulations: Vec<ChannelModulation>,
-        move_ref: Option<String>,
-    ) {
-        *self.graph_zones.write().unwrap_or_else(|e| e.into_inner()) = Arc::new(zones);
-        *self
-            .graph_modulations
-            .write()
-            .unwrap_or_else(|e| e.into_inner()) = Arc::new(modulations);
+    /// Le node `MoveRef` en tête de chaîne du graph global — la chaîne ne
+    /// reçoit que les positions de ce move au lieu du merge complet.
+    pub fn set_move_ref(&self, move_ref: Option<String>) {
         *self.move_ref_id.write().unwrap_or_else(|e| e.into_inner()) = move_ref;
-    }
-
-    /// Récupère les effets déclarés par le graph global (pour debug/listing)
-    pub fn graph_effects(&self) -> (Vec<crate::zones::Zone>, Vec<ChannelModulation>) {
-        let z = self.graph_zones.read().unwrap_or_else(|e| e.into_inner());
-        let m = self
-            .graph_modulations
-            .read()
-            .unwrap_or_else(|e| e.into_inner());
-        ((**z).clone(), (**m).clone())
     }
 }

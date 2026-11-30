@@ -367,37 +367,7 @@ fn test_manual_positions_ignore_signal_deltas() {
     );
 }
 
-#[test]
-fn test_set_graph_effects_replaces_in_block() {
-    let sender = OscSender::new(OscProfile::GenericCartesian, "127.0.0.1".to_string(), 7000);
-    let rt = MergeRuntime::new("127.0.0.1".to_string(), 7000, sender, 60.0).unwrap();
 
-    let zone = crate::zones::Zone::from_node_params(&serde_json::json!({
-        "shape": "sphere", "channels": {"gain": 0.0}
-    }))
-    .unwrap();
-    let rule = crate::kinematics::ChannelModulation::from_node_params(&serde_json::json!({
-        "source": "speed", "channel": "spread", "scale": 0.1
-    }))
-    .unwrap();
-
-    // Premier set : 1 zone + 1 modulation
-    rt.set_graph_effects(vec![zone.clone()], vec![rule], None);
-    let (z, m) = rt.graph_effects();
-    assert_eq!(z.len(), 1);
-    assert_eq!(m.len(), 1);
-
-    // Deuxième set : remplace en bloc (update du graphe sans effets → vide)
-    rt.set_graph_effects(Vec::new(), Vec::new(), None);
-    let (z, m) = rt.graph_effects();
-    assert!(z.is_empty());
-    assert!(m.is_empty());
-
-    // Les effets manuels ne sont pas touchés par set_graph_effects
-    rt.add_zone(zone).unwrap();
-    rt.set_graph_effects(Vec::new(), Vec::new(), None);
-    assert_eq!(rt.zones().len(), 1);
-}
 
 /// Sink de test qui échoue sur chaque envoi — vérifie que les erreurs
 /// remontent dans osc_error_rate (sinon un renderer down est invisible).
@@ -751,7 +721,7 @@ fn test_moveref_selects_single_move_positions() {
     let captured = Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
     rt.set_sink(Box::new(CaptureSink(captured.clone())));
     rt.set_osc_ids(vec![1, 2]);
-    rt.set_graph_effects(Vec::new(), Vec::new(), Some("m2".to_string()));
+    rt.set_move_ref(Some("m2".to_string()));
 
     let b1 = Arc::new(PositionBuffer::new());
     let b2 = Arc::new(PositionBuffer::new());

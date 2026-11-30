@@ -51,8 +51,6 @@ impl MergeRuntime {
         let zones_arc = self.zones.clone();
         let channel_modulations_arc = self.channel_modulations.clone();
         let kinematic_smoothing_arc = self.kinematic_smoothing.clone();
-        let graph_zones_arc = self.graph_zones.clone();
-        let graph_modulations_arc = self.graph_modulations.clone();
         let move_ref_id_arc = self.move_ref_id.clone();
         let stale_kill_ids = self.stale_kill_ids.clone();
         let signal_fn_arc = self.signal_fn.clone();
@@ -694,54 +692,24 @@ impl MergeRuntime {
                             .unwrap_or_else(|e| e.into_inner())
                     )
                     .clone();
-                    let live_zones: Vec<crate::zones::Zone> = {
-                        let mut z = (**timed_lock!(
-                            lock_wait_ns,
-                            lock_sites,
-                            lock_profiling,
-                            "graph_zones.read",
-                            graph_zones_arc.read().unwrap_or_else(|e| e.into_inner())
-                        ))
-                        .clone();
-                        z.extend(
-                            timed_lock!(
-                                lock_wait_ns,
-                                lock_sites,
-                                lock_profiling,
-                                "zones.read",
-                                zones_arc.read().unwrap_or_else(|e| e.into_inner())
-                            )
-                            .iter()
-                            .cloned(),
-                        );
-                        z
-                    };
-                    let live_mods: Vec<ChannelModulation> = {
-                        let mut m = (**timed_lock!(
-                            lock_wait_ns,
-                            lock_sites,
-                            lock_profiling,
-                            "graph_modulations.read",
-                            graph_modulations_arc
-                                .read()
-                                .unwrap_or_else(|e| e.into_inner())
-                        ))
-                        .clone();
-                        m.extend(
-                            timed_lock!(
-                                lock_wait_ns,
-                                lock_sites,
-                                lock_profiling,
-                                "channel_modulations.read",
-                                channel_modulations_arc
-                                    .read()
-                                    .unwrap_or_else(|e| e.into_inner())
-                            )
-                            .iter()
-                            .cloned(),
-                        );
-                        m
-                    };
+                    let live_zones: Vec<crate::zones::Zone> = (**timed_lock!(
+                        lock_wait_ns,
+                        lock_sites,
+                        lock_profiling,
+                        "zones.read",
+                        zones_arc.read().unwrap_or_else(|e| e.into_inner())
+                    ))
+                    .clone();
+                    let live_mods: Vec<ChannelModulation> = (**timed_lock!(
+                        lock_wait_ns,
+                        lock_sites,
+                        lock_profiling,
+                        "channel_modulations.read",
+                        channel_modulations_arc
+                            .read()
+                            .unwrap_or_else(|e| e.into_inner())
+                    ))
+                    .clone();
                     Some((pp_fn, live_channels, live_zones, live_mods))
                 } else {
                     None
@@ -818,13 +786,6 @@ impl MergeRuntime {
                         zs.iter()
                             .any(|z| z.enabled && crate::zones::effect_needs_velocity(z.effect))
                     };
-                    let g = timed_lock!(
-                        lock_wait_ns,
-                        lock_sites,
-                        lock_profiling,
-                        "graph_zones.read",
-                        graph_zones_arc.read().unwrap_or_else(|e| e.into_inner())
-                    );
                     let m = timed_lock!(
                         lock_wait_ns,
                         lock_sites,
@@ -832,7 +793,7 @@ impl MergeRuntime {
                         "zones.read",
                         zones_arc.read().unwrap_or_else(|e| e.into_inner())
                     );
-                    scan(&g) || scan(&m)
+                    scan(&m)
                 };
                 frame_helpers::update_kinematics(
                     &mut kinematic_states,
@@ -842,7 +803,6 @@ impl MergeRuntime {
                     dt,
                     &kinematic_smoothing_arc,
                     &channel_modulations_arc,
-                    &graph_modulations_arc,
                     zones_need_velocity,
                     &mut lock_wait_ns,
                     &mut lock_sites,
@@ -866,20 +826,9 @@ impl MergeRuntime {
                     &last_canonical_arc,
                     &pos_tape_arc,
                 );
-                // Règles = graph-déclarées puis manuelles — les manuelles
-                // écrasent le graph sur les canaux qu'elles ciblent.
+                // Règles de modulation cinématique de la collection.
                 let modulated_channels: HashMap<usize, SpatialChannels> = {
-                    let graph_rules = timed_lock!(
-                        lock_wait_ns,
-                        lock_sites,
-                        lock_profiling,
-                        "graph_modulations.read",
-                        graph_modulations_arc
-                            .read()
-                            .unwrap_or_else(|e| e.into_inner())
-                    )
-                    .clone();
-                    let manual_rules = timed_lock!(
+                    let rules = timed_lock!(
                         lock_wait_ns,
                         lock_sites,
                         lock_profiling,
@@ -889,34 +838,19 @@ impl MergeRuntime {
                             .unwrap_or_else(|e| e.into_inner())
                     )
                     .clone();
-                    let mut rules: Vec<ChannelModulation> = (*graph_rules).clone();
-                    rules.extend(manual_rules.iter().cloned());
                     apply_modulations(&rules, &kinematic_states)
                 };
 
-                // 4.6 Zones : graph-déclarées puis manuelles (dernier mot au
-                // manuel). Snapshot Arc sous read lock court.
-                let zones: Vec<crate::zones::Zone> = {
-                    let graph = timed_lock!(
-                        lock_wait_ns,
-                        lock_sites,
-                        lock_profiling,
-                        "graph_zones.read",
-                        graph_zones_arc.read().unwrap_or_else(|e| e.into_inner())
-                    )
-                    .clone();
-                    let manual = timed_lock!(
-                        lock_wait_ns,
-                        lock_sites,
-                        lock_profiling,
-                        "zones.read",
-                        zones_arc.read().unwrap_or_else(|e| e.into_inner())
-                    )
-                    .clone();
-                    let mut z = (*graph).clone();
-                    z.extend(manual.iter().cloned());
-                    z
-                };
+                // 4.6 Zones de la collection nommée — snapshot Arc sous
+                // read lock court.
+                let zones: Vec<crate::zones::Zone> = (**timed_lock!(
+                    lock_wait_ns,
+                    lock_sites,
+                    lock_profiling,
+                    "zones.read",
+                    zones_arc.read().unwrap_or_else(|e| e.into_inner())
+                ))
+                .clone();
 
                 // 4.6b Effets positionnels des zones (repel/attract/dampen/
                 // vortex) — déplacement blendé par l'influence SDF sur la
