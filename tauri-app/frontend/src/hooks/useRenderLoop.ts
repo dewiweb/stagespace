@@ -333,11 +333,18 @@ export function useRenderLoop({
 
       // Sets par move — une track est "preview" si un move preview la couvre
       // et qu'AUCUN move live ne la couvre (un move live gagne toujours).
+      // L'appartenance vient du SPEC du move (osc_ids = track ids), pas des
+      // positions : seul le flux global est écouté, mvPosMap[mv.id] n'existe
+      // jamais — les sets construits depuis les positions étaient toujours
+      // vides. Conversion track_id → obj_index comme pour focusedTracks.
       for (const mv of mvts) {
-        const mvPos = mvPosMap[mv.id];
-        if (!mvPos) continue;
         const target = mv.is_preview ? previewTracks : liveTracks;
-        for (const p of mvPos) target.add(p.index);
+        for (const trackId of mv.osc_ids ?? []) {
+          const idx = holProj
+            ? holTracks.findIndex((t) => t.id === trackId)
+            : manualIds.indexOf(trackId);
+          if (idx >= 0) target.add(idx);
+        }
       }
 
       if (mvts.length > 0 && globalPos) {
