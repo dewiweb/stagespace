@@ -58,3 +58,13 @@ export function strongestZoneInfluence(
   }
   return best;
 }
+
+/// Positions AFFICHÉES des objets au repos (coords backend) — écrites par
+/// le render loop à chaque frame de la branche statique, lues par la
+/// ZoneInspectBar. La couverture d'une zone doit refléter ce que
+/// l'utilisateur VOIT : un objet sans position sémantique (ni manuelle ni
+/// origine) est quand même dessiné quelque part (spawn fallback) — la
+/// couverture aveugle à ces objets démentirait l'image. Canal latéral
+/// volontairement hors React : positions statiques au repos, rafraîchies
+/// à chaque frame — pas besoin de réactivité.
+export const restDisplayPositions = new Map<number, [number, number, number]>();

@@ -4,8 +4,8 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { useGraphStore } from '../store/useGraphStore';
 import type { HolProject } from '../store/useGraphStore';
-import { strongestZoneInfluence, zoneInfluence, zoneAppliesTo } from '../utils/zoneMath';
-import { toThree } from '../utils/coords';
+import { strongestZoneInfluence, zoneInfluence, zoneAppliesTo, restDisplayPositions } from '../utils/zoneMath';
+import { toThree, fromThree } from '../utils/coords';
 import { sampleSpline } from '../utils/splineCore';
 import { VIZ } from '../utils/uiColors';
 
@@ -572,6 +572,7 @@ export function useRenderLoop({
           const coverZone = coverZoneId
             ? (storeState.zones ?? []).find((z) => z.id === coverZoneId && z.enabled)
             : undefined;
+          restDisplayPositions.clear();
           objs.forEach((mesh, i) => {
             // Membre en cours de drag : position gérée par le handler —
             // visible + marqué, pas effacé par le hide global.
@@ -653,13 +654,24 @@ export function useRenderLoop({
               // leur signal ; les autres révèlent leur appartenance à la
               // zone en focus. Le fantôme couvert perce proportionnellement
               // à l'influence — l'emprise se lit pendant le réglage.
+              // Position AFFICHÉE en coords backend — partagée avec la
+              // ZoneInspectBar (spawn fallback inclus : la couverture doit
+              // refléter ce que l'utilisateur voit, pas seulement les
+              // positions sémantiques).
+              const [dx, dy, dz] = fromThree(mesh.position.x, mesh.position.y, mesh.position.z);
+              restDisplayPositions.set(i, [dx, dy, dz]);
+              // Pas d'exclusion des objets unfocused : sélectionner une zone
+              // EST la focalisation courante — l'opérateur veut voir ce que
+              // la zone couvre, y compris dans les tracks hors du slot en
+              // édition. Le dimming sert l'édition du slot ; la couverture
+              // sert l'édition de la zone — l'intention la plus récente gagne.
               if (
-                coverZone && src && !unfocused
+                coverZone
                 && !isSelected && !isHovered
                 && !(storeState.assignMode && editingSlot)
                 && zoneAppliesTo(coverZone, i)
               ) {
-                const infl = zoneInfluence(coverZone, src[0], src[1], src[2]);
+                const infl = zoneInfluence(coverZone, dx, dy, dz);
                 if (infl > 0) {
                   zoneTint.set(ZONE_MANUAL_TINT);
                   mat.emissive.lerp(zoneTint, Math.min(infl, 1));

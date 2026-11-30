@@ -443,7 +443,7 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
             // de raffinement démarre immédiatement.
             ...(viewMenu.world
               ? [{
-                  label: `Create zone here (${viewMenu.world[0].toFixed(1)}, ${viewMenu.world[2].toFixed(1)})`,
+                  label: `Create zone here (${viewMenu.world[0].toFixed(1)}, ${viewMenu.world[1].toFixed(1)})`,
                   title: 'Sphere radius 2 at this point — refine channels/falloff/name in the panel',
                   onClick: () => {
                     const w = viewMenu.world as [number, number, number];

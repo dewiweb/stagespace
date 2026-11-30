@@ -5,7 +5,7 @@
 /// type.
 import React from 'react';
 import { useGraphStore } from '../../store/useGraphStore';
-import { zoneInfluence, zoneAppliesTo } from '../../utils/zoneMath';
+import { zoneInfluence, zoneAppliesTo, restDisplayPositions } from '../../utils/zoneMath';
 import { describeZoneShape, zoneToParams } from '../../store/slices/spatialFxSlice';
 import { VIZ } from '../../utils/uiColors';
 import { toast } from '../../utils/toast-helpers';
@@ -30,19 +30,43 @@ export const ZoneInspectBar: React.FC<ZoneInspectBarProps> = ({ positions }) => 
   const selectedZoneId = useGraphStore((s) => s.selectedZoneId);
   const setSelectedZoneId = useGraphStore((s) => s.setSelectedZoneId);
   const zones = useGraphStore((s) => s.zones);
+  const manualPositions = useGraphStore((s) => s.manualPositions);
+  const trackPositions = useGraphStore((s) => s.trackPositions);
+  const manualOscIds = useGraphStore((s) => s.manualOscIds);
+  const holProject = useGraphStore((s) => s.holProject);
 
   const zone = zones.find((z) => z.id === selectedZoneId);
   if (!zone) return null;
 
-  // Emprise live — objets actuellement sous influence de la zone. Au repos
-  // les positions connues (manuelles/rest ghost résolues en amont) donnent
-  // le même feedback qu'en jeu : on voit CE que la zone couvre pendant
-  // qu'on la règle.
+  // Emprise live — objets actuellement sous influence de la zone. La
+  // résolution de position reprend celle du render loop : émise (jeu) →
+  // manuelle (drag) → origine de track (rest ghost). Sans ça le compteur
+  // est muet au repos — précisément quand on règle la zone.
+  const holTracks = holProject?.tracks ?? [];
+  const posOf = (objIdx: number): [number, number, number] | undefined => {
+    const live = positions[objIdx];
+    if (live) return live;
+    const mp = manualPositions[objIdx];
+    if (mp) return mp;
+    const trackId = holTracks[objIdx]?.id ?? manualOscIds[objIdx];
+    if (trackId != null && trackPositions?.[trackId]) return trackPositions[trackId];
+    // Dernier recours : la position AFFICHÉE (spawn fallback compris) —
+    // la couverture reflète ce que l'utilisateur voit.
+    return restDisplayPositions.get(objIdx);
+  };
   let inside = 0;
   let influenced = 0;
-  for (const [idxStr, p] of Object.entries(positions)) {
-    const objIdx = Number(idxStr);
+  const nObjs = Math.max(
+    Object.keys(positions).length,
+    Object.keys(manualPositions).length,
+    manualOscIds.length,
+    holTracks.length,
+    restDisplayPositions.size,
+  );
+  for (let objIdx = 0; objIdx < nObjs; objIdx++) {
     if (!zoneAppliesTo(zone, objIdx)) continue;
+    const p = posOf(objIdx);
+    if (!p) continue;
     const infl = zoneInfluence(zone, p[0], p[1], p[2]);
     if (infl >= 1) inside += 1;
     else if (infl > 0) influenced += 1;
