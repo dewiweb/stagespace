@@ -393,7 +393,10 @@ export function useRenderLoop({
             // que si l'opérateur a demandé les idle (touche I) — même règle
             // au repos et en playback, comme pour les zones (Z).
             const inPlay = liveTracks.has(objIdx) || previewTracks.has(objIdx);
-            if (!inPlay && !showIdle) return;
+            // Assign exempté : le mode n'a pas d'autre substance que les
+            // tracks elles-mêmes (édition d'appartenance) — la visibilité de
+            // ses opérandes est constitutive, pas un override du toggle.
+            if (!inPlay && !showIdle && !storeState.assignMode) return;
             const [tx, ty, tz] = toThree(p.x, p.y, p.z);
             mesh.position.set(tx, ty, tz);
             showMeshAndLabels(mesh);
@@ -499,7 +502,7 @@ export function useRenderLoop({
               const [tx, ty, tz] = toThree(src[0], src[1], src[2]);
               mesh.position.set(tx, ty, tz);
               showMeshAndLabels(mesh);
-            } else if (showIdle) {
+            } else if (showIdle || storeState.assignMode) {
               // Ni manuel ni origine — le mesh garde sa position courante
               // (spawn cercle / dernier point connu), visible en fantôme.
               showMeshAndLabels(mesh);
@@ -563,7 +566,7 @@ export function useRenderLoop({
         // repos avec viewerShowIdle (touche I) s'il en a besoin — le même
         // geste que pour les trajectoires (T) ou les zones (Z).
         // Objets en move = toujours visibles (le toggle s'appelle « idle »).
-        const showObjects = mvts.length > 0 || showIdle;
+        const showObjects = mvts.length > 0 || showIdle || storeState.assignMode;
         objs.forEach((mesh) => { hideMeshAndLabels(mesh); });
         if (showObjects) {
           objs.forEach((mesh, i) => {
@@ -593,7 +596,7 @@ export function useRenderLoop({
             // Sans position connue l'objet garde sa position spawn — affiché
             // quand même quand showIdle veut TOUT voir pour composer des
             // poses à l'arrêt (un objet idle est visible, position ou non).
-            if (src || showIdle) {
+            if (src || showIdle || storeState.assignMode) {
               showMeshAndLabels(mesh);
               const mat = mesh.material as THREE.MeshStandardMaterial;
               // Normalisation à chaque frame — l'état style (assign,
