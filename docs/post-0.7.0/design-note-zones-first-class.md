@@ -95,7 +95,17 @@ Unicité des noms de zones respectée au add/update du slice
 (`assertZoneNameUnique` — rejet avec toast parlant ; le replay au load
 bypass volontairement pour ne pas bloquer les vieux shows). **Z2 complet.**
 
-**Z3 — scope exploré, chantier pour une session dédiée** :
+**Z3 — LIVRÉ (`9ee4130`)** : les capteurs Zone/Velocity ont disparu de
+toute la stack — variants de l'enum NodeType, catalogue node_spec (l'éditeur
+ne peut plus en créer), extraction, validators capteurs, champs runtime
+graph_zones/graph_modulations (la boucle n'évalue plus que la collection),
+IPC list_graph_effects, chemin graphZones frontend (slice, render loop,
+ZoneVisualization, Radar2D, panneau). −1324 lignes nettes. Suites : 613/613
+engines · 130/130 backend · 700/700 frontend · clippy ×2 propres.
+**La double implémentation n'existe plus — la collection nommée est
+l'implémentation unique.** Historique du scope exploré :
+
+~~**Z3 — scope exploré, chantier pour une session dédiée**~~ :
 1. Retirer `extract_graph_effects` du post_process_compiler rust + ses
    tests (tests.rs:548-623) — post-Z2 elle ne sert plus que des graphes
    qui ne peuvent plus exister.
