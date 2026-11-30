@@ -149,7 +149,7 @@ export const ZoneVisualization: React.FC<ZoneVisualizationProps> = ({ sceneRef }
   // eux, opacité ici, MeshBasicMaterial n'a pas d'emissive) : la zone
   // détectée sous le pointeur se renforce avant même le clic.
   const hoveredEntity = useGraphStore((s) => s.hoveredEntity);
-  const selectedZoneId = useGraphStore((s) => s.selectedZoneId);
+  const editingZoneId = useGraphStore((s) => s.editingZoneId);
   useEffect(() => {
     const group = groupRef.current;
     if (!group) return;
@@ -158,12 +158,12 @@ export const ZoneVisualization: React.FC<ZoneVisualizationProps> = ({ sceneRef }
       if (!(m instanceof THREE.Mesh) || m.userData.zoneId === undefined) return;
       const mat = m.material as THREE.MeshBasicMaterial;
       const base = (m.userData.baseOpacity as number) ?? mat.opacity;
-      // Sélection > survol > base — même hiérarchie que l'emissive objets.
-      if (m.userData.zoneId === selectedZoneId) mat.opacity = Math.min(base * 4.5, 0.95);
+      // Édition > survol > base — même hiérarchie que l'emissive objets.
+      if (m.userData.zoneId === editingZoneId) mat.opacity = Math.min(base * 4.5, 0.95);
       else if (m.userData.zoneId === hoveredId) mat.opacity = Math.min(base * 3, 0.85);
       else mat.opacity = base;
     });
-  }, [hoveredEntity, selectedZoneId, zonesKey]);
+  }, [hoveredEntity, editingZoneId, zonesKey]);
 
   // Cleanup à l'unmount — removeFromParent détache du parent réel (le ref
   // scene peut avoir été réassigné entre-temps).

@@ -24,7 +24,6 @@ import { useDrawMode } from '../../hooks/useDrawMode';
 import { useManipulateMode } from '../../hooks/useManipulateMode';
 import { useRenderLoop } from '../../hooks/useRenderLoop';
 import { useScenePicking } from '../../hooks/useScenePicking';
-import { useZoneGestures } from '../../hooks/useZoneGestures';
 import { useSceneGestures } from '../../hooks/useSceneGestures';
 import { SceneInteractionLayers } from './SceneInteractionLayers';
 import ContextMenu from '../ui/ContextMenu';
@@ -73,7 +72,6 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
   // annuler avant le panic ; mutual exclusion gérée par le slice)
   const manipulateMode = useGraphStore((s) => s.manipulateMode);
   const assignMode = useGraphStore((s) => s.assignMode);
-  const zonePlaceMode = useGraphStore((s) => s.zonePlaceMode);
 
   // Multi-movement state — movements et movementPositions sont lus via getState()
   // dans useRenderLoop pour éviter 60 re-renders/seconde.
@@ -121,7 +119,7 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
   usePoseGhosts({ sceneRef });
   const { objectsRef } = useObjects3D({ sceneRef, nObjects, sceneReady });
   const { handleRef, trajectoryLineRef } = useManipulateHandle({ sceneRef, manipulateMode });
-  useInteractionModes({ controlsRef, rendererRef, drawMode, manipulateMode, assignMode, zonePlaceMode });
+  useInteractionModes({ controlsRef, rendererRef, drawMode, manipulateMode, assignMode });
 
   // Plan de travail du draw mode — grille de visu créée par useRenderLoop.
   const workPlaneRef = useRef<THREE.Group | null>(null);
@@ -155,7 +153,6 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
   // useScenePicking : NDC→raycast + pick objet proximité + zone index + zoom
   // useZoneGestures : place + drag/resize des zones manuelles
   // useSceneGestures : tap-select + release clic-droit + assign
-  const { handleZonePlaceDown } = useZoneGestures({ raycastAt });
   // Menu clic-droit objet — état lu via getState() à l'ouverture (pas de
   // subscription 30Hz à emittedPositions ici).
   const [objMenu, setObjMenu] = useState<{ x: number; y: number; obj: number } | null>(null);
@@ -302,7 +299,7 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
           if (now - lastHoverRef.current > 60) {
             lastHoverRef.current = now;
             const st = useGraphStore.getState();
-            const hoverActive = (!st.drawMode && !st.assignMode && !st.zonePlaceMode) || st.manipulateMode;
+            const hoverActive = (!st.drawMode && !st.assignMode) || st.manipulateMode;
             if (hoverActive) {
               const objIdx = pickObjectIndexAt(e, { proximityPx: 40 });
               if (objIdx !== null) {
@@ -377,7 +374,6 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
           (exclusifs par le slice) : manipulate, assign, place-zone, edit-zone */}
       <SceneInteractionLayers
         drawMode={drawMode}
-        zonePlaceMode={zonePlaceMode}
         assignMode={assignMode}
         manipulateMode={manipulateMode}
         draggingHandle={draggingHandle}
@@ -390,7 +386,6 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
         handleDrawDoubleClick={handleDrawDoubleClick}
         handleZoomWheel={handleZoomWheel}
         raycastAt={raycastAt}
-        handleZonePlaceDown={handleZonePlaceDown}
         handleAssignDown={handleAssignDown}
         handleManipulateDown={handleManipulateDown}
         handleManipulateMove={handleManipulateMove}

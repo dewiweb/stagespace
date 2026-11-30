@@ -65,7 +65,7 @@ export function useSceneGestures({ pickObjectIndexAt, raycastAt, zoneIdAt, onObj
         if (!d) return;
         if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || Date.now() - d.t > 500) return;
         const s = useGraphStore.getState();
-        if (s.manipulateMode || s.assignMode || s.drawMode || s.zonePlaceMode) return;
+        if (s.manipulateMode || s.assignMode || s.drawMode) return;
         const idx = pickObjectIndexAt(e, { proximityPx: 40 });
         // Ctrl+clic = release instantané (parité radar — le clic-droit
         // ouvre désormais le menu, le release y est le 1er item).

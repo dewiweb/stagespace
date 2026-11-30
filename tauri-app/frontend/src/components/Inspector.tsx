@@ -128,13 +128,14 @@ export default function Inspector() {
     />
   );
 
-  // Une zone sélectionnée prend tout l'inspector — pendant de la sélection
-  // de move : l'inspecteur suit l'entité inspectée, quel que soit son type.
-  // La sélection zone est transitoire (clic à vide la lâche) — le contexte
-  // d'édition du move survit dessous et réapparaît à la désélection.
-  const selectedZoneId = useGraphStore((s) => s.selectedZoneId);
-  if (selectedZoneId) {
-    return <ZoneInspector zoneId={selectedZoneId} />;
+  // Une zone en édition prend tout l'inspector — pendant exact de
+  // l'editingSlotId des moves : contexte sticky, posé par toute sélection
+  // zone mais SURVIVANT au clic à vide (la sélection viewer est une couche
+  // transiente indépendante — highlight/couverture). Le contexte move
+  // survit dessous et refait surface à la fermeture de la zone.
+  const editingZoneId = useGraphStore((s) => s.editingZoneId);
+  if (editingZoneId) {
+    return <ZoneInspector zoneId={editingZoneId} />;
   }
 
   return (

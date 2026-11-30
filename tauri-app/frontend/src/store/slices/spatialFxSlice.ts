@@ -263,6 +263,15 @@ export interface SpatialFxSlice {
   /// sélection objet gérée au setter (une seule intention à la fois).
   selectedZoneId: string | null;
   setSelectedZoneId: (id: string | null) => void;
+  /// Contexte d'édition zone — STICKY pendant du editingSlotId des moves :
+  /// c'est lui que l'inspector affiche, pas la sélection viewer (transiente).
+  /// Posé automatiquement par toute sélection non-nulle ; ne s'efface que
+  /// par fermeture explicite (× inspector), suppression de la zone, ou
+  /// bascule vers l'édition d'un move. Le clic à vide dans le viewer
+  /// n'efface QUE la sélection visuelle — on ne perd plus le fil de
+  /// l'édition en regardant la scène.
+  editingZoneId: string | null;
+  setEditingZoneId: (id: string | null) => void;
   modulations: ChannelModulation[];
   objectChannels: Record<number, SpatialChannels>;
   /// Effets déclarés dans le graph global (nodes Zone/Velocity) — read-only,
@@ -313,7 +322,17 @@ export function assertZoneNameUnique(
 export const createSpatialFxSlice: StateCreator<SpatialFxSlice, [], [], SpatialFxSlice> = (set, get) => ({
   zones: [],
   selectedZoneId: null,
-  setSelectedZoneId: (id) => set({ selectedZoneId: id }),
+  // Sélectionner une zone = intention de l'éditer — l'édition suit la
+  // sélection à l'entrée (un seul geste), mais pas à la sortie : null
+  // n'efface QUE la couche visuelle transiente. La fermeture de l'édition
+  // est un acte explicite séparé (setEditingZoneId(null)).
+  setSelectedZoneId: (id) =>
+    set(id !== null ? { selectedZoneId: id, editingZoneId: id } : { selectedZoneId: null }),
+  editingZoneId: null,
+  // Fermeture explicite de l'édition — emporte aussi la sélection viewer
+  // (l'opérateur en a fini avec la zone) ; poser un id sélectionne au passage.
+  setEditingZoneId: (id) =>
+    set(id !== null ? { editingZoneId: id, selectedZoneId: id } : { editingZoneId: null, selectedZoneId: null }),
   modulations: [],
   objectChannels: {},
   kinematicSmoothing: 0.5,
@@ -363,11 +382,21 @@ export const createSpatialFxSlice: StateCreator<SpatialFxSlice, [], [], SpatialF
 
   removeZone: async (id) => {
     await invoke('remove_zone', { id });
+    // La zone détruite ne peut rester ni sélectionnée ni éditée — purge
+    // centrale, aucun caller ne doit s'en souvenir.
+    const s = get();
+    if (s.selectedZoneId === id || s.editingZoneId === id) {
+      set({
+        selectedZoneId: s.selectedZoneId === id ? null : s.selectedZoneId,
+        editingZoneId: s.editingZoneId === id ? null : s.editingZoneId,
+      });
+    }
     await get().refreshSpatialFx();
   },
 
   clearZones: async () => {
     await invoke('clear_zones');
+    set({ selectedZoneId: null, editingZoneId: null });
     await get().refreshSpatialFx();
   },
 

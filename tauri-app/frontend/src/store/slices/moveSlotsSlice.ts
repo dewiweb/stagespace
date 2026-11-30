@@ -112,6 +112,7 @@ export type MoveSlotsStore = MoveSlotsSlice & {
   // Exclusion mutuelle de l'inspection — choisir un move lâche la zone
   // inspectée (spatialFxSlice).
   setSelectedZoneId: (id: string | null) => void;
+  setEditingZoneId: (id: string | null) => void;
   // Undo/redo — déclarés pour les appels internes (reset au switch de slot,
   // baseline push). pushHistory optionnel : le slice fonctionne aussi sans.
   pushHistory?: () => void;

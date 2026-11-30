@@ -16,8 +16,6 @@ import {
   parseVec3,
   type KinematicSourceName,
   type SpatialChannelName,
-  type ZoneParams,
-  zoneToParams,
 } from '../../store/slices/spatialFxSlice';
 
 const inputCls =
@@ -72,8 +70,6 @@ export default function SpatialFxPanel() {
   const refreshSpatialFx = useGraphStore((s) => s.refreshSpatialFx);
   const addZone = useGraphStore((s) => s.addZone);
   const removeZone = useGraphStore((s) => s.removeZone);
-  const manipulateMode = useGraphStore((s) => s.manipulateMode);
-  const setManipulateMode = useGraphStore((s) => s.setManipulateMode);
   const clearZones = useGraphStore((s) => s.clearZones);
   const addModulation = useGraphStore((s) => s.addModulation);
   const removeModulation = useGraphStore((s) => s.removeModulation);
@@ -82,14 +78,8 @@ export default function SpatialFxPanel() {
   const setSpatialChannel = useGraphStore((s) => s.setSpatialChannel);
   const clearSpatialChannel = useGraphStore((s) => s.clearSpatialChannel);
   const clearAllSpatialChannels = useGraphStore((s) => s.clearAllSpatialChannels);
-  const zonePlaceMode = useGraphStore((s) => s.zonePlaceMode);
-  const setZonePlaceMode = useGraphStore((s) => s.setZonePlaceMode);
-  const pendingZonePoint = useGraphStore((s) => s.pendingZonePoint);
-  const setPendingZonePoint = useGraphStore((s) => s.setPendingZonePoint);
-  const zonePlaceTarget = useGraphStore((s) => s.zonePlaceTarget);
-  const setZonePlaceTarget = useGraphStore((s) => s.setZonePlaceTarget);
-  const updateZone = useGraphStore((s) => s.updateZone);
-  const selectedZoneId = useGraphStore((s) => s.selectedZoneId);
+  const editingZoneId = useGraphStore((s) => s.editingZoneId);
+  const setEditingZoneId = useGraphStore((s) => s.setEditingZoneId);
   const setSelectedZoneId = useGraphStore((s) => s.setSelectedZoneId);
   const oscProfile = useGraphStore((s) => s.oscProfile);
   const manualOscIds = useGraphStore((s) => s.manualOscIds);
@@ -123,42 +113,7 @@ export default function SpatialFxPanel() {
   }, []);
   const liveEntries = Object.entries(liveChannels);
 
-  // Modes interactifs → reset au démontage : sinon un mode place/edit
-  // oublié survive au switch de tab et intercepte les clics du canvas 3D.
-  React.useEffect(() => {
-    return () => {
-      useGraphStore.getState().setZonePlaceMode(false);
-      useGraphStore.getState().setPendingZonePoint(null);
-      useGraphStore.getState().setZonePlaceTarget(null);
-    };
-  }, []);
 
-  // ── Zone form state ──
-  const [zShape, setZShape] = React.useState<'sphere' | 'box'>('sphere');
-  const [zA, setZA] = React.useState('0,0,0');
-  const [zRadius, setZRadius] = React.useState('2');
-  const [zB, setZB] = React.useState('1,1,1');
-  const [zFalloff, setZFalloff] = React.useState('0.5');
-  const [zLiveOnly, setZLiveOnly] = React.useState(false);
-  const [zName, setZName] = React.useState('');
-  const [zcName, setZcName] = React.useState<SpatialChannelName>('Gain');
-  const [zcValue, setZcValue] = React.useState('1');
-  const [zChannelRows, setZChannelRows] = React.useState<[SpatialChannelName, number][]>([]);
-  const [zObjects, setZObjects] = React.useState('');
-  /// Effet positionnel : 'none' = zone canaux-only (comportement historique).
-  const [zEffect, setZEffect] = React.useState<'none' | 'repel' | 'attract' | 'dampen' | 'vortex' | 'wind' | 'rail' | 'turbulence'>('none');
-  const [zStrength, setZStrength] = React.useState('1');
-  // Params des champs niveau 1 — direction (wind/rail), drag (wind),
-  // scale/speed/seed (turbulence). Strings libres comme le reste du form.
-  const [zDirection, setZDirection] = React.useState('1,0,0');
-  const [zDrag, setZDrag] = React.useState('0.3');
-  const [zTurbScale, setZTurbScale] = React.useState('1');
-  const [zTurbSpeed, setZTurbSpeed] = React.useState('1');
-  const [zTurbSeed, setZTurbSeed] = React.useState('42');
-  // Le formulaire est CRÉATION-ONLY — l'édition vit dans l'inspector droit
-  // (ZoneInspector, sliders live write-through). La sélection d'une zone
-  // (row, viewer, menu) l'y amène ; ici on ne fait que créer et gérer la
-  // collection — même séparation des rôles que Moves (table) / Inspector.
 
   // ── Modulation form state ──
   const [mSource, setMSource] = React.useState<KinematicSourceName>('Speed');
@@ -182,121 +137,21 @@ export default function SpatialFxPanel() {
     refreshSpatialFx();
   }, [refreshSpatialFx]);
 
-  // Place-on-scene : le clic au sol (Scene3D → pendingZonePoint, coords
-  // backend) — deux cibles : le formulaire de nouvelle zone (remplit le
-  // champ centre) ou le re-place d'une zone existante (updateZone, les
-  // autres params préservés — le point devient le nouveau centre ; pour
-  // une box, min/max sont translatés autour de lui, taille préservée).
-  React.useEffect(() => {
-    if (!pendingZonePoint) return;
-    const pt = pendingZonePoint.map((v) => Math.round(v * 100) / 100) as [number, number, number];
-    setPendingZonePoint(null);
-    if (zonePlaceTarget === null) {
-      setZA(pt.join(','));
-      return;
-    }
-    const zone = zones.find((z) => z.id === zonePlaceTarget);
-    setZonePlaceTarget(null);
-    if (!zone) return;
-    updateZone(zone.id, zoneToParams(zone, pt))
-      .catch((e) => toast.error(`Zone re-place failed: ${e}`));
-  }, [pendingZonePoint, zonePlaceTarget, zones, updateZone, setPendingZonePoint, setZonePlaceTarget]);
-
-  // Validation live de la zone — le bouton Add reste grisé tant que le
-  // centre est invalide ou qu'aucun canal valide n'est saisi ; le hint
-  // sous le bouton dit exactement ce qui manque.
-  const zoneCenterValid = parseVec3(zA) !== null;
-  const zObjectsParsed = parseObjectsSpecUI(zObjects, manualOscIds);
-  const zoneObjectsValid = !zObjectsParsed.invalid && zObjectsParsed.unknownTracks.length === 0;
-  const zoneChannels = Object.fromEntries(
-    zChannelRows.map(([c, v]) => [c.toLowerCase(), v])
-  );
-  /// Une zone est valide avec des canaux OU un effet positionnel (ou les
-  /// deux — une zone repel-only sans canal est légitime).
-  const zoneChannelsValid = zChannelRows.length > 0 || zEffect !== 'none';
-  const zoneHint = !zoneCenterValid
-    ? zShape === 'sphere'
-      ? 'invalid center — format x,y,z (ex: 0,0,0)'
-      : 'invalid min — format x,y,z'
-    : zObjectsParsed.invalid
-      ? 'invalid objects — track numbers separated by commas (#n = raw object)'
-      : zObjectsParsed.unknownTracks.length > 0
-        ? `unknown track${zObjectsParsed.unknownTracks.length > 1 ? 's' : ''}: ${zObjectsParsed.unknownTracks.join(',')} — not in the current track mapping`
-        : !zoneChannelsValid
-          ? 'add at least one channel (e.g. spread = 1) or pick an effect'
-          : null;
-
-  const handleAddChannelRow = () => {
-    const v = parseFloat(zcValue);
-    if (isNaN(v)) return;
-    setZChannelRows((rows) => {
-      const next = rows.filter(([c]) => c !== zcName);
-      next.push([zcName, v]);
-      return next;
-    });
-  };
-
-  /// Formulaire → ZoneParams (partagé Add/Update) — null si invalide.
-  const zoneParamsFromForm = (): ZoneParams | null => {
-    const a = parseVec3(zA);
-    if (!a || !zoneChannelsValid || !zoneObjectsValid) return null;
-    return {
-      shape: zShape,
-      a,
-      radius: zShape === 'sphere' ? parseFloat(zRadius) || 1 : null,
-      b: zShape === 'box' ? parseVec3(zB) : null,
-      falloff: parseFloat(zFalloff) || 0,
-      channels: zoneChannels,
-      objects: zObjectsParsed.indices,
-      effect: buildEffect(),
-      live_only: zLiveOnly,
-      name: zName.trim() === '' ? null : zName.trim(),
-    };
-  };
-
-  /// Payload d'effet selon le kind — les champs niveau 1 portent leurs
-  /// paramètres propres (direction/drag/scale/speed/seed).
-  const buildEffect = (): import('../../types/generated/ZoneEffect').ZoneEffect | null => {
-    const strength = parseFloat(zStrength) || 1;
-    switch (zEffect) {
-      case 'none':
-        return null;
-      case 'wind':
-        return {
-          kind: 'wind',
-          direction: parseVec3(zDirection) ?? [1, 0, 0],
-          strength,
-          drag: parseFloat(zDrag) || 0,
-        };
-      case 'rail':
-        return {
-          kind: 'rail',
-          direction: parseVec3(zDirection) ?? [1, 0, 0],
-          strength,
-        };
-      case 'turbulence':
-        return {
-          kind: 'turbulence',
-          scale: parseFloat(zTurbScale) || 1,
-          strength,
-          speed: parseFloat(zTurbSpeed) || 0,
-          seed: parseFloat(zTurbSeed) || 42,
-        };
-      default:
-        return { kind: zEffect, strength };
-    }
-  };
-
+  /// Création en UN CLIC — pattern des moves : la zone naît avec des
+  /// défauts sûrs (sphère r=2 à l'origine, gain=1), sélectionnée
+  /// immédiatement ; TOUT le raffinage vit dans l'inspector (sliders
+  /// live, drag de la scène). Fini le formulaire qui dupliquait chaque
+  /// paramètre de l'inspector — une seule surface d'édition, une vérité.
   const handleAddZone = async () => {
-    const params = zoneParamsFromForm();
-    if (!params) return;
     try {
-      const createdId = await addZone(params);
-      setZChannelRows([]);
-      setZEffect('none');
-      // Création → inspection immédiate : la boucle de raffinement continue
-      // dans l'inspector (sliders live) sans que l'opérateur ait à chercher
-      // la zone — même boucle que create-zone-here.
+      const createdId = await addZone({
+        shape: 'sphere',
+        a: [0, 0, 0],
+        radius: 2,
+        falloff: 0.5,
+        channels: { Gain: 1 },
+        name: '',
+      });
       if (createdId) setSelectedZoneId(createdId);
     } catch (e) {
       console.error('Failed to add zone:', e);
@@ -393,250 +248,30 @@ export default function SpatialFxPanel() {
 
       {/* ── Zones ── */}
       <Section title="Zones" count={zones.length} onClear={() => clearZones().catch((e) => toast.error(`Spatial FX failed: ${e}`))}>
-        <div className="space-y-1.5 mb-2 rounded transition-colors">
-          {/* Création seule — l'édition d'une zone existante vit dans
-              l'inspector droit (sliders live, aucun submit). */}
-          <div className="flex items-center gap-1.5 px-0.5">
-            <span className="text-gray-500 text-[11px] font-mono">+ New zone</span>
-          </div>
-          <input
-            type="text"
-            value={zName}
-            onChange={(e) => setZName(e.target.value)}
-            placeholder="name (optional)"
-            className={inputCls}
-            title="Proper name of the zone — shown in the list, stable across sessions"
-          />
-          <div className="flex gap-1.5">
-            <select value={zShape} onChange={(e) => setZShape(e.target.value as 'sphere' | 'box')} className={selectCls}>
-              <option value="sphere">Sphere</option>
-              <option value="box">Box</option>
-            </select>
-            <input
-              type="text"
-              value={zFalloff}
-              onChange={(e) => setZFalloff(e.target.value)}
-              placeholder="falloff"
-              className={inputCls}
-              title="Falloff width (soft transition beyond the edge)"
-            />
-          </div>
-          <label className="flex items-center gap-1.5 text-xs text-gray-400 cursor-pointer select-none" title="Live-only intervention (busking): excluded from cue captures, survives recalls — the scene content default keeps it captured">
-            <input
-              type="checkbox"
-              checked={zLiveOnly}
-              onChange={(e) => setZLiveOnly(e.target.checked)}
-              className="accent-stagespace-accent"
-            />
-            live only
-          </label>
-          <div className="flex gap-1.5">
-            <input
-              type="text"
-              value={zA}
-              onChange={(e) => setZA(e.target.value)}
-              placeholder={zShape === 'sphere' ? 'center x,y,z' : 'min x,y,z'}
-              className={`${inputCls} font-mono`}
-            />
-            <button
-              onClick={() => setZonePlaceMode(!zonePlaceMode)}
-              className={`px-2.5 py-1.5 text-xs rounded whitespace-nowrap transition-colors ${
-                zonePlaceMode
-                  ? 'bg-stagespace-accent text-gray-950'
-                  : 'bg-gray-700 hover:bg-gray-600 text-gray-200'
-              }`}
-              title="Place the zone center on the 3D scene — then click the floor"
-            >
-              ⌖ Place
-            </button>
-          </div>
-          {zShape === 'sphere' ? (
-            <input
-              type="text"
-              value={zRadius}
-              onChange={(e) => setZRadius(e.target.value)}
-              placeholder="radius"
-              className={`${inputCls} font-mono`}
-            />
-          ) : (
-            <input
-              type="text"
-              value={zB}
-              onChange={(e) => setZB(e.target.value)}
-              placeholder="max x,y,z"
-              className={`${inputCls} font-mono`}
-            />
-          )}
-          <div className="space-y-1">
-            <label className="text-gray-400 text-xs">Channels affected by the zone</label>
-            <div className="flex gap-1.5">
-              <select value={zcName} onChange={(e) => setZcName(e.target.value as SpatialChannelName)} className={selectCls} title="Spatial channel">
-                {SPATIAL_CHANNELS.map((c) => (
-                  <option key={c} value={c}>{c.toLowerCase()}{sentLabel(c)}</option>
-                ))}
-              </select>
-              <input
-                type="text"
-                value={zcValue}
-                onChange={(e) => setZcValue(e.target.value)}
-                placeholder="value"
-                className={`${inputCls} font-mono`}
-                title="Channel value (e.g. spread=1, gain=-3, yaw=45)"
-              />
-              <button
-                onClick={handleAddChannelRow}
-                disabled={isNaN(parseFloat(zcValue))}
-                className="px-2.5 py-1.5 bg-gray-700 hover:bg-gray-600 text-white text-xs rounded whitespace-nowrap disabled:opacity-40"
-                title="Add this channel to the zone"
-              >
-                +
-              </button>
-            </div>
-            {zChannelRows.length > 0 && (
-              <div className="flex flex-wrap gap-1">
-                {zChannelRows.map(([c, v]) => (
-                  <span key={c} className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-stagespace-accent/10 border border-stagespace-accent/40 rounded text-stagespace-info text-xs font-mono">
-                    {c.toLowerCase()}={v}
-                    <button
-                      onClick={() => setZChannelRows((rows) => rows.filter(([rc]) => rc !== c))}
-                      className="text-stagespace-info hover:text-stagespace-danger"
-                      aria-label={`Remove ${c} channel`}
-                    ><X size={10} /></button>
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-          <input
-            type="text"
-            value={zObjects}
-            onChange={(e) => setZObjects(e.target.value)}
-            placeholder="tracks (optional: 1,3,5 — empty = all)"
-            className={`${inputCls} font-mono`}
-          />
-          {/* Effet positionnel — déplace les objets mergés à travers la
-              zone (blendé par l'influence SDF+falloff). Séparé des canaux :
-              une zone peut déplacer ET envoyer des canaux au renderer. */}
-          <div className="flex gap-1.5">
-            <select
-              value={zEffect}
-              onChange={(e) => setZEffect(e.target.value as typeof zEffect)}
-              className={selectCls}
-              title="Position effect — displaces objects through the zone (blended by falloff)"
-            >
-              <option value="none">no position effect</option>
-              <option value="repel">repel — push objects out</option>
-              <option value="attract">attract — pull toward center</option>
-              <option value="dampen">dampen — damp toward center</option>
-              <option value="vortex">vortex — swirl around center</option>
-              <option value="wind">wind — directional push + drag</option>
-              <option value="rail">rail — channel motion along axis</option>
-              <option value="turbulence">turbulence — seeded buffet</option>
-            </select>
-            {zEffect !== 'none' && (
-              <input
-                type="text"
-                value={zStrength}
-                onChange={(e) => setZStrength(e.target.value)}
-                placeholder="strength"
-                className={`${inputCls} font-mono w-20`}
-                title="Effect strength — displacement magnitude (units/radians)"
-              />
-            )}
-          </div>
-          {(zEffect === 'wind' || zEffect === 'rail') && (
-            <input
-              type="text"
-              value={zDirection}
-              onChange={(e) => setZDirection(e.target.value)}
-              placeholder="direction x,y,z"
-              className={`${inputCls} font-mono`}
-              title={zEffect === 'wind'
-                ? 'Wind direction — constant push along this axis'
-                : 'Rail axis — perpendicular motion is cancelled along this axis'}
-            />
-          )}
-          {zEffect === 'wind' && (
-            <input
-              type="text"
-              value={zDrag}
-              onChange={(e) => setZDrag(e.target.value)}
-              placeholder="drag (0 = static push)"
-              className={`${inputCls} font-mono w-40`}
-              title="Velocity coupling — opposing the wind is braked, following it is carried"
-            />
-          )}
-          {zEffect === 'turbulence' && (
-            <div className="flex gap-1.5">
-              <input
-                type="text"
-                value={zTurbScale}
-                onChange={(e) => setZTurbScale(e.target.value)}
-                placeholder="scale"
-                className={`${inputCls} font-mono w-16`}
-                title="Spatial frequency of the buffet"
-              />
-              <input
-                type="text"
-                value={zTurbSpeed}
-                onChange={(e) => setZTurbSpeed(e.target.value)}
-                placeholder="speed"
-                className={`${inputCls} font-mono w-16`}
-                title="Temporal rate of the gusts (0 = frozen field)"
-              />
-              <input
-                type="text"
-                value={zTurbSeed}
-                onChange={(e) => setZTurbSeed(e.target.value)}
-                placeholder="seed"
-                className={`${inputCls} font-mono w-16`}
-                title="Deterministic seed — same seed = same field"
-              />
-            </div>
-          )}
+          {/* Création en un clic — pattern des moves : la zone naît aux
+              défauts, sélectionnée ; tout le raffinage vit dans
+              l'inspector (sliders live) et le drag de la scène. */}
           <button
             onClick={handleAddZone}
-            disabled={!zoneCenterValid || !zoneChannelsValid}
-            className="w-full py-1.5 text-white text-xs rounded font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed bg-stagespace-accent hover:opacity-90"
+            className="w-full py-1.5 mb-2 bg-gray-800 hover:bg-gray-700 border border-dashed border-gray-600 hover:border-stagespace-accent text-gray-300 hover:text-white text-xs rounded font-medium transition-colors"
+            title="Create a sphere zone (r=2, gain=1) at the origin — selected immediately, refine it live in the inspector. Or right-click the scene floor: Create zone here"
           >
-            Add Zone
+            + New zone
           </button>
-          {zoneHint && (
-            <div className="text-stagespace-warning/90 text-xs font-mono px-0.5">{zoneHint}</div>
-          )}
-          {!zoneHint && zoneChannelsValid && (
-            <div className="text-stagespace-derived text-xs font-mono px-0.5">
-              → {describeChannels(zoneChannels)}
-            </div>
-          )}
-        </div>
-        {zones.length > 0 && (
-          <button
-            onClick={() => setManipulateMode(!manipulateMode)}
-            className={`w-full mb-1.5 py-1.5 text-xs rounded font-medium transition-colors ${
-              manipulateMode
-                ? 'bg-stagespace-accent text-gray-950'
-                : 'bg-gray-800 text-gray-400 hover:text-white border border-gray-700'
-            }`}
-            title="Manipulate on scene — zones are citizens like objects: click to select, drag to move, wheel over one to resize"
-          >
-            {manipulateMode ? '✓ Manipulating on scene — Esc to stop' : '✎ Manipulate on scene'}
-          </button>
-        )}
         {zones.length === 0 ? (
           <EmptyState
             size="sm"
             title="No zones"
-            hint="Add one above to change spatial channels inside a region."
+            hint="Create one above — or right-click the scene floor: Create zone here."
           />
         ) : (
           <div className="space-y-1">
             {zones.map((zone) => (
               <div
                 key={zone.id}
-                onClick={() => setSelectedZoneId(selectedZoneId === zone.id ? null : zone.id)}
+                onClick={() => (editingZoneId === zone.id ? setEditingZoneId(null) : setSelectedZoneId(zone.id))}
                 className={`p-2 rounded border transition-colors cursor-pointer ${
-                  selectedZoneId === zone.id
+                  editingZoneId === zone.id
                     ? 'bg-stagespace-modulation/15 border-stagespace-modulation/60'
                     : 'bg-gray-800/50 border-gray-700/50 hover:border-gray-600'
                 }`}
@@ -654,12 +289,6 @@ export default function SpatialFxPanel() {
                       {!zone.enabled && ' · disabled'}
                     </div>
                   </div>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); setZonePlaceTarget(zone.id); setZonePlaceMode(true); }}
-                    className={removeBtnCls}
-                    title="Re-place this zone's center on the scene — then click the floor"
-                    aria-label={`Re-place zone ${zone.name || zone.id}`}
-                  >⌖</button>
                   <button onClick={(e) => { e.stopPropagation(); setConfirmRemove({ label: zone.name ? `zone « ${zone.name} »` : 'this zone', action: () => {
                     removeZone(zone.id).catch((err) => toast.error(`Spatial FX failed: ${err}`));
                   } }); }} className={removeBtnCls} aria-label="Remove zone"><X size={11} /></button>

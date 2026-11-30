@@ -27,15 +27,15 @@ function zoneCenterOf(z: { shape: { shape: string; center?: number[]; min?: numb
 }
 
 export const ZoneInspectBar: React.FC<ZoneInspectBarProps> = ({ positions }) => {
-  const selectedZoneId = useGraphStore((s) => s.selectedZoneId);
-  const setSelectedZoneId = useGraphStore((s) => s.setSelectedZoneId);
+  const editingZoneId = useGraphStore((s) => s.editingZoneId);
+  const setEditingZoneId = useGraphStore((s) => s.setEditingZoneId);
   const zones = useGraphStore((s) => s.zones);
   const manualPositions = useGraphStore((s) => s.manualPositions);
   const trackPositions = useGraphStore((s) => s.trackPositions);
   const manualOscIds = useGraphStore((s) => s.manualOscIds);
   const holProject = useGraphStore((s) => s.holProject);
 
-  const zone = zones.find((z) => z.id === selectedZoneId);
+  const zone = zones.find((z) => z.id === editingZoneId);
   if (!zone) return null;
 
   // Emprise live — objets actuellement sous influence de la zone. La
@@ -114,7 +114,7 @@ export const ZoneInspectBar: React.FC<ZoneInspectBarProps> = ({ positions }) => 
         {zone.enabled ? 'disable' : 'enable'}
       </button>
       <button
-        onClick={() => setSelectedZoneId(null)}
+        onClick={() => setEditingZoneId(null)}
         className="px-1 text-gray-500 hover:text-white"
         title="Désélectionner"
       >

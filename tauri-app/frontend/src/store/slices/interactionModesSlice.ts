@@ -31,18 +31,6 @@ export interface InteractionModesSlice {
   setManipulateMode: (v: boolean) => void;
   assignMode: boolean;
   setAssignMode: (v: boolean) => void;
-  /// Place-on-scene : le panel FX arme le mode, le clic au sol enregistre
-  /// le point (coords backend Z-up) dans `pendingZonePoint` que le panel
-  /// consomme — le centre de la zone se place à la souris, pas au clavier.
-  zonePlaceMode: boolean;
-  setZonePlaceMode: (v: boolean) => void;
-  pendingZonePoint: [number, number, number] | null;
-  setPendingZonePoint: (p: [number, number, number] | null) => void;
-  /// Cible du place-on-scene : null = le formulaire de nouvelle zone
-  /// (remplit le champ centre), index = re-place la zone existante i via
-  /// updateZone (édition en place — ordre préservé).
-  zonePlaceTarget: string | null;
-  setZonePlaceTarget: (id: string | null) => void;
   /// Entité détectée sous le pointeur — feedback pré-sélection : ce qui
   /// est survolé est ce qu'un clic sélectionnerait (même résolution :
   /// objet d'abord, zone sinon). Éphémère, non persisté, écrit par le
@@ -50,7 +38,7 @@ export interface InteractionModesSlice {
   /// objets) et ZoneVisualization (opacité).
   hoveredEntity: { kind: 'object'; index: number } | { kind: 'zone'; id: string } | null;
   setHoveredEntity: (h: { kind: 'object'; index: number } | { kind: 'zone'; id: string } | null) => void;
-  /// Annule draw/manipulate/assign/zone-place. Retourne true si un mode
+  /// Annule draw/manipulate/assign. Retourne true si un mode
   /// était actif (Esc consommé — ne doit PAS déclencher le panic).
   cancelInteractionModes: () => boolean;
   /// Préférences visualiseurs (persistées localStorage) —
@@ -121,23 +109,16 @@ export const createInteractionModesSlice: StateCreator<Store, [], [], Interactio
   // l'autre reste "actif" (banner) mais mort. zoneEdit l'avait, pas les
   // autres (bug : zoneEdit + manipulate coexistaient).
   setManipulateMode: (v) =>
-    set(v ? { manipulateMode: true, drawMode: false, assignMode: false, zonePlaceMode: false, ...CLEAR_SPLINE_DRAFT } : { manipulateMode: false, manipSelection: new Set() }),
+    set(v ? { manipulateMode: true, drawMode: false, assignMode: false, ...CLEAR_SPLINE_DRAFT } : { manipulateMode: false, manipSelection: new Set() }),
   assignMode: false,
   setAssignMode: (v) =>
-    set(v ? { assignMode: true, drawMode: false, manipulateMode: false, zonePlaceMode: false, ...CLEAR_SPLINE_DRAFT } : { assignMode: false }),
-  zonePlaceMode: false,
-  setZonePlaceMode: (v) =>
-    set(v ? { zonePlaceMode: true, drawMode: false, manipulateMode: false, assignMode: false, ...CLEAR_SPLINE_DRAFT } : { zonePlaceMode: false }),
-  pendingZonePoint: null,
-  setPendingZonePoint: (p) => set({ pendingZonePoint: p }),
-  zonePlaceTarget: null,
-  setZonePlaceTarget: (id) => set({ zonePlaceTarget: id }),
+    set(v ? { assignMode: true, drawMode: false, manipulateMode: false, ...CLEAR_SPLINE_DRAFT } : { assignMode: false }),
   hoveredEntity: null,
   setHoveredEntity: (h) => set({ hoveredEntity: h }),
   cancelInteractionModes: () => {
-    const { drawMode, manipulateMode, assignMode, zonePlaceMode } = get();
-    if (!drawMode && !manipulateMode && !assignMode && !zonePlaceMode) return false;
-    set({ drawMode: false, manipulateMode: false, assignMode: false, zonePlaceMode: false, manipSelection: new Set(), ...CLEAR_SPLINE_DRAFT });
+    const { drawMode, manipulateMode, assignMode } = get();
+    if (!drawMode && !manipulateMode && !assignMode) return false;
+    set({ drawMode: false, manipulateMode: false, assignMode: false, manipSelection: new Set(), ...CLEAR_SPLINE_DRAFT });
     return true;
   },
   viewerDimUnfocused: viewerPrefs.dim ?? true,

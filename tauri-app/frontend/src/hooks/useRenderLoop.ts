@@ -562,12 +562,13 @@ export function useRenderLoop({
         objs.forEach((mesh) => { hideMeshAndLabels(mesh); });
         if (showObjects) {
           // Couverture de la zone en focus — au repos rien ne joue, mais
-          // régler une zone exige de VOIR ce qu'elle couvre : la zone
-          // sélectionnée (ou survolée) révèle les objets sous son emprise,
+          // régler une zone exige de VOIR ce qu'elle couvre : la zone en
+          // édition (sticky — survit au clic à vide, c'est la boucle de
+          // réglage) ou survolée révèle les objets sous son emprise,
           // teinte proportionnelle à l'influence + piercing des fantômes —
-          // même grammaire que le hover. Sélection d'abord, survol sinon.
+          // même grammaire que le hover. Édition d'abord, survol sinon.
           const coverZoneId =
-            storeState.selectedZoneId ??
+            storeState.editingZoneId ??
             (storeState.hoveredEntity?.kind === 'zone' ? storeState.hoveredEntity.id : null);
           const coverZone = coverZoneId
             ? (storeState.zones ?? []).find((z) => z.id === coverZoneId && z.enabled)

@@ -7,7 +7,6 @@ import * as THREE from 'three';
 /// les overlays plein-écran des modes interactifs + le canvas draw.
 export interface SceneInteractionLayersProps {
   drawMode: boolean;
-  zonePlaceMode: boolean;
   assignMode: boolean;
   manipulateMode: boolean;
   draggingHandle: boolean;
@@ -21,7 +20,6 @@ export interface SceneInteractionLayersProps {
   handleDrawDoubleClick: (e: React.MouseEvent) => void;
   handleZoomWheel: (e: React.WheelEvent) => void;
   raycastAt: (e: { clientX: number; clientY: number }) => THREE.Raycaster | null;
-  handleZonePlaceDown: (e: React.PointerEvent) => void;
   handleAssignDown: (e: React.PointerEvent) => void;
   handleManipulateDown: (e: React.PointerEvent) => void;
   handleManipulateMove: (e: React.PointerEvent) => void;
@@ -59,14 +57,6 @@ export const SceneInteractionLayers: React.FC<SceneInteractionLayersProps> = (p)
       className="absolute z-overlay pointer-events-none border border-stagespace-target/80 bg-stagespace-target/10"
       style={{ display: 'none' }}
     />
-    {p.zonePlaceMode && (
-      <div
-        className="absolute inset-0 z-overlay"
-        style={{ cursor: 'crosshair' }}
-        onPointerDown={p.handleZonePlaceDown}
-        onWheel={p.handleZoomWheel}
-      />
-    )}
     {p.assignMode && (
       <div
         className="absolute inset-0 z-overlay"

@@ -132,18 +132,49 @@ function buildEffect(kind: 'none' | EffectKind, prev: ZoneEffect | null): ZoneEf
 /// identique au GlobalTransformSurface / macros. Les gestes viewer (drag
 /// centre, molette radius) écrivent par le même chemin `updateZone` → les
 /// sliders suivent la scène bidirectionnellement, gratuitement.
+
+/// Conversion de shape centrée — sphere→box inscrit le cube au rayon,
+/// box→sphere couvre la boîte (plus grand demi-extent) : l'emprise ne
+/// rétrécit jamais au switch, le centre ne bouge pas.
+function convertShape(shape: Zone['shape'], target: 'sphere' | 'box'): Zone['shape'] {
+  if (shape.shape === target) return shape;
+  if (target === 'box' && shape.shape === 'sphere') {
+    const c = shape.center;
+    const r = shape.radius;
+    return {
+      shape: 'box',
+      min: [c[0] - r, c[1] - r, c[2] - r],
+      max: [c[0] + r, c[1] + r, c[2] + r],
+    };
+  }
+  if (target === 'sphere' && shape.shape === 'box') {
+    const center: [number, number, number] = [
+      (shape.min[0] + shape.max[0]) / 2,
+      (shape.min[1] + shape.max[1]) / 2,
+      (shape.min[2] + shape.max[2]) / 2,
+    ];
+    const radius = Math.max(
+      (shape.max[0] - shape.min[0]) / 2,
+      (shape.max[1] - shape.min[1]) / 2,
+      (shape.max[2] - shape.min[2]) / 2,
+    );
+    return { shape: 'sphere', center, radius };
+  }
+  return shape;
+}
+
 export default function ZoneInspector({ zoneId }: { zoneId: string }) {
   const zone = useGraphStore((s) => s.zones.find((z) => z.id === zoneId) ?? null);
   const updateZone = useGraphStore((s) => s.updateZone);
   const patchZoneLocal = useGraphStore((s) => s.patchZoneLocal);
-  const setSelectedZoneId = useGraphStore((s) => s.setSelectedZoneId);
+  const setEditingZoneId = useGraphStore((s) => s.setEditingZoneId);
   const manualOscIds = useGraphStore((s) => s.manualOscIds);
 
   // Zone supprimée par ailleurs (clear all, autre client) → sortir du mode
   // inspection plutôt qu'éditer un fantôme.
   React.useEffect(() => {
-    if (zone === null) setSelectedZoneId(null);
-  }, [zone, setSelectedZoneId]);
+    if (zone === null) setEditingZoneId(null);
+  }, [zone, setEditingZoneId]);
 
   const debounce = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = React.useRef<Zone | null>(null);
@@ -204,9 +235,9 @@ export default function ZoneInspector({ zoneId }: { zoneId: string }) {
             {zone.enabled ? 'on' : 'off'}
           </button>
           <button
-            onClick={() => setSelectedZoneId(null)}
+            onClick={() => setEditingZoneId(null)}
             className="text-gray-500 hover:text-white"
-            title="Close zone inspector (deselect)"
+            title="Close zone inspector — end editing (the move editing context resurfaces)"
             aria-label="Close zone inspector"
           >
             <X size={13} />
@@ -237,6 +268,17 @@ export default function ZoneInspector({ zoneId }: { zoneId: string }) {
       <div className="flex-1 overflow-y-auto">
         {/* ── Geometry ── */}
         <Section title="Geometry">
+          <select
+            value={shape.shape}
+            onChange={(e) =>
+              write((z) => ({ ...z, shape: convertShape(z.shape, e.target.value as 'sphere' | 'box') }))
+            }
+            className={selectCls}
+            title="Zone shape — conversion keeps the center and extent"
+          >
+            <option value="sphere">sphere</option>
+            <option value="box">box</option>
+          </select>
           {shape.shape === 'sphere' ? (
             <>
               <div className="space-y-1">
