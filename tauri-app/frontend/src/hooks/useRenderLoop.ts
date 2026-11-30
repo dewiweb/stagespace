@@ -380,6 +380,13 @@ export function useRenderLoop({
           if (unfocused && !dimUnfocused) return;
           const p = posMap.get(objIdx);
           if (p) {
+            // Toggle idle unifié — le merge émet des positions pour TOUTES
+            // les tracks : la présence d'une position ne suffit plus à
+            // rendre visible. Hors move live/preview, une track n'apparaît
+            // que si l'opérateur a demandé les idle (touche I) — même règle
+            // au repos et en playback, comme pour les zones (Z).
+            const inPlay = liveTracks.has(objIdx) || previewTracks.has(objIdx);
+            if (!inPlay && !showIdle) return;
             const [tx, ty, tz] = toThree(p.x, p.y, p.z);
             mesh.position.set(tx, ty, tz);
             showMeshAndLabels(mesh);
@@ -430,6 +437,21 @@ export function useRenderLoop({
             } else {
               // Track en mouvement normal : emissive léger de la même teinte
               mat.emissive.copy(mat.color).multiplyScalar(0.15);
+            }
+
+            // Fantôme « hors-jeu » — le merge émet désormais des positions
+            // pour TOUTES les tracks (champ complet, idle comprises au repos) :
+            // la distinction idle/actif ne peut plus venir de la présence
+            // d'une position mais de l'appartenance à un move live. Sans ça
+            // toute la scène est opaque et rien ne distingue ce qui joue.
+            // Sélection/hover percent l'estompage (signal « cliquable ») ;
+            // le drag garde son propre chemin opaque plus haut.
+            if (!liveTracks.has(objIdx) && !isPreviewTrack && !storeState.assignMode) {
+              mat.opacity = isSelected || isHovered ? 0.55 : 0.15;
+              mat.transparent = true;
+              if (!isSelected && !isHovered) {
+                mat.emissive.set(VIZ.obj.off);
+              }
             }
 
             // Assign : membre du slot édité = emissive vert (feedback du
