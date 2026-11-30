@@ -22,30 +22,37 @@ après manipulation éditeur : `list_graph_effects` retourne vide alors
 que le panneau affichait toujours 2 (cache store périmé jusqu'au
 rechargement de page).
 
-## 2. Les bugs constatés, par gravité
+## 2. Correction du 30 nov. (session 2) — les faux positifs éliminés
 
-| # | Bug | Conséquence |
+**L'investigation initiale était contaminée** : le chargement du show
+avait silencieusement échoué parce qu'un move était en play (le load
+OSC est rejeté pendant la lecture — sécurité live). L'éditeur montrait
+donc la chaîne par défaut à 9 nodes régénérés, et non le graphe du
+fichier. Re-tests avec un état propre :
+
+| Hypothèse initiale | Verdict après re-test |
+|---|---|
+| C1 — perte de données silencieuse au push | **FAUX POSITIF** — les nodes Zone/Velocity survivent au load, apparaissent dans l'éditeur (11/11, ids d'origine du fichier), sont extraits au push et survivent au reload de page |
+| C3 — nodes invisibles/non-éditables | **FAUX POSITIF** — visibles et éditables dans l'onglet Global FX |
+| C2 — cache panneau périmé | réel mais mineur (le backend n'avait changé que par manipulation artificielle) |
+| C4 — namespace 0-based | **confirmé** — les params texte de ces nodes parlent obj_index |
+| C5 — onglet signal introuvable | à clarifier (moins critique) |
+
+## 3. Les vrais problèmes, établis par re-test
+
+| # | Problème | Preuve |
 |---|---|---|
-| C1 | **Perte de données silencieuse** — les nodes Zone/Velocity du fichier (11 nodes) n'apparaissent pas dans le canvas Global FX de l'éditeur (9 nodes rendus, vérifié DOM après fit-view) — un push depuis l'éditeur les détruit sans warning | destruction d'effets du show sans que l'utilisateur le sache |
-| C2 | **Cache graph-effects périmé** — le panneau affiche les effets du dernier refresh, pas l'état backend réel | opérateur croit des effets actifs qui n'existent plus (famille des rows fantômes corrigées dans le lot readback) |
-| C3 | **Nodes invisibles** — où qu'ils soient filtrés (au load ou au rendu), l'utilisateur ne peut pas les éditer dans le canvas — leur seule interface est le read-only du panneau | chemin d'édition cassé = feature zombie |
-| C4 | **Namespace 0-based** — les params texte de ces nodes parlent obj_index | même inconsistance que celle corrigée au panneau |
-| C5 | **Onglet « signal » introuvable** — NodeEditor prévoit 3 tabs (sub/global/signal) mais seuls 2 sont visibles dans l'UI actuelle ; le basculement `setActiveTab('signal')` est programmatique (ligne 154) — à clarifier | confusion sur où vit quoi |
+| C6 | **Load OSC pendant la lecture : rejet silencieux** — `/stagespace/show/load` avec un move en play ne charge rien, et aucune remontée visible dans l'UI (un nack part peut-être vers le contrôleur OSC, mais l'opérateur à l'écran ne voit rien). A produit une heure d'investigation sur des faux indices | reproductible — deux loads en échec cette session sans aucun signal UI |
+| C7 | **`clear_zones`/`clear_channel_modulations` sont correctement scopés** — ne touchent PAS les effets graphe (vérifié empiriquement : zones:1 mod:1 avant et après). La séparation de couches existe déjà côté backend — base saine pour F2 | test direct |
+| C8 | **L'extraction fonctionne sur le format du fichier** — push du graphe brut : zone r=2.5 spread + modulation Speed→Spread ×0.12 retrouvées à l'identique | test direct |
 
-## 3. Ce qui reste à établir (investigation, avant de trancher)
+## 3b. Ce qui reste ouvert
 
-1. Où exactement les nodes sont filtrés au load — `stripFrames` ne
-   concerne que les frames UI; chercher le filtrage Zone/Velocity dans
-   le chemin load show → store éditeur (useGraphStore loadShow?)
-2. Le premier push après load envoie-t-il le graphe brut du fichier
-   (avec nodes) ou la version store (sans) — détermine si les effets
-   survivent au simple chargement
-3. Le rôle exact du graphe « signal » vs « global » — les deux extraient-ils
-   des effets ? (update_signal_graph existe aussi)
-4. Test de non-régression à écrire : push graphe depuis l'éditeur ne
-   doit jamais détruire silencieusement des effets — soit les nodes
-   sont éditables dans le canvas, soit le push les réinjecte, soit
-   le chemin est déprécié et migré explicitement
+1. Le rôle exact du graphe « signal » vs « global » — C5
+2. La fraîcheur du cache graph-effects du panneau (C2) — devrait
+   refresh sur push/ événements backend
+3. C6 devrait produire un toast explicite — le rejet est une
+   sécurité correcte, c'est le silence qui est le bug
 
 ## 4. Options rappelées (à trancher avec l'owner)
 
