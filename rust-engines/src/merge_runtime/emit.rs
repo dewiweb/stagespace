@@ -43,6 +43,59 @@ pub(super) fn emit_osc_frame(
             .unwrap_or_else(|e| e.into_inner())
     )
     .clone();
+
+    // Readback opérateur — calculé pour CHAQUE frame, armée ou non :
+    // c'est de la visualisation (ce qui partirait si armé), pas de la
+    // confidence d'émission comme last_out. Sans ça le panneau FX est
+    // aveugle en dry-run — précisément le contexte rehearsal où on
+    // sculpte les effets. Les rows des objets absents de `transformed`
+    // sont retirées : une row figée indistinguable du live induisait
+    // l'opérateur en erreur (objet plus émis = plus de vérité à montrer).
+    let mut eff_map: HashMap<usize, Option<SpatialChannels>> = HashMap::new();
+    {
+        let mut ec = last_effective_channels
+            .write()
+            .unwrap_or_else(|e| e.into_inner());
+        let mut seen = std::collections::HashSet::new();
+        for (obj_idx, pos) in transformed {
+            if osc_ids.get(*obj_idx).is_none() {
+                continue;
+            }
+            seen.insert(*obj_idx);
+            let effective: Option<SpatialChannels> = if let Some(over) = eff_channels_override {
+                over.get(obj_idx).copied()
+            } else {
+                let has_zones = crate::zones::any_zone_applies(zones, *obj_idx, pos);
+                match (
+                    object_channels.get(obj_idx),
+                    modulated_channels.get(obj_idx),
+                    has_zones,
+                ) {
+                    (None, None, false) => None,
+                    (s, m, _) => {
+                        let mut eff = s.copied().unwrap_or_default();
+                        if let Some(mc) = m {
+                            eff.overlay(mc);
+                        }
+                        crate::zones::apply_zones(zones, *obj_idx, pos, &mut eff);
+                        Some(eff)
+                    }
+                }
+            };
+            match &effective {
+                Some(e) => {
+                    ec.insert(*obj_idx, *e);
+                }
+                None => {
+                    ec.remove(obj_idx);
+                }
+            }
+            eff_map.insert(*obj_idx, effective);
+        }
+        // Réconciliation — les rows hors frame courante sont obsolètes.
+        ec.retain(|k, _| seen.contains(k));
+    }
+
     // Master arm : disarmé = silence total, le merge continue
     // (preview alive) mais aucun paquet ne part — ni les sends
     // normaux ni la sonde du circuit-breaker.
@@ -107,46 +160,10 @@ pub(super) fn emit_osc_frame(
             }
             for (obj_idx, pos) in transformed {
                 if let Some(&osc_id) = osc_ids.get(*obj_idx) {
-                    // Canaux effectifs = statiques + modulés (modulation
-                    // prioritaire sur les canaux qu'elle cible) + zones
-                    // (blend par influence, prioritaires sur le reste)
+                    // Canaux effectifs — calculés dans la pass readback
+                    // en tête de frame (même résultat, une seule fois).
                     let effective: Option<SpatialChannels> =
-                        if let Some(over) = &eff_channels_override {
-                            over.get(obj_idx).copied()
-                        } else {
-                            let has_zones = crate::zones::any_zone_applies(zones, *obj_idx, pos);
-                            match (
-                                object_channels.get(obj_idx),
-                                modulated_channels.get(obj_idx),
-                                has_zones,
-                            ) {
-                                (None, None, false) => None,
-                                (s, m, _) => {
-                                    let mut eff = s.copied().unwrap_or_default();
-                                    if let Some(mc) = m {
-                                        eff.overlay(mc);
-                                    }
-                                    crate::zones::apply_zones(zones, *obj_idx, pos, &mut eff);
-                                    Some(eff)
-                                }
-                            }
-                        };
-                    // Readback opérateur — les canaux FX calculés
-                    // (statiques ⊕ modulés ⊕ zones) rendent l'effet
-                    // visible sans écouter le rendu.
-                    {
-                        let mut ec = last_effective_channels
-                            .write()
-                            .unwrap_or_else(|e| e.into_inner());
-                        match &effective {
-                            Some(e) => {
-                                ec.insert(*obj_idx, *e);
-                            }
-                            None => {
-                                ec.remove(obj_idx);
-                            }
-                        }
-                    }
+                        eff_map.get(obj_idx).copied().flatten();
                     let report = {
                         // Auto-venue + réalité-distance : seul
                         // le payload OSC est transformé —

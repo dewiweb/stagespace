@@ -8,6 +8,7 @@ import { ConfirmModal } from '../ui/ConfirmModal';
 import {
   SPATIAL_CHANNELS,
   describeChannels,
+  describeLiveChannels,
   describeZoneShape,
   objIndexLabel,
   objIndicesLabel,
@@ -784,7 +785,7 @@ export default function SpatialFxPanel() {
             <div className="space-y-0.5 max-h-28 overflow-y-auto">
               {liveEntries.map(([obj, ch]) => (
                 <div key={obj} className="text-[10px] font-mono text-stagespace-derived truncate">
-                  trk {objIndexLabel(parseInt(obj, 10), manualOscIds)} · {describeChannels(ch)}
+                  trk {objIndexLabel(parseInt(obj, 10), manualOscIds)} · {describeLiveChannels(ch)}
                 </div>
               ))}
             </div>

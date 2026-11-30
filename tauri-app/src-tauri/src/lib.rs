@@ -484,6 +484,23 @@ pub fn setup_backend_runtime<R: tauri::Runtime>(
         eprintln!("[INFO] Backend supervisor started");
     }
 
+    // Démarrer le merge thread dès le setup — sans ça il ne tournait
+    // qu'à partir du premier move joué : les positions manuelles
+    // (reprise opérateur, drag 3D) n'émettaient rien avant le premier
+    // play de la session, et le readback FX des canaux effectifs
+    // restait vide. Une frame idle sans move coûte quelques µs ;
+    // start() est idempotent (no-op si déjà démarré par un spawn).
+    {
+        let state: tauri::State<'_, AppState> = app.state();
+        let mut merge_rt = lock_or_recover(&state.merge_runtime);
+        if let Err(e) = merge_rt.start() {
+            // Non fatal : le spawn de move retentera, le superviseur
+            // surveille — mais un show qui commence par du busking
+            // manuel serait silencieux, donc on le dit fort.
+            eprintln!("[WARN] merge thread initial start failed: {e}");
+        }
+    }
+
     Ok(())
 }
 

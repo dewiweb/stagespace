@@ -145,6 +145,24 @@ export function describeChannels(channels: SpatialChannels): string {
     .join(' ');
 }
 
+/// Valeur live lisible — le readback montre des mesures calculées (bruit
+/// cinématique dénormalisé, équilibres asymptotiques de zones) : sous
+/// 0.005 c'est du silence perceptuel → 0 ; sinon 2 décimales sans zéros
+/// de remplissage. `describeChannels` reste verbatim pour l'intent
+/// (valeurs saisies par l'opérateur dans les rows zones/canaux).
+export function formatLiveValue(v: number): string {
+  if (Math.abs(v) < 0.005) return '0';
+  return String(Math.round(v * 100) / 100);
+}
+
+/// Variante live de describeChannels — valeurs formatées par formatLiveValue.
+export function describeLiveChannels(channels: SpatialChannels): string {
+  return Object.entries(channels)
+    .filter(([, v]) => v !== null && v !== undefined)
+    .map(([k, v]) => `${k}=${formatLiveValue(v as number)}`)
+    .join(' ');
+}
+
 /// Zone existante → ZoneParams pour update_zone. Le point `center` devient
 /// le nouveau centre : sphère → center direct ; box → min/max translatés
 /// autour du point, taille préservée. Canaux/falloff/objects inchangés.

@@ -1678,3 +1678,120 @@ fn test_set_track_depth_pads_with_default() {
     assert_eq!(rt.track_depths(), vec![0.9, 1.0, 0.4]);
     rt.stop();
 }
+
+// ═══ Mystère readback FX : le canal statique doit apparaître dans les
+// canaux effectifs — état normal, pendant et après une transition.
+// Reproduit le scénario observé en bridge : pas de move actif, position
+// manuelle seule, canal statique posé — le gain doit survivre.
+#[test]
+fn test_static_channel_in_effective_channels_normal_and_transition() {
+    let sender = OscSender::new(OscProfile::GenericCartesian, "127.0.0.1".to_string(), 7000);
+    let mut rt = MergeRuntime::new("127.0.0.1".to_string(), 7000, sender, 60.0).unwrap();
+    let captured = Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
+    rt.set_sink(Box::new(CaptureSink(captured.clone())));
+    rt.set_osc_ids(vec![1, 2]);
+    rt.swap_signal_fn(crate::signal_compiler::empty_signal_fn());
+    rt.start().unwrap();
+
+    // Scénario du mystère : statique seul + position manuelle, aucun move.
+    rt.set_object_channel(1, crate::osc_sender::SpatialChannel::Gain, -3.0);
+    rt.set_manual_position(1, [10.0, 10.0, 5.0]);
+    std::thread::sleep(std::time::Duration::from_millis(300));
+
+    let eff = rt.effective_channels();
+    let gain_normal = eff.get(&1).and_then(|c| c.gain);
+    assert_eq!(
+        gain_normal,
+        Some(-3.0),
+        "état normal : le gain statique doit être dans les canaux effectifs — got {:?}",
+        eff.get(&1)
+    );
+
+    // Pendant une transition : le statique du layer Live doit rester visible.
+    rt.begin_transition(0.5);
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    let eff_mid = rt.effective_channels();
+    let gain_mid = eff_mid.get(&1).and_then(|c| c.gain);
+    assert_eq!(
+        gain_mid,
+        Some(-3.0),
+        "pendant transition : le gain statique doit survivre — got {:?}",
+        eff_mid.get(&1)
+    );
+
+    // Après la fin de la transition : retour à Live, statique intact.
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    let eff_post = rt.effective_channels();
+    let gain_post = eff_post.get(&1).and_then(|c| c.gain);
+    assert_eq!(
+        gain_post,
+        Some(-3.0),
+        "après transition : le gain statique doit être intact — got {:?}",
+        eff_post.get(&1)
+    );
+
+    rt.stop();
+}
+
+// ═══ Lot readback FX : rows fantômes + readback désarmé.
+// Un objet qui cesse d'émettre doit voir sa row disparaître — une row
+// figée indistinguable du live induisait l'opérateur en erreur.
+#[test]
+fn test_effective_channels_stale_rows_expire() {
+    let sender = OscSender::new(OscProfile::GenericCartesian, "127.0.0.1".to_string(), 7000);
+    let mut rt = MergeRuntime::new("127.0.0.1".to_string(), 7000, sender, 60.0).unwrap();
+    let captured = Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
+    rt.set_sink(Box::new(CaptureSink(captured.clone())));
+    rt.set_osc_ids(vec![1, 2]);
+    rt.swap_signal_fn(crate::signal_compiler::empty_signal_fn());
+    rt.start().unwrap();
+
+    rt.set_object_channel(1, crate::osc_sender::SpatialChannel::Gain, -3.0);
+    rt.set_manual_position(1, [10.0, 10.0, 5.0]);
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    assert!(
+        rt.effective_channels().contains_key(&1),
+        "l'objet émis doit avoir une row"
+    );
+
+    // L'objet cesse d'émettre — sa row doit expirer, pas rester figée.
+    rt.clear_manual_position(1);
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    assert!(
+        !rt.effective_channels().contains_key(&1),
+        "row fantôme : l'objet qui n'émet plus ne doit plus apparaître — got {:?}",
+        rt.effective_channels()
+    );
+    rt.stop();
+}
+
+// Le readback est de la visualisation, pas de la confidence d'émission :
+// il doit être calculé même désarmé (dry-run = contexte rehearsal où
+// l'opérateur sculpte ses FX).
+#[test]
+fn test_effective_channels_computed_when_disarmed() {
+    let sender = OscSender::new(OscProfile::GenericCartesian, "127.0.0.1".to_string(), 7000);
+    let mut rt = MergeRuntime::new("127.0.0.1".to_string(), 7000, sender, 60.0).unwrap();
+    let captured = Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
+    rt.set_sink(Box::new(CaptureSink(captured.clone())));
+    rt.set_osc_ids(vec![1, 2]);
+    rt.swap_signal_fn(crate::signal_compiler::empty_signal_fn());
+    rt.start().unwrap();
+
+    rt.set_osc_armed(false);
+    rt.set_object_channel(0, crate::osc_sender::SpatialChannel::Gain, -6.0);
+    rt.set_manual_position(0, [1.0, 2.0, 3.0]);
+    std::thread::sleep(std::time::Duration::from_millis(200));
+
+    // Silence total côté sink — mais readback vivant.
+    assert!(
+        captured.lock().unwrap().is_empty(),
+        "désarmé = aucun paquet ne part"
+    );
+    assert_eq!(
+        rt.effective_channels().get(&0).and_then(|c| c.gain),
+        Some(-6.0),
+        "le readback doit vivre même désarmé"
+    );
+    rt.stop();
+}

@@ -91,3 +91,24 @@ describe('objIndicesLabel round-trip', () => {
     expect(r.invalid).toBe(false);
   });
 });
+
+describe('formatLiveValue / describeLiveChannels', () => {
+  it('collapses denormal kinematic noise to 0', async () => {
+    const { formatLiveValue } = await import('../slices/spatialFxSlice');
+    expect(formatLiveValue(6.242505024443439e-7)).toBe('0');
+    expect(formatLiveValue(5.2e-291)).toBe('0');
+    expect(formatLiveValue(-0.0001)).toBe('0');
+  });
+
+  it('rounds live values to 2 decimals without padding zeros', async () => {
+    const { formatLiveValue } = await import('../slices/spatialFxSlice');
+    expect(formatLiveValue(-3)).toBe('-3');
+    expect(formatLiveValue(0.456789)).toBe('0.46');
+    expect(formatLiveValue(0.5)).toBe('0.5');
+  });
+
+  it('describeLiveChannels formats rows readably', async () => {
+    const { describeLiveChannels } = await import('../slices/spatialFxSlice');
+    expect(describeLiveChannels({ gain: -3, spread: 4.2e-111 })).toBe('gain=-3 spread=0');
+  });
+});

@@ -242,7 +242,13 @@ and for anything that moves objects.
   in *Graph effects* at the bottom.
 - **Object channels** — static per-object pins (D.6).
 - **Readback** — live effective channels per object: the real combined
-  result of the three layers, without listening.
+  result of the three layers, without listening. This is pure
+  visualisation — it updates even in dry-run (disarmed), which is exactly
+  the rehearsal context where you sculpt effects. A row exists only while
+  the object actually emits positions: when the object stops emitting
+  (move finished, manual position cleared), its row disappears rather
+  than freezing into a misleading ghost. Values are rounded for
+  readability — sub-milli movement noise is displayed as `0`.
 
 ## D.9 A worked example
 

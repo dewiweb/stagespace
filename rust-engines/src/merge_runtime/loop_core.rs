@@ -441,6 +441,23 @@ impl MergeRuntime {
                     .unwrap_or_else(|e| e.into_inner())
                     .is_empty();
                 if move_positions.is_empty() && preview_positions.is_empty() && manual_empty {
+                    // Rien n'émet cette frame — aucune row FX n'est vraie :
+                    // purge du readback (les rows figées indistinguable du
+                    // live induisaient l'opérateur en erreur). Write lock
+                    // seulement à la transition actif→idle — en idle
+                    // permanent la map reste vide et le read suffit.
+                    {
+                        let non_empty = !last_effective_channels_arc
+                            .read()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .is_empty();
+                        if non_empty {
+                            last_effective_channels_arc
+                                .write()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .clear();
+                        }
+                    }
                     frame_count += 1;
                     let target_time = frame_count as u128 * frame_duration.as_nanos();
                     let current_time = start.elapsed().as_nanos();
