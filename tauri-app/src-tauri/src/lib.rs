@@ -490,9 +490,31 @@ pub fn setup_backend_runtime<R: tauri::Runtime>(
     // play de la session, et le readback FX des canaux effectifs
     // restait vide. Une frame idle sans move coûte quelques µs ;
     // start() est idempotent (no-op si déjà démarré par un spawn).
+    //
+    // Le callback positions → event 'global-positions' (preview 3D)
+    // s'installe AUSSI ici : il était historiquement posé au premier
+    // spawn sous garde `!is_running()` — devenue toujours fausse depuis
+    // que le merge démarre au setup, ce qui tuait le rendu 3D.
     {
         let state: tauri::State<'_, AppState> = app.state();
         let mut merge_rt = lock_or_recover(&state.merge_runtime);
+        if let Some(sink) = lock_or_recover(&state.event_sink).as_ref().cloned() {
+            merge_rt.set_position_callback(Box::new(
+                move |t: f64, positions: Vec<(usize, nalgebra::Vector3<f64>)>| {
+                    let positions_data: Vec<(usize, [f64; 3])> = positions
+                        .into_iter()
+                        .map(|(idx, pos)| (idx, [pos.x, pos.y, pos.z]))
+                        .collect();
+                    sink(
+                        "global-positions",
+                        serde_json::json!({
+                            "time": t,
+                            "positions": positions_data,
+                        }),
+                    );
+                },
+            ));
+        }
         if let Err(e) = merge_rt.start() {
             // Non fatal : le spawn de move retentera, le superviseur
             // surveille — mais un show qui commence par du busking

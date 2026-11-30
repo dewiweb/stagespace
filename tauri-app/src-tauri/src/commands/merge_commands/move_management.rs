@@ -611,26 +611,10 @@ fn spawn_move_inner(
         // écrasaient l'origin du post-process global.
 
         if !merge_rt.is_running() {
-            // Callback positions → event 'global-positions' (preview 3D).
-            // Headless (CLI pure) : pas d'event_sink → pas de callback, mais
-            // le merge démarre quand même.
-            if let Some(sink) = lock_or_recover(&sh.event_sink).as_ref().cloned() {
-                merge_rt.set_position_callback(Box::new(
-                    move |t: f64, positions: Vec<(usize, nalgebra::Vector3<f64>)>| {
-                        let positions_data: Vec<(usize, [f64; 3])> = positions
-                            .into_iter()
-                            .map(|(idx, pos)| (idx, [pos.x, pos.y, pos.z]))
-                            .collect();
-                        sink(
-                            "global-positions",
-                            serde_json::json!({
-                                "time": t,
-                                "positions": positions_data,
-                            }),
-                        );
-                    },
-                ));
-            }
+            // Le callback positions → event 'global-positions' est posé
+            // au setup backend (lib.rs) — pas ici : la garde
+            // `!is_running()` devient toujours fausse depuis que le merge
+            // démarre au setup, et l'installation n'aurait plus jamais lieu.
             if let Err(e) = merge_rt.start() {
                 merge_rt.unregister_move(&id);
                 drop(merge_rt);
