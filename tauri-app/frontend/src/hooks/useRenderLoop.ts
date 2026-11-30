@@ -556,6 +556,15 @@ export function useRenderLoop({
               mat.opacity = 1;
               mat.transparent = false;
               mat.emissive.setHSL(i / Math.max(objs.length, 1), 0.5, 0.2);
+              // Hiérarchie de feedback identique à la branche animée :
+              // sélection (tap-select ou manipulate) > hover > base.
+              // Sans ça les tracks idle — qui ne vivent que dans cette
+              // branche statique — ne sont jamais surlignées au survol.
+              const isSelected =
+                storeState.selectedObjIndex === i || storeState.manipSelection.has(i);
+              const isHovered =
+                storeState.hoveredEntity?.kind === 'object' &&
+                storeState.hoveredEntity.index === i;
               if (storeState.assignMode && editingSlot) {
                 // Feedback d'appartenance : membre = emissive vert,
                 // non-membre = atténué — sinon le toggle n'a aucun retour.
@@ -566,21 +575,27 @@ export function useRenderLoop({
                   mat.opacity = 0.3;
                   mat.transparent = true;
                 }
-              } else if (storeState.manipulateMode && storeState.manipSelection.has(i)) {
-                // Sélection manipulate = même accent que selectedObjIndex.
+              } else if (isSelected) {
+                // Sélection manipulate/tap = même accent que la branche animée.
                 mat.emissive.set(VIZ.obj.selected);
+              } else if (isHovered) {
+                mat.emissive.set(VIZ.obj.hover);
               }
               // Estompage — fantôme au repos (origine, pas position live)
               // ou objet hors-sélection en focus doux. Un objet showIdle
               // sans aucune position connue (spawn fallback) = même fantôme.
+              // Sélection/hover percent l'estompage : le fantôme survolé se
+              // révèle — c'est précisément le signal « cliquable » du hover.
               if (unfocused) {
                 mat.emissive.set(VIZ.obj.off);
                 mat.opacity = 0.22;
                 mat.transparent = true;
               } else if (!p && (rp || (showIdle && !src))) {
-                mat.emissive.set(VIZ.obj.off);
-                mat.opacity = 0.15;
+                mat.opacity = isSelected || isHovered ? 0.55 : 0.15;
                 mat.transparent = true;
+                if (!isSelected && !isHovered) {
+                  mat.emissive.set(VIZ.obj.off);
+                }
               }
             }
           });
