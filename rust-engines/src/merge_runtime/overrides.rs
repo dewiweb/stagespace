@@ -418,6 +418,16 @@ impl MergeRuntime {
         *self.zones.write().unwrap_or_else(|e| e.into_inner()) = Arc::new(Vec::new());
     }
 
+    /// Clear sélectif pour le recall de cue : retire les zones de contenu
+    /// de scène (qui seront remplacées par le snapshot du cue) mais
+    /// préserve les interventions `live_only` — le busking de
+    /// l'opérateur survit au changement de scène.
+    pub fn clear_zones_keep_live(&self) {
+        let mut guard = self.zones.write().unwrap_or_else(|e| e.into_inner());
+        let survivors: Vec<_> = (**guard).iter().filter(|z| z.live_only).cloned().collect();
+        *guard = Arc::new(survivors);
+    }
+
     /// Récupère les zones actives (pour debug/persistance)
     pub fn zones(&self) -> Vec<crate::zones::Zone> {
         let guard = self.zones.read().unwrap_or_else(|e| e.into_inner());

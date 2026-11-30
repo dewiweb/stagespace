@@ -37,6 +37,9 @@ export interface ZoneParams {
   /// SDF de la zone. Type complet généré depuis le backend (repel/attract/
   /// dampen/vortex memoryless + wind/rail/turbulence niveau 1).
   effect?: ZoneEffect | null;
+  /// Intervention live jetable (busking) — exclue des captures de cues et
+  /// survit aux recalls. Défaut false = contenu de scène capturé.
+  live_only?: boolean | null;
 }
 
 /// Payload pour `add_channel_modulation`.

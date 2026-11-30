@@ -195,6 +195,9 @@ pub struct ZoneParams {
     /// Effet positionnel optionnel : {"kind": "repel|attract|dampen|vortex",
     /// "strength": f64} — déplace les objets mergés blendé par l'influence.
     pub effect: Option<ZoneEffect>,
+    /// Intervention live jetable (busking) : exclue des captures de cues
+    /// et survit aux recalls. Défaut false = contenu de scène capturé.
+    pub live_only: Option<bool>,
 }
 
 /// ZoneParams → Zone : parsing partagé par add_zone et update_zone —
@@ -277,6 +280,7 @@ fn build_zone(params: ZoneParams) -> Result<Zone, IpcError> {
         objects: params.objects,
         enabled: true,
         effect: params.effect,
+        live_only: params.live_only.unwrap_or(false),
     })
 }
 

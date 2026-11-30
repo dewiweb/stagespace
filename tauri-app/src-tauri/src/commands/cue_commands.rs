@@ -83,7 +83,13 @@ pub async fn store_cue(
         (
             merge_rt.object_channels(),
             merge_rt.modulations(),
-            merge_rt.zones(),
+            // Les zones live_only (busking jetable) ne sont pas capturées —
+            // le contenu de scène seul entre dans le snapshot.
+            merge_rt
+                .zones()
+                .into_iter()
+                .filter(|z| !z.live_only)
+                .collect(),
             merge_rt.track_depths(),
         )
     };
@@ -766,7 +772,7 @@ pub(crate) fn recall_cue_inner(
             }
         }
         if let Some(zs) = cue.zones.as_ref().filter(|_| !tracking || scope.zones) {
-            merge_rt.clear_zones();
+            merge_rt.clear_zones_keep_live();
             for z in zs.iter() {
                 if merge_rt.add_zone(z.clone()).is_err() {
                     break;

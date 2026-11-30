@@ -207,6 +207,12 @@ pub struct Zone {
     /// `None` = zone canaux-only (comportement historique).
     #[serde(default)]
     pub effect: Option<ZoneEffect>,
+    /// Intervention live jetable (busking) — opt-out du contenu de scène :
+    /// exclue des captures de cues ET survit aux recalls (le clear du
+    /// recall ne la touche pas). Défaut false : une zone du panneau est
+    /// du contenu de scène, capturée et restaurée avec les cues.
+    #[serde(default)]
+    pub live_only: bool,
 }
 
 fn default_enabled() -> bool {
@@ -397,6 +403,9 @@ impl Zone {
                 .and_then(np::flex_bool)
                 .unwrap_or(true),
             effect,
+            // Une zone déclarée dans le graphe est du design par définition —
+            // le busking jetable ne vit que dans la couche panneau.
+            live_only: false,
         })
     }
 }
@@ -475,6 +484,7 @@ mod tests {
             objects: None,
             enabled: true,
             effect: None,
+            live_only: false,
         }
     }
 
@@ -570,6 +580,7 @@ mod tests {
             objects: None,
             enabled: true,
             effect: None,
+            live_only: false,
         };
         let mut eff = SpatialChannels::default();
         apply_zones(&[z1, z2], 0, &Vector3::new(0.0, 0.0, 0.0), &mut eff);
@@ -690,6 +701,7 @@ mod tests {
             objects: None,
             enabled: true,
             effect: Some(effect),
+            live_only: false,
         }
     }
 

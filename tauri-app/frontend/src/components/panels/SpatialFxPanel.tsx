@@ -140,6 +140,7 @@ export default function SpatialFxPanel() {
   const [zRadius, setZRadius] = React.useState('2');
   const [zB, setZB] = React.useState('1,1,1');
   const [zFalloff, setZFalloff] = React.useState('0.5');
+  const [zLiveOnly, setZLiveOnly] = React.useState(false);
   const [zcName, setZcName] = React.useState<SpatialChannelName>('Gain');
   const [zcValue, setZcValue] = React.useState('1');
   const [zChannelRows, setZChannelRows] = React.useState<[SpatialChannelName, number][]>([]);
@@ -278,6 +279,7 @@ export default function SpatialFxPanel() {
       channels: zoneChannels,
       objects: zObjectsParsed.indices,
       effect: buildEffect(),
+      live_only: zLiveOnly,
     };
   };
 
@@ -334,6 +336,7 @@ export default function SpatialFxPanel() {
       setZB(z.shape.max.join(','));
     }
     setZFalloff(String(z.falloff));
+    setZLiveOnly(z.live_only ?? false);
     setZChannelRows(
       (Object.entries(z.channels) as [string, number | null][])
         .filter(([, v]) => v !== null && v !== undefined)
@@ -503,6 +506,15 @@ export default function SpatialFxPanel() {
               title="Falloff width (soft transition beyond the edge)"
             />
           </div>
+          <label className="flex items-center gap-1.5 text-xs text-gray-400 cursor-pointer select-none" title="Live-only intervention (busking): excluded from cue captures, survives recalls — the scene content default keeps it captured">
+            <input
+              type="checkbox"
+              checked={zLiveOnly}
+              onChange={(e) => setZLiveOnly(e.target.checked)}
+              className="accent-stagespace-accent"
+            />
+            live only
+          </label>
           <div className="flex gap-1.5">
             <input
               type="text"

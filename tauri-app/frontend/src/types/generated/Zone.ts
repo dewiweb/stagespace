@@ -35,4 +35,11 @@ enabled: boolean,
  * appliqué par le merge sur les positions non-overridées.
  * `None` = zone canaux-only (comportement historique).
  */
-effect: ZoneEffect | null, };
+effect: ZoneEffect | null, 
+/**
+ * Intervention live jetable (busking) — opt-out du contenu de scène :
+ * exclue des captures de cues ET survit aux recalls (le clear du
+ * recall ne la touche pas). Défaut false : une zone du panneau est
+ * du contenu de scène, capturée et restaurée avec les cues.
+ */
+live_only: boolean, };

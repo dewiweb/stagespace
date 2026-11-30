@@ -560,4 +560,48 @@ mod recall_tests {
         );
         assert!(tl.started_at.is_none(), "le panic ferme le transport score");
     }
+
+    #[test]
+    fn test_live_only_zones_survive_recall_scene_zones_replaced() {
+        // Coexistence des deux cas : les zones de scène suivent les cues,
+        // les interventions live_only (busking) survivent au recall.
+        let sh = make_shared();
+        let make_zone = |live_only: bool| stagespace_engines::Zone {
+            shape: stagespace_engines::zones::ZoneShape::Sphere {
+                center: [0.0, 0.0, 0.0],
+                radius: 2.0,
+            },
+            falloff: 0.5,
+            channels: stagespace_engines::SpatialChannels::default(),
+            objects: None,
+            enabled: true,
+            effect: None,
+            live_only,
+        };
+        {
+            let mr = sh.merge_runtime.lock().unwrap();
+            mr.add_zone(make_zone(false)).expect("scene zone");
+            mr.add_zone(make_zone(true)).expect("live zone");
+        }
+        let mut cue = make_cue();
+        cue.zones = Some(vec![make_zone(false)]);
+        recall_cue_inner(cue, sh.clone()).expect("recall");
+        let mr = sh.merge_runtime.lock().unwrap();
+        let zones = mr.zones();
+        assert_eq!(
+            zones.len(),
+            2,
+            "captured + survivante — got {}",
+            zones.len()
+        );
+        assert!(
+            zones.iter().any(|z| z.live_only),
+            "l'intervention live_only survit au recall"
+        );
+        assert_eq!(
+            zones.iter().filter(|z| !z.live_only).count(),
+            1,
+            "les zones de scène sont remplacées par le snapshot (pas d'empilement)"
+        );
+    }
 }

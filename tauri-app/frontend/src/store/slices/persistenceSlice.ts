@@ -296,6 +296,8 @@ function zoneToParams(z: Zone): ZoneParams {
       falloff: z.falloff,
       channels,
       objects: z.objects ?? null,
+      effect: z.effect ?? null,
+      live_only: z.live_only ?? null,
     };
   }
   return {
@@ -305,6 +307,8 @@ function zoneToParams(z: Zone): ZoneParams {
     falloff: z.falloff,
     channels,
     objects: z.objects ?? null,
+    effect: z.effect ?? null,
+    live_only: z.live_only ?? null,
   };
 }
 

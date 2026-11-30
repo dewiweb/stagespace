@@ -604,6 +604,7 @@ mod tests {
                 objects: None,
                 enabled: true,
                 effect: None,
+                live_only: false,
             }]),
             moves: vec![],
             ..Default::default()

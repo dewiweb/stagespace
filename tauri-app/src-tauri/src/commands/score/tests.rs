@@ -483,6 +483,7 @@ fn eval_curves_writes_per_move_and_global_scopes() {
             objects: None,
             enabled: true,
             effect: Some(stagespace_engines::zones::ZoneEffect::Repel { strength: 1.0 }),
+            live_only: false,
         })
         .expect("zone");
         rt.add_modulation(stagespace_engines::ChannelModulation::new(
