@@ -29,8 +29,11 @@ restent natives (ou extension ABI d'état, chantier séparé non requis
 | # | Item | Taille | Notes |
 |---|------|--------|-------|
 | ~~A1.1~~ | ~~Design note « champs de force »~~ — **écrite 30 nov.** : `design-note-champs-de-force.md` — spectre à 3 niveaux (memoryless / force dépendant de la vitesse mesurée / intégré), champs = extension du substrate zone, couches design/performance, révision d'A1.2-A1.3 (F1-F5) | ~~S~~ | fait |
-| A1.2 | Premier champ : attracteur/vortex ponctuel comme nœud composite du graphe | M | dépend A1.1 |
-| A1.3 | Composabilité champ × trajectoire (somme vectorielle dans le graphe) | M | dépend A1.2 |
+| ~~F1~~ | ~~Champs niveau 1 : wind, rail, turbulence~~ — **fait 30 nov.** (`460fb55`) : `ZoneEffect` étendu, cinématique mesurée passée au déplacement, éditeur de zone complet. Validé live (fit de cercle de Kasa) : wind exact à la précision machine, turbulence buffet sans biais + fix rendu 3D `1d1b16e` (callback positions jamais installé depuis f07a903) | ~~M~~ | fait |
+| F2 | Couches design/performance : attribution readback (design vs live), lifecycle éphémère/épinglé des zones+modulations du panneau | M | chantier C — voir ci-dessous |
+| F3 | État vélocité au merge + lifecycle (panic/recall/reprise) + vortex inertiel — premier champ niveau 2 | L | dépend F2 conceptuellement |
+| C | **Chantier couches — sort des nœuds graphe Zone/Velocity** : déprécier/parité/référence partagée. Inclut le débrouillage du brouillard constaté 30 nov. : nodes invisibles de l'onglet Global FX, graphe « signal » introuvable dans l'UI, cache graph-effects périmé au panneau, **perte de données silencieuse au Push** (nodes absents de l'éditeur → détruits au premier push), namespace 0-based non corrigé dans ces nodes | M | débloque F2 |
+| A1.4 | **Audit + régénération des shows exemples** — `full-feature-show.hfg` périmé (zones résiduelles sans effet, nodes zombie, format fossilisé dans 7 cues). Cible : script de génération depuis les APIs actuelles (CLI) plutôt que maintenance manuelle — les exemples deviennent des artefacts reproductibles, vérifiables en CI | M | après C (le sort des nodes tranche le contenu) |
 
 ## A2 — Modulation de paramètres : le fossé UX, pas architectural
 
