@@ -2,8 +2,8 @@
 
 Préalable à tout code du jalon 1.0.0. Écrite à partir de l'analyse du code
 au 30 nov. 2026, de la roadmap post-0.7.0 (A1) et de l'audit FX du 29-30 nov.
-Document de décision — chaque section tranche ou pose explicitement la
-question à trancher ensemble.
+Document de décision — D1-D4 actées, Q1 tranchée (WYSIWYG canonique),
+ordre F1-F5 validé par l'owner le 30 nov. 2026.
 
 ---
 
@@ -128,14 +128,13 @@ réintégrées dans la position canonique de l'objet à chaque frame. Pas
 d'accumulateurs secondaires, pas de mémoire de champ. Plus l'état est
 petit, plus les questions de lifecycle ont des réponses simples.
 
-**Question ouverte Q1** — la vélocité inertielle modifie-t-elle la position
-*canonique* de l'objet (visible au readback, persistente entre moves) ou
-est-elle un déplacement post-process (invisible du readback positions,
-comme les effets memoryless actuels) ? Recommandation : **canonique** — une
-inertie invisible du 3D/readback serait un mensonge d'interface, exactement
-le genre que l'audit de vérité a passé des semaines à éliminer. Mais ça
-signifie que les champs inertiels *écrivent* dans l'état positions — à
-regarder de près avec les anchors/throws existants.
+**Q1 — tranchée (owner, 30 nov.) : WYSIWYG canonique.** La vélocité
+inertielle écrit dans la position *canonique* de l'objet — visible au
+readback et dans le 3D, cohérente entre moves. Une inertie invisible serait
+un mensonge d'interface, exactement le genre que l'audit de vérité a passé
+des semaines à éliminer. Conséquence : les champs inertiels *écrivent* dans
+l'état positions — l'interaction avec anchors/throws/last_canonical est un
+point d'attention explicite de F3, pas un détail.
 
 ---
 
@@ -162,8 +161,9 @@ partition ou au geste live.
 **Ce que ça change par rapport à aujourd'hui** : les zones manuelles
 actuelles sont cue-capturées (donc design, contrairement à leur UX
 d'overlay). La bascule vers « éphémère par défaut » est un changement de
-sémantique **breaking** — à traiter en migration de show ou en réglage
-explicite. Alternative conservative : capture cue avec un flag par zone.
+sémantique breaking — **adopté sans migration (owner, 30 nov.) : l'app est
+en développement, aucun utilisateur en production, la rétrocompatibilité
+n'est pas une contrainte à ce stade.**
 
 **Relation aux champs** : un vortex inertiel en couche design = élément de
 la partition (cue-scopé, déterministe au recall). En couche performance =
@@ -263,7 +263,7 @@ graphe » (A1.2) et la composabilité « somme vectorielle dans le graphe »
 | F4 | Catalogue niveau 2 complété (attracteur ponctuel, turbulence intégrée, drawn field environmental) | M |
 | F5 | Documentation annexe D + véracité (le workflow établi : audit visuel, captures, annexe à jour) | S |
 
-F1 avant F3 est l'ordre délibéré : éprouver le substrate sans risque,
+F1 avant F3 est l'ordre délibéré — **ordre et catalogue validés par l'owner (30 nov.)** : éprouver le substrate sans risque,
 puis attaquer l'état. F2 est indépendant et peut glisser avant ou après
 F1 — mais les champs inertiels (F3) exigent que la question des couches
 soit au moins tranchée conceptuellement, d'où cette note.
