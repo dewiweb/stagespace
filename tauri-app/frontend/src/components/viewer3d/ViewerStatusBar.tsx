@@ -3,6 +3,7 @@ import { useGraphStore } from '../../store/useGraphStore';
 import { useMoveEditorStore } from '../../store/useMoveEditorStore';
 import { debugPerf } from '../../utils/debugPerf';
 import { ObjectInspectBar } from './ObjectInspectBar';
+import { ZoneInspectBar } from './ZoneInspectBar';
 import { drawToolHint } from './DrawToolbar';
 
 /// Métriques perf en une ligne — remplace l'ancien overlay flottant
@@ -105,6 +106,7 @@ export const ViewerStatusBar: React.FC<ViewerStatusBarProps> = ({ cursorReadoutR
       )}
       <span className="flex-1" />
       {selectedObjIndex !== null && <ObjectInspectBar positions={emittedPositions} />}
+      {selectedObjIndex === null && <ZoneInspectBar positions={emittedPositions} />}
       {/* Coords monde du curseur — span muté par les handlers pointer
           (pas de React state : les mousemove sont à 60Hz). */}
       <span ref={cursorReadoutRef} className="text-gray-500 text-[10px] font-mono whitespace-nowrap" />
