@@ -174,6 +174,12 @@ export const useCuelistStore = create<CuelistState>((set, get) => ({
     try {
       const cueOut = opts?.fadeOverride != null ? { ...cue, fade_duration: opts.fadeOverride } : cue;
       await invoke('recall_cue', { cue: cueOut, timeOffset: opts?.timeOffset ?? null });
+      // Le recall réécrit zones/modulations/canaux objets côté backend —
+      // le panneau FX et les wireframes 3D lisent le store frontend et
+      // doivent être rafraîchis, sinon ils affichent l'état d'avant-recall
+      // (fire-and-forget : hors chemin critique du timing live).
+      const { useGraphStore } = await import('./useGraphStore');
+      useGraphStore.getState().refreshSpatialFx().catch(() => {});
       const idx = get().cues.findIndex((c) => c.id === cueId);
       set({ currentCueIndex: idx });
       sendFeedback(get().cues, idx);
