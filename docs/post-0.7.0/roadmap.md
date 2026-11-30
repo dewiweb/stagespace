@@ -28,7 +28,7 @@ restent natives (ou extension ABI d'état, chantier séparé non requis
 
 | # | Item | Taille | Notes |
 |---|------|--------|-------|
-| A1.1 | Design note « champs de force » : catalogue (vortex/turbulence/attracteur/vent), modèle environmental vs closed-sim, place dans le graphe, contrainte déterminisme | S | préalable à tout code — à écrire ensemble |
+| ~~A1.1~~ | ~~Design note « champs de force »~~ — **écrite 30 nov.** : `design-note-champs-de-force.md` — spectre à 3 niveaux (memoryless / force dépendant de la vitesse mesurée / intégré), champs = extension du substrate zone, couches design/performance, révision d'A1.2-A1.3 (F1-F5) | ~~S~~ | fait |
 | A1.2 | Premier champ : attracteur/vortex ponctuel comme nœud composite du graphe | M | dépend A1.1 |
 | A1.3 | Composabilité champ × trajectoire (somme vectorielle dans le graphe) | M | dépend A1.2 |
 
