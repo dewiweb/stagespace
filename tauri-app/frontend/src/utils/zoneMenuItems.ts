@@ -27,11 +27,10 @@ export function buildZoneMenuItems(zone: Zone): ContextMenuItem[] {
   const label = zone.name || 'zone';
   return [
     {
-      label: `Edit in panel — « ${label} »`,
-      title: 'Load this zone into the Spatial FX panel form',
+      label: `Edit — « ${label} »`,
+      title: 'Select this zone — the inspector edits it live (sliders, no submit)',
       onClick: () => {
         s().setSelectedZoneId(zone.id);
-        s().setEditZoneRequestId(zone.id);
       },
     },
     {

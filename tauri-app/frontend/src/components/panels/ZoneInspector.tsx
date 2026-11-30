@@ -1,0 +1,512 @@
+import React from 'react';
+import { X } from 'lucide-react';
+import { useGraphStore } from '../../store/useGraphStore';
+import { toast } from '../../utils/toast-helpers';
+import { Section } from '../ui/Section';
+import Slider from '../ui/Slider';
+import {
+  SPATIAL_CHANNELS,
+  objIndicesLabel,
+  parseObjectsSpecUI,
+  zoneToParamsFull,
+  type SpatialChannelName,
+  type Zone,
+} from '../../store/slices/spatialFxSlice';
+import type { ZoneEffect } from '../../types/generated/ZoneEffect';
+
+const inputCls =
+  'w-full px-2 py-1 bg-gray-800 text-white text-xs rounded border border-gray-700 focus:border-stagespace-accent focus:outline-none font-mono';
+const selectCls =
+  'w-full px-2 py-1.5 bg-gray-800 text-white text-xs rounded border border-gray-700 focus:border-stagespace-accent focus:outline-none';
+
+type EffectKind = NonNullable<ZoneEffect>['kind'];
+
+const EFFECT_OPTIONS: { value: 'none' | EffectKind; label: string }[] = [
+  { value: 'none', label: 'no position effect' },
+  { value: 'repel', label: 'repel — push objects out' },
+  { value: 'attract', label: 'attract — pull toward center' },
+  { value: 'dampen', label: 'dampen — damp toward center' },
+  { value: 'vortex', label: 'vortex — swirl around center' },
+  { value: 'wind', label: 'wind — directional push + drag' },
+  { value: 'rail', label: 'rail — channel motion along axis' },
+  { value: 'turbulence', label: 'turbulence — seeded buffet' },
+];
+
+/// Petit champ numérique à commit explicite (Enter/blur, Esc annule) —
+/// la saisie libre ne doit pas pousser des états partiels au runtime
+/// à chaque frappe (contrairement aux sliders, continus et toujours valides).
+function NumField({
+  value,
+  onCommit,
+  label,
+  width = 'w-14',
+}: {
+  value: number;
+  onCommit: (v: number) => void;
+  label?: string;
+  width?: string;
+}) {
+  const [draft, setDraft] = React.useState<string | null>(null);
+  const commit = () => {
+    if (draft !== null) {
+      const v = parseFloat(draft);
+      if (Number.isFinite(v)) onCommit(v);
+    }
+    setDraft(null);
+  };
+  return (
+    <input
+      value={draft ?? String(Math.round(value * 100) / 100)}
+      aria-label={label}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') commit();
+        if (e.key === 'Escape') setDraft(null);
+      }}
+      className={`${inputCls} ${width} px-1 py-0.5 text-center`}
+    />
+  );
+}
+
+/// Triple x/y/z pour les positions/directions — commit par champ.
+function Vec3Fields({
+  value,
+  onCommit,
+  labels,
+}: {
+  value: [number, number, number];
+  onCommit: (v: [number, number, number]) => void;
+  labels: [string, string, string];
+}) {
+  return (
+    <div className="flex gap-1">
+      {([0, 1, 2] as const).map((k) => (
+        <div key={k} className="flex-1 flex items-center gap-0.5">
+          <span className="text-gray-500 text-xs font-mono">{labels[k]}</span>
+          <NumField
+            value={value[k]}
+            label={labels[k]}
+            width="w-full"
+            onCommit={(v) => {
+              const next = [...value] as [number, number, number];
+              next[k] = v;
+              onCommit(next);
+            }}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/// Build un effet du kind demandé en préservant les paramètres existants
+/// quand ils sont partagés (strength/direction), défauts sinon — même
+/// convention que l'ancien formulaire.
+function buildEffect(kind: 'none' | EffectKind, prev: ZoneEffect | null): ZoneEffect | null {
+  if (kind === 'none') return null;
+  const strength = prev?.strength ?? 1;
+  const prevDir =
+    prev && (prev.kind === 'wind' || prev.kind === 'rail') ? prev.direction : null;
+  switch (kind) {
+    case 'wind':
+      return { kind, direction: prevDir ?? [1, 0, 0], strength, drag: prev?.kind === 'wind' ? prev.drag : 0.3 };
+    case 'rail':
+      return { kind, direction: prevDir ?? [1, 0, 0], strength };
+    case 'turbulence':
+      return {
+        kind,
+        scale: prev?.kind === 'turbulence' ? prev.scale : 1,
+        strength,
+        speed: prev?.kind === 'turbulence' ? prev.speed : 1,
+        seed: prev?.kind === 'turbulence' ? prev.seed : 42,
+      };
+    default:
+      return { kind, strength };
+  }
+}
+
+/// Surface d'édition LIVE d'une zone — le pendant zone de l'inspector de
+/// move. Pas de bouton submit : chaque contrôle patch le store optimiste
+/// (sliders réactifs) puis pousse au runtime debouncé à 100ms — discipline
+/// identique au GlobalTransformSurface / macros. Les gestes viewer (drag
+/// centre, molette radius) écrivent par le même chemin `updateZone` → les
+/// sliders suivent la scène bidirectionnellement, gratuitement.
+export default function ZoneInspector({ zoneId }: { zoneId: string }) {
+  const zone = useGraphStore((s) => s.zones.find((z) => z.id === zoneId) ?? null);
+  const updateZone = useGraphStore((s) => s.updateZone);
+  const patchZoneLocal = useGraphStore((s) => s.patchZoneLocal);
+  const setSelectedZoneId = useGraphStore((s) => s.setSelectedZoneId);
+  const manualOscIds = useGraphStore((s) => s.manualOscIds);
+
+  // Zone supprimée par ailleurs (clear all, autre client) → sortir du mode
+  // inspection plutôt qu'éditer un fantôme.
+  React.useEffect(() => {
+    if (zone === null) setSelectedZoneId(null);
+  }, [zone, setSelectedZoneId]);
+
+  const debounce = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pending = React.useRef<Zone | null>(null);
+  React.useEffect(() => {
+    return () => {
+      if (debounce.current) clearTimeout(debounce.current);
+    };
+  }, []);
+
+  if (!zone) return null;
+
+  /// write-through live : patch optimiste immédiat + push runtime debouncé.
+  /// Les écritures chaînées lisent le store synchronisé — le dernier état
+  /// gagne, les updates intermédiaires ne partent jamais au runtime.
+  /// La zone est relue dans le store à chaque write (pas la closure de
+  /// render) : deux sliders touchés dans le même batch React ne se
+  /// marchent pas dessus — chaque write part de l'état optimiste le plus frais.
+  const write = (updater: (z: Zone) => Zone) => {
+    const freshest = useGraphStore.getState().zones.find((z) => z.id === zoneId) ?? zone;
+    const updated = updater(freshest);
+    patchZoneLocal(zone.id, updated);
+    pending.current = updated;
+    if (debounce.current) clearTimeout(debounce.current);
+    debounce.current = setTimeout(() => {
+      const z = pending.current;
+      if (!z) return;
+      pending.current = null;
+      updateZone(z.id, zoneToParamsFull(z)).catch((e) => toast.error(`Zone update failed: ${e}`));
+    }, 100);
+  };
+
+  const writeEffect = (effect: ZoneEffect | null) => write((z) => ({ ...z, effect }));
+
+  const effect = zone.effect ?? null;
+  const kind: 'none' | EffectKind = effect?.kind ?? 'none';
+  const shape = zone.shape;
+  const center: [number, number, number] =
+    shape.shape === 'sphere'
+      ? shape.center
+      : shape.min.map((v, k) => (v + shape.max[k]) / 2) as [number, number, number];
+
+  return (
+    <div className="h-full flex flex-col overflow-hidden bg-stagespace-panel">
+      {/* Header — pendant du header move : identité éditable, état, sortie */}
+      <div className="px-3 py-2 border-b border-gray-700/50 flex-shrink-0">
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wider text-stagespace-modulation">Zone</span>
+          <span className="flex-1" />
+          <button
+            onClick={() => write((z) => ({ ...z, enabled: !z.enabled }))}
+            className={`px-1.5 py-0.5 rounded text-xs font-semibold border ${
+              zone.enabled
+                ? 'text-stagespace-live border-stagespace-live/50 bg-stagespace-live/10'
+                : 'text-gray-400 border-gray-600 bg-gray-800/40'
+            }`}
+            title={zone.enabled ? 'Zone active — click to disable' : 'Zone disabled — click to enable'}
+          >
+            {zone.enabled ? 'on' : 'off'}
+          </button>
+          <button
+            onClick={() => setSelectedZoneId(null)}
+            className="text-gray-500 hover:text-white"
+            title="Close zone inspector (deselect)"
+            aria-label="Close zone inspector"
+          >
+            <X size={13} />
+          </button>
+        </div>
+        <input
+          type="text"
+          key={zone.id}
+          defaultValue={zone.name}
+          placeholder="unnamed zone"
+          onBlur={(e) => {
+            const name = e.target.value.trim();
+            if (name !== zone.name) write((z) => ({ ...z, name }));
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+          }}
+          className="mt-1 w-full bg-transparent text-white text-sm font-semibold focus:outline-none focus:text-stagespace-accent placeholder:text-gray-600 placeholder:font-normal placeholder:italic"
+          title="Zone name — score curves address zones by name"
+        />
+        {!zone.name.trim() && (
+          <div className="text-stagespace-warning/80 text-xs mt-0.5" title="Score curves address zones by name">
+            no name — no score
+          </div>
+        )}
+      </div>
+
+      <div className="flex-1 overflow-y-auto">
+        {/* ── Geometry ── */}
+        <Section title="Geometry">
+          {shape.shape === 'sphere' ? (
+            <>
+              <div className="space-y-1">
+                <span className="text-gray-400 text-xs">Center</span>
+                <Vec3Fields
+                  value={center}
+                  labels={['x', 'y', 'z']}
+                  onCommit={(c) =>
+                    write((z) =>
+                      z.shape.shape === 'sphere'
+                        ? { ...z, shape: { shape: 'sphere', center: c, radius: z.shape.radius } }
+                        : z,
+                    )
+                  }
+                />
+              </div>
+              <Slider
+                label="Radius"
+                value={shape.radius}
+                min={0.1}
+                max={15}
+                step={0.1}
+                unit="m"
+                editable
+                live
+                onChange={(r) =>
+                  write((z) =>
+                    z.shape.shape === 'sphere'
+                      ? { ...z, shape: { shape: 'sphere', center: z.shape.center, radius: r } }
+                      : z,
+                  )
+                }
+              />
+            </>
+          ) : (
+            <>
+              <div className="space-y-1">
+                <span className="text-gray-400 text-xs">Min</span>
+                <Vec3Fields
+                  value={shape.shape === 'box' ? shape.min : [0, 0, 0]}
+                  labels={['x', 'y', 'z']}
+                  onCommit={(min) =>
+                    write((z) =>
+                      z.shape.shape === 'box' ? { ...z, shape: { shape: 'box', min, max: z.shape.max } } : z,
+                    )
+                  }
+                />
+              </div>
+              <div className="space-y-1">
+                <span className="text-gray-400 text-xs">Max</span>
+                <Vec3Fields
+                  value={shape.shape === 'box' ? shape.max : [0, 0, 0]}
+                  labels={['x', 'y', 'z']}
+                  onCommit={(max) =>
+                    write((z) =>
+                      z.shape.shape === 'box' ? { ...z, shape: { shape: 'box', min: z.shape.min, max } } : z,
+                    )
+                  }
+                />
+              </div>
+            </>
+          )}
+          <Slider
+            label="Falloff"
+            value={zone.falloff}
+            min={0}
+            max={3}
+            step={0.05}
+            unit="m"
+            editable
+            live
+            onChange={(f) => write((z) => ({ ...z, falloff: f }))}
+          />
+          <div className="text-gray-500 text-xs">center/radius follow the scene — drag and wheel-resize write here live</div>
+        </Section>
+
+        {/* ── Position effect ── */}
+        <Section title="Position effect" badge={kind !== 'none' ? kind : undefined}>
+          <select
+            value={kind}
+            onChange={(e) => writeEffect(buildEffect(e.target.value as 'none' | EffectKind, effect))}
+            className={selectCls}
+            title="Position effect — displaces objects through the zone (blended by falloff)"
+          >
+            {EFFECT_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+          {effect && (
+            <Slider
+              label="Strength"
+              value={effect.strength}
+              min={0}
+              max={5}
+              step={0.1}
+              editable
+              live
+              tone="modulation"
+              onChange={(s) => writeEffect({ ...effect, strength: s })}
+            />
+          )}
+          {effect && (effect.kind === 'wind' || effect.kind === 'rail') && (
+            <div className="space-y-1">
+              <span className="text-gray-400 text-xs">{effect.kind === 'wind' ? 'Wind direction' : 'Rail axis'}</span>
+              <Vec3Fields
+                value={effect.direction}
+                labels={['x', 'y', 'z']}
+                onCommit={(direction) => writeEffect({ ...effect, direction })}
+              />
+            </div>
+          )}
+          {effect && effect.kind === 'wind' && (
+            <Slider
+              label="Drag"
+              value={effect.drag}
+              min={0}
+              max={1}
+              step={0.05}
+              editable
+              live
+              tone="modulation"
+              onChange={(drag) => writeEffect({ ...effect, drag })}
+            />
+          )}
+          {effect && effect.kind === 'turbulence' && (
+            <div className="flex gap-1 items-center">
+              <span className="text-gray-400 text-xs">scale</span>
+              <NumField value={effect.scale} label="scale" onCommit={(scale) => writeEffect({ ...effect, scale })} />
+              <span className="text-gray-400 text-xs">speed</span>
+              <NumField value={effect.speed} label="speed" onCommit={(speed) => writeEffect({ ...effect, speed })} />
+              <span className="text-gray-400 text-xs">seed</span>
+              <NumField value={effect.seed} label="seed" onCommit={(seed) => writeEffect({ ...effect, seed })} />
+            </div>
+          )}
+        </Section>
+
+        {/* ── Channels ── */}
+        <Section title="Channels" count={Object.values(zone.channels).filter((v) => v !== null && v !== undefined).length}>
+          <ChannelRows zone={zone} write={write} />
+        </Section>
+
+        {/* ── Targeting ── */}
+        <Section title="Targeting">
+          <ObjectsField zone={zone} write={write} manualOscIds={manualOscIds} />
+          <label className="flex items-center gap-2 text-xs text-gray-400 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={zone.live_only ?? false}
+              onChange={(e) => write((z) => ({ ...z, live_only: e.target.checked }))}
+              className="accent-stagespace-accent"
+            />
+            live only — excluded from cue captures, survives recalls
+          </label>
+        </Section>
+      </div>
+    </div>
+  );
+}
+
+/// Rows de canaux — édition inline à commit, ajout direct. Chaque mutation
+/// est un write-through complet (les canaux sont discrets, pas de drag).
+function ChannelRows({ zone, write }: { zone: Zone; write: (u: (z: Zone) => Zone) => void }) {
+  const [newChannel, setNewChannel] = React.useState<SpatialChannelName>('Gain');
+  const [newValue, setNewValue] = React.useState('1');
+  const entries = (Object.entries(zone.channels) as [string, number | null][]).filter(
+    ([, v]) => v !== null && v !== undefined,
+  );
+
+  const setChannel = (ch: string, v: number) =>
+    write((z) => ({ ...z, channels: { ...z.channels, [ch]: v } }));
+  const removeChannel = (ch: string) =>
+    write((z) => {
+      const next = { ...z.channels };
+      delete (next as Record<string, unknown>)[ch];
+      return { ...z, channels: next };
+    });
+
+  return (
+    <div className="space-y-1.5">
+      {entries.length === 0 && (
+        <div className="text-gray-500 text-xs">no channels — the zone only displaces positions</div>
+      )}
+      {entries.map(([ch, v]) => (
+        <div key={ch} className="flex items-center gap-1.5">
+          <span className="text-gray-300 text-xs font-mono w-16 truncate">{ch}</span>
+          <NumField value={v as number} label={`${ch} value`} onCommit={(nv) => setChannel(ch, nv)} />
+          <button
+            onClick={() => removeChannel(ch)}
+            className="text-stagespace-danger hover:opacity-80 ml-auto"
+            aria-label={`Remove ${ch} channel`}
+          >
+            <X size={11} />
+          </button>
+        </div>
+      ))}
+      <div className="flex gap-1 items-center">
+        <select
+          value={newChannel}
+          onChange={(e) => setNewChannel(e.target.value as SpatialChannelName)}
+          className={`${selectCls} flex-1`}
+        >
+          {SPATIAL_CHANNELS.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+        <input
+          value={newValue}
+          onChange={(e) => setNewValue(e.target.value)}
+          className={`${inputCls} w-14`}
+          aria-label="channel value"
+        />
+        <button
+          onClick={() => {
+            const v = parseFloat(newValue);
+            if (!isNaN(v)) setChannel(newChannel.toLowerCase(), v);
+          }}
+          className="px-1.5 py-0.5 bg-stagespace-accent/20 border border-stagespace-accent/50 rounded text-stagespace-accent text-xs"
+          title="Add channel"
+        >
+          +
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/// Filtre d'objets — track numbers opérateur, validation à la frontière
+/// (même convention que l'ancien formulaire : rejet des tracks inconnus).
+function ObjectsField({
+  zone,
+  write,
+  manualOscIds,
+}: {
+  zone: Zone;
+  write: (u: (z: Zone) => Zone) => void;
+  manualOscIds: number[];
+}) {
+  const display = objIndicesLabel(zone.objects ?? [], manualOscIds);
+  const [draft, setDraft] = React.useState<string | null>(null);
+  const commit = () => {
+    if (draft === null) return;
+    const parsed = parseObjectsSpecUI(draft, manualOscIds);
+    if (parsed.invalid || parsed.unknownTracks.length > 0) {
+      toast.error(
+        parsed.unknownTracks.length > 0
+          ? `Unknown track${parsed.unknownTracks.length > 1 ? 's' : ''}: ${parsed.unknownTracks.join(',')} — not in the current track mapping`
+          : 'Invalid objects — track numbers separated by commas (#n = raw object)',
+      );
+      setDraft(null);
+      return;
+    }
+    write((z) => ({ ...z, objects: parsed.indices }));
+    setDraft(null);
+  };
+  return (
+    <input
+      value={draft ?? display}
+      placeholder="tracks (optional: 1,3,5 — empty = all)"
+      aria-label="objects filter"
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') commit();
+        if (e.key === 'Escape') setDraft(null);
+      }}
+      className={`${inputCls} font-mono`}
+    />
+  );
+}

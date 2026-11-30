@@ -455,18 +455,12 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
                       falloff: 0.5,
                       channels: { Gain: 1 },
                       name: '',
-                    }).then(() => {
-                      const created = useGraphStore.getState().zones.find(
-                        (z) => z.shape.shape === 'sphere'
-                          && Math.abs(z.shape.center[0] - w[0]) < 1e-6
-                          && Math.abs(z.shape.center[1] - w[1]) < 1e-6
-                          && Math.abs(z.shape.center[2] - w[2]) < 1e-6,
-                      );
-                      if (created) {
-                        st.setSelectedZoneId(created.id);
-                        st.setEditZoneRequestId(created.id);
-                      }
-                      toast.success('Zone created — refine it in the panel');
+                    }).then((createdId) => {
+                      // L'id revient du backend — sélection directe : l'inspector
+                      // bascule en mode zone immédiatement, la boucle de
+                      // raffinement démarre sans chercher la zone par géométrie.
+                      if (createdId) st.setSelectedZoneId(createdId);
+                      toast.success('Zone created — refine it in the inspector');
                     }).catch((e) => toast.error(`Zone creation failed: ${e}`));
                   },
                 }]

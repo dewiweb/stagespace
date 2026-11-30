@@ -41,6 +41,11 @@ export const createSlotCrudMethods = (set: CreatorArgs[0], get: CreatorArgs[1]):
     // L'auto-save (useGraphStore) a déjà sauvegardé le slot précédent
     // à chaque mutation. On n'a qu'à charger le nouveau slot.
     set({ editingSlotId: id });
+    // Exclusion mutuelle avec la sélection zone — une seule intention
+    // d'inspection à la fois : choisir explicitement un move à éditer
+    // lâche la zone inspectée (l'inverse reste non-destructif : la zone
+    // se superpose au contexte move sans l'effacer).
+    if (id) get().setSelectedZoneId(null);
     if (!id) return;
     const slot = get().moveSlots.find((s) => s.id === id);
     if (!slot) return;

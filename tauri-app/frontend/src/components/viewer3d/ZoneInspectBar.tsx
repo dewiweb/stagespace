@@ -114,13 +114,6 @@ export const ZoneInspectBar: React.FC<ZoneInspectBarProps> = ({ positions }) => 
         {zone.enabled ? 'disable' : 'enable'}
       </button>
       <button
-        onClick={() => useGraphStore.getState().setEditZoneRequestId(zone.id)}
-        className="px-1.5 py-0.5 rounded bg-gray-700 text-gray-200 hover:bg-gray-600 text-[10px] font-bold"
-        title="Edit in the Spatial FX panel — channels, falloff, filter"
-      >
-        edit
-      </button>
-      <button
         onClick={() => setSelectedZoneId(null)}
         className="px-1 text-gray-500 hover:text-white"
         title="Désélectionner"

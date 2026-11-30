@@ -109,6 +109,9 @@ export type MoveSlotsStore = MoveSlotsSlice & {
   // Pour sync selectedTrackIds quand on sélectionne un slot
   setSelectedTrackIds: (ids: Set<number>) => void;
   selectedTrackIds: Set<number>;
+  // Exclusion mutuelle de l'inspection — choisir un move lâche la zone
+  // inspectée (spatialFxSlice).
+  setSelectedZoneId: (id: string | null) => void;
   // Undo/redo — déclarés pour les appels internes (reset au switch de slot,
   // baseline push). pushHistory optionnel : le slice fonctionne aussi sans.
   pushHistory?: () => void;

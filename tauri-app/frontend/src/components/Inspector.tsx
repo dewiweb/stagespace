@@ -4,6 +4,7 @@ import { useGraphStore, NodeType } from '../store/useGraphStore';
 import { TrackGrid } from './TrackGrid';
 import { PARAM_SCHEMA, NODE_DESCRIPTIONS, type ParamDef, type NodeParamValue, type GraphNodeData } from './nodeParamSchema';
 import { NodeParamsPanel } from './panels/NodeParamsPanel';
+import ZoneInspector from './panels/ZoneInspector';
 import { ParamInput } from './ParamInput';
 import { silentCatch } from '../utils/tauri';
 import { graphHasStatefulEngine, STATEFUL_PLAYBACK_HINT } from '../utils/graphMigration';
@@ -126,6 +127,15 @@ export default function Inspector() {
       variant="field"
     />
   );
+
+  // Une zone sélectionnée prend tout l'inspector — pendant de la sélection
+  // de move : l'inspecteur suit l'entité inspectée, quel que soit son type.
+  // La sélection zone est transitoire (clic à vide la lâche) — le contexte
+  // d'édition du move survit dessous et réapparaît à la désélection.
+  const selectedZoneId = useGraphStore((s) => s.selectedZoneId);
+  if (selectedZoneId) {
+    return <ZoneInspector zoneId={selectedZoneId} />;
+  }
 
   return (
     <div className="h-full flex flex-col overflow-hidden bg-stagespace-panel">

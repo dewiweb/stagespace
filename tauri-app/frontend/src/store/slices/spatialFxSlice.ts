@@ -182,22 +182,21 @@ export function describeLiveChannels(channels: SpatialChannels): string {
     .join(' ');
 }
 
-/// Zone existante → ZoneParams pour update_zone. Le point `center` devient
-/// le nouveau centre : sphère → center direct ; box → min/max translatés
-/// autour du point, taille préservée. Canaux/falloff/objects inchangés.
-export function zoneToParams(zone: Zone, center: [number, number, number]): ZoneParams {
+/// Conversion full-fidelity Zone → ZoneParams pour `update_zone` — TOUTE
+/// écriture passe par là : l'update remplace la zone entière côté backend,
+/// un champ omis est silencieusement perdu (live_only, enabled, id, name
+/// étaient effectivement perdus au re-place/resize avant l'unification).
+/// `geometry` : transformations optionnelles — `center` déplace la zone
+/// (box translatée, taille préservée), `radius` resize une sphère,
+/// `scale` resize une box autour de son centre courant.
+export function zoneToParamsFull(
+  zone: Zone,
+  geometry?: { center?: [number, number, number]; radius?: number; scale?: number },
+): ZoneParams {
   const channels = Object.fromEntries(
     Object.entries(zone.channels).filter(([, v]) => v !== null && v !== undefined),
   ) as Record<string, number>;
-  if (zone.shape.shape === 'sphere') {
-    return { shape: 'sphere', a: center, radius: zone.shape.radius, b: null, falloff: zone.falloff, channels, objects: zone.objects ?? null, effect: zone.effect ?? null, enabled: zone.enabled ?? true, id: zone.id ?? null, name: zone.name ?? null };
-  }
-  const half = (k: number) => (zone.shape.shape === 'box' ? (zone.shape.max[k] - zone.shape.min[k]) / 2 : 0);
-  return {
-    shape: 'box',
-    a: center.map((c, k) => c - half(k)) as [number, number, number],
-    radius: null,
-    b: center.map((c, k) => c + half(k)) as [number, number, number],
+  const common = {
     falloff: zone.falloff,
     channels,
     objects: zone.objects ?? null,
@@ -205,37 +204,48 @@ export function zoneToParams(zone: Zone, center: [number, number, number]): Zone
     enabled: zone.enabled ?? true,
     id: zone.id ?? null,
     name: zone.name ?? null,
+    live_only: zone.live_only ?? false,
   };
-}
-
-/// Variante avec resize : `radius` pour une sphère, `scale` (facteur sur
-/// les demi-extents) pour une box — utilisé par la molette du mode edit.
-export function zoneToParamsResized(zone: Zone, opts: { radius?: number; scale?: number }): ZoneParams {
-  const channels = Object.fromEntries(
-    Object.entries(zone.channels).filter(([, v]) => v !== null && v !== undefined),
-  ) as Record<string, number>;
   if (zone.shape.shape === 'sphere') {
-    return { shape: 'sphere', a: zone.shape.center, radius: Math.max(opts.radius ?? zone.shape.radius, 0.1), b: null, falloff: zone.falloff, channels, objects: zone.objects ?? null, effect: zone.effect ?? null };
+    return {
+      shape: 'sphere',
+      a: geometry?.center ?? zone.shape.center,
+      radius: Math.max(geometry?.radius ?? zone.shape.radius, 0.1),
+      b: null,
+      ...common,
+    };
   }
-  const s = opts.scale ?? 1;
-  const cx = (zone.shape.shape === 'box' ? (zone.shape.min[0] + zone.shape.max[0]) / 2 : 0);
-  const cy = zone.shape.shape === 'box' ? (zone.shape.min[1] + zone.shape.max[1]) / 2 : 0;
-  const cz = zone.shape.shape === 'box' ? (zone.shape.min[2] + zone.shape.max[2]) / 2 : 0;
-  const c = [cx, cy, cz];
-  const half = (k: number) => (zone.shape.shape === 'box' ? Math.max(((zone.shape.max[k] - zone.shape.min[k]) / 2) * s, 0.1) : 0);
+  if (zone.shape.shape !== 'box') {
+    // Type exhaustiveness — les shapes futures cassent ici plutôt que
+    // de produire un payload muet.
+    throw new Error(`zoneToParamsFull: unsupported shape`);
+  }
+  const min = zone.shape.min;
+  const max = zone.shape.max;
+  const s = geometry?.scale ?? 1;
+  const cur = min.map((v, k) => (v + max[k]) / 2) as [number, number, number];
+  const c = geometry?.center ?? cur;
+  const half = (k: number) => Math.max(((max[k] - min[k]) / 2) * s, 0.1);
   return {
     shape: 'box',
     a: c.map((v, k) => v - half(k)) as [number, number, number],
     radius: null,
     b: c.map((v, k) => v + half(k)) as [number, number, number],
-    falloff: zone.falloff,
-    channels,
-    objects: zone.objects ?? null,
-    effect: zone.effect ?? null,
-    enabled: zone.enabled ?? true,
-    id: zone.id ?? null,
-    name: zone.name ?? null,
+    ...common,
   };
+}
+
+/// Zone existante → ZoneParams pour update_zone. Le point `center` devient
+/// le nouveau centre : sphère → center direct ; box → min/max translatés
+/// autour du point, taille préservée. Canaux/falloff/objects inchangés.
+export function zoneToParams(zone: Zone, center: [number, number, number]): ZoneParams {
+  return zoneToParamsFull(zone, { center });
+}
+
+/// Variante avec resize : `radius` pour une sphère, `scale` (facteur sur
+/// les demi-extents) pour une box — utilisé par la molette du mode edit.
+export function zoneToParamsResized(zone: Zone, opts: { radius?: number; scale?: number }): ZoneParams {
+  return zoneToParamsFull(zone, opts);
 }
 
 export function describeZoneShape(shape: ZoneShape): string {
@@ -253,11 +263,6 @@ export interface SpatialFxSlice {
   /// sélection objet gérée au setter (une seule intention à la fois).
   selectedZoneId: string | null;
   setSelectedZoneId: (id: string | null) => void;
-  /// Requête « Edit in panel » depuis le viewer (menu contextuel zone) —
-  /// le panneau FX la consomme et charge la zone dans le formulaire.
-  /// Le viewer ne connaît pas le panneau : le store est le seul pont.
-  editZoneRequestId: string | null;
-  setEditZoneRequestId: (id: string | null) => void;
   modulations: ChannelModulation[];
   objectChannels: Record<number, SpatialChannels>;
   /// Effets déclarés dans le graph global (nodes Zone/Velocity) — read-only,
@@ -265,10 +270,18 @@ export interface SpatialFxSlice {
   /// Lissage cinématique — miroir du backend pour persistance dans le show file
   kinematicSmoothing: number;
   refreshSpatialFx: () => Promise<void>;
-  addZone: (params: ZoneParams) => Promise<void>;
+  /// Crée la zone — retourne l'id stable généré côté backend : la création
+  /// enchaîne immédiatement sur la sélection/inspection (create-zone-here,
+  /// Add du panneau) sans deviner par géométrie.
+  addZone: (params: ZoneParams) => Promise<string | null>;
   /// Remplace la zone d'identité `id` (édition en place — ordre préservé).
   /// L'id est stable contrairement à l'index qui décale à chaque suppression.
   updateZone: (id: string, params: ZoneParams) => Promise<void>;
+  /// Miroir optimiste LOCAL d'une zone — aucune IPC : le write-through live
+  /// (ZoneInspector) patch le store immédiatement pour que les contrôles
+  /// restent réactifs pendant le drag, puis pousse au runtime debouncé
+  /// (même discipline que les macros : setMacros + pushMacrosToRuntime).
+  patchZoneLocal: (id: string, zone: Zone) => void;
   removeZone: (id: string) => Promise<void>;
   clearZones: () => Promise<void>;
   addModulation: (params: ModulationParams) => Promise<void>;
@@ -301,8 +314,6 @@ export const createSpatialFxSlice: StateCreator<SpatialFxSlice, [], [], SpatialF
   zones: [],
   selectedZoneId: null,
   setSelectedZoneId: (id) => set({ selectedZoneId: id }),
-  editZoneRequestId: null,
-  setEditZoneRequestId: (id) => set({ editZoneRequestId: id }),
   modulations: [],
   objectChannels: {},
   kinematicSmoothing: 0.5,
@@ -335,14 +346,19 @@ export const createSpatialFxSlice: StateCreator<SpatialFxSlice, [], [], SpatialF
     // ambiguë silencieusement. Les zones anonymes sont exemptes — elles
     // ne sont simplement pas adressables par le score.
     assertZoneNameUnique(get().zones, params.name, null);
-    await invoke('add_zone', { params });
+    const id = await invoke<string>('add_zone', { params }).catch(() => null);
     await get().refreshSpatialFx();
+    return typeof id === 'string' ? id : null;
   },
 
   updateZone: async (id, params) => {
     assertZoneNameUnique(get().zones, params.name, id);
     await invoke('update_zone', { id, params });
     await get().refreshSpatialFx();
+  },
+
+  patchZoneLocal: (id, zone) => {
+    set({ zones: get().zones.map((z) => (z.id === id ? zone : z)) });
   },
 
   removeZone: async (id) => {
