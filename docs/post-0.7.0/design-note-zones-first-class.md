@@ -91,11 +91,26 @@ nouvelle implémentation (nodes extraits → collection nommée, graphes
 nettoyés, entités anonymes nommées, doublon exact éliminé — l'auteur avait
 répliqué la zone du graphe dans la collection à la main). Une zone sans nom
 n'est pas adressable par le score — le validateur invite à la nommer.
-**Reste Z2** : faire respecter l'unicité des noms de zones au rename/add
-(l'adressage par nom suppose l'unicité — aujourd'hui non contraignante,
-première occurrence gagnante silencieuse) ; Z3 (retrait de l'extraction
-backend + suppression des types de nodes Zone/Velocity de l'éditeur de
-graphe — ils ne doivent plus être créables).
+Unicité des noms de zones respectée au add/update du slice
+(`assertZoneNameUnique` — rejet avec toast parlant ; le replay au load
+bypass volontairement pour ne pas bloquer les vieux shows). **Z2 complet.**
+
+**Z3 — scope exploré, chantier pour une session dédiée** :
+1. Retirer `extract_graph_effects` du post_process_compiler rust + ses
+   tests (tests.rs:548-623) — post-Z2 elle ne sert plus que des graphes
+   qui ne peuvent plus exister.
+2. Retirer l'IPC `list_graph_effects` et tout le chemin `graphZones` /
+   `graphModulations` frontend : spatialFxSlice (state + refresh),
+   useRenderLoop (influence + rendu), ZoneVisualization — les « zones de
+   graphe » affichées violet dans le viewer disparaissent avec.
+3. Empêcher la création de nodes Zone/Velocity dans l'éditeur — attention,
+   les types ne sont PAS un registre frontend central : les strings vivent
+   dans les documents et le backend, l'éditeur est faiblement typé à cet
+   endroit (exploration à reprendre : où le menu de création puise sa
+   liste — probablement les catégories de nodeParamSchema).
+4. Ordre recommandé : d'abord l'éditeur (incrément frontend seul, vert),
+   puis la chirurgie backend+IPC+rendu en une seule passe — les trois
+   suites de tests complètes.
 
 **État d'avancement** — Z1 tranche zones livrée : `id` (uuid) + `name` sur
 `Zone`, IPC update/remove/add par id, panneau migré (édition/suppression
