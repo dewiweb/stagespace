@@ -12,6 +12,8 @@
 import { useMoveEditorStore } from '../store/useMoveEditorStore';
 import { useGraphStore } from '../store/useGraphStore';
 import { feLog } from './tauri';
+import { nack } from './liveActionsShared';
+import { toast } from './toast-helpers';
 export * from './liveActionsTransport';
 export * from './liveActionsSlots';
 export * from './liveActionsSpatial';
@@ -34,5 +36,13 @@ export function doShowLoad(path: string | number | null, from?: string): void {
   const p = String(path);
   if (!p) return;
   feLog(`[osc-in] /stagespace/show/load ${p}${from ? ` (${from})` : ''}`);
+  // Live-safety : le rejet doit être visible des DEUX côtés — toast à
+  // l'écran pour l'opérateur ET nack vers le contrôleur OSC, sinon la
+  // console n'a aucun retour que son load a été refusé (C6).
+  if (useGraphStore.getState().movements.length > 0) {
+    nack(from, 'busy: playback — stop all moves before show load');
+    toast.warning('Cannot load a show during playback — stop all moves first.');
+    return;
+  }
   void useGraphStore.getState().loadGraphFromFile(p);
 }
