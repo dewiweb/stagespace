@@ -138,6 +138,12 @@ export interface ZoneNodeMigrationResult {
   edges: Edge[];
   zones: ZoneParams[];
   modulations: ModulationParams[];
+  /// Provenance parallèle à zones/modulations — id du node d'origine.
+  /// Clé de déduplication inter-conteneurs : le même node répliqué dans
+  /// le graphe global ET dans N copies de cues/score n'est migré qu'une
+  /// fois (la première occurrence rencontrée gagne).
+  zoneNodeIds: string[];
+  modulationNodeIds: string[];
   /// Descriptions lisibles des entités migrées — pour le warning opérateur.
   migratedDescriptions: string[];
 }
@@ -152,6 +158,8 @@ export function migrateGlobalGraphEffects(
 ): ZoneNodeMigrationResult {
   const zones: ZoneParams[] = [];
   const modulations: ModulationParams[] = [];
+  const zoneNodeIds: string[] = [];
+  const modulationNodeIds: string[] = [];
   const migratedDescriptions: string[] = [];
   const migratedIds = new Set<string>();
 
@@ -202,6 +210,7 @@ export function migrateGlobalGraphEffects(
         enabled: flexBool(params.enabled) ?? true,
         name,
       });
+      zoneNodeIds.push(node.id);
       migratedDescriptions.push(`zone « ${name} »`);
       migratedIds.add(node.id);
     } else if (type === 'Velocity') {
@@ -228,19 +237,22 @@ export function migrateGlobalGraphEffects(
         live_only: false,
         name,
       });
+      modulationNodeIds.push(node.id);
       migratedDescriptions.push(`modulation « ${name} »`);
       migratedIds.add(node.id);
     }
   }
 
   if (migratedIds.size === 0) {
-    return { nodes, edges, zones, modulations, migratedDescriptions };
+    return { nodes, edges, zones, modulations, zoneNodeIds, modulationNodeIds, migratedDescriptions };
   }
   return {
     nodes: nodes.filter((n) => !migratedIds.has(n.id)),
     edges: edges.filter((e) => !migratedIds.has(e.source) && !migratedIds.has(e.target)),
     zones,
     modulations,
+    zoneNodeIds,
+    modulationNodeIds,
     migratedDescriptions,
   };
 }

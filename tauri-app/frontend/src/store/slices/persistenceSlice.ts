@@ -437,37 +437,94 @@ export const createPersistenceSlice: StateCreator<PersistenceStore, [], [], Pers
     const { useGlobalGraphStore } = await import('../useGlobalGraphStore');
     const { useCuelistStore } = await import('../useCuelistStore');
 
-    // Z2 — migration des nodes Zone/Velocity du graphe global vers la
-    // collection nommée. Preprocessing du document AVANT tout restore :
-    // les entités converties rejoignent raw.spatialFx (replays + store
-    // par les chemins existants, rollback inclus), le graphe nettoyé suit
-    // le chemin normal. Sauvegarder après ce load fige la migration.
-    // L'extraction backend reste en place pour les graphes non migrés
-    // (retrait en Z3 — design-note-zones-first-class §4).
-    if (raw.globalGraph?.nodes) {
+    // Z2 — migration des nodes Zone/Velocity vers la collection nommée.
+    // Preprocessing du document AVANT tout restore, sur TOUTES les copies
+    // du graphe : le graphe global top-level, les snapshots de cues (qui
+    // répliquent le graphe au capture — sinon un recall restaurerait les
+    // nodes et l'extraction backend dupliquerait les effets migrés) et les
+    // clips postGraph/modGraph du score. Déduplication par node id : le
+    // même node répliqué dans N copies n'est migré qu'une fois (première
+    // occurrence gagnante, top-level d'abord). Sauvegarder après ce load
+    // fige la migration. L'extraction backend reste en place pour les
+    // graphes non migrés (retrait Z3 — design-note-zones-first-class §4).
+    {
       const { migrateGlobalGraphEffects, zoneParamsToStructural, modulationParamsToStructural } =
         await import('../../utils/zoneNodeMigration');
       const oscIds: number[] =
         raw.tracks?.holProject?.tracks?.map((t: { id: number }) => t.id) ??
         raw.tracks?.manualOscIds ??
         get().manualOscIds;
-      const migration = migrateGlobalGraphEffects(
-        raw.globalGraph.nodes,
-        raw.globalGraph.edges ?? [],
-        oscIds,
-      );
-      if (migration.migratedDescriptions.length > 0) {
-        raw.globalGraph = { nodes: migration.nodes, edges: migration.edges };
-        if (migration.zones.length > 0 || migration.modulations.length > 0) {
-          const fx = raw.spatialFx ?? { zones: [], modulations: [], objectChannels: {} };
-          // Conversion en formes structurelles backend — le replay (step 6)
-          // attend Zone/ChannelModulation, pas les payloads IPC.
-          fx.zones = [...fx.zones, ...migration.zones.map(zoneParamsToStructural)];
-          fx.modulations = [...fx.modulations, ...migration.modulations.map(modulationParamsToStructural)];
-          raw.spatialFx = fx;
+      const seenNodeIds = new Set<string>();
+      const dedupedZones: import('./spatialFxSlice').ZoneParams[] = [];
+      const dedupedMods: import('./spatialFxSlice').ModulationParams[] = [];
+      const descriptions = new Set<string>();
+
+      // Migre un conteneur graphe — retourne la copie nettoyée, ou null si
+      // rien à migrer. Les entités sont dédupliquées par node id dans les
+      // accumulateurs partagés.
+      const migrateContainer = (
+        nodes: readonly unknown[],
+        edges: readonly unknown[],
+      ): { nodes: unknown[]; edges: unknown[] } | null => {
+        const mig = migrateGlobalGraphEffects(
+          nodes as import('../../components/nodeParamSchema').GraphNode[],
+          edges as import('@xyflow/react').Edge[],
+          oscIds,
+        );
+        if (mig.migratedDescriptions.length === 0) return null;
+        mig.zones.forEach((z, i) => {
+          const nid = mig.zoneNodeIds[i];
+          if (!seenNodeIds.has(nid)) {
+            seenNodeIds.add(nid);
+            dedupedZones.push(z);
+          }
+        });
+        mig.modulations.forEach((m, i) => {
+          const nid = mig.modulationNodeIds[i];
+          if (!seenNodeIds.has(nid)) {
+            seenNodeIds.add(nid);
+            dedupedMods.push(m);
+          }
+        });
+        mig.migratedDescriptions.forEach((d) => descriptions.add(d));
+        return { nodes: mig.nodes, edges: mig.edges };
+      };
+
+      // 1. Graphe global top-level — la copie de référence, migrée en premier.
+      if (raw.globalGraph?.nodes) {
+        const cleaned = migrateContainer(raw.globalGraph.nodes, raw.globalGraph.edges ?? []);
+        if (cleaned) raw.globalGraph = { nodes: cleaned.nodes as never, edges: cleaned.edges as never };
+      }
+      // 2. Copies embarquées dans les snapshots de cues.
+      for (const cue of raw.cues ?? []) {
+        const gg = cue.global_graph as { nodes?: unknown[]; edges?: unknown[] } | null | undefined;
+        if (gg?.nodes) {
+          const cleaned = migrateContainer(gg.nodes, gg.edges ?? []);
+          if (cleaned) {
+            (cue as { global_graph?: unknown }).global_graph = { ...gg, nodes: cleaned.nodes, edges: cleaned.edges };
+          }
         }
-        const n = migration.migratedDescriptions.length;
-        console.error('Z2 migration:', migration.migratedDescriptions.join(' ; '));
+      }
+      // 3. Clips postGraph/modGraph du document score.
+      for (const clip of raw.score?.clips ?? []) {
+        const ref = clip.ref as { type?: string; graph?: { nodes?: unknown[]; edges?: unknown[] } };
+        if ((ref?.type === 'postGraph' || ref?.type === 'modGraph') && ref.graph?.nodes) {
+          const cleaned = migrateContainer(ref.graph.nodes, ref.graph.edges ?? []);
+          if (cleaned) ref.graph = { ...ref.graph, nodes: cleaned.nodes, edges: cleaned.edges };
+        }
+      }
+
+      if (dedupedZones.length > 0 || dedupedMods.length > 0) {
+        const fx = raw.spatialFx ?? { zones: [], modulations: [], objectChannels: {} };
+        // Conversion en formes structurelles backend — le replay (step 6)
+        // attend Zone/ChannelModulation, pas les payloads IPC.
+        fx.zones = [...fx.zones, ...dedupedZones.map(zoneParamsToStructural)];
+        fx.modulations = [...fx.modulations, ...dedupedMods.map(modulationParamsToStructural)];
+        raw.spatialFx = fx;
+      }
+      if (descriptions.size > 0) {
+        console.error('Z2 migration:', [...descriptions].join(' ; '));
+        const n = dedupedZones.length + dedupedMods.length;
         toast.warning(
           `${n} graph Zone/Velocity node${n > 1 ? 's' : ''} migrated to the named collection — save the show to keep the migration`,
         );

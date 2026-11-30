@@ -77,10 +77,18 @@ remap track → obj_index avec sentinel no-match jamais élargi, swap min/max),
 nommées d'après le label custom du node ou son id, graphe nettoyé des nodes
 et de leurs edges, warning opérateur (« save to keep the migration »).
 L'extraction backend reste en place pour les graphes non migrés (retrait
-Z3). 12 tests unitaires verrouillent la conversion. **Reste Z2** : migration
-des courbes score `zone:<i>:<field>` → `zone:<name>:<field>` (résolution
-par nom à la compile score — chantier propre) + validation sur shows
-exemples réels.
+Z3). La migration couvre TOUTES les copies du graphe — top-level, snapshots
+de cues (qui répliquent le graphe au capture) et clips postGraph/modGraph
+du score — avec déduplication par node id (le même node répliqué dans N
+copies n'est migré qu'une fois) : validé sur full-feature-show.hfg dont les
+7 cues portent chacune une copie des mêmes nodes (8 copies → 1 seule entité,
+toutes les copies nettoyées). 12 tests unitaires + test end-to-end du show
+exemple verrouillent la conversion. **Reste Z2** : migration des courbes
+score `zone:<i>:<field>` → `zone:<name>:<field>` — la création (scoreParams),
+l'évaluation (scoreSnapshot) et la validation (scoreValidate) indexent dans
+la table du clip par position, contrairement aux modulations déjà sémantiques
+(`mod:src>ch@obj#occ:field`). Décision d'adressage à prendre : nom avec
+suffixe d'occurrence pour les homonymes, fallback pour les zones sans nom.
 
 **État d'avancement** — Z1 tranche zones livrée : `id` (uuid) + `name` sur
 `Zone`, IPC update/remove/add par id, panneau migré (édition/suppression

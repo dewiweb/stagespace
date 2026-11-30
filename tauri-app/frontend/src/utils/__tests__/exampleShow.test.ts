@@ -202,6 +202,17 @@ describe('loadGraphFromFile — full-feature-show.hfg', () => {
     const restoredTypes = useGlobalGraphStore.getState().nodes.map((n) => (n.data as { type?: string }).type);
     expect(restoredTypes).not.toContain('Zone');
     expect(restoredTypes).not.toContain('Velocity');
+    // Copies embarquées dans les cues — les 7 cues du show répliquent le
+    // graphe avec les mêmes nodes Zone/Velocity. Toutes les copies sont
+    // nettoyées, sinon un recall restaurerait les nodes et dupliquerait
+    // les effets. Et la déduplication par node id fait que les compteurs
+    // ci-dessus restent 3/4 malgré les 8 copies migrées (1 + 7 cues).
+    for (const cue of useCuelistStore.getState().cues) {
+      const gg = cue.global_graph as { nodes?: { data?: { type?: string } }[] } | null;
+      const types = (gg?.nodes ?? []).map((n) => n.data?.type);
+      expect(types).not.toContain('Zone');
+      expect(types).not.toContain('Velocity');
+    }
     // Modulation par-objet (object: 2 → Jerk→Gain) présente dans le replay
     const objMod = getInvokeCalls()
       .filter((c) => c.cmd === 'add_channel_modulation')
