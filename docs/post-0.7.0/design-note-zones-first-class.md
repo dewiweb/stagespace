@@ -1,0 +1,70 @@
+# Design note — Zones first-class : sortir les zones du graphe
+
+*Décision arrêtée avec l'owner (30 nov. 2026), direction C retenue.*
+
+## 1. Le problème : une double implementation qui dérive
+
+Deux chemins d'auteur pour les mêmes entités runtime (`Zone`/`ChannelModulation`) :
+
+- **Nodes Zone/Velocity dans le graphe global** — extraits avant compile,
+  figés, non-éditables en live, UX node (wiring, params texte)
+- **Zones/modulations du panneau FX** — directes au runtime, éditables en
+  live, UX formulaire, adressage par index
+
+La preuve que c'est une duplication et non une spécialisation : les nodes
+Zone ne connaissent pas les effets F1 (wind/rail/turbulence absents de
+`from_node_params` — seuls repel/attract/dampen/vortex y sont parsés).
+Deux implémentations qui dérivent, pas deux outils pour deux besoins.
+
+## 2. La cause profonde : erreur de catégorie
+
+Le graphe de STAGESPACE est un **pipeline de transforms** — la donnée coule
+de port en port (merge → scale → rotate → offset → output). Une zone n'est
+pas une transform : c'est une région déclarative de l'espace. Elle est câblée
+en fan-out parasite, extraite avant compile, **ignorée par le pipeline**.
+Le compile error « Zone required input port 'in' is not connected » est le
+symptôme exact : le système exige de brancher une zone dans un flux auquel
+elle ne participe pas. Les nodes Zone/Velocity sont des passagers clandestins
+de la structure du graphe.
+
+## 3. La décision : zones first-class hors graphe (C)
+
+- Zones et modulations deviennent des **entités déclaratives first-class** :
+  identité stable (id + nom propre), plus d'adressage par index
+- Leur surface design existe déjà : **la scène 3D** — manipulation directe,
+  wireframes, ⌖ Place. Le formulaire est un détail d'implémentation, pas le
+  concept
+- Le graphe **reste pur pipelines** — les node types Zone/Velocity sont
+  retirés de la palette (avec migration)
+- La philosophie graph-driven n'est pas trahie : elle s'applique aux
+  transforms. Les zones n'en sont pas
+
+## 4. Migration
+
+- Au load d'un show contenant des nodes Zone/Velocity : conversion en
+  entités de la collection (nommées d'après le node id) + warning de
+  dépréciation. L'utilisateur sauvegarde → le show est migré
+- L'extraction au compile reste en place le temps de la migration, puis
+  est retirée avec les node types
+- Les cues qui répliquaient le graphe ne changent pas de format — les
+  zones extraites migrent au même moment que le graphe qui les portait
+
+## 5. Phases d'implémentation
+
+| Phase | Contenu | Dépendances |
+|---|---|---|
+| Z1 | **Identité stable** : zones/modulations portent `id` + `name` ; IPC update/remove/automation par id ; l'index devient un détail d'affichage | — |
+| Z2 | **Migration** : conversion des nodes graphe au load + warning ; tests sur les shows exemples | Z1 |
+| Z3 | **Retrait** : nodes Zone/Velocity hors palette, extraction supprimée, graphe pur | Z2 déployée |
+| Z4 | **UX** : panneau repensé autour des noms + manipulation directe 3D (drag center/radius) | Z1 |
+| Z5 | Readback par couche (reste de F2) — simplifié : une seule couche « scène » + graphe pur + automation | Z3 |
+
+La courbe score `zone:<i>:<field>` migre à `zone:<name>:<field>` en Z1 —
+l'adressage par index y est le plus fragile (réordonnancement silencieux).
+
+## 6. Non-goals
+
+- Pas de réécriture du formulaire avant Z4 — le panneau actuel reste
+  fonctionnel pendant la migration
+- Pas de suppression du graphe global : il garde son rôle de pipeline de
+  transforms post-merge, c'est sa nature propre
