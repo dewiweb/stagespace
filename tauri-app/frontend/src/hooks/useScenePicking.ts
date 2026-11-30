@@ -100,6 +100,14 @@ export function useScenePicking({
       if (!scene) return null;
       const hits = raycaster.intersectObjects(scene.children, true);
       for (const h of hits) {
+        // three.js ne filtre PAS les meshes visible=false au raycast — un hit
+        // dans un sous-arbre masqué (toggle Z) n'est pas un hit : la visibilité
+        // unifiée vaut pour le picking comme pour le rendu, tous types confondus.
+        let hidden = false;
+        for (let c: THREE.Object3D | null = h.object; c; c = c.parent) {
+          if (!c.visible) { hidden = true; break; }
+        }
+        if (hidden) continue;
         let o: THREE.Object3D | null = h.object;
         while (o && o.userData.isZone !== true) o = o.parent;
         if (o?.userData.isZone === true) return (o.userData.zoneId as string) ?? null;

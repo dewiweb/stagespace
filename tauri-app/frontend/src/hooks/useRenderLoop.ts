@@ -63,7 +63,6 @@ export interface UseRenderLoopParams {
   // NOTE: movementPositions et movements sont lus via getState() dans la boucle
   // pour éviter 60 re-renders React par seconde.
   macros: MacrosValue;
-  manipulateMode: boolean;
   holProject: HolProject | null;
   drawnPoints: DrawnPointsValue;
   // Spline studio — CPs éditables + flag closed (preview miroir du backend).
@@ -107,7 +106,6 @@ export function useRenderLoop({
   trajectoryLineRef,
   drawCanvasRef,
   macros,
-  manipulateMode,
   holProject,
   drawnPoints,
   controlPoints,
@@ -120,7 +118,6 @@ export function useRenderLoop({
 }: UseRenderLoopParams) {
   // Refs internes pour les valeurs changeantes — lues dans le render loop à 60fps
   const macrosRef = useRef(macros);
-  const manipulateModeRef = useRef(manipulateMode);
   const holProjectRef = useRef(holProject);
   const drawnPointsRef = useRef(drawnPoints);
   const lastDrawnKeyRef = useRef('');
@@ -133,7 +130,6 @@ export function useRenderLoop({
 
   // Sync des refs à chaque render React (cheap — pas d'effet de bord)
   macrosRef.current = macros;
-  manipulateModeRef.current = manipulateMode;
   holProjectRef.current = holProject;
   drawnPointsRef.current = drawnPoints;
   controlPointsRef.current = controlPoints;
@@ -515,20 +511,14 @@ export function useRenderLoop({
         // (transition après GO/recall — on montre les positions manuelles
         // plutôt qu'un flash de scène vide) ──
         const manualPos = storeState.manualPositions;
-        const manipMode = manipulateModeRef.current;
-        // Les modes qui cliquent sur les objets (assign) ou les placent
-        // dans l'espace (zones) ont besoin de LES VOIR — sinon ils opèrent
-        // à l'aveugle sur une scène vide quand aucun move ne tourne.
-        const needsObjects =
-          manipMode ||
-          storeState.assignMode ||
-          storeState.zonePlaceMode ||
-          // Draw aussi : on dessine une trajectoire AUTOUR des objets —
-          // une scène vide rendrait le geste aveugle.
-          storeState.drawMode;
-        // viewerShowIdle (View menu) : les tracks hors de tout move restent
-        // visibles — composition de poses à l'arrêt (sinon scène vide).
-        const showObjects = needsObjects || mvts.length > 0 || showIdle;
+        // Visibilité unifiée (Z4) : les toggles du viewer gouvernent seuls,
+        // pour tous les types d'éléments — aucun mode interactif (manipulate,
+        // assign, place, draw) ne force l'affichage des objets idle. Un mode
+        // opère sur ce qui est visible ; l'opérateur révèle les tracks au
+        // repos avec viewerShowIdle (touche I) s'il en a besoin — le même
+        // geste que pour les trajectoires (T) ou les zones (Z).
+        // Objets en move = toujours visibles (le toggle s'appelle « idle »).
+        const showObjects = mvts.length > 0 || showIdle;
         objs.forEach((mesh) => { hideMeshAndLabels(mesh); });
         if (showObjects) {
           objs.forEach((mesh, i) => {
@@ -555,10 +545,10 @@ export function useRenderLoop({
               const [tx, ty, tz] = toThree(src[0], src[1], src[2]);
               mesh.position.set(tx, ty, tz);
             }
-            // Sans position manuelle l'objet garde sa position spawn —
-            // affiché quand même : assign/zones doivent viser ce qui existe,
-            // et showIdle veut TOUT voir pour composer des poses à l'arrêt.
-            if (src || needsObjects || showIdle) {
+            // Sans position connue l'objet garde sa position spawn — affiché
+            // quand même quand showIdle veut TOUT voir pour composer des
+            // poses à l'arrêt (un objet idle est visible, position ou non).
+            if (src || showIdle) {
               showMeshAndLabels(mesh);
               const mat = mesh.material as THREE.MeshStandardMaterial;
               // Normalisation à chaque frame — l'état style (assign,

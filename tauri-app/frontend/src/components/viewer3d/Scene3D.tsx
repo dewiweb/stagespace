@@ -212,7 +212,6 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
     trajectoryLineRef,
     drawCanvasRef,
     macros,
-    manipulateMode,
     holProject,
     drawnPoints,
     controlPoints,
