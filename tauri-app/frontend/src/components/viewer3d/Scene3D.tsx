@@ -12,6 +12,7 @@ import { ViewerToolbar } from './ViewerToolbar';
 import { ViewerStatusBar } from './ViewerStatusBar';
 import { ViewerToolPalette } from './ViewerToolPalette';
 import { fromThree } from '../../utils/coords';
+import { toast } from '../../utils/toast-helpers';
 import { TrajectoryVisualization } from './TrajectoryVisualization';
 import { ZoneVisualization } from './ZoneVisualization';
 import { useHolMarkers } from '../../hooks/useHolMarkers';
@@ -161,7 +162,7 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
   const objMenuAt = React.useRef(0);
   const [zoneMenu, setZoneMenu] = useState<{ x: number; y: number; zoneId: string } | null>(null);
   const zoneMenuAt = React.useRef(0);
-  const [viewMenu, setViewMenu] = React.useState<{ x: number; y: number } | null>(null);
+  const [viewMenu, setViewMenu] = React.useState<{ x: number; y: number; world: [number, number, number] | null } | null>(null);
   const { handleScenePointerDown, handleScenePointerUp, handleAssignDown } =
     useSceneGestures({
       pickObjectIndexAt,
@@ -269,7 +270,24 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
           // a la priorité et celui-ci ne s'ouvre pas.
           e.preventDefault();
           if (Date.now() - objMenuAt.current > 150 && Date.now() - zoneMenuAt.current > 150) {
-            setViewMenu({ x: e.clientX, y: e.clientY });
+            // Le point monde sous le clic est capturé MAINTENANT — « Create
+            // zone here » en a besoin, et le menu survivrait à un déplacement
+            // du curseur. Même projection floor-plane que le readout coords.
+            let world: [number, number, number] | null = null;
+            const camera = cameraRef.current;
+            const container = containerRef.current;
+            if (camera && container) {
+              const rect = container.getBoundingClientRect();
+              _readoutNdc.set(
+                ((e.clientX - rect.left) / rect.width) * 2 - 1,
+                -((e.clientY - rect.top) / rect.height) * 2 + 1,
+              );
+              _readoutRay.setFromCamera(_readoutNdc, camera);
+              if (_readoutRay.ray.intersectPlane(_floorPlane, _readoutHit)) {
+                world = fromThree(_readoutHit.x, _readoutHit.y, _readoutHit.z);
+              }
+            }
+            setViewMenu({ x: e.clientX, y: e.clientY, world });
           }
         }}
         onPointerDown={handleScenePointerDown}
@@ -417,7 +435,44 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
           y={viewMenu.y}
           header="View"
           onClose={() => setViewMenu(null)}
-          items={buildViewMenuItems()}
+          items={[
+            // Création en scène — le geste naturel du manipulate mode
+            // complété : on crée une zone là où on regarde, sphère r=2
+            // aux défauts du panneau, puis sélection + ouverture de
+            // l'édition pour raffiner (canaux, falloff, nom) — la boucle
+            // de raffinement démarre immédiatement.
+            ...(viewMenu.world
+              ? [{
+                  label: `Create zone here (${viewMenu.world[0].toFixed(1)}, ${viewMenu.world[2].toFixed(1)})`,
+                  title: 'Sphere radius 2 at this point — refine channels/falloff/name in the panel',
+                  onClick: () => {
+                    const w = viewMenu.world as [number, number, number];
+                    const st = useGraphStore.getState();
+                    st.addZone({
+                      shape: 'sphere',
+                      a: w,
+                      radius: 2,
+                      falloff: 0.5,
+                      channels: { Gain: 1 },
+                      name: '',
+                    }).then(() => {
+                      const created = useGraphStore.getState().zones.find(
+                        (z) => z.shape.shape === 'sphere'
+                          && Math.abs(z.shape.center[0] - w[0]) < 1e-6
+                          && Math.abs(z.shape.center[1] - w[1]) < 1e-6
+                          && Math.abs(z.shape.center[2] - w[2]) < 1e-6,
+                      );
+                      if (created) {
+                        st.setSelectedZoneId(created.id);
+                        st.setEditZoneRequestId(created.id);
+                      }
+                      toast.success('Zone created — refine it in the panel');
+                    }).catch((e) => toast.error(`Zone creation failed: ${e}`));
+                  },
+                }]
+              : []),
+            ...buildViewMenuItems(),
+          ]}
         />
       )}
       {/* État vide — aucun move actif, aucun slot en édition : le canvas
