@@ -282,6 +282,23 @@ export interface SpatialFxSlice {
   clearAllSpatialChannels: () => Promise<void>;
 }
 
+/// Unicité des noms de zones — l'adressage score `zone:<name>:<field>`
+/// résout la première occurrence : un doublon serait une ambiguïté
+/// silencieuse. Comparaison après trim (un nom différant par des espaces
+/// est un piège visuel), casse significative. `excludeId` = la zone en
+/// cours d'édition (elle peut garder son propre nom).
+export function assertZoneNameUnique(
+  zones: readonly { id: string; name: string }[],
+  name: string | null | undefined,
+  excludeId: string | null,
+): void {
+  const n = name?.trim();
+  if (!n) return;
+  if (zones.some((z) => z.id !== excludeId && z.name.trim() === n)) {
+    throw new Error(`A zone named « ${n} » already exists — zone names must be unique (score curves address zones by name)`);
+  }
+}
+
 export const createSpatialFxSlice: StateCreator<SpatialFxSlice, [], [], SpatialFxSlice> = (set, get) => ({
   zones: [],
   selectedZoneId: null,
@@ -323,11 +340,17 @@ export const createSpatialFxSlice: StateCreator<SpatialFxSlice, [], [], SpatialF
   },
 
   addZone: async (params) => {
+    // Unicité des noms (Z2) — l'adressage sémantique des courbes score
+    // `zone:<name>:<field>` la suppose : un doublon rendrait la clé
+    // ambiguë silencieusement. Les zones anonymes sont exemptes — elles
+    // ne sont simplement pas adressables par le score.
+    assertZoneNameUnique(get().zones, params.name, null);
     await invoke('add_zone', { params });
     await get().refreshSpatialFx();
   },
 
   updateZone: async (id, params) => {
+    assertZoneNameUnique(get().zones, params.name, id);
     await invoke('update_zone', { id, params });
     await get().refreshSpatialFx();
   },

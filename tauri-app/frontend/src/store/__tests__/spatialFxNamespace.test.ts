@@ -112,3 +112,20 @@ describe('formatLiveValue / describeLiveChannels', () => {
     expect(describeLiveChannels({ gain: -3, spread: 4.2e-111 })).toBe('gain=-3 spread=0');
   });
 });
+
+describe('assertZoneNameUnique — unicité des noms (Z2, adressage score par nom)', () => {
+  it('rejette un doublon exact ou ne différant que par des espaces', async () => {
+    const { assertZoneNameUnique } = await import('../slices/spatialFxSlice');
+    const zones = [{ id: 'z1', name: 'entree' }];
+    expect(() => assertZoneNameUnique(zones, 'entree', null)).toThrow(/already exists/);
+    expect(() => assertZoneNameUnique(zones, '  entree  ', null)).toThrow(/already exists/);
+  });
+  it('accepte un nom libre, le nom propre en édition, et les noms vides', async () => {
+    const { assertZoneNameUnique } = await import('../slices/spatialFxSlice');
+    const zones = [{ id: 'z1', name: 'entree' }];
+    expect(() => assertZoneNameUnique(zones, 'sortie', null)).not.toThrow();
+    expect(() => assertZoneNameUnique(zones, 'entree', 'z1')).not.toThrow();
+    expect(() => assertZoneNameUnique(zones, '', null)).not.toThrow();
+    expect(() => assertZoneNameUnique(zones, null, null)).not.toThrow();
+  });
+});
