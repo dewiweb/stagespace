@@ -181,6 +181,11 @@ export const useGlobalGraphStore = create<GlobalGraphState>((set, get) => ({
       const { holProject, manualOscIds } = useGraphStore.getState();
       const origin = computeCentroid(holProject, [], manualOscIds);
       await invoke('set_global_origin', { origin });
+      // Le push change les graph effects backend (extraction Zone/Velocity)
+      // — le panneau FX cache ce résultat et doit être rafraîchi, sinon
+      // il affiche l'état d'avant-push (C2). Hors chemin critique : un
+      // échec du refresh ne doit jamais invalider le push lui-même.
+      useGraphStore.getState().refreshSpatialFx().catch(() => {});
       return true;
     } catch (e) {
       console.error('[pushGlobalGraph] Failed:', e);
