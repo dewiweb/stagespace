@@ -60,7 +60,38 @@ pub struct GraphEffects {
 /// alimentés par le node qui alimente `Output.in` — un capteur branché
 /// au milieu de la chaîne est une erreur de validation, pas un effet
 /// silencieusement déplacé.
-pub fn extract_graph_effects(graph: &Graph) -> Result<GraphEffects, PostProcessCompileError> {
+///
+/// Les params `objects`/`object` des nodes Zone/Velocity parlent en
+/// numéros de TRACK (namespace opérateur — persisté dans les shows).
+/// `osc_ids` = mapping courant (index = obj_index, valeur = track) —
+/// la conversion en obj_index (namespace wire) se fait ici, au funnel
+/// unique par lequel passent tous les chemins (push frontend, CLI,
+/// score, recall cue). Un filtre non résolu ne s'élargit JAMAIS à
+/// « tous les objets » : track absente du mapping → sentinel usize::MAX
+/// (ne matche rien), parce qu'une zone ciblant des tracks inexistantes
+/// ne doit pas se mettre à affecter toute la scène.
+pub fn extract_graph_effects(
+    graph: &Graph,
+    osc_ids: &[u32],
+) -> Result<GraphEffects, PostProcessCompileError> {
+    fn remap_tracks(tracks: Vec<usize>, osc_ids: &[u32]) -> Vec<usize> {
+        if tracks.is_empty() {
+            // Pas de filtre déclaré = tous les objets (sémantique
+            // liste vide) — ne pas transformer en sentinel.
+            return tracks;
+        }
+        let out: Vec<usize> = tracks
+            .into_iter()
+            .filter_map(|t| osc_ids.iter().position(|&id| id as usize == t))
+            .collect();
+        if out.is_empty() {
+            // Filtre déclaré mais non résolu → sentinel plutôt que
+            // liste vide (= « tous » dans la sémantique Zone/Modulation).
+            vec![usize::MAX]
+        } else {
+            out
+        }
+    }
     let mut effects = GraphEffects::default();
 
     let Some(output) = graph
@@ -130,15 +161,29 @@ pub fn extract_graph_effects(graph: &Graph) -> Result<GraphEffects, PostProcessC
         }
         match node.node_type {
             NodeType::Zone => {
-                let zone = Zone::from_node_params(&node.params).map_err(|e| {
+                let mut zone = Zone::from_node_params(&node.params).map_err(|e| {
                     PostProcessCompileError::InvalidParameter(format!("Zone node: {e}"))
                 })?;
+                // objects : numéros de track → obj_index (voir doc fn).
+                if let Some(objs) = zone.objects.take() {
+                    zone.objects = Some(remap_tracks(objs, osc_ids));
+                }
                 effects.zones.push(zone);
             }
             NodeType::Velocity => {
-                let m = ChannelModulation::from_node_params(&node.params).map_err(|e| {
+                let mut m = ChannelModulation::from_node_params(&node.params).map_err(|e| {
                     PostProcessCompileError::InvalidParameter(format!("Velocity node: {e}"))
                 })?;
+                // object : numéro de track → obj_index. Non résolu →
+                // sentinel (None signifierait « tous » — jamais ça).
+                if let Some(t) = m.object {
+                    m.object = Some(
+                        osc_ids
+                            .iter()
+                            .position(|&id| id as usize == t)
+                            .unwrap_or(usize::MAX),
+                    );
+                }
                 effects.modulations.push(m);
             }
             _ => {}

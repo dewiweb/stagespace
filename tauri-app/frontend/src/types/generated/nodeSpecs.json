@@ -4095,7 +4095,7 @@
       },
       {
         "key": "objects",
-        "label": "Objects (0,2,4 — empty = all)",
+        "label": "Objects (tracks 1,3 — empty = all)",
         "kind": "text",
         "options": null,
         "step": null,
@@ -4215,7 +4215,7 @@
       },
       {
         "key": "object",
-        "label": "Object (empty = all)",
+        "label": "Object (track — empty = all)",
         "kind": "text",
         "options": null,
         "step": null,

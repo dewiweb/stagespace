@@ -333,8 +333,11 @@ pub async fn update_global_graph(
             .map_err(|e| IpcError::validation(format!("Failed to parse global graph: {e}")))?;
 
         // Extraire les effets déclarés dans le graph (nodes Zone/Velocity)
-        // avant que le graph soit consommé par la compilation.
-        let effects = stagespace_engines::extract_graph_effects(&graph)
+        // avant que le graph soit consommé par la compilation. Le mapping
+        // track→obj_index (params objects/object en namespace opérateur)
+        // est snapshoté avec le même lock court que les macros.
+        let osc_ids = lock_or_recover(&sh.merge_runtime).osc_ids();
+        let effects = stagespace_engines::extract_graph_effects(&graph, &osc_ids)
             .map_err(|e| IpcError::internal(format!("Failed to extract graph effects: {e:?}")))?;
 
         // Snapshot des macros (Arc clonable) sous lock court — la compilation du

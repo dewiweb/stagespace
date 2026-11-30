@@ -529,7 +529,8 @@ pub(crate) fn recall_cue_inner(
         let graph = build_graph_from_json(global_graph, &audio_state)
             .map_err(|e| IpcError::validation(format!("Failed to parse global graph: {e}")))?;
 
-        let effects = stagespace_engines::extract_graph_effects(&graph)
+        let osc_ids = lock_or_recover(&sh.merge_runtime).osc_ids();
+        let effects = stagespace_engines::extract_graph_effects(&graph, &osc_ids)
             .map_err(|e| IpcError::validation(format!("Failed to extract graph effects: {e:?}")))?;
 
         let macros = lock_or_recover(&sh.merge_runtime).macros();

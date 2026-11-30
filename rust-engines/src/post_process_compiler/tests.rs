@@ -569,7 +569,7 @@ fn test_extract_graph_effects_zone_and_velocity() {
         vec![(0, 3), (0, 1), (0, 2)],
     );
 
-    let effects = extract_graph_effects(&graph).unwrap();
+    let effects = extract_graph_effects(&graph, &[]).unwrap();
     assert_eq!(effects.zones.len(), 1);
     assert_eq!(effects.modulations.len(), 1);
     assert_eq!(effects.zones[0].channels.gain, Some(0.0));
@@ -591,7 +591,7 @@ fn test_extract_graph_effects_empty_and_invalid() {
         ],
         vec![(0, 1), (1, 2)],
     );
-    let effects = extract_graph_effects(&graph).unwrap();
+    let effects = extract_graph_effects(&graph, &[]).unwrap();
     assert!(effects.zones.is_empty());
     assert!(effects.modulations.is_empty());
 
@@ -604,7 +604,7 @@ fn test_extract_graph_effects_empty_and_invalid() {
         ],
         vec![(0, 2), (0, 1)],
     );
-    assert!(extract_graph_effects(&graph).is_err());
+    assert!(extract_graph_effects(&graph, &[]).is_err());
 }
 
 #[test]
@@ -620,7 +620,7 @@ fn test_extract_graph_effects_merge_strategy() {
         ],
         vec![(0, 1), (1, 2)],
     );
-    let effects = extract_graph_effects(&graph).unwrap();
+    let effects = extract_graph_effects(&graph, &[]).unwrap();
     assert_eq!(effects.strategy, Some(MergeStrategy::Blend));
 
     // Merge sans param → None : la stratégie courante est conservée
@@ -631,7 +631,7 @@ fn test_extract_graph_effects_merge_strategy() {
         ],
         vec![(0, 1)],
     );
-    let effects = extract_graph_effects(&graph).unwrap();
+    let effects = extract_graph_effects(&graph, &[]).unwrap();
     assert_eq!(effects.strategy, None);
 
     // Strategy invalide → erreur (pas de fallback silencieux)
@@ -642,7 +642,7 @@ fn test_extract_graph_effects_merge_strategy() {
         ],
         vec![(0, 1)],
     );
-    assert!(extract_graph_effects(&graph).is_err());
+    assert!(extract_graph_effects(&graph, &[]).is_err());
 }
 
 #[test]
@@ -672,7 +672,7 @@ fn test_compile_graph_with_zone_velocity_sensors() {
         nalgebra::Vector3::zeros(),
     );
     assert_eq!(out, positions, "Zone/Velocity must not modify positions");
-    let effects = extract_graph_effects(&graph).unwrap();
+    let effects = extract_graph_effects(&graph, &[]).unwrap();
     assert_eq!(effects.zones.len(), 1);
     assert_eq!(effects.modulations.len(), 1);
 }
@@ -779,7 +779,7 @@ fn test_moveref_head_sets_move_ref() {
         ],
         vec![(0, 1), (1, 2)],
     );
-    let effects = extract_graph_effects(&graph).unwrap();
+    let effects = extract_graph_effects(&graph, &[]).unwrap();
     assert_eq!(effects.move_ref.as_deref(), Some("slot-2"));
     assert!(effects.strategy.is_none());
 }
@@ -953,7 +953,7 @@ fn test_extract_effects_moveref_head() {
         ],
         vec![(0, 1), (1, 2)],
     );
-    let effects = extract_graph_effects(&graph).unwrap();
+    let effects = extract_graph_effects(&graph, &[]).unwrap();
     assert_eq!(effects.move_ref.as_deref(), Some("slot-2"));
 
     // MoveRef sans move_id → None (fallback merge complet)
@@ -964,7 +964,7 @@ fn test_extract_effects_moveref_head() {
         ],
         vec![(0, 1)],
     );
-    let effects = extract_graph_effects(&graph).unwrap();
+    let effects = extract_graph_effects(&graph, &[]).unwrap();
     assert!(effects.move_ref.is_none());
 }
 
@@ -1078,4 +1078,80 @@ fn test_jitter_in_global_graph() {
 fn test_lfo_jitter_are_post_process_nodes() {
     assert!(is_post_process_node(&NodeType::LFO));
     assert!(is_post_process_node(&NodeType::Jitter));
+}
+
+#[test]
+fn test_extract_graph_effects_track_to_obj_conversion() {
+    // Les params objects/object des nodes parlent en numéros de TRACK
+    // (namespace opérateur) — conversion en obj_index via le mapping.
+    // Mapping : obj 0 → track 1, obj 1 → track 2, obj 2 → track 5.
+    let osc_ids: &[u32] = &[1, 2, 5];
+
+    let graph = make_graph(
+        vec![
+            (NodeType::Merge, serde_json::json!({})),
+            (
+                NodeType::Zone,
+                serde_json::json!({
+                    "shape": "sphere", "channels": "gain=0",
+                    "objects": "1,5"  // tracks 1 et 5 → obj 0 et 2
+                }),
+            ),
+            (
+                NodeType::Velocity,
+                serde_json::json!({
+                    "source": "speed", "channel": "spread",
+                    "object": "2"  // track 2 → obj 1
+                }),
+            ),
+            (NodeType::Output, serde_json::json!({})),
+        ],
+        vec![(0, 3), (0, 1), (0, 2)],
+    );
+
+    let effects = extract_graph_effects(&graph, osc_ids).unwrap();
+    assert_eq!(effects.zones.len(), 1);
+    assert_eq!(
+        effects.zones[0].objects.as_deref(),
+        Some(&[0usize, 2usize][..]),
+        "tracks 1,5 → obj_index 0,2"
+    );
+    assert_eq!(effects.modulations[0].object, Some(1), "track 2 → obj 1");
+
+    // Track absente du mapping → sentinel usize::MAX (jamais élargi à tous)
+    let graph = make_graph(
+        vec![
+            (NodeType::Merge, serde_json::json!({})),
+            (
+                NodeType::Zone,
+                serde_json::json!({
+                    "shape": "sphere", "channels": "gain=0",
+                    "objects": "99"  // track inconnue
+                }),
+            ),
+            (NodeType::Output, serde_json::json!({})),
+        ],
+        vec![(0, 2), (0, 1)],
+    );
+    let effects = extract_graph_effects(&graph, osc_ids).unwrap();
+    let objs = effects.zones[0].objects.as_deref().unwrap();
+    assert!(
+        objs.iter().all(|&o| o == usize::MAX),
+        "track inconnue → sentinel, pas d'élargissement — got {objs:?}"
+    );
+
+    // Sans filtre objects → None préservé (= tous), pas de sentinel
+    let graph = make_graph(
+        vec![
+            (NodeType::Merge, serde_json::json!({})),
+            (
+                NodeType::Zone,
+                serde_json::json!({"shape": "sphere", "channels": "gain=0"}),
+            ),
+            (NodeType::Output, serde_json::json!({})),
+        ],
+        vec![(0, 2), (0, 1)],
+    );
+    let effects = extract_graph_effects(&graph, osc_ids).unwrap();
+    assert!(effects.zones[0].objects.is_none());
 }

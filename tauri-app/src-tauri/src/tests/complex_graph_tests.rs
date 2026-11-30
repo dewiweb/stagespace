@@ -166,7 +166,7 @@ mod complex_graph_tests {
         let graph = build_graph_from_value(&complex_global_graph(), &audio).expect("parse");
 
         // Effets extraits : strategy blend + 1 zone + 1 modulation
-        let effects = stagespace_engines::extract_graph_effects(&graph).expect("effects");
+        let effects = stagespace_engines::extract_graph_effects(&graph, &[]).expect("effects");
         assert_eq!(
             effects.strategy,
             Some(stagespace_engines::merge_runtime::MergeStrategy::Blend)

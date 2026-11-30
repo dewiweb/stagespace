@@ -234,7 +234,13 @@ pub fn cmd_global_graph(args: &[&str]) -> Result<String, String> {
     let graph = stagespace_tauri::graph::parser::build_graph_from_json(&graph_json, &audio_state)
         .map_err(|e| format!("Failed to parse global graph: {e}"))?;
 
-    let effects = stagespace_engines::extract_graph_effects(&graph)
+    let osc_ids = state
+        .shared
+        .merge_runtime
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .osc_ids();
+    let effects = stagespace_engines::extract_graph_effects(&graph, &osc_ids)
         .map_err(|e| format!("Failed to extract graph effects: {e:?}"))?;
 
     let macros = state
