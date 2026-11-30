@@ -174,21 +174,14 @@ describe('loadGraphFromFile — full-feature-show.hfg', () => {
     expect(oscPush?.args?.profile).toBe('holophonix');
 
     // Spatial FX replayés : clear + zones + modulations + channels + smoothing.
-    // Z2 — migration des nodes Zone/Velocity du graphe global : le show
-    // exemple en contient un de chaque (zone-global-demo-8, velocity-global-demo-9)
-    // → 2 zones persistées + 1 migrée = 3 ; 3 modulations + 1 migrée = 4.
+    // Le show exemple est PORTÉ (Z2) : les ex-nodes Zone/Velocity du graphe
+    // vivent désormais dans la collection — la zone migrée, strictement
+    // identique à la pré-existante (l'auteur l'avait répliquée à la main,
+    // double implémentation d'origine), a été dédupliquée au portage → 2
+    // zones ; la modulation migrée (scale 0.12 ≠ 0.15) subsiste → 4 modulations.
     expect(getInvokeCalls().some((c) => c.cmd === 'clear_zones')).toBe(true);
-    expect(getInvokeCalls().filter((c) => c.cmd === 'add_zone')).toHaveLength(3);
+    expect(getInvokeCalls().filter((c) => c.cmd === 'add_zone')).toHaveLength(2);
     expect(getInvokeCalls().filter((c) => c.cmd === 'add_channel_modulation')).toHaveLength(4);
-    // La zone migrée porte le nom du node et ses paramètres d'origine.
-    const migratedZone = getInvokeCalls()
-      .filter((c) => c.cmd === 'add_zone')
-      .find((c) => c.args?.params?.name === 'zone-global-demo-8');
-    expect(migratedZone).toBeDefined();
-    expect(migratedZone?.args?.params?.shape).toBe('sphere');
-    expect(migratedZone?.args?.params?.radius).toBe(2.5);
-    expect(migratedZone?.args?.params?.falloff).toBe(0.8);
-    expect(migratedZone?.args?.params?.channels).toEqual({ spread: 1 });
     // La modulation migrée : speed→spread scale 0.12, nommée d'après le node.
     const migratedMod = getInvokeCalls()
       .filter((c) => c.cmd === 'add_channel_modulation')
@@ -197,16 +190,12 @@ describe('loadGraphFromFile — full-feature-show.hfg', () => {
     expect(migratedMod?.args?.params?.source).toBe('speed');
     expect(migratedMod?.args?.params?.channel).toBe('spread');
     expect(migratedMod?.args?.params?.scale).toBe(0.12);
-    // Les nodes migrés ne revivent pas dans le graphe restauré — sinon le
-    // backend les extrairait en doublon de la collection (Z2 §2).
+    // Le fichier porté ne contient plus aucun node Zone/Velocity — ni dans
+    // le graphe global ni dans les copies des cues (Z2 — sinon l'extraction
+    // backend dupliquerait les effets de la collection).
     const restoredTypes = useGlobalGraphStore.getState().nodes.map((n) => (n.data as { type?: string }).type);
     expect(restoredTypes).not.toContain('Zone');
     expect(restoredTypes).not.toContain('Velocity');
-    // Copies embarquées dans les cues — les 7 cues du show répliquent le
-    // graphe avec les mêmes nodes Zone/Velocity. Toutes les copies sont
-    // nettoyées, sinon un recall restaurerait les nodes et dupliquerait
-    // les effets. Et la déduplication par node id fait que les compteurs
-    // ci-dessus restent 3/4 malgré les 8 copies migrées (1 + 7 cues).
     for (const cue of useCuelistStore.getState().cues) {
       const gg = cue.global_graph as { nodes?: { data?: { type?: string } }[] } | null;
       const types = (gg?.nodes ?? []).map((n) => n.data?.type);
@@ -238,5 +227,48 @@ describe('loadGraphFromFile — full-feature-show.hfg', () => {
     const box = zoneCalls[1].args?.params;
     expect(box.shape).toBe('box');
     expect(box.channels).toEqual({ gain: -3 });
+  });
+});
+
+describe('Z2 load-migration — legacy show avec nodes Zone/Velocity', () => {
+  beforeEach(() => {
+    resetStore();
+    setInvokeResponse('list_zones', []);
+    setInvokeResponse('list_channel_modulations', []);
+    setInvokeResponse('list_spatial_channels', {});
+    setInvokeResponse('list_graph_effects', { zones: [], modulations: [] });
+    setInvokeResponse('osc_list_mappings', []);
+  });
+
+  it('migre les nodes vers la collection, dédupliqués entre graphe et copies de cues', async () => {
+    const zoneNode = {
+      id: 'zone-n1', type: 'custom', position: { x: 0, y: 0 },
+      data: { type: 'Zone', label: 'Zone', params: { shape: 'sphere', center: [1, 2, 3], radius: 2, channels: { gain: 0.5 } } },
+    };
+    const outNode = { id: 'out', type: 'custom', position: { x: 0, y: 0 }, data: { type: 'Output', label: 'Output', params: {} } };
+    const legacy = JSON.parse(JSON.stringify(raw));
+    legacy.globalGraph = {
+      nodes: [zoneNode, outNode],
+      edges: [{ id: 'e1', source: 'zone-n1', target: 'out' }],
+    };
+    legacy.cues = [{
+      id: 'cue-legacy', cue_number: '1', name: 'legacy', mode: 'Full', scope: {},
+      pre_wait: 0, follow: null, timecode: null,
+      global_graph: { nodes: [zoneNode, outNode], edges: [{ id: 'e1', source: 'zone-n1', target: 'out' }] },
+    }];
+    legacy.spatialFx = { zones: [], modulations: [], objectChannels: {} };
+    setInvokeResponse('load_graph_from_file', legacy);
+    await useGraphStore.getState().loadGraphFromFile('/tmp/legacy.hfg');
+    // Une seule zone migrée malgré les deux copies (graphe + cue).
+    expect(getInvokeCalls().filter((c) => c.cmd === 'add_zone')).toHaveLength(1);
+    const z = getInvokeCalls().find((c) => c.cmd === 'add_zone')?.args?.params;
+    expect(z.shape).toBe('sphere');
+    expect(z.a).toEqual([1, 2, 3]);
+    expect(z.channels).toEqual({ gain: 0.5 });
+    expect(z.name).toBe('zone-n1');
+    // Graphes nettoyés — global ET copie de cue.
+    expect(useGlobalGraphStore.getState().nodes.map((n) => (n.data as { type?: string }).type)).not.toContain('Zone');
+    const cueGraph = useCuelistStore.getState().cues[0]?.global_graph as { nodes?: { data?: { type?: string } }[] } | null;
+    expect((cueGraph?.nodes ?? []).map((n) => n.data?.type)).not.toContain('Zone');
   });
 });

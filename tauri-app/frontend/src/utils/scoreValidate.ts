@@ -54,7 +54,8 @@ export function validateScore(): ScoreIssue[] {
 
   const end = doc.durationMs;
   const validTid = (tid: number) => gs.manualOscIds.includes(tid);
-  let zonesInstalled = 0;
+  const zoneNamesInstalled = new Set<string>();
+  let zonesTablesCount = 0;
   let modsInstalled = false;
 
   for (const c of doc.clips) {
@@ -149,7 +150,10 @@ export function validateScore(): ScoreIssue[] {
         break;
       }
       case 'zones':
-        zonesInstalled = Math.max(zonesInstalled, (c.ref as { zones: unknown[] }).zones.length);
+        zonesTablesCount += 1;
+        for (const z of (c.ref as { zones: { name?: string }[] }).zones) {
+          if (z.name) zoneNamesInstalled.add(z.name);
+        }
         break;
       case 'chanMods':
         modsInstalled = true;
@@ -172,11 +176,11 @@ export function validateScore(): ScoreIssue[] {
   }
   for (const p of Object.keys(doc.spatialFxCurves ?? {})) {
     if (p === 'ksmooth' || p === 'spatial') continue;
-    const zm = p.match(/^zone:(\d+):/);
+    const zm = p.match(/^zone:([^:]+):/);
     if (zm) {
-      if (zonesInstalled === 0) warn(`SPATIALFX « ${p} » : aucun clip zones — courbe sans table à patcher`);
-      else if (Number(zm[1]) >= zonesInstalled) {
-        warn(`SPATIALFX « ${p} » : zone ${zm[1]} absente (la table n'en installe que ${zonesInstalled} — clé positionnelle)`);
+      if (zonesTablesCount === 0) warn(`SPATIALFX « ${p} » : aucun clip zones — courbe sans table à patcher`);
+      else if (!zoneNamesInstalled.has(zm[1])) {
+        warn(`SPATIALFX « ${p} » : aucune zone nommée « ${zm[1]} » dans les tables installées — clé sémantique par nom (Z2)`);
       }
       continue;
     }

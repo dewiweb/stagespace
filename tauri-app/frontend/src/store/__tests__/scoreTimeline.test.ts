@@ -553,11 +553,11 @@ describe('flatten cue → clips (explosion)', () => {
   it('spatialFxCurves : lane mutée → vidée au load ; clés mod:*/zone:*', async () => {
     const st = useScoreStore.getState();
     st.setLaneCurve(SPATIALFX_LANE, 'ksmooth', [{ t: 0, v: 0.9 }]);
-    st.setLaneCurve(SPATIALFX_LANE, 'zone:0:falloff', [{ t: 1000, v: 3 }]);
+    st.setLaneCurve(SPATIALFX_LANE, 'zone:entree:falloff', [{ t: 1000, v: 3 }]);
     st.setLaneCurve(SPATIALFX_LANE, 'mod:speed>spread:scale', [{ t: 0, v: 4 }]);
     expect(useScoreStore.getState().spatialFxCurves).toEqual({
       ksmooth: [{ t: 0, v: 0.9 }],
-      'zone:0:falloff': [{ t: 1000, v: 3 }],
+      'zone:entree:falloff': [{ t: 1000, v: 3 }],
       'mod:speed>spread:scale': [{ t: 0, v: 4 }],
     });
     // modRuleKey — même format que le parsing backend
@@ -566,11 +566,11 @@ describe('flatten cue → clips (explosion)', () => {
     expect(modRuleKey({ source: 'Speed', channel: 'Spread', object: null })).toBe('speed>spread');
     expect(modRuleKey({ source: 'AngularSpeed', channel: 'Yaw', object: 2 })).toBe('angvel>yaw@2');
     // Les defs dérivent des clips-porteurs installés + ksmooth.
-    st.addClip({ type: 'zones', zones: [{ shape: { shape: 'sphere', center: [0, 0, 0], radius: 3 }, falloff: 1, channels: {}, objects: null, enabled: true, effect: { kind: 'repel', strength: 1 } } as never] }, 0, {});
+    st.addClip({ type: 'zones', zones: [{ name: 'entree', shape: { shape: 'sphere', center: [0, 0, 0], radius: 3 }, falloff: 1, channels: {}, objects: null, enabled: true, effect: { kind: 'repel', strength: 1 } } as never] }, 0, {});
     st.addClip({ type: 'chanMods', modulations: [{ object: null, source: 'Speed', channel: 'Spread', scale: 1.5, offset: 0, min: null, max: null, listener: [0, 0, 0] } as never] }, 0, {});
     const ids = spatialFxParamDefsOf(useScoreStore.getState().clips, {}).map((d) => d.id);
     expect(ids).toEqual(expect.arrayContaining([
-      'ksmooth', 'zone:0:falloff', 'zone:0:strength', 'zone:0:enabled',
+      'ksmooth', 'zone:entree:falloff', 'zone:entree:strength', 'zone:entree:enabled',
       'mod:speed>spread:scale', 'mod:speed>spread:min',
     ]));
     // Les clips spatialfx sont gouvernés par leur lane (mute → skip).

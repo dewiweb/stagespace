@@ -138,18 +138,23 @@ export function modRuleKey(r: { source: string; channel: string; object: number 
 /// installée (index positionnel), `mod:<key>:<field>` par règle, plus
 /// `ksmooth` + les clés déjà courbées non couvertes.
 export function spatialFxParamDefsOf(
-  clips: { ref: { type: string; zones?: { effect?: unknown }[]; modulations?: { source: string; channel: string; object: number | null }[] } }[],
+  clips: { ref: { type: string; zones?: { effect?: unknown; name?: string }[]; modulations?: { source: string; channel: string; object: number | null }[] } }[],
   curves: Record<string, unknown> | undefined,
 ): ParamDef[] {
   const defs = new Map<string, ParamDef>(SPATIALFX_STATIC_DEFS.map((d) => [d.id, d]));
   for (const c of clips) {
     if (c.ref.type === 'zones') {
-      (c.ref.zones ?? []).forEach((z, i) => {
-        defs.set(`zone:${i}:falloff`, { id: `zone:${i}:falloff`, min: 0, max: 8, def: 1, label: `zone ${i} · falloff` });
+      (c.ref.zones ?? []).forEach((z) => {
+        // Adressage sémantique par NOM (Z2) — l'index positionnel cassait
+        // à chaque réordonnancement de la table. Une zone sans nom n'est
+        // pas adressable : le validateur invite à la nommer.
+        if (!z.name) return;
+        const zn = z.name;
+        defs.set(`zone:${zn}:falloff`, { id: `zone:${zn}:falloff`, min: 0, max: 8, def: 1, label: `zone ${zn} · falloff` });
         if (z.effect != null) {
-          defs.set(`zone:${i}:strength`, { id: `zone:${i}:strength`, min: 0, max: 8, def: 1, label: `zone ${i} · strength` });
+          defs.set(`zone:${zn}:strength`, { id: `zone:${zn}:strength`, min: 0, max: 8, def: 1, label: `zone ${zn} · strength` });
         }
-        defs.set(`zone:${i}:enabled`, { id: `zone:${i}:enabled`, min: 0, max: 1, def: 1, label: `zone ${i} · enabled` });
+        defs.set(`zone:${zn}:enabled`, { id: `zone:${zn}:enabled`, min: 0, max: 1, def: 1, label: `zone ${zn} · enabled` });
       });
     }
     if (c.ref.type === 'chanMods') {

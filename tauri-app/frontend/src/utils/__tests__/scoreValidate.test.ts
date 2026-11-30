@@ -76,21 +76,31 @@ describe('scoreValidate — preflight', () => {
     expect(warnings().some((i) => i.message.includes('« sped »'))).toBe(true);
   });
 
-  it('courbe zone:i: sans clip zones → warning sans table', () => {
+  it('courbe zone: sans clip zones → warning sans table', () => {
     useScoreStore.setState({
-      spatialFxCurves: { 'zone:0:falloff': [{ t: 0, v: 1 }] },
+      spatialFxCurves: { 'zone:entree:falloff': [{ t: 0, v: 1 }] },
     } as never);
     expect(warnings().some((i) => i.message.includes('aucun clip zones'))).toBe(true);
   });
 
-  it('courbe zone hors index de la table → warning', () => {
+  it('courbe zone sur un nom absent des tables → warning (clé sémantique Z2)', () => {
     useScoreStore.setState({
       clips: [clip({
-        ref: { type: 'zones', zones: [{ shape: {}, falloff: 0, enabled: true }] as never },
+        ref: { type: 'zones', zones: [{ shape: {}, falloff: 0, enabled: true, name: 'entree' }] as never },
       })],
-      spatialFxCurves: { 'zone:5:falloff': [{ t: 0, v: 1 }] },
+      spatialFxCurves: { 'zone:sortie:falloff': [{ t: 0, v: 1 }] },
     } as never);
-    expect(warnings().some((i) => i.message.includes('zone 5 absente'))).toBe(true);
+    expect(warnings().some((i) => i.message.includes('aucune zone nommée « sortie »'))).toBe(true);
+  });
+
+  it('courbe zone sur un nom présent → pas de warning', () => {
+    useScoreStore.setState({
+      clips: [clip({
+        ref: { type: 'zones', zones: [{ shape: {}, falloff: 0, enabled: true, name: 'entree' }] as never },
+      })],
+      spatialFxCurves: { 'zone:entree:falloff': [{ t: 0, v: 1 }] },
+    } as never);
+    expect(warnings().some((i) => i.message.includes('zone'))).toBe(false);
   });
 
   it('courbe mod: sans clip chanMods → warning', () => {

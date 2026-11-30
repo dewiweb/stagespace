@@ -115,14 +115,15 @@ describe('scoreSnapshot — arrangement → cue', () => {
     expect(request.per_track_depths).toEqual([1.0, 1.0, 0.7]);
   });
 
-  it('zones clip + courbe zone:i:falloff → table patchée', async () => {
+  it('zones clip + courbe zone:<nom>:falloff → table patchée (adressage sémantique Z2)', async () => {
     const zone = {
       shape: { kind: 'sphere', center: [0, 0, 0], radius: 2 },
       falloff: 0.5, enabled: true, channels: {}, effect: null,
+      name: 'entree-scene',
     } as unknown as Zone;
     useScoreStore.setState({
       clips: [clip({ id: 'cZ', ref: { type: 'zones', zones: [zone] }, startMs: 0 })],
-      spatialFxCurves: { 'zone:0:falloff': [{ t: 0, v: 3 }] },
+      spatialFxCurves: { 'zone:entree-scene:falloff': [{ t: 0, v: 3 }] },
     } as never);
     const { request } = await snapshotScoreAt(2000, ctx());
     expect(request.zones).toHaveLength(1);

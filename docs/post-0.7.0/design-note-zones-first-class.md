@@ -83,12 +83,19 @@ du score — avec déduplication par node id (le même node répliqué dans N
 copies n'est migré qu'une fois) : validé sur full-feature-show.hfg dont les
 7 cues portent chacune une copie des mêmes nodes (8 copies → 1 seule entité,
 toutes les copies nettoyées). 12 tests unitaires + test end-to-end du show
-exemple verrouillent la conversion. **Reste Z2** : migration des courbes
-score `zone:<i>:<field>` → `zone:<name>:<field>` — la création (scoreParams),
-l'évaluation (scoreSnapshot) et la validation (scoreValidate) indexent dans
-la table du clip par position, contrairement aux modulations déjà sémantiques
-(`mod:src>ch@obj#occ:field`). Décision d'adressage à prendre : nom avec
-suffixe d'occurrence pour les homonymes, fallback pour les zones sans nom.
+exemple verrouillent la conversion. Courbes score migrées à l'adressage sémantique `zone:<name>:<field>`
+(scoreParams/scoreSnapshot/scoreValidate) — cohérent avec les modulations,
+la clé survit au réordonnancement de la table. Décision utilisateur : pas
+de rétrocompat (phase dev) — les 6 shows d'exemples sont PORTÉS vers la
+nouvelle implémentation (nodes extraits → collection nommée, graphes
+nettoyés, entités anonymes nommées, doublon exact éliminé — l'auteur avait
+répliqué la zone du graphe dans la collection à la main). Une zone sans nom
+n'est pas adressable par le score — le validateur invite à la nommer.
+**Reste Z2** : faire respecter l'unicité des noms de zones au rename/add
+(l'adressage par nom suppose l'unicité — aujourd'hui non contraignante,
+première occurrence gagnante silencieuse) ; Z3 (retrait de l'extraction
+backend + suppression des types de nodes Zone/Velocity de l'éditeur de
+graphe — ils ne doivent plus être créables).
 
 **État d'avancement** — Z1 tranche zones livrée : `id` (uuid) + `name` sur
 `Zone`, IPC update/remove/add par id, panneau migré (édition/suppression

@@ -210,9 +210,11 @@ export async function snapshotScoreAt(
         if (param === 'spatial') skipped.push('compresseur spatial (pas un champ de cue)');
         continue;
       }
-      const zp = param.match(/^zone:(\d+):(\w+)$/);
+      // Adressage sémantique par nom (Z2) — la clé survit au
+      // réordonnancement de la table, contrairement à l'index positionnel.
+      const zp = param.match(/^zone:([^:]+):(\w+)$/);
       if (zp && zones) {
-        const z = zones[Number(zp[1])];
+        const z = zones.find((zz) => zz.name === zp[1]);
         if (z) {
           if (zp[2] === 'falloff') z.falloff = Math.max(0, v);
           else if (zp[2] === 'enabled') z.enabled = v >= 0.5;

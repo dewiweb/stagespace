@@ -137,57 +137,6 @@
     }
    },
    {
-    "id": "zone-g",
-    "type": "custom",
-    "position": {
-     "x": 620,
-     "y": 30
-    },
-    "data": {
-     "label": "Zone",
-     "type": "Zone",
-     "params": {
-      "shape": "sphere",
-      "center": [
-       0,
-       0,
-       0
-      ],
-      "radius": 2.5,
-      "falloff": 0.8,
-      "channels": {
-       "spread": 1
-      },
-      "enabled": true
-     }
-    }
-   },
-   {
-    "id": "vel-g",
-    "type": "custom",
-    "position": {
-     "x": 620,
-     "y": 190
-    },
-    "data": {
-     "label": "Velocity",
-     "type": "Velocity",
-     "params": {
-      "source": "speed",
-      "channel": "spread",
-      "scale": 0.12,
-      "offset": 0,
-      "min": 0,
-      "max": 1,
-      "listener": [
-       0,
-       0,
-       0
-      ]
-     }
-    }
-   },
-   {
     "id": "out-g",
     "type": "custom",
     "position": {
@@ -217,20 +166,6 @@
     "targetHandle": "in"
    },
    {
-    "id": "off-g-zone-g-in",
-    "source": "off-g",
-    "target": "zone-g",
-    "sourceHandle": "out",
-    "targetHandle": "in"
-   },
-   {
-    "id": "off-g-vel-g-in",
-    "source": "off-g",
-    "target": "vel-g",
-    "sourceHandle": "out",
-    "targetHandle": "in"
-   },
-   {
     "id": "off-g-out-g-in",
     "source": "off-g",
     "target": "out-g",
@@ -242,7 +177,7 @@
  "slots": [
   {
    "id": "slot-cercle",
-   "name": "Cercle \u2014 image large",
+   "name": "Cercle — image large",
    "graphJson": {
     "nodes": [
      {
@@ -454,7 +389,7 @@
   },
   {
    "id": "slot-spiral",
-   "name": "Spirale \u2014 build oneshot",
+   "name": "Spirale — build oneshot",
    "graphJson": {
     "nodes": [
      {
@@ -698,7 +633,7 @@
   },
   {
    "id": "slot-lead",
-   "name": "Lead \u2014 grab manuel",
+   "name": "Lead — grab manuel",
    "graphJson": {
     "nodes": [
      {
@@ -819,7 +754,7 @@
   },
   {
    "id": "slot-transa",
-   "name": "Transition A \u2014 anneau",
+   "name": "Transition A — anneau",
    "graphJson": {
     "nodes": [
      {
@@ -947,7 +882,7 @@
   },
   {
    "id": "slot-transb",
-   "name": "Transition B \u2014 h\u00e9lice",
+   "name": "Transition B — hélice",
    "graphJson": {
     "nodes": [
      {
@@ -1075,7 +1010,7 @@
   },
   {
    "id": "slot-vection",
-   "name": "Vection \u2014 rotation champ",
+   "name": "Vection — rotation champ",
    "graphJson": {
     "nodes": [
      {
@@ -1197,7 +1132,7 @@
   },
   {
    "id": "slot-scatter",
-   "name": "Scatter \u2014 dispersion",
+   "name": "Scatter — dispersion",
    "graphJson": {
     "nodes": [
      {
@@ -1549,7 +1484,7 @@
   },
   {
    "id": "slot-stase",
-   "name": "Stase \u2014 outro",
+   "name": "Stase — outro",
    "graphJson": {
     "nodes": [
      {
@@ -1777,7 +1712,7 @@
   {
    "id": "cue-b1",
    "name": "Image initiale",
-   "description": "Stems en cercle fixe \u2014 Full cue",
+   "description": "Stems en cercle fixe — Full cue",
    "schema_version": 1,
    "fade_duration": 4.0,
    "cue_number": "1",
@@ -1949,7 +1884,7 @@
   {
    "id": "cue-b5",
    "name": "Drop TC",
-   "description": "Cue d\u00e9clench\u00e9e au timecode \u2014 auto-fire",
+   "description": "Cue déclenchée au timecode — auto-fire",
    "schema_version": 1,
    "fade_duration": 3.0,
    "cue_number": "5",
@@ -2121,7 +2056,7 @@
   {
    "id": "cue-b8",
    "name": "Scatter",
-   "description": "Tout disperse puis re-orbit \u2014 tracking",
+   "description": "Tout disperse puis re-orbit — tracking",
    "schema_version": 1,
    "fade_duration": 4.0,
    "cue_number": "8",
@@ -2350,7 +2285,51 @@
   "oscProfile": "holophonix",
   "oscInPort": 8001
  },
- "spatialFx": [],
+ "spatialFx": {
+  "zones": [
+   {
+    "id": "zone-5f95df74c282",
+    "name": "zone-g",
+    "shape": {
+     "shape": "sphere",
+     "center": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "radius": 2.5
+    },
+    "falloff": 0.8,
+    "channels": {
+     "spread": 1.0
+    },
+    "objects": null,
+    "enabled": true,
+    "effect": null,
+    "live_only": false
+   }
+  ],
+  "modulations": [
+   {
+    "id": "mod-f912c6cc408a",
+    "name": "vel-g",
+    "object": null,
+    "source": "Speed",
+    "channel": "Spread",
+    "scale": 0.12,
+    "offset": 0,
+    "min": 0.0,
+    "max": 1.0,
+    "listener": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "live_only": false
+   }
+  ],
+  "objectChannels": {}
+ },
  "tracks": {
   "holProject": null,
   "manualOscIds": [
