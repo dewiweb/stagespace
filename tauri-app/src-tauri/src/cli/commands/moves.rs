@@ -771,6 +771,8 @@ pub fn cmd_zone_add(args: &[&str]) -> Result<String, String> {
         .transpose()?;
 
     let zone = stagespace_engines::Zone {
+        id: stagespace_engines::zones::gen_zone_id(),
+        name: String::new(),
         shape,
         falloff,
         channels,

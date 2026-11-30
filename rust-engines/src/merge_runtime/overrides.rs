@@ -380,7 +380,11 @@ impl MergeRuntime {
 
     /// Ajoute une zone d'effet spatial. Retourne l'index de la zone.
     /// Copy-on-write : snapshot Arc par frame dans le merge thread.
-    pub fn add_zone(&self, zone: crate::zones::Zone) -> Result<usize, String> {
+    pub fn add_zone(&self, mut zone: crate::zones::Zone) -> Result<usize, String> {
+        // Migration transparente au funnel : toute zone qui entre sans
+        // identité (vieux shows/cues pré-Z1) en reçoit une — un seul point
+        // couvre recall, restore show, CLI et extraction graphe.
+        zone.ensure_identity();
         let mut guard = self.zones.write().unwrap_or_else(|e| e.into_inner());
         if guard.len() >= Self::MAX_ZONES {
             return Err(format!(
@@ -402,6 +406,34 @@ impl MergeRuntime {
         if index < guard.len() {
             let mut zones = (**guard).clone();
             zones.remove(index);
+            *guard = Arc::new(zones);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Supprime une zone par identité stable — l'opération de référence
+    /// depuis Z1 : l'index se décale à chaque suppression, l'id jamais.
+    pub fn remove_zone_by_id(&self, id: &str) -> bool {
+        let mut guard = self.zones.write().unwrap_or_else(|e| e.into_inner());
+        if let Some(pos) = guard.iter().position(|z| z.id == id) {
+            let mut zones = (**guard).clone();
+            zones.remove(pos);
+            *guard = Arc::new(zones);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Remplace une zone par identité stable — édition en place, la position
+    /// dans la liste est préservée (les autres zones ne dérivent pas).
+    pub fn update_zone_by_id(&self, id: &str, zone: crate::zones::Zone) -> bool {
+        let mut guard = self.zones.write().unwrap_or_else(|e| e.into_inner());
+        if let Some(pos) = guard.iter().position(|z| z.id == id) {
+            let mut zones = (**guard).clone();
+            zones[pos] = zone;
             *guard = Arc::new(zones);
             true
         } else {

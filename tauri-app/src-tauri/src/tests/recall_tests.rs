@@ -567,6 +567,8 @@ mod recall_tests {
         // les interventions live_only (busking) survivent au recall.
         let sh = make_shared();
         let make_zone = |live_only: bool| stagespace_engines::Zone {
+            id: stagespace_engines::zones::gen_zone_id(),
+            name: "test".to_string(),
             shape: stagespace_engines::zones::ZoneShape::Sphere {
                 center: [0.0, 0.0, 0.0],
                 radius: 2.0,

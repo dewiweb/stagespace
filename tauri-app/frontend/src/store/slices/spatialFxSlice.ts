@@ -40,6 +40,11 @@ export interface ZoneParams {
   /// Intervention live jetable (busking) — exclue des captures de cues et
   /// survit aux recalls. Défaut false = contenu de scène capturé.
   live_only?: boolean | null;
+  /// Identité stable — round-trip save/load : une zone restaurée garde son
+  /// id. Absent à la création → généré côté backend.
+  id?: string | null;
+  /// Nom propre affiché dans le panneau.
+  name?: string | null;
 }
 
 /// Payload pour `add_channel_modulation`.
@@ -179,7 +184,7 @@ export function zoneToParams(zone: Zone, center: [number, number, number]): Zone
     Object.entries(zone.channels).filter(([, v]) => v !== null && v !== undefined),
   ) as Record<string, number>;
   if (zone.shape.shape === 'sphere') {
-    return { shape: 'sphere', a: center, radius: zone.shape.radius, b: null, falloff: zone.falloff, channels, objects: zone.objects ?? null, effect: zone.effect ?? null };
+    return { shape: 'sphere', a: center, radius: zone.shape.radius, b: null, falloff: zone.falloff, channels, objects: zone.objects ?? null, effect: zone.effect ?? null, id: zone.id ?? null, name: zone.name ?? null };
   }
   const half = (k: number) => (zone.shape.shape === 'box' ? (zone.shape.max[k] - zone.shape.min[k]) / 2 : 0);
   return {
@@ -191,6 +196,8 @@ export function zoneToParams(zone: Zone, center: [number, number, number]): Zone
     channels,
     objects: zone.objects ?? null,
     effect: zone.effect ?? null,
+    id: zone.id ?? null,
+    name: zone.name ?? null,
   };
 }
 
@@ -218,6 +225,8 @@ export function zoneToParamsResized(zone: Zone, opts: { radius?: number; scale?:
     channels,
     objects: zone.objects ?? null,
     effect: zone.effect ?? null,
+    id: zone.id ?? null,
+    name: zone.name ?? null,
   };
 }
 
@@ -240,9 +249,10 @@ export interface SpatialFxSlice {
   kinematicSmoothing: number;
   refreshSpatialFx: () => Promise<void>;
   addZone: (params: ZoneParams) => Promise<void>;
-  /// Remplace la zone à `index` (édition en place — ordre préservé).
-  updateZone: (index: number, params: ZoneParams) => Promise<void>;
-  removeZone: (index: number) => Promise<void>;
+  /// Remplace la zone d'identité `id` (édition en place — ordre préservé).
+  /// L'id est stable contrairement à l'index qui décale à chaque suppression.
+  updateZone: (id: string, params: ZoneParams) => Promise<void>;
+  removeZone: (id: string) => Promise<void>;
   clearZones: () => Promise<void>;
   addModulation: (params: ModulationParams) => Promise<void>;
   removeModulation: (index: number) => Promise<void>;
@@ -294,13 +304,13 @@ export const createSpatialFxSlice: StateCreator<SpatialFxSlice, [], [], SpatialF
     await get().refreshSpatialFx();
   },
 
-  updateZone: async (index, params) => {
-    await invoke('update_zone', { index, params });
+  updateZone: async (id, params) => {
+    await invoke('update_zone', { id, params });
     await get().refreshSpatialFx();
   },
 
-  removeZone: async (index) => {
-    await invoke('remove_zone', { index });
+  removeZone: async (id) => {
+    await invoke('remove_zone', { id });
     await get().refreshSpatialFx();
   },
 

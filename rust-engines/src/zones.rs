@@ -16,6 +16,30 @@ use nalgebra::Vector3;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+/// Identité stable d'une zone — générée à la création, jamais réutilisée.
+/// Les opérations (update/remove/courbes) s'adressent à elle : l'index
+/// dans le Vec runtime est un détail de stockage, pas une identité —
+/// il se décale à chaque suppression.
+pub type ZoneId = String;
+
+/// Génère une identité de zone — courte, lisible dans les logs et les
+/// courbes score (`zone:z-a3f9c2:falloff`), collision-negligeable.
+pub fn gen_zone_id() -> ZoneId {
+    let h = uuid::Uuid::new_v4().simple().to_string();
+    format!("z-{}", &h[..6])
+}
+
+/// `true` si la zone porte une identité — les zones désérialisées de
+/// shows/cues pré-Z1 n'en ont pas : leurs consommateurs doivent leur en
+/// assigner une au chargement (migration douce).
+impl Zone {
+    pub fn ensure_identity(&mut self) {
+        if self.id.is_empty() {
+            self.id = gen_zone_id();
+        }
+    }
+}
+
 /// Forme d'une zone d'effet spatial
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, TS)]
 #[serde(tag = "shape", rename_all = "snake_case")]
@@ -189,6 +213,14 @@ impl ZoneShape {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Zone {
+    /// Identité stable — serde default pour la rétrocompat des cues/shows
+    /// persistés avant Z1 : une zone sans id en reçoit un au chargement.
+    #[serde(default)]
+    pub id: ZoneId,
+    /// Nom propre affiché — vide par défaut (l'UI affiche alors un
+    /// descriptif de la forme), l'utilisateur le renomme librement.
+    #[serde(default)]
+    pub name: String,
     /// Forme de la zone
     pub shape: ZoneShape,
     /// Largeur de la transition en unités scène au-delà du bord (0 = bord franc)
@@ -394,6 +426,8 @@ impl Zone {
             return Err("Zone requires at least one channel or an effect".to_string());
         }
         Ok(Zone {
+            id: gen_zone_id(),
+            name: String::new(),
             shape,
             falloff: np::param_f64_or(params, "falloff", 0.0).max(0.0),
             channels,
@@ -475,6 +509,8 @@ mod tests {
         let mut channels = SpatialChannels::default();
         channels.gain = Some(gain);
         Zone {
+            id: gen_zone_id(),
+            name: "test".to_string(),
             shape: ZoneShape::Sphere {
                 center: [0.0, 0.0, 0.0],
                 radius,
@@ -571,6 +607,8 @@ mod tests {
         let mut ch2 = SpatialChannels::default();
         ch2.spread = Some(1.0);
         let z2 = Zone {
+            id: gen_zone_id(),
+            name: "test".to_string(),
             shape: ZoneShape::Sphere {
                 center: [0.0, 0.0, 0.0],
                 radius: 1.0,
@@ -692,6 +730,8 @@ mod tests {
 
     fn effect_zone(effect: ZoneEffect) -> Zone {
         Zone {
+            id: gen_zone_id(),
+            name: "test".to_string(),
             shape: ZoneShape::Sphere {
                 center: [0.0, 0.0, 0.0],
                 radius: 2.0,

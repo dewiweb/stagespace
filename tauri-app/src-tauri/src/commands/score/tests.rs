@@ -474,6 +474,8 @@ fn eval_curves_writes_per_move_and_global_scopes() {
     {
         let rt = merge_rt.lock().unwrap_or_else(|e| e.into_inner());
         rt.add_zone(stagespace_engines::Zone {
+            id: stagespace_engines::zones::gen_zone_id(),
+            name: "test".to_string(),
             shape: stagespace_engines::ZoneShape::Sphere {
                 center: [0.0, 0.0, 0.0],
                 radius: 2.0,

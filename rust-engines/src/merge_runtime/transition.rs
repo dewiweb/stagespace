@@ -740,6 +740,8 @@ mod zone_tests {
         // Zone sphère rayon 10 gain=1.0 dans `to` — l'objet 0 à l'origin
         // est en plein dedans (influence ~1).
         let zone = crate::zones::Zone {
+            id: crate::zones::gen_zone_id(),
+            name: "test".to_string(),
             shape: crate::zones::ZoneShape::Sphere {
                 center: [0.0, 0.0, 0.0],
                 radius: 10.0,

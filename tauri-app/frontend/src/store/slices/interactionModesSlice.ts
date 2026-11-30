@@ -40,8 +40,8 @@ export interface InteractionModesSlice {
   /// Cible du place-on-scene : null = le formulaire de nouvelle zone
   /// (remplit le champ centre), index = re-place la zone existante i via
   /// updateZone (édition en place — ordre préservé).
-  zonePlaceTarget: number | null;
-  setZonePlaceTarget: (i: number | null) => void;
+  zonePlaceTarget: string | null;
+  setZonePlaceTarget: (id: string | null) => void;
   /// Édition en place des zones : drag = déplace le centre, molette =
   /// radius (sphere) / moitié-extent (box). Raycast sur les meshes tagués
   /// userData.isZone — les zones du graph global ne sont pas concernées.
@@ -123,7 +123,7 @@ export const createInteractionModesSlice: StateCreator<Store, [], [], Interactio
   pendingZonePoint: null,
   setPendingZonePoint: (p) => set({ pendingZonePoint: p }),
   zonePlaceTarget: null,
-  setZonePlaceTarget: (i) => set({ zonePlaceTarget: i }),
+  setZonePlaceTarget: (id) => set({ zonePlaceTarget: id }),
   zoneEditMode: false,
   setZoneEditMode: (v) =>
     set(v

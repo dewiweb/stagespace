@@ -202,6 +202,12 @@ pub struct ZoneParams {
     /// Intervention live jetable (busking) : exclue des captures de cues
     /// et survit aux recalls. Défaut false = contenu de scène capturé.
     pub live_only: Option<bool>,
+    /// Identité stable — round-trip save/load : une zone restaurée garde
+    /// son id pour que l'automation par nom survive au cycle. Absent à la
+    /// création → généré.
+    pub id: Option<String>,
+    /// Nom propre affiché — défaut dérivé à la création si absent.
+    pub name: Option<String>,
 }
 
 /// ZoneParams → Zone : parsing partagé par add_zone et update_zone —
@@ -285,16 +291,23 @@ fn build_zone(params: ZoneParams) -> Result<Zone, IpcError> {
         enabled: true,
         effect: params.effect,
         live_only: params.live_only.unwrap_or(false),
+        id: params
+            .id
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(stagespace_engines::zones::gen_zone_id),
+        name: params.name.unwrap_or_default(),
     })
 }
 
 /// Ajoute une zone d'effet spatial : les canaux listés sont tirés vers leurs
 /// valeurs cibles proportionnellement à l'influence (smoothstep sur falloff).
 #[tauri::command]
-pub async fn add_zone(params: ZoneParams, state: State<'_, AppState>) -> Result<usize, IpcError> {
+pub async fn add_zone(params: ZoneParams, state: State<'_, AppState>) -> Result<String, IpcError> {
     let zone = build_zone(params)?;
+    let id = zone.id.clone();
     let merge_rt = lock_or_recover(&state.merge_runtime);
-    merge_rt.add_zone(zone).map_err(IpcError::validation)
+    merge_rt.add_zone(zone).map_err(IpcError::validation)?;
+    Ok(id)
 }
 
 /// Remplace la zone à `index` — édition en place : la position dans la
@@ -302,27 +315,29 @@ pub async fn add_zone(params: ZoneParams, state: State<'_, AppState>) -> Result<
 /// l'édition des zones depuis le panel FX (drag sur la scène, form).
 #[tauri::command]
 pub async fn update_zone(
-    index: usize,
+    id: String,
     params: ZoneParams,
     state: State<'_, AppState>,
 ) -> Result<(), IpcError> {
-    let zone = build_zone(params)?;
+    let mut zone = build_zone(params)?;
+    zone.id = id.clone();
     let merge_rt = lock_or_recover(&state.merge_runtime);
-    if merge_rt.update_zone(index, zone) {
+    if merge_rt.update_zone_by_id(&id, zone) {
         Ok(())
     } else {
-        Err(IpcError::not_found(format!("No zone at index {index}")))
+        Err(IpcError::not_found(format!("No zone with id {id}")))
     }
 }
 
-/// Supprime une zone par index
+/// Supprime une zone par identité stable — l'index se décale à chaque
+/// suppression, l'id jamais : c'est l'opération de référence en live.
 #[tauri::command]
-pub async fn remove_zone(index: usize, state: State<'_, AppState>) -> Result<(), IpcError> {
+pub async fn remove_zone(id: String, state: State<'_, AppState>) -> Result<(), IpcError> {
     let merge_rt = lock_or_recover(&state.merge_runtime);
-    if merge_rt.remove_zone(index) {
+    if merge_rt.remove_zone_by_id(&id) {
         Ok(())
     } else {
-        Err(IpcError::not_found(format!("No zone at index {index}")))
+        Err(IpcError::not_found(format!("No zone with id {id}")))
     }
 }
 

@@ -59,7 +59,16 @@ de la structure du graphe.
 | Z4 | **UX** : panneau repensé autour des noms + manipulation directe 3D (drag center/radius) | Z1 |
 | Z5 | Readback par couche (reste de F2) — simplifié : une seule couche « scène » + graphe pur + automation | Z3 |
 
-La courbe score `zone:<i>:<field>` migre à `zone:<name>:<field>` en Z1 —
+**État d'avancement** — Z1 tranche zones livrée : `id` (uuid) + `name` sur
+`Zone`, IPC update/remove/add par id, panneau migré (édition/suppression
+par identité stable — fin de l'arithmétique d'index mouvant), noms propres
+éditables et affichés, migration transparente au funnel `add_zone` pour les
+shows/cues pré-Z1. **Différé à Z2** : la même tranche pour les modulations
+et la migration des courbes score — le scheduler résout `zone:<i>:<field>`
+par index aujourd'hui ; cette migration demande une résolution par nom au
+moment de la compile score, chantier propre qui ne doit pas bloquer Z1.
+
+La courbe score `zone:<i>:<field>` migre à `zone:<name>:<field>` en Z2 —
 l'adressage par index y est le plus fragile (réordonnancement silencieux).
 
 ## 6. Non-goals

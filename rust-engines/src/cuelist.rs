@@ -595,6 +595,8 @@ mod tests {
                 enabled: true,
             }]),
             zones: Some(vec![Zone {
+                id: crate::zones::gen_zone_id(),
+                name: "test".to_string(),
                 shape: ZoneShape::Sphere {
                     center: [0.0; 3],
                     radius: 2.0,

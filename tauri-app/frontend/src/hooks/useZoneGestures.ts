@@ -74,7 +74,7 @@ export function useZoneGestures({ raycastAt, zoneIndexAt }: UseZoneGesturesParam
       if (now - lastZoneUpdateRef.current < 33) return;
       lastZoneUpdateRef.current = now;
       const [bx, by, bz] = fromThree(pt.x, pt.y, pt.z);
-      s.updateZone(zi, zoneToParams(zone, [bx, by, bz]))
+      s.updateZone(zone.id, zoneToParams(zone, [bx, by, bz]))
         .catch((err) => console.error('zone drag update failed:', err));
     },
     [raycastAt],
@@ -95,7 +95,7 @@ export function useZoneGestures({ raycastAt, zoneIndexAt }: UseZoneGesturesParam
       const params = zone.shape.shape === 'sphere'
         ? zoneToParamsResized(zone, { radius: zone.shape.radius + dir * 0.25 })
         : zoneToParamsResized(zone, { scale: 1 + dir * 0.05 });
-      s.updateZone(zi, params).catch((err) => console.error('zone resize failed:', err));
+      s.updateZone(zone.id, params).catch((err) => console.error('zone resize failed:', err));
     },
     [raycastAt, zoneIndexAt],
   );

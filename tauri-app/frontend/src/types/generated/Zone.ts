@@ -9,6 +9,16 @@ import type { ZoneShape } from "./ZoneShape";
  */
 export type Zone = { 
 /**
+ * Identité stable — serde default pour la rétrocompat des cues/shows
+ * persistés avant Z1 : une zone sans id en reçoit un au chargement.
+ */
+id: string, 
+/**
+ * Nom propre affiché — vide par défaut (l'UI affiche alors un
+ * descriptif de la forme), l'utilisateur le renomme librement.
+ */
+name: string, 
+/**
  * Forme de la zone
  */
 shape: ZoneShape, 

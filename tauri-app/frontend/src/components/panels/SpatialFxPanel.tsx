@@ -16,6 +16,7 @@ import {
   parseVec3,
   type KinematicSourceName,
   type SpatialChannelName,
+  type Zone,
   type ZoneParams,
   zoneToParams,
 } from '../../store/slices/spatialFxSlice';
@@ -141,6 +142,7 @@ export default function SpatialFxPanel() {
   const [zB, setZB] = React.useState('1,1,1');
   const [zFalloff, setZFalloff] = React.useState('0.5');
   const [zLiveOnly, setZLiveOnly] = React.useState(false);
+  const [zName, setZName] = React.useState('');
   const [zcName, setZcName] = React.useState<SpatialChannelName>('Gain');
   const [zcValue, setZcValue] = React.useState('1');
   const [zChannelRows, setZChannelRows] = React.useState<[SpatialChannelName, number][]>([]);
@@ -155,18 +157,18 @@ export default function SpatialFxPanel() {
   const [zTurbScale, setZTurbScale] = React.useState('1');
   const [zTurbSpeed, setZTurbSpeed] = React.useState('1');
   const [zTurbSeed, setZTurbSeed] = React.useState('42');
-  /// Mode édition : l'index de la zone chargée dans le formulaire —
-  /// `null` = création. Sans ça impossible de savoir si les champs
-  /// préparent une nouvelle zone ou modifient une existante.
-  const [editingZoneIdx, setEditingZoneIdx] = React.useState<number | null>(null);
+  /// Mode édition : l'identité stable de la zone chargée dans le formulaire —
+  /// `null` = création. Adressage par id depuis Z1 : l'index décale à chaque
+  /// suppression (piège live), l'id jamais.
+  const [editingZoneId, setEditingZoneId] = React.useState<string | null>(null);
 
   // La zone éditée peut être supprimée par ailleurs (clear all, ×, autre
-  // client) → retomber en création plutôt qu'updater un index mort.
+  // client) → retomber en création plutôt qu'updater une zone morte.
   React.useEffect(() => {
-    if (editingZoneIdx !== null && editingZoneIdx >= zones.length) {
-      setEditingZoneIdx(null);
+    if (editingZoneId !== null && !zones.some((z) => z.id === editingZoneId)) {
+      setEditingZoneId(null);
     }
-  }, [zones.length, editingZoneIdx]);
+  }, [zones, editingZoneId]);
 
   /// Signature géométrique de la zone chargée — sert à détecter une
   /// modification externe (drag/resize/place en 3D) pour resynchroniser
@@ -174,11 +176,11 @@ export default function SpatialFxPanel() {
   /// (channels/effets : seule la géométrie peut bouger hors du formulaire).
   const editGeomRef = React.useRef<string | null>(null);
   React.useEffect(() => {
-    if (editingZoneIdx === null) {
+    if (editingZoneId === null) {
       editGeomRef.current = null;
       return;
     }
-    const z = zones[editingZoneIdx];
+    const z = zones.find((zz) => zz.id === editingZoneId);
     if (!z) return;
     const sig = JSON.stringify(z.shape);
     if (editGeomRef.current === sig) return;
@@ -190,7 +192,7 @@ export default function SpatialFxPanel() {
       setZA(z.shape.min.join(','));
       setZB(z.shape.max.join(','));
     }
-  }, [zones, editingZoneIdx]);
+  }, [zones, editingZoneId]);
 
   // ── Modulation form state ──
   const [mSource, setMSource] = React.useState<KinematicSourceName>('Speed');
@@ -226,10 +228,10 @@ export default function SpatialFxPanel() {
       setZA(pt.join(','));
       return;
     }
-    const zone = zones[zonePlaceTarget];
+    const zone = zones.find((z) => z.id === zonePlaceTarget);
     setZonePlaceTarget(null);
     if (!zone) return;
-    updateZone(zonePlaceTarget, zoneToParams(zone, pt))
+    updateZone(zone.id, zoneToParams(zone, pt))
       .catch((e) => toast.error(`Zone re-place failed: ${e}`));
   }, [pendingZonePoint, zonePlaceTarget, zones, updateZone, setPendingZonePoint, setZonePlaceTarget]);
 
@@ -281,6 +283,7 @@ export default function SpatialFxPanel() {
       objects: zObjectsParsed.indices,
       effect: buildEffect(),
       live_only: zLiveOnly,
+      name: zName.trim() === '' ? null : zName.trim(),
     };
   };
 
@@ -319,15 +322,14 @@ export default function SpatialFxPanel() {
 
   /// Retour en mode création — champs remis aux défauts.
   const resetZoneForm = () => {
-    setEditingZoneIdx(null);
+    setEditingZoneId(null);
     setZChannelRows([]);
     setZEffect('none');
+    setZName('');
   };
 
   /// Charge une zone existante dans le formulaire — entrée du mode édition.
-  const loadZoneIntoForm = (i: number) => {
-    const z = zones[i];
-    if (!z) return;
+  const loadZoneIntoForm = (z: Zone) => {
     setZShape(z.shape.shape);
     if (z.shape.shape === 'sphere') {
       setZA(z.shape.center.join(','));
@@ -337,6 +339,7 @@ export default function SpatialFxPanel() {
       setZB(z.shape.max.join(','));
     }
     setZFalloff(String(z.falloff));
+    setZName(z.name ?? '');
     setZLiveOnly(z.live_only ?? false);
     setZChannelRows(
       (Object.entries(z.channels) as [string, number | null][])
@@ -356,7 +359,7 @@ export default function SpatialFxPanel() {
       setZTurbSpeed(String(z.effect.speed));
       setZTurbSeed(String(z.effect.seed));
     }
-    setEditingZoneIdx(i);
+    setEditingZoneId(z.id);
   };
 
   const handleAddZone = async () => {
@@ -373,11 +376,11 @@ export default function SpatialFxPanel() {
   };
 
   const handleUpdateZone = async () => {
-    if (editingZoneIdx === null) return;
+    if (editingZoneId === null) return;
     const params = zoneParamsFromForm();
     if (!params) return;
     try {
-      await updateZone(editingZoneIdx, params);
+      await updateZone(editingZoneId, params);
       resetZoneForm();
     } catch (e) {
       toast.error(`Update zone failed: ${e}`);
@@ -472,14 +475,14 @@ export default function SpatialFxPanel() {
 
       {/* ── Zones ── */}
       <Section title="Zones" count={zones.length} onClear={() => clearZones().catch((e) => toast.error(`Spatial FX failed: ${e}`))}>
-        <div className={`space-y-1.5 mb-2 rounded transition-colors ${editingZoneIdx !== null ? 'border border-stagespace-accent/50 bg-stagespace-accent/10 p-1.5' : ''}`}>
+        <div className={`space-y-1.5 mb-2 rounded transition-colors ${editingZoneId !== null ? 'border border-stagespace-accent/50 bg-stagespace-accent/10 p-1.5' : ''}`}>
           {/* Mode du formulaire — lever l'ambiguïté création/édition :
               un chip indique toujours ce que les champs vont faire. */}
           <div className="flex items-center gap-1.5 px-0.5">
-            {editingZoneIdx !== null ? (
+            {editingZoneId !== null ? (
               <>
                 <span className="text-stagespace-accent text-[11px] font-mono font-semibold">
-                  ✎ Editing zone {editingZoneIdx}
+                  ✎ Editing {zones.find((z) => z.id === editingZoneId)?.name || 'zone'}
                 </span>
                 <span className="flex-1" />
                 <button
@@ -494,6 +497,14 @@ export default function SpatialFxPanel() {
               <span className="text-gray-500 text-[11px] font-mono">+ New zone</span>
             )}
           </div>
+          <input
+            type="text"
+            value={zName}
+            onChange={(e) => setZName(e.target.value)}
+            placeholder="name (optional)"
+            className={inputCls}
+            title="Proper name of the zone — shown in the list, stable across sessions"
+          />
           <div className="flex gap-1.5">
             <select value={zShape} onChange={(e) => setZShape(e.target.value as 'sphere' | 'box')} className={selectCls}>
               <option value="sphere">Sphere</option>
@@ -682,15 +693,15 @@ export default function SpatialFxPanel() {
             </div>
           )}
           <button
-            onClick={editingZoneIdx !== null ? handleUpdateZone : handleAddZone}
+            onClick={editingZoneId !== null ? handleUpdateZone : handleAddZone}
             disabled={!zoneCenterValid || !zoneChannelsValid}
             className={`w-full py-1.5 text-white text-xs rounded font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-              editingZoneIdx !== null
+              editingZoneId !== null
                 ? 'bg-stagespace-accent hover:opacity-90 ring-1 ring-stagespace-accent/50'
                 : 'bg-stagespace-accent hover:opacity-90'
             }`}
           >
-            {editingZoneIdx !== null ? `Update zone ${editingZoneIdx}` : 'Add Zone'}
+            {editingZoneId !== null ? 'Update zone' : 'Add Zone'}
           </button>
           {zoneHint && (
             <div className="text-stagespace-warning/90 text-xs font-mono px-0.5">{zoneHint}</div>
@@ -722,14 +733,15 @@ export default function SpatialFxPanel() {
           />
         ) : (
           <div className="space-y-1">
-            {zones.map((zone, i) => (
-              <div key={i} className={`p-2 rounded border transition-colors ${
-                editingZoneIdx === i
+            {zones.map((zone) => (
+              <div key={zone.id} className={`p-2 rounded border transition-colors ${
+                editingZoneId === zone.id
                   ? 'bg-stagespace-accent/10 border-stagespace-accent/50'
                   : 'bg-gray-800/50 border-gray-700/50'
               }`}>
                 <div className="flex justify-between items-start">
                   <div className="flex-1 min-w-0">
+                    {zone.name && <div className="text-stagespace-accent text-xs font-medium truncate">{zone.name}</div>}
                     <div className="text-white text-xs font-mono">{describeZoneShape(zone.shape)}</div>
                     <div className="text-gray-500 text-xs truncate">
                       {describeChannels(zone.channels)}
@@ -740,23 +752,23 @@ export default function SpatialFxPanel() {
                     </div>
                   </div>
                   <button
-                    onClick={() => (editingZoneIdx === i ? resetZoneForm() : loadZoneIntoForm(i))}
+                    onClick={() => (editingZoneId === zone.id ? resetZoneForm() : loadZoneIntoForm(zone))}
                     className={removeBtnCls}
-                    title={editingZoneIdx === i ? 'Stop editing — back to new zone' : 'Edit this zone in the form above'}
-                    aria-label={`Edit zone ${i}`}
+                    title={editingZoneId === zone.id ? 'Stop editing — back to new zone' : 'Edit this zone in the form above'}
+                    aria-label={`Edit zone ${zone.name || zone.id}`}
                   >✎</button>
                   <button
-                    onClick={() => { setZonePlaceTarget(i); setZonePlaceMode(true); }}
+                    onClick={() => { setZonePlaceTarget(zone.id); setZonePlaceMode(true); }}
                     className={removeBtnCls}
                     title="Re-place this zone's center on the scene — then click the floor"
-                    aria-label={`Re-place zone ${i}`}
+                    aria-label={`Re-place zone ${zone.name || zone.id}`}
                   >⌖</button>
-                  <button onClick={() => setConfirmRemove({ label: `zone ${i}`, action: () => {
-                    // Index décalés par la suppression — réaligner la zone
-                    // en cours d'édition (ou sortir d'édition si c'est elle).
-                    if (editingZoneIdx === i) setEditingZoneIdx(null);
-                    else if (editingZoneIdx !== null && i < editingZoneIdx) setEditingZoneIdx(editingZoneIdx - 1);
-                    removeZone(i).catch((e) => toast.error(`Spatial FX failed: ${e}`));
+                  <button onClick={() => setConfirmRemove({ label: zone.name ? `zone « ${zone.name} »` : 'this zone', action: () => {
+                    // Identité stable — plus d'arithmétique d'index : si c'est
+                    // la zone en cours d'édition on sort d'édition, sinon rien
+                    // à réaligner, les autres zones ne dérivent pas.
+                    if (editingZoneId === zone.id) setEditingZoneId(null);
+                    removeZone(zone.id).catch((e) => toast.error(`Spatial FX failed: ${e}`));
                   } })} className={removeBtnCls} aria-label="Remove zone"><X size={11} /></button>
                 </div>
               </div>
