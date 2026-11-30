@@ -50,7 +50,7 @@ export function useManipulateMode({
   const draggingSetRef = useRef<Set<number>>(new Set());
   // Dernier point d'intersection du drag — baseline du delta appliqué
   // uniformément à tous les membres (multi-drag = même déplacement).
-  const dragDeltaRef = useRef<{ x: number; z: number } | null>(null);
+  const dragDeltaRef = useRef<{ x: number; y: number; z: number } | null>(null);
   // Position/yaw au down — baseline du shift+drag (rotate). Le shift est
   // lu en live dans handleManipulateMove (e.shiftKey) : basculer
   // move↔rotate en cours de drag est possible.
@@ -227,20 +227,41 @@ export function useManipulateMode({
           : zone.shape.shape === 'box'
             ? [(zone.shape.min[0] + zone.shape.max[0]) / 2, (zone.shape.min[1] + zone.shape.max[1]) / 2, (zone.shape.min[2] + zone.shape.max[2]) / 2] as [number, number, number]
             : [0, 0, 0] as [number, number, number];
-        const [, cy] = toThree(cz[0], cz[1], cz[2]);
+        // Plan de drag face caméra passant par le centre — le plan horizontal
+        // dégénérait en vues Front/Side (caméra horizontale → rayon quasi
+        // parallèle au plan, le mouvement écran se projetait en profondeur).
+        // La zone reste collée au curseur dans toutes les vues ; Front/Side
+        // deviennent les vues où la hauteur s'édite (convention multi-vues CAD).
+        const [tx, ty, tz] = toThree(cz[0], cz[1], cz[2]);
+        const camDirZ = new THREE.Vector3();
+        camera.getWorldDirection(camDirZ);
+        const planeZ = new THREE.Plane().setFromNormalAndCoplanarPoint(camDirZ, new THREE.Vector3(tx, ty, tz));
         const pt = new THREE.Vector3();
-        if (!raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -cy), pt)) return;
+        if (!raycaster.ray.intersectPlane(planeZ, pt)) return;
         const [bx, by, bz] = fromThree(pt.x, pt.y, pt.z);
         s.updateZone(zone.id, zoneToParams(zone, [bx, by, bz]))
           .catch((err) => console.error('zone drag update failed:', err));
         return;
       }
 
-      // Project on Y = current Y plane
-      const currentY = draggingHandle
-        ? handleRef.current?.position.y ?? 0
-        : (draggingObject !== null ? objectsRef.current?.[draggingObject]?.position.y ?? 0 : 0);
-      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -currentY);
+      // Plan de projection du drag — le handle reste sur le plan horizontal
+      // (shift vertical inexistant dans les macros, shiftZ=0) ; les objets
+      // utilisent le plan face caméra passant par leur position — le plan
+      // horizontal dégénère en vues Front/Side (caméra horizontale → rayon
+      // quasi parallèle, mouvement écran projeté en profondeur) et la hauteur
+      // d'un objet est une coordonnée éditable à part entière.
+      let plane: THREE.Plane;
+      if (draggingHandle) {
+        const currentY = handleRef.current?.position.y ?? 0;
+        plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -currentY);
+      } else {
+        const objPos = draggingObject !== null
+          ? objectsRef.current?.[draggingObject]?.position ?? new THREE.Vector3()
+          : new THREE.Vector3();
+        const camDir = new THREE.Vector3();
+        camera.getWorldDirection(camDir);
+        plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camDir, objPos);
+      }
       const intersection = new THREE.Vector3();
       if (!raycaster.ray.intersectPlane(plane, intersection)) return;
 
@@ -302,18 +323,20 @@ export function useManipulateMode({
         // Baseline posée au premier move → pas de saut à l'accroche.
         const set = draggingSetRef.current;
         if (dragDeltaRef.current === null) {
-          dragDeltaRef.current = { x: intersection.x, z: intersection.z };
+          dragDeltaRef.current = { x: intersection.x, y: intersection.y, z: intersection.z };
           return;
         }
         const dx = intersection.x - dragDeltaRef.current.x;
+        const dy = intersection.y - dragDeltaRef.current.y;
         const dz = intersection.z - dragDeltaRef.current.z;
-        dragDeltaRef.current = { x: intersection.x, z: intersection.z };
-        if (dx === 0 && dz === 0) return;
+        dragDeltaRef.current = { x: intersection.x, y: intersection.y, z: intersection.z };
+        if (dx === 0 && dy === 0 && dz === 0) return;
         const store = useGraphStore.getState();
         for (const i of set) {
           const mesh = objectsRef.current[i];
           if (!mesh) continue;
           mesh.position.x += dx;
+          mesh.position.y += dy;
           mesh.position.z += dz;
           // Conversion Three.js (x, y=up, z=depth) → backend (x, y=depth, z=up)
           const backendPos = fromThree(mesh.position.x, mesh.position.y, mesh.position.z);
