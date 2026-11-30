@@ -173,10 +173,35 @@ describe('loadGraphFromFile — full-feature-show.hfg', () => {
     expect(oscPush?.args?.address).toBe('127.0.0.1');
     expect(oscPush?.args?.profile).toBe('holophonix');
 
-    // Spatial FX replayés : clear + 2 zones + 3 modulations + channels + smoothing
+    // Spatial FX replayés : clear + zones + modulations + channels + smoothing.
+    // Z2 — migration des nodes Zone/Velocity du graphe global : le show
+    // exemple en contient un de chaque (zone-global-demo-8, velocity-global-demo-9)
+    // → 2 zones persistées + 1 migrée = 3 ; 3 modulations + 1 migrée = 4.
     expect(getInvokeCalls().some((c) => c.cmd === 'clear_zones')).toBe(true);
-    expect(getInvokeCalls().filter((c) => c.cmd === 'add_zone')).toHaveLength(2);
-    expect(getInvokeCalls().filter((c) => c.cmd === 'add_channel_modulation')).toHaveLength(3);
+    expect(getInvokeCalls().filter((c) => c.cmd === 'add_zone')).toHaveLength(3);
+    expect(getInvokeCalls().filter((c) => c.cmd === 'add_channel_modulation')).toHaveLength(4);
+    // La zone migrée porte le nom du node et ses paramètres d'origine.
+    const migratedZone = getInvokeCalls()
+      .filter((c) => c.cmd === 'add_zone')
+      .find((c) => c.args?.params?.name === 'zone-global-demo-8');
+    expect(migratedZone).toBeDefined();
+    expect(migratedZone?.args?.params?.shape).toBe('sphere');
+    expect(migratedZone?.args?.params?.radius).toBe(2.5);
+    expect(migratedZone?.args?.params?.falloff).toBe(0.8);
+    expect(migratedZone?.args?.params?.channels).toEqual({ spread: 1 });
+    // La modulation migrée : speed→spread scale 0.12, nommée d'après le node.
+    const migratedMod = getInvokeCalls()
+      .filter((c) => c.cmd === 'add_channel_modulation')
+      .find((c) => c.args?.params?.name === 'velocity-global-demo-9');
+    expect(migratedMod).toBeDefined();
+    expect(migratedMod?.args?.params?.source).toBe('speed');
+    expect(migratedMod?.args?.params?.channel).toBe('spread');
+    expect(migratedMod?.args?.params?.scale).toBe(0.12);
+    // Les nodes migrés ne revivent pas dans le graphe restauré — sinon le
+    // backend les extrairait en doublon de la collection (Z2 §2).
+    const restoredTypes = useGlobalGraphStore.getState().nodes.map((n) => (n.data as { type?: string }).type);
+    expect(restoredTypes).not.toContain('Zone');
+    expect(restoredTypes).not.toContain('Velocity');
     // Modulation par-objet (object: 2 → Jerk→Gain) présente dans le replay
     const objMod = getInvokeCalls()
       .filter((c) => c.cmd === 'add_channel_modulation')

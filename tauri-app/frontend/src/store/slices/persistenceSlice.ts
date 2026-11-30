@@ -437,6 +437,43 @@ export const createPersistenceSlice: StateCreator<PersistenceStore, [], [], Pers
     const { useGlobalGraphStore } = await import('../useGlobalGraphStore');
     const { useCuelistStore } = await import('../useCuelistStore');
 
+    // Z2 — migration des nodes Zone/Velocity du graphe global vers la
+    // collection nommée. Preprocessing du document AVANT tout restore :
+    // les entités converties rejoignent raw.spatialFx (replays + store
+    // par les chemins existants, rollback inclus), le graphe nettoyé suit
+    // le chemin normal. Sauvegarder après ce load fige la migration.
+    // L'extraction backend reste en place pour les graphes non migrés
+    // (retrait en Z3 — design-note-zones-first-class §4).
+    if (raw.globalGraph?.nodes) {
+      const { migrateGlobalGraphEffects, zoneParamsToStructural, modulationParamsToStructural } =
+        await import('../../utils/zoneNodeMigration');
+      const oscIds: number[] =
+        raw.tracks?.holProject?.tracks?.map((t: { id: number }) => t.id) ??
+        raw.tracks?.manualOscIds ??
+        get().manualOscIds;
+      const migration = migrateGlobalGraphEffects(
+        raw.globalGraph.nodes,
+        raw.globalGraph.edges ?? [],
+        oscIds,
+      );
+      if (migration.migratedDescriptions.length > 0) {
+        raw.globalGraph = { nodes: migration.nodes, edges: migration.edges };
+        if (migration.zones.length > 0 || migration.modulations.length > 0) {
+          const fx = raw.spatialFx ?? { zones: [], modulations: [], objectChannels: {} };
+          // Conversion en formes structurelles backend — le replay (step 6)
+          // attend Zone/ChannelModulation, pas les payloads IPC.
+          fx.zones = [...fx.zones, ...migration.zones.map(zoneParamsToStructural)];
+          fx.modulations = [...fx.modulations, ...migration.modulations.map(modulationParamsToStructural)];
+          raw.spatialFx = fx;
+        }
+        const n = migration.migratedDescriptions.length;
+        console.error('Z2 migration:', migration.migratedDescriptions.join(' ; '));
+        toast.warning(
+          `${n} graph Zone/Velocity node${n > 1 ? 's' : ''} migrated to the named collection — save the show to keep the migration`,
+        );
+      }
+    }
+
     // 1. Tracks — source de vérité des positions/IDs (origins, preview 3D).
     //    L'effet pushGlobalOscIds réagit au changement d'état automatiquement.
     if (raw.tracks) {

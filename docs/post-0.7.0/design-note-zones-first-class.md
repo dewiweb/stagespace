@@ -69,6 +69,19 @@ zoneEditMode orphelin est retiré, `ZoneParams.enabled` enfin câblé.
 Reste Z4 : manipulation directe encore à enrichir (box corners ?),
 radar 2D non couvert.
 
+**État d'avancement** — Z2 tranche migration livrée : au load d'un show,
+les nodes Zone/Velocity du graphe global sont convertis en entités de la
+collection nommée (preprocessing du document dans persistenceSlice, avant
+tout restore) — conversion fidèle aux parsers rust (flex formats CSV/JSON,
+remap track → obj_index avec sentinel no-match jamais élargi, swap min/max),
+nommées d'après le label custom du node ou son id, graphe nettoyé des nodes
+et de leurs edges, warning opérateur (« save to keep the migration »).
+L'extraction backend reste en place pour les graphes non migrés (retrait
+Z3). 12 tests unitaires verrouillent la conversion. **Reste Z2** : migration
+des courbes score `zone:<i>:<field>` → `zone:<name>:<field>` (résolution
+par nom à la compile score — chantier propre) + validation sur shows
+exemples réels.
+
 **État d'avancement** — Z1 tranche zones livrée : `id` (uuid) + `name` sur
 `Zone`, IPC update/remove/add par id, panneau migré (édition/suppression
 par identité stable — fin de l'arithmétique d'index mouvant), noms propres
