@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { useGraphStore } from '../store/useGraphStore';
 import type { HolProject } from '../store/useGraphStore';
-import { strongestZoneInfluence } from '../utils/zoneMath';
+import { strongestZoneInfluence, zoneInfluence, zoneAppliesTo } from '../utils/zoneMath';
 import { toThree } from '../utils/coords';
 import { sampleSpline } from '../utils/splineCore';
 import { VIZ } from '../utils/uiColors';
@@ -561,6 +561,17 @@ export function useRenderLoop({
         const showObjects = mvts.length > 0 || showIdle;
         objs.forEach((mesh) => { hideMeshAndLabels(mesh); });
         if (showObjects) {
+          // Couverture de la zone en focus — au repos rien ne joue, mais
+          // régler une zone exige de VOIR ce qu'elle couvre : la zone
+          // sélectionnée (ou survolée) révèle les objets sous son emprise,
+          // teinte proportionnelle à l'influence + piercing des fantômes —
+          // même grammaire que le hover. Sélection d'abord, survol sinon.
+          const coverZoneId =
+            storeState.selectedZoneId ??
+            (storeState.hoveredEntity?.kind === 'zone' ? storeState.hoveredEntity.id : null);
+          const coverZone = coverZoneId
+            ? (storeState.zones ?? []).find((z) => z.id === coverZoneId && z.enabled)
+            : undefined;
           objs.forEach((mesh, i) => {
             // Membre en cours de drag : position gérée par le handler —
             // visible + marqué, pas effacé par le hide global.
@@ -635,6 +646,26 @@ export function useRenderLoop({
                 mat.transparent = true;
                 if (!isSelected && !isHovered) {
                   mat.emissive.set(VIZ.obj.off);
+                }
+              }
+              // Couverture de zone — couche de base sous la hiérarchie :
+              // les objets déjà marqués (sélection/hover/assign) gardent
+              // leur signal ; les autres révèlent leur appartenance à la
+              // zone en focus. Le fantôme couvert perce proportionnellement
+              // à l'influence — l'emprise se lit pendant le réglage.
+              if (
+                coverZone && src && !unfocused
+                && !isSelected && !isHovered
+                && !(storeState.assignMode && editingSlot)
+                && zoneAppliesTo(coverZone, i)
+              ) {
+                const infl = zoneInfluence(coverZone, src[0], src[1], src[2]);
+                if (infl > 0) {
+                  zoneTint.set(ZONE_MANUAL_TINT);
+                  mat.emissive.lerp(zoneTint, Math.min(infl, 1));
+                  if (mat.transparent) {
+                    mat.opacity = Math.max(mat.opacity, 0.15 + infl * 0.45);
+                  }
                 }
               }
             }
