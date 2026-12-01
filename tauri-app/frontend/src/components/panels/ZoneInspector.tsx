@@ -6,7 +6,7 @@ import { Section } from '../ui/Section';
 import { TrackGrid } from '../TrackGrid';
 import { NumField } from '../ui/NumField';
 import { SelectField } from '../ui/SelectField';
-import { TextField } from '../ui/TextField';
+import { InspectorHeader } from '../ui/InspectorHeader';
 import {
   SPATIAL_CHANNELS,
   zoneToParamsFull,
@@ -197,11 +197,12 @@ export default function ZoneInspector({ zoneId }: { zoneId: string }) {
 
   return (
     <div className="h-full flex flex-col overflow-hidden bg-stagespace-panel">
-      {/* Header — pendant du header move : identité éditable, état, sortie */}
-      <div className="px-3 py-2 border-b border-gray-700/50 flex-shrink-0">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-stagespace-modulation">Zone</span>
-          <span className="flex-1" />
+      <InspectorHeader
+        type="zone"
+        tone="text-stagespace-modulation"
+        name={zone.name}
+        onRename={(n) => write((z) => ({ ...z, name: n }))}
+        badges={
           <button
             onClick={() => write((z) => ({ ...z, enabled: !z.enabled }))}
             className={`px-1.5 py-0.5 rounded text-xs font-semibold border ${
@@ -213,33 +214,15 @@ export default function ZoneInspector({ zoneId }: { zoneId: string }) {
           >
             {zone.enabled ? 'on' : 'off'}
           </button>
-          <button
-            onClick={() => setEditingZoneId(null)}
-            className="text-gray-500 hover:text-white"
-            title="Close zone inspector — end editing (the move editing context resurfaces)"
-            aria-label="Close zone inspector"
-          >
-            <X size={13} />
-          </button>
+        }
+        onClose={() => setEditingZoneId(null)}
+        closeTitle="Close zone inspector — end editing (the context below resurfaces)"
+      />
+      {!zone.name.trim() && (
+        <div className="px-3 py-1 text-stagespace-warning/80 text-xs border-b border-gray-700/50" title="Score curves address zones by name">
+          no name — no score
         </div>
-        <div className="mt-1">
-          <TextField
-            key={zone.id}
-            value={zone.name}
-            placeholder="unnamed zone"
-            onCommit={(name) => {
-              const n = (name ?? '').trim();
-              if (n !== zone.name) write((z) => ({ ...z, name: n }));
-            }}
-            aria-label="Zone name — score curves address zones by name"
-          />
-        </div>
-        {!zone.name.trim() && (
-          <div className="text-stagespace-warning/80 text-xs mt-0.5" title="Score curves address zones by name">
-            no name — no score
-          </div>
-        )}
-      </div>
+      )}
 
       <div className="flex-1 overflow-y-auto">
         {/* ── Geometry ── */}

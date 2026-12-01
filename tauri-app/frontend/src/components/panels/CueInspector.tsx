@@ -1,5 +1,4 @@
 import React from 'react';
-import { X } from 'lucide-react';
 import { useCuelistStore } from '../../store/useCuelistStore';
 import { useGraphStore } from '../../store/useGraphStore';
 import { CueContents, type CueSelection } from '../cues/CueContents';
@@ -10,6 +9,7 @@ import { NumField } from '../ui/NumField';
 import { mergeCueComponents, moveSnapshotToSlot } from '../../utils/cueExtraction';
 import { toast } from '../../utils/toast-helpers';
 import { TextField } from '../ui/TextField';
+import { InspectorHeader } from '../ui/InspectorHeader';
 import { SelectField } from '../ui/SelectField';
 
 /// Inspector de cue — la surface d'examen principale (chantier CONSOLE
@@ -140,33 +140,28 @@ export default function CueInspector({ cueId }: { cueId: string }) {
 
   return (
     <div className="h-full flex flex-col overflow-hidden bg-stagespace-panel">
-      {/* Header — même structure que ZoneInspector : identité + action de
-          sortie. Le × désarme — l'examen se termine, le contexte global
-          refait surface. */}
-      <div className="px-3 py-2 border-b border-gray-700/50 flex-shrink-0">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-stagespace-conduite">Cue</span>
-          {cue.cue_number && (
-            <span className="text-stagespace-conduite text-xs font-mono">{cue.cue_number}</span>
-          )}
-          <span className="text-white text-sm font-semibold truncate flex-1 min-w-0">{cue.name}</span>
+      <InspectorHeader
+        type="cue"
+        tone="text-stagespace-conduite"
+        name={cue.name}
+        onRename={(n) => updateCue({ ...cue, name: n })}
+        meta={
+          cue.cue_number ? (
+            <span className="text-stagespace-conduite text-xs font-mono flex-shrink-0">{cue.cue_number}</span>
+          ) : undefined
+        }
+        badges={
           <span
             className="px-1.5 py-0.5 rounded text-[10px] font-semibold border text-stagespace-conduite border-stagespace-conduite/50 bg-stagespace-conduite/10"
             title="Armed — GO will fire this cue. The audition ghosts are visible in the scene."
           >
             armed
           </span>
-          <button
-            onClick={() => armCue(null)}
-            className="text-gray-500 hover:text-white"
-            title="Disarm — end inspection (the global context resurfaces)"
-            aria-label="Disarm cue"
-          >
-            <X size={13} />
-          </button>
-        </div>
-        <div className="mt-1 text-gray-500 text-[10px] font-mono">{behavior}</div>
-      </div>
+        }
+        onClose={() => armCue(null)}
+        closeTitle="Disarm — end inspection (the context below resurfaces)"
+      />
+      <div className="px-3 py-1 text-gray-500 text-[10px] font-mono border-b border-gray-700/50 flex-shrink-0">{behavior}</div>
 
       {/* Contenu enregistré — le même composant que l'expansion inline,
           mais ici avec l'espace pour respirer : c'est la workbench où
@@ -206,7 +201,6 @@ export default function CueInspector({ cueId }: { cueId: string }) {
           frappe en live. */}
       <div className="px-3 py-2 border-b border-gray-700/50 flex-shrink-0 space-y-1">
         {([
-          ['name', 'name'],
           ['number', 'n°'],
           ['fade', 'fade'],
           ['mode', 'mode'],
@@ -217,13 +211,6 @@ export default function CueInspector({ cueId }: { cueId: string }) {
           <div key={key} className="flex items-center gap-2">
             <span className="text-gray-500 text-[9px] uppercase tracking-wider w-11 flex-shrink-0">{lab}</span>
             <div className="flex-1 min-w-0">
-              {key === 'name' && (
-                <TextField
-                  value={cue.name}
-                  onCommit={(v) => v && updateCue({ ...cue, name: v })}
-                  aria-label="Cue name"
-                />
-              )}
               {key === 'number' && (
                 <TextField
                   value={cue.cue_number ?? null}

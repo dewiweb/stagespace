@@ -580,3 +580,29 @@ rows Blender, sélection de l'effet wind committe end-to-end (badge de
 section, champs conditionnels, la row du panel reflète `wind=1` — le
 write-through round-trippe), et l'édition marque la zone held dans le
 programmer, conforme à la doctrine toucher = tenir.
+
+### Headers d'inspectors unifiés *(2 déc.)* — type, nom cliquable, ×
+
+**Décision owner** — uniformisation des en-têtes en reprenant les
+bonnes idées de chacun : `[TYPE] [nom — clic pour renommer] [meta]
+[badges…] [×]`. Le composant partagé `ui/InspectorHeader` :
+
+- type uppercase coloré par famille (cue=conduite, zone=modulation,
+  pose=accent, move=live)
+- le nom est le texte du header — le CLIC passe en édition inline
+  (Enter/blur commit, Esc annule) : plus aucun champ « name » dans le
+  corps des inspectors, le header EST le champ de nom
+- badges spécifiques en slot (armed de la cue, on/off de la zone,
+  LIVE/PREVIEW du move — déplacé depuis la row du sélecteur, il décrit
+  l'objet pas le sélecteur)
+- × à droite partout — nouveau geste pour le move (désélection →
+  Global), homogène avec zone/cue/pose
+
+**Renommage des poses** — le nom est la clé backend : `renamePose`
+composite save-nouveau + delete-ancien (jamais l'inverse : une
+interruption laisse une copie, pas une perte), collision refusée. Move
+et zone renommaient déjà, la cue aussi — l'uniformisation n'a exigé
+aucun nouveau chemin IPC.
+
+**Validé en live** — clic sur le nom de la zone → édition inline,
+Enter committe end-to-end. 730/730 tests.

@@ -10,6 +10,7 @@ import { NodeParamsPanel } from './panels/NodeParamsPanel';
 import ZoneInspector from './panels/ZoneInspector';
 import CueInspector from './panels/CueInspector';
 import PoseInspector from './panels/PoseInspector';
+import { InspectorHeader } from './ui/InspectorHeader';
 import { ParamInput } from './ParamInput';
 import { silentCatch } from '../utils/tauri';
 import { graphHasStatefulEngine, STATEFUL_PLAYBACK_HINT } from '../utils/graphMigration';
@@ -186,32 +187,35 @@ export default function Inspector() {
               </option>
             ))}
           </select>
-          {editingIsLive && (
-            <span
-              className={`flex-shrink-0 flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-bold ${
-                editingSlot?.isPreview
-                  ? 'bg-slate-800/60 text-slate-300 border border-slate-600/50'
-                  : 'bg-stagespace-live/20 text-stagespace-live border border-stagespace-live/50 animate-pulse'
-              }`}
-              title={editingSlot?.isPreview
-                ? 'This move runs in preview — edits apply live (no OSC out)'
-                : 'ON AIR — les edits de ce panneau partent au renderer en direct'}
-            >
-              <span className={`w-1.5 h-1.5 rounded-full ${editingSlot?.isPreview ? 'bg-slate-400' : 'bg-stagespace-live'}`} />
-              {editingSlot?.isPreview ? 'PREVIEW' : 'LIVE'}
-            </span>
-          )}
         </div>
-        {hasEditingSlot && (
-          <input
-            type="text"
-            value={current.name}
-            onChange={(e) => updateCurrent({ name: e.target.value, id: current.id })}
-            className="mt-1.5 w-full bg-transparent text-white text-sm font-semibold focus:outline-none focus:text-stagespace-accent"
-            title="Rename the move"
-          />
-        )}
       </div>
+      {hasEditingSlot && (
+        <InspectorHeader
+          type="move"
+          tone="text-stagespace-live"
+          name={current.name}
+          onRename={(n) => updateCurrent({ name: n, id: current.id })}
+          badges={
+            editingIsLive ? (
+              <span
+                className={`flex-shrink-0 flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-bold ${
+                  editingSlot?.isPreview
+                    ? 'bg-slate-800/60 text-slate-300 border border-slate-600/50'
+                    : 'bg-stagespace-live/20 text-stagespace-live border border-stagespace-live/50 animate-pulse'
+                }`}
+                title={editingSlot?.isPreview
+                  ? 'This move runs in preview — edits apply live (no OSC out)'
+                  : 'ON AIR — les edits de ce panneau partent au renderer en direct'}
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${editingSlot?.isPreview ? 'bg-slate-400' : 'bg-stagespace-live'}`} />
+                {editingSlot?.isPreview ? 'PREVIEW' : 'LIVE'}
+              </span>
+            ) : undefined
+          }
+          onClose={() => selectSlotForEditing(null)}
+          closeTitle="Fermer — désélectionne le move (la vue Global refait surface)"
+        />
+      )}
 
       {/* Sections scrollables */}
       <div className="flex-1 overflow-y-auto">

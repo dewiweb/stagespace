@@ -27,6 +27,10 @@ interface PoseStore {
   morphPose: (fromPose: string, toPose: string, duration?: number, easing?: string) => Promise<void>;
   deletePose: (name: string) => Promise<void>;
   savePose: (pose: Pose) => Promise<void>;
+  /// Renommage composite — le nom est la clé backend : save sous le
+  /// nouveau nom puis delete de l'ancien (jamais l'inverse : une
+  /// interruption laisse une copie, pas une perte). Collision = refus.
+  renamePose: (oldName: string, newName: string) => Promise<void>;
 }
 
 export const usePoseStore = create<PoseStore>((set, get) => ({
@@ -116,6 +120,23 @@ export const usePoseStore = create<PoseStore>((set, get) => ({
       await get().refreshPoses();
     } catch (e) {
       toast.error(`Pose save failed: ${e}`);
+    }
+  },
+
+  renamePose: async (oldName, newName) => {
+    const pose = get().poses.find((p) => p.name === oldName);
+    if (!pose || !newName || newName === oldName) return;
+    if (get().poses.some((p) => p.name === newName)) {
+      toast.error(`Rename refused — a pose named '${newName}' already exists`);
+      return;
+    }
+    try {
+      await invoke('pose_save', { pose: { ...pose, name: newName } });
+      await invoke('pose_delete', { name: oldName });
+      if (get().selectedPoseName === oldName) set({ selectedPoseName: newName });
+      await get().refreshPoses();
+    } catch (e) {
+      toast.error(`Pose rename failed: ${e}`);
     }
   },
 }));
