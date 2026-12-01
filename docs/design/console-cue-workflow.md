@@ -654,7 +654,59 @@ jamais de la métadonnée opérateur. Cible par défaut : la cue armée,
 sinon la courante — « tu es dans la cue, tu l'ajustes, tu updates ».
 Toast de retour avec les catégories rafraîchies. 5 tests purs (735/735).
 
-**Dette de validation** — le cycle end-to-end live (bridge) reste à
-faire : le bridge doit être recompilé pour les nouveaux paramètres
-backend. La couverture unitaire est forte mais le wiring IPC mérite
-la validation honnête — première tâche de la prochaine session.
+### Validation e2e live *(2 déc., soir)* — en cours, un bug attrapé
+
+Validation end-to-end dans le navigateur-bridge, méthode : pilotage de
+l'UI réelle (SelectField, checkboxes, boutons) + inspection du
+localStorage `stagespace-cuelist` + vérification des flags `held`
+backend via `/invoke list_zones`.
+
+**TEST 1 — Store : validé intégralement.** Terrain : zone tenue +
+zone libre. Le Store capture UNIQUEMENT la zone tenue (strippée de son
+flag), exclut la libre, exclut channels/mappings (pas de sémantique
+tenue), et **relâche le programmer** — les deux zones ressortent
+`held=false` du backend.
+
+**TEST 2 — capture par scope : validé, après correction d'un vrai
+bug.** Premier essai : les catégories décochées étaient PRÉSENTES dans
+la cue — les checkboxes de scope n'avaient jamais été branchées dans
+la requête (le scope hardcodé all-true d'origine survivait dans
+`CuelistPanel`). Les tests unitaires ne pouvaient pas le voir — le
+wiring n'existe pas dans les fonctions pures. **Troisième fois de la
+session que la validation live attrape ce que les tests ne voient
+pas** (après l'enregistrement du handler CO2 et le strip des
+positions) — la doctrine est confirmée une fois de plus. Fix : les
+flags cochés deviennent le scope de la requête. Re-test : cue zones-
+seul correcte — les deux zones présentes (la capture scopée n'est pas
+filtrée tenue, contrairement au Store), toutes catégories décochées
+null, scope enregistré cohérent avec le contenu.
+
+**TEST 3 — update : partiellement validé, anomalie ouverte.** Le merge
+est correct — la cue cible voit ses zones remplacées par l'état courant
+(3 zones dont la nouvelle `e2e-third`), identité intégralement
+préservée (nom, fade 0.5, id), catégories hors scope intactes, toast
+confirmé. MAIS : la zone sonde `e2e-third` a DISPARU du backend après
+l'update — la propriété « update ne relâche pas le programmer » n'a
+donc pas pu être confirmée. Élimination en l'état :
+- la capture backend directe `store_cue release=false` est INNOCENTE
+  (sonde `e2e-probe` créée puis capturée : survit, `held=true`)
+- arm/disarm de la cue est innocent (sonde survit)
+- le frontend update (capture + merge local + `updateCue`) ne contient
+  aucun appel destructeur
+
+**Suspect non exploré** — le rafraîchissement des ghosts de la cue
+armée : si l'aperçu des zones passe par une injection backend avec
+nettoyage, le cleanup pourrait emporter des zones live. À investiguer
+en priorité — si confirmé, c'est un bug majeur (les ghosts détruisent
+l'état live). Sinon : reproduire la disparition pas à pas (créer la
+zone, puis vérifier `list_zones` après CHAQUE geste de la séquence).
+
+**Reste à valider** — TEST 4 (upd full), capture complète simple
+(sanity), la propriété release=false de l'update, et la compétition
+du mode dans les toasts. Puis le stock normal : ModulationInspector.
+
+### État du chantier au soir du 2 déc.
+
+CONSOLE CO1–CO5 : code livré et poussé, validation e2e CO5 en cours
+(ci-dessus). Blender design-system, récence inspector, PoseInspector,
+headers unifiés, ZoneInspector : livrés, validés live, poussés.

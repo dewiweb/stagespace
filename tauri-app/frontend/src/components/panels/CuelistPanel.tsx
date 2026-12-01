@@ -141,10 +141,12 @@ export const CuelistPanel: React.FC<{ readonly?: boolean; canStore?: boolean }> 
       per_track_depths: [],
       manual_positions: manualPosMap,
       mode: 'Full' as const,
-      scope: {
-        moves: true, channels: true, positions: true, zones: true,
-        global_graph: true, signal_graph: true, macros: true, osc_mappings: true,
-      },
+      // CO5 — les flags cochés SONT le scope de la requête : le backend
+      // filtre la capture dessus (capture_scoped) et la cue les enregistre
+      // — une cue capturée « zones seul » ne sait rappeler que les zones,
+      // contenu et portée cohérents. Capture complète/store : FULL_SCOPE
+      // (activeScope vaut FULL_SCOPE hors opérations scopées).
+      scope: activeScope,
       pre_wait: 0,
       follow: null,
       timecode: null,
