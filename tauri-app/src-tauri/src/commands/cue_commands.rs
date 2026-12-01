@@ -922,3 +922,312 @@ pub(crate) fn recall_cue_inner(
 
     Ok(())
 }
+
+// ─── Recall partiel (CONSOLE CO3) ───
+
+/// Sélection de composants pour le recall partiel — le triplet de D2
+/// (catégories × tracks × composants) ramené à son cas réel : chaque
+/// catégorie est une liste d'identités, les bools pour les indivisibles.
+/// Liste vide = la catégorie n'est pas touchée, jamais.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+pub struct PartialRecallSelection {
+    #[serde(default)]
+    pub move_ids: Vec<String>,
+    #[serde(default)]
+    pub zone_ids: Vec<String>,
+    #[serde(default)]
+    pub modulation_ids: Vec<String>,
+    #[serde(default)]
+    pub position_objects: Vec<usize>,
+    #[serde(default)]
+    pub channel_objects: Vec<usize>,
+    #[serde(default)]
+    pub macros: bool,
+    #[serde(default)]
+    pub global_graph: bool,
+    #[serde(default)]
+    pub signal_graph: bool,
+}
+
+/// Recall partiel — « recall la sélection ». Sémantique D2 arrêtée :
+/// - ne touche que ce qui est sélectionné — upsert pur, JAMAIS de clear,
+///   JAMAIS de kill de moves (un recall partiel ne tue rien, quoi qu'il
+///   arrive — c'est ce qui le distingue structurellement du recall Tracking)
+/// - le crossfade output-layer s'applique tel quel (fade de la cue)
+/// - la dominance programmer s'applique : une zone/modulation *tenue* n'est
+///   pas écrasée même quand l'opérateur la sélectionne — cohérence du modèle
+///   console (on ne crée pas d'exception invisible ; l'opérateur qui veut la
+///   version cue relâche d'abord, et les badges tenue lui disent pourquoi
+///   « rien ne s'est passé »)
+/// - un move sélectionné déjà running n'est pas respawné (il continue) —
+///   la sélection l'applique seulement s'il est mort/absent
+#[tauri::command]
+pub async fn recall_cue_partial(
+    cue: Cue,
+    selection: PartialRecallSelection,
+    state: State<'_, AppState>,
+) -> Result<(), IpcError> {
+    let sh = crate::commands::state::Shared::from_state(&state);
+    let sink = sh.event_sink.clone();
+    let cue_id = cue.id.clone();
+    tauri::async_runtime::spawn_blocking(move || recall_cue_partial_inner(cue, selection, sh))
+        .await
+        .map_err(|e| IpcError::internal(format!("Partial recall task failed: {e}")))??;
+    // L'événement porte partial:true — le frontend rafraîchit son état
+    // comme pour un recall complet, sans rejouer les legacy listeners.
+    emit_ui(
+        &sink,
+        "cue-recalled",
+        serde_json::json!({ "cue_id": cue_id, "failed_moves": [], "partial": true }),
+    );
+    Ok(())
+}
+
+pub(crate) fn recall_cue_partial_inner(
+    cue: Cue,
+    selection: PartialRecallSelection,
+    sh: crate::commands::state::Shared,
+) -> Result<(), IpcError> {
+    if cue.schema_version.unwrap_or(0) > stagespace_engines::CUE_SCHEMA_VERSION {
+        return Err(IpcError::validation(format!(
+            "Cue '{}' uses schema_version {} > supported {}",
+            cue.name,
+            cue.schema_version.unwrap_or(0),
+            stagespace_engines::CUE_SCHEMA_VERSION
+        )));
+    }
+    if sh
+        .recall_in_progress
+        .compare_exchange(
+            false,
+            true,
+            std::sync::atomic::Ordering::SeqCst,
+            std::sync::atomic::Ordering::SeqCst,
+        )
+        .is_err()
+    {
+        return Err(IpcError::busy(
+            "A cue recall is already in progress — please wait.".to_string(),
+        ));
+    }
+    let _guard = RecallGuard(&sh.recall_in_progress);
+    let panic_gen_at_start = sh.deactivate_gen.load(std::sync::atomic::Ordering::SeqCst);
+
+    const MAX_SUPPRESS_MS: u64 = 120_000;
+    let suppress_ms =
+        (500.0 + cue.fade_duration.max(0.0) * 1000.0).min(MAX_SUPPRESS_MS as f64) as u64;
+    lock_or_recover(&sh.osc_receiver).suppress_ms(suppress_ms);
+    lock_or_recover(&sh.merge_runtime).begin_transition(cue.fade_duration);
+
+    // Graphes indivisibles — même code que le recall complet, en plus simple :
+    // sélectionnés ou non, jamais de reset (l'absence de sélection n'est pas
+    // une remise à zéro — ne rien toucher est le défaut du partiel).
+    if selection.global_graph {
+        if let Some(global_graph) = cue.global_graph.as_ref() {
+            let audio_state = {
+                let merge_rt = lock_or_recover(&sh.merge_runtime);
+                merge_rt
+                    .audio_state_arc()
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone()
+            };
+            let graph = build_graph_from_json(global_graph, &audio_state)
+                .map_err(|e| IpcError::validation(format!("Failed to parse global graph: {e}")))?;
+            let effects = stagespace_engines::extract_graph_effects(&graph).map_err(|e| {
+                IpcError::validation(format!("Failed to extract graph effects: {e:?}"))
+            })?;
+            let macros = lock_or_recover(&sh.merge_runtime).macros();
+            let compile_params = stagespace_engines::PostProcessCompileParams { graph, macros };
+            let post_process_fn = stagespace_engines::compile_post_process(compile_params)
+                .map_err(|e| {
+                    IpcError::validation(format!("Failed to compile global graph: {e:?}"))
+                })?;
+            let merge_rt = lock_or_recover(&sh.merge_runtime);
+            merge_rt.swap_post_process_fn(post_process_fn);
+            merge_rt.set_move_ref(effects.move_ref);
+            if let Some(strategy) = effects.strategy {
+                merge_rt.set_merge_strategy(strategy);
+            }
+        }
+    }
+    if selection.signal_graph {
+        if let Some(signal_graph_json) = cue.signal_graph.as_ref() {
+            let audio_state = {
+                let merge_rt = lock_or_recover(&sh.merge_runtime);
+                merge_rt
+                    .audio_state_arc()
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone()
+            };
+            let graph = build_graph_from_json(signal_graph_json, &audio_state)
+                .map_err(|e| IpcError::validation(format!("Failed to parse signal graph: {e}")))?;
+            let merge_rt = lock_or_recover(&sh.merge_runtime);
+            if graph
+                .nodes
+                .values()
+                .any(|n| n.node_type == stagespace_engines::NodeType::SignalOut)
+            {
+                let signal_fn = stagespace_engines::compile_signal_graph(&graph).map_err(|e| {
+                    IpcError::validation(format!("Failed to compile signal graph: {e:?}"))
+                })?;
+                merge_rt.swap_signal_fn(signal_fn);
+            }
+        }
+    }
+
+    // Macros globales — upsert atomique comme le recall complet.
+    if selection.macros && (cue.macros.is_some() || cue.spatial_macros.is_some()) {
+        let merge_rt = lock_or_recover(&sh.merge_runtime);
+        let ms = merge_rt.macros();
+        let mut snap = ms.snapshot();
+        if let Some(ref macros) = cue.macros {
+            snap.scale = macros.scale;
+            snap.shift = nalgebra::Vector3::new(macros.shift_x, macros.shift_y, macros.shift_z);
+            snap.yaw = macros.yaw;
+            snap.pitch = macros.pitch;
+            snap.roll = macros.roll;
+        }
+        if let Some(ref spatial) = cue.spatial_macros {
+            snap.radius_scale = spatial.radius_scale;
+            snap.height_offset = spatial.height_offset;
+        }
+        ms.restore_all(&snap);
+    }
+
+    // Positions manuelles — upsert par objet, seulement les sélectionnés.
+    // Jamais de clear : les tracks hors sélection gardent leur état.
+    {
+        let merge_rt = lock_or_recover(&sh.merge_runtime);
+        for obj in &selection.position_objects {
+            if let Some(pos) = cue.manual_positions.get(obj) {
+                merge_rt.set_manual_position(*obj, *pos);
+            }
+        }
+    }
+
+    // Canaux objets — upsert par objet.
+    if let Some(ref channels) = cue.object_channels {
+        let merge_rt = lock_or_recover(&sh.merge_runtime);
+        for obj in &selection.channel_objects {
+            if let Some(chs) = channels.get(obj) {
+                for (ch, v) in chs.iter() {
+                    merge_rt.set_object_channel(*obj, ch, v);
+                }
+            }
+        }
+    }
+
+    // Zones — upsert par id (update si l'entité vit, add sinon). Dominance :
+    // une zone tenue n'est pas écrasée — cohérence console, cf. doc comment.
+    if let Some(ref zones) = cue.zones {
+        let merge_rt = lock_or_recover(&sh.merge_runtime);
+        let held_ids: std::collections::HashSet<String> =
+            merge_rt.held_zone_ids().into_iter().collect();
+        for z in zones.iter() {
+            if !selection.zone_ids.contains(&z.id) || held_ids.contains(&z.id) {
+                continue;
+            }
+            if !merge_rt.update_zone_by_id(&z.id, z.clone()) {
+                if merge_rt.add_zone(z.clone()).is_err() {
+                    break;
+                }
+            }
+        }
+    }
+
+    // Modulations — même upsert par id : add_modulation empile sans
+    // dédupliquer, l'update in-place passe par la recherche d'index.
+    if let Some(ref mods) = cue.channel_modulations {
+        let merge_rt = lock_or_recover(&sh.merge_runtime);
+        let held_ids: std::collections::HashSet<String> =
+            merge_rt.held_modulation_ids().into_iter().collect();
+        for rule in mods.iter() {
+            if !selection.modulation_ids.contains(&rule.id) || held_ids.contains(&rule.id) {
+                continue;
+            }
+            let existing_idx = merge_rt.modulations().iter().position(|m| m.id == rule.id);
+            match existing_idx {
+                Some(idx) => {
+                    merge_rt.update_modulation(idx, rule.clone());
+                }
+                None => {
+                    if merge_rt.add_modulation(rule.clone()).is_err() {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    // Veto panic — même règle que le recall complet : un deactivate pendant
+    // le recall gagne, on ne respawn rien.
+    if sh.deactivate_gen.load(std::sync::atomic::Ordering::SeqCst) != panic_gen_at_start {
+        return Err(IpcError::conflict(
+            "Recall aborted — panic/deactivate during recall".to_string(),
+        ));
+    }
+
+    // Moves — spawn si absent/mort, jamais de kill, jamais de respawn d'un
+    // move running (il continue). Réutilise le chemin exact du recall complet.
+    if !selection.move_ids.is_empty() {
+        use crate::commands::merge_commands::{
+            parse_direction, parse_loop_mode, spawn_move_for_recall, MoveSpec,
+        };
+        let fallback_speed = cue.macros.as_ref().map(|m| m.speed);
+        for snap in cue.moves.iter() {
+            if !selection.move_ids.contains(&snap.id) {
+                continue;
+            }
+            let already_running = {
+                let movements = lock_or_recover(&sh.movements);
+                let worker_alive = movements
+                    .get(&snap.id)
+                    .is_some_and(|m| m.runtime.is_running());
+                let in_merge = lock_or_recover(&sh.merge_runtime).has_move(&snap.id);
+                worker_alive && in_merge
+            };
+            if already_running {
+                continue;
+            }
+            let ghost = lock_or_recover(&sh.movements).remove(&snap.id);
+            if let Some(mv) = ghost {
+                mv.runtime.stop();
+            }
+            let spec = MoveSpec {
+                id: snap.id.clone(),
+                name: snap.name.clone(),
+                graph_json: snap.graph_json.clone(),
+                osc_ids: snap.osc_ids.clone(),
+                track_indices: snap.track_indices.clone(),
+                is_preview: snap.is_preview,
+                origin: snap.origin,
+                duration: snap.duration,
+                loop_mode: parse_loop_mode(&snap.loop_mode),
+                direction: parse_direction(&snap.direction),
+                fade: Some((snap.fade_in, snap.fade_out)),
+                speed: snap.macros.as_ref().map(|m| m.speed).or(fallback_speed),
+                spatial_macros: snap.macros.as_ref().map(|m| {
+                    crate::commands::merge_commands::SpatialMacroInit {
+                        scale: m.scale,
+                        shift: (m.shift_x, m.shift_y, m.shift_z),
+                        rotation: (m.yaw, m.pitch, m.roll),
+                    }
+                }),
+                animation_state: snap.animation_state.clone(),
+                signal_graph: snap.signal_graph.clone(),
+                end_mode: snap.end_mode.unwrap_or_default(),
+                anchor_mode: snap.anchor_mode.unwrap_or_default(),
+                anchor_target: snap.anchor_target,
+                anchor_pose: snap.anchor_pose.clone(),
+                clear_manual_positions: false,
+            };
+            if spawn_move_for_recall(spec, &sh).is_ok() && cue.fade_duration > 0.0 {
+                lock_or_recover(&sh.merge_runtime).start_fade_in(&snap.id, cue.fade_duration);
+            }
+        }
+    }
+
+    Ok(())
+}

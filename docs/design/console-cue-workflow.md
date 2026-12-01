@@ -307,3 +307,77 @@ rôle de source du Store.
 
 **Vérifications :** 614/614 engines, 133/133 backend (dont 4 nouveaux
 tests recall/capture/release), 700/700 frontend, clippy/fmt/tsc verts.
+
+### CO1 livré *(1er déc.)* — l'inspection dans l'inspector, « armer = examiner »
+
+*(journal écrit a posteriori — le commit `3f51744` avait manqué la règle
+doc-du-repo, réparé ici dans le commit CO3)*
+
+- **`CueContents`** — composant de lecture pure partagé : moves (nom,
+  tracks, loop/fades, macros non-défaut), zones (descripteurs du panneau
+  FX), modulations, positions (conversion obj→track opérateur), canaux
+  objets, présence des graphes, exclusions de scope. Aucune section vide —
+  une cue partielle se lit comme telle.
+- **`CueInspector`** keyed sur `armedCueId` — la correction de doctrine
+  majeure du chantier : la première itération n'avait que l'expansion
+  inline dans la cuelist, inventant un *deuxième modèle d'examen* contre
+  la doctrine sélection→inspector établie par le chantier zones. La
+  question de l'owner (« pourquoi pas dans l'inspector ? ») a révélé la
+  divergence et le design correct est apparu : **armer une cue EST le
+  geste d'examen console** — il révèle déjà les fantômes d'audition, la
+  surface d'inspection complète naturellement le geste dans l'inspector.
+- **Hiérarchie de l'inspector** — édition zone > édition slot > **cue
+  armée** > transform global. L'édition active gagne toujours sur
+  l'examen ; le contexte cue refait surface quand l'édition se ferme.
+- **L'expansion inline survit** comme quick-peek — la conduite n'a pas
+  d'inspector, et la comparaison côte-à-côte de deux cues n'existe que
+  là. Les deux surfaces rendent le même composant, zéro duplication.
+
+### CO3 livré *(1er déc.)* — le recall partiel par composants
+
+**Backend — `recall_cue_partial(cue, selection)`**, chemin dédié (pas une
+variante du recall complet — les sémantiques sont structurellement
+différentes) :
+
+- **`PartialRecallSelection`** — listes d'identités par catégorie
+  (move/zone/modulation ids, objets positions/canaux) + bools pour les
+  indivisibles (macros, graphes). Liste vide = catégorie non touchée.
+- **Upsert pur, jamais de clear** — la différence structurelle avec le
+  recall Tracking, qui reste un remplacement par catégorie
+  (`clear_zones_keep_held` puis réinjection). Ici : zone sélectionnée
+  existante = update in place par id (`update_zone_by_id`), absente =
+  add ; modulation idem via recherche d'index par id (l'upsert est le
+  seul chemin correct — `add_*` empile sans déduplication) ; positions/
+  canaux écrits par objet sélectionné uniquement. **Une zone live hors
+  sélection survit** — testé explicitement, c'est la sémantique D2
+  fondatrice.
+- **Jamais de kill** — un move sélectionné absent/mort est spawné
+  (chemin `spawn_move_for_recall` partagé avec le recall complet) ;
+  déjà running il continue. Rien d'autre n'est touché. C'est le
+  « dynamic Tracking » de D2, littéralement.
+- **La dominance programmer s'applique aussi au partiel** — décision
+  de cohérence documentée : même sélectionnée explicitement, une zone/
+  modulation tenue n'est PAS écrasée. Pas d'exception invisible au
+  modèle console — l'opérateur qui veut la version cue relâche d'abord,
+  et les badges tenue lui expliquent pourquoi « rien ne s'est passé ».
+- **Mêmes gardes que le recall complet** — anti-concurrence, veto panic,
+  suppression OSC IN, crossfade output-layer sur la fade de la cue
+  (le fondu gratis annoncé par l'inventaire, confirmé).
+
+**Frontend — la workbench** : le `CueInspector` (CO1) devient la surface
+de sélection annoncée — `CueContents` accepte une prop `selection`
+(présente = rows cliquables avec checkboxes à clés stables `move:<id>`,
+`zone:<id>`, `pos:<obj>`… ; absente = pure lecture pour le quick-peek).
+Barre d'action en pied : compteur + « recall selection » + clear. La
+sélection est un état d'examen **transitoire et local** — réinitialisée
+au changement de cue, jamais persistée : une sélection n'est pas de la
+donnée de show. `recallCuePartial` dans le store est un geste
+chirurgical, pas une exécution de show : pas de pre_wait/follow/timers,
+pas d'avancement de `currentCueIndex`, la cue reste armée — l'examen
+continue, on itère composant par composant.
+
+**Vérifications :** 138/138 backend (+5 tests CO3 : upsert-sans-clear,
+update-in-place, dominance, positions filtrées, no-op vide), 713/713
+frontend (+3 tests mode sélection + 5 CO1 existants), tsc/fmt verts.
+Validation live dev-bridge : sélection → recall → seules les entités
+choisies appliquées, le reste intact, teintes correctes.

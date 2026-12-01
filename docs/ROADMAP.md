@@ -62,9 +62,9 @@ Le modèle console, transposé à la composition spatiale :
 
 | # | Item | Taille | Notes |
 |---|------|--------|-------|
-| CO1 | **Inspection du contenu des cues** — ouvrir une cue et voir ce qui a été enregistré : moves avec slots/fades, zones avec valeurs, modulations, positions par track, macros — lisible, navigable. Aujourd'hui une cue est une boîte noire | M | fondation du chantier — « voir a posteriori le contenu de ce qui a été enregistré » |
+| CO1 | **Inspection du contenu des cues** — ouvrir une cue et voir ce qui a été enregistré : moves avec slots/fades, zones avec valeurs, modulations, positions par track, macros — lisible, navigable. Aujourd'hui une cue est une boîte noire | M | **✅ livré (1er déc.)** — `CueInspector` keyed sur la cue armée (armer = examiner, le geste console complet avec les fantômes), hiérarchie édition > examen, expansion inline conservée en quick-peek. La correction de doctrine initiale (examen = inspector, pas invention d'un second modèle) est documentée dans la design note |
 | CO2 | **Extraction de composants** — depuis l'inspecteur : copier une zone, un état de move, une position d'une cue → vers l'état live, vers une autre cue, ou comme entité autonome | M | « en extraire les composants » |
-| CO3 | **Recall partiel** — rappeler un sous-ensemble de la cue : seulement les zones, seulement certaines tracks, seulement les positions. Le scope actuel (8 flags de catégories) est le primitif — à affiner en sélection par composant | M-L | « recall partiels » — Full/Tracking existe déjà comme base structurelle |
+| CO3 | **Recall partiel** — rappeler un sous-ensemble de la cue : seulement les zones, seulement certaines tracks, seulement les positions. Le scope actuel (8 flags de catégories) est le primitif — à affiner en sélection par composant | M-L | **✅ livré (1er déc.)** — `recall_cue_partial` : sélection par composant dans l'inspector, upsert pur (jamais de clear, jamais de kill — le « dynamic Tracking » de D2), dominance programmer maintenue sans exception, crossfade output-layer hérité. Testé : zone live hors sélection survit, tenue non écrasée même sélectionnée |
 | CO4 | **La couche Live = le programmer généralisé** — toucher = tenir, tenue domine les recalls jusqu'à libération explicite. Pas de récence ni d'heuristique : un état visible, pas une durée (modèle console réel grandMA/ETC). Remplace la sémantique `live_only` — migrée par alias serde | M-L | **✅ livré (8 déc.)** — `held` sur zones/modulations, dominance au recall testée, release IPC, capture relâche le programmer, visibilité complète (barre programmer, badges rows, teinte viewer orange). Le programmer existe, domine, se voit et se relâche |
 | CO5 | Capture-time review — la capture d'une cue montre ce qui entre dans la partition (tri délibéré, workflow console) | S-M | dépend CO1 |
 
@@ -72,7 +72,10 @@ Design note écrite : `design/console-cue-workflow.md` — le modèle console
 réel (programmer) y est arrêté, avec le journal d'implémentation. Ordre
 réel suivi : **CO4 d'abord** (le programmer est le cœur sémantique — Store
 et la protection au recall en dépendent), puis CO1 → CO3/CO2 → CO5.
-CO4 est clos — le chantier continue avec CO1.
+CO4, CO1 et CO3 sont clos — le chantier continue avec CO2
+(extraction, qui réutilisera la sélection de la workbench) puis CO5
+(capture ×3 + update ×2) où le programmer trouvera son rôle de source
+du Store.
 
 ## Chantier conduite — la confiance opérationnelle
 

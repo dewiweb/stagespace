@@ -768,4 +768,176 @@ mod recall_tests {
         );
         assert!(mr.zones().iter().all(|z| !z.held), "flags effacés");
     }
+
+    fn make_zone_named(id: &str, name: &str, held: bool) -> stagespace_engines::Zone {
+        stagespace_engines::Zone {
+            id: id.to_string(),
+            name: name.to_string(),
+            shape: stagespace_engines::zones::ZoneShape::Sphere {
+                center: [0.0, 0.0, 0.0],
+                radius: 2.0,
+            },
+            falloff: 0.5,
+            channels: stagespace_engines::SpatialChannels::default(),
+            objects: None,
+            enabled: true,
+            effect: None,
+            held,
+        }
+    }
+
+    #[test]
+    fn test_partial_recall_upserts_selection_never_clears() {
+        // Sémantique D2 fondatrice : un recall partiel ne touche QUE la
+        // sélection — upsert pur, jamais de clear. Une zone live hors
+        // sélection survit, une zone du cue hors sélection n'est pas
+        // appliquée, une zone sélectionnée est upsertée.
+        use crate::commands::cue_commands::{recall_cue_partial_inner, PartialRecallSelection};
+        let sh = make_shared();
+        {
+            let mr = sh.merge_runtime.lock().unwrap();
+            // Zone live existante — absente du cue : doit survivre (Tracking
+            // complet l'aurait détruite par clear_zones, le partiel non).
+            mr.add_zone(make_zone_named("z-live", "live-only", false))
+                .expect("live zone");
+        }
+        let mut cue = make_cue();
+        cue.zones = Some(vec![
+            make_zone_named("z-a", "cue-a", false),
+            make_zone_named("z-b", "cue-b", false),
+        ]);
+        let sel = PartialRecallSelection {
+            zone_ids: vec!["z-a".to_string()], // z-b dans le cue mais NON sélectionnée
+            ..Default::default()
+        };
+        recall_cue_partial_inner(cue, sel, sh.clone()).expect("partial recall");
+        let mr = sh.merge_runtime.lock().unwrap();
+        let zones = mr.zones();
+        let names: Vec<&str> = zones.iter().map(|z| z.name.as_str()).collect();
+        assert!(
+            names.contains(&"live-only"),
+            "la zone live hors sélection survit — upsert pur, got {names:?}"
+        );
+        assert!(
+            names.contains(&"cue-a"),
+            "la zone sélectionnée est appliquée"
+        );
+        assert!(
+            !names.contains(&"cue-b"),
+            "la zone non sélectionnée n'est PAS appliquée"
+        );
+        assert_eq!(zones.len(), 2, "exactement live + sélectionnée");
+    }
+
+    #[test]
+    fn test_partial_recall_updates_existing_zone_in_place_no_stacking() {
+        // Une zone sélectionnée dont l'id existe déjà live est UPDATÉE en
+        // place — pas empilée (add_zone ne déduplique pas, l'upsert par id
+        // est le seul chemin correct).
+        use crate::commands::cue_commands::{recall_cue_partial_inner, PartialRecallSelection};
+        let sh = make_shared();
+        {
+            let mr = sh.merge_runtime.lock().unwrap();
+            mr.add_zone(make_zone_named("z-a", "live-version", false))
+                .expect("zone");
+        }
+        let mut cue = make_cue();
+        cue.zones = Some(vec![make_zone_named("z-a", "cue-version", false)]);
+        let sel = PartialRecallSelection {
+            zone_ids: vec!["z-a".to_string()],
+            ..Default::default()
+        };
+        recall_cue_partial_inner(cue, sel, sh.clone()).expect("partial recall");
+        let mr = sh.merge_runtime.lock().unwrap();
+        let zones = mr.zones();
+        assert_eq!(zones.len(), 1, "pas d'empilement — update in place");
+        assert_eq!(
+            zones[0].name, "cue-version",
+            "la version cue a remplacé la live"
+        );
+    }
+
+    #[test]
+    fn test_partial_recall_dominance_held_zone_not_overwritten() {
+        // Cohérence console : même sélectionnée explicitement, une zone
+        // TENUE n'est pas écrasée — pas d'exception invisible à la
+        // dominance, l'opérateur qui veut la version cue relâche d'abord.
+        use crate::commands::cue_commands::{recall_cue_partial_inner, PartialRecallSelection};
+        let sh = make_shared();
+        {
+            let mr = sh.merge_runtime.lock().unwrap();
+            mr.add_zone(make_zone_named("z-a", "held-version", true))
+                .expect("held zone");
+        }
+        let mut cue = make_cue();
+        cue.zones = Some(vec![make_zone_named("z-a", "cue-version", false)]);
+        let sel = PartialRecallSelection {
+            zone_ids: vec!["z-a".to_string()],
+            ..Default::default()
+        };
+        recall_cue_partial_inner(cue, sel, sh.clone()).expect("partial recall");
+        let mr = sh.merge_runtime.lock().unwrap();
+        let zones = mr.zones();
+        assert_eq!(zones.len(), 1);
+        assert_eq!(
+            zones[0].name, "held-version",
+            "la dominance prime même sur une sélection explicite"
+        );
+        assert!(zones[0].held);
+    }
+
+    #[test]
+    fn test_partial_recall_positions_only_selected_objects() {
+        // Positions : upsert par objet — seuls les objets sélectionnés sont
+        // écrits, les positions live des autres ne bougent pas, les positions
+        // du cue hors sélection ne sont pas appliquées.
+        use crate::commands::cue_commands::{recall_cue_partial_inner, PartialRecallSelection};
+        let sh = make_shared();
+        {
+            let mr = sh.merge_runtime.lock().unwrap();
+            mr.set_manual_position(5, [9.0, 9.0, 9.0]); // live, hors cue
+        }
+        let mut cue = make_cue();
+        cue.manual_positions.insert(0, [1.0, 0.0, 0.0]);
+        cue.manual_positions.insert(1, [2.0, 0.0, 0.0]);
+        let sel = PartialRecallSelection {
+            position_objects: vec![0], // obj 1 dans le cue mais non sélectionné
+            ..Default::default()
+        };
+        recall_cue_partial_inner(cue, sel, sh.clone()).expect("partial recall");
+        let mr = sh.merge_runtime.lock().unwrap();
+        assert_eq!(
+            mr.manual_position(0),
+            Some([1.0, 0.0, 0.0]),
+            "objet sélectionné appliqué"
+        );
+        assert_eq!(
+            mr.manual_position(1),
+            None,
+            "objet du cue hors sélection non appliqué"
+        );
+        assert_eq!(
+            mr.manual_position(5),
+            Some([9.0, 9.0, 9.0]),
+            "position live hors cue intacte — jamais de clear"
+        );
+    }
+
+    #[test]
+    fn test_partial_recall_empty_selection_is_noop() {
+        // Sélection vide = rien ne se passe du tout — pas d'effet de bord.
+        use crate::commands::cue_commands::{recall_cue_partial_inner, PartialRecallSelection};
+        let sh = make_shared();
+        {
+            let mr = sh.merge_runtime.lock().unwrap();
+            mr.add_zone(make_zone_named("z-live", "live", false))
+                .expect("zone");
+        }
+        let mut cue = make_cue();
+        cue.zones = Some(vec![make_zone_named("z-a", "cue-a", false)]);
+        recall_cue_partial_inner(cue, PartialRecallSelection::default(), sh.clone())
+            .expect("partial recall");
+        let mr = sh.merge_runtime.lock().unwrap();
+        assert_eq!(mr.zones().len(), 1, "rien appliqué");
+    }
 }

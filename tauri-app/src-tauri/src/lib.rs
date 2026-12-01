@@ -21,7 +21,8 @@ use commands::audio::{
     stop_audio_capture, update_audio_state,
 };
 use commands::cue_commands::{
-    get_parked_objects, park_object, recall_cue, store_cue, store_score_cue, unpark_object,
+    get_parked_objects, park_object, recall_cue, recall_cue_partial, store_cue, store_score_cue,
+    unpark_object,
 };
 use commands::docs::open_documentation;
 use commands::file_io::{
@@ -661,6 +662,7 @@ pub fn stagespace_invoke_handler<R: tauri::Runtime>(invoke: tauri::ipc::Invoke<R
         store_cue,
         store_score_cue,
         recall_cue,
+        recall_cue_partial,
         park_object,
         get_parked_objects,
         unpark_object,

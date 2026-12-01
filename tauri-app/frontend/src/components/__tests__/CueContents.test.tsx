@@ -1,8 +1,8 @@
 /// <reference types="vitest/globals" />
 /// <reference types="@testing-library/jest-dom" />
 
-import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { CueContents } from '../cues/CueContents';
 import type { CueData } from '../../store/useCuelistStore';
 
@@ -143,5 +143,41 @@ describe('CueContents — inspection CO1', () => {
     });
     render(<CueContents cue={cue} manualOscIds={OSC_IDS} />);
     expect(screen.getByText(/scope excludes: positions, zones/)).toBeInTheDocument();
+  });
+
+  it('selectable mode: rows render checkboxes keyed by component identity', () => {
+    const selected = new Set<string>();
+    const toggle = vi.fn();
+    const cue = makeCue({
+      zones: [{ id: 'z-1', name: 'Hall', shape: { shape: 'sphere', center: [0, 0, 0], radius: 2 }, channels: {}, enabled: true, held: false }] as never,
+      channel_modulations: [{ id: 'm-1', source: 'speed', channel: 'spread', scale: 1, offset: 0, object: null, held: false }] as never,
+    });
+    render(
+      <CueContents cue={cue} manualOscIds={OSC_IDS} selection={{ selected, toggle }} />,
+    );
+    expect(screen.getByLabelText('Select zone:z-1')).toBeInTheDocument();
+    expect(screen.getByLabelText('Select mod:m-1')).toBeInTheDocument();
+  });
+
+  it('selectable mode: clicking a row toggles its component key', () => {
+    const selected = new Set<string>();
+    const toggle = vi.fn();
+    const cue = makeCue({
+      zones: [{ id: 'z-1', name: 'Hall', shape: { shape: 'sphere', center: [0, 0, 0], radius: 2 }, channels: {}, enabled: true, held: false }] as never,
+    });
+    render(
+      <CueContents cue={cue} manualOscIds={OSC_IDS} selection={{ selected, toggle }} />,
+    );
+    fireEvent.click(screen.getByText('Hall'));
+    expect(toggle).toHaveBeenCalledWith('zone:z-1');
+  });
+
+  it('reading mode (no selection prop): no checkboxes — pure inspection', () => {
+    const cue = makeCue({
+      zones: [{ id: 'z-1', name: 'Hall', shape: { shape: 'sphere', center: [0, 0, 0], radius: 2 }, channels: {}, enabled: true, held: false }] as never,
+    });
+    render(<CueContents cue={cue} manualOscIds={OSC_IDS} />);
+    expect(screen.queryByLabelText('Select zone:z-1')).not.toBeInTheDocument();
+    expect(screen.getByText('Hall')).toBeInTheDocument();
   });
 });

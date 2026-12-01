@@ -24,10 +24,42 @@ function Section({ title, count, children }: { title: string; count: number; chi
   );
 }
 
-function Row({ children, title }: { children: React.ReactNode; title?: string }) {
+/// État de sélection des composants (CONSOLE CO3) — clés stables par
+/// entité : `move:<id>`, `zone:<id>`, `mod:<id>`, `pos:<obj_index>`,
+/// `chan:<obj_index>`, `macros`, `global_graph`, `signal_graph`. Quand
+/// `selection` est absent, le composant reste une pure surface de
+/// lecture (quick-peek inline) ; présent, les rows gagnent leur
+/// checkbox — la workbench de l'inspector.
+export interface CueSelection {
+  selected: ReadonlySet<string>;
+  toggle: (key: string) => void;
+}
+
+function Row({ children, title, rowKey, selection }: {
+  children: React.ReactNode;
+  title?: string;
+  rowKey?: string;
+  selection?: CueSelection;
+}) {
+  const selectable = selection != null && rowKey != null;
+  const checked = selectable && selection.selected.has(rowKey);
   return (
-    <div className="text-gray-300 text-[10px] font-mono truncate" title={title}>
-      {children}
+    <div
+      className={`text-gray-300 text-[10px] font-mono truncate flex items-center gap-1.5 ${selectable ? 'cursor-pointer hover:bg-gray-800/60 rounded px-0.5 -mx-0.5' : ''} ${checked ? 'text-white' : ''}`}
+      title={title}
+      onClick={selectable ? () => selection.toggle(rowKey) : undefined}
+    >
+      {selectable && (
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={() => selection.toggle(rowKey)}
+          onClick={(e) => e.stopPropagation()}
+          className="w-2.5 h-2.5 flex-shrink-0 accent-stagespace-conduite cursor-pointer"
+          aria-label={`Select ${rowKey}`}
+        />
+      )}
+      <span className="truncate">{children}</span>
     </div>
   );
 }
@@ -56,7 +88,7 @@ function describeMacros(m: {
   return parts.length > 0 ? parts.join(' ') : null;
 }
 
-export const CueContents: React.FC<{ cue: CueData; manualOscIds: number[] }> = ({ cue, manualOscIds }) => {
+export const CueContents: React.FC<{ cue: CueData; manualOscIds: number[]; selection?: CueSelection }> = ({ cue, manualOscIds, selection }) => {
   const moves = cue.moves ?? [];
   const zones = cue.zones ?? [];
   const modulations = cue.channel_modulations ?? [];
@@ -79,7 +111,7 @@ export const CueContents: React.FC<{ cue: CueData; manualOscIds: number[] }> = (
           ].filter(Boolean).join(' ');
           const macro = describeMacros(m.macros as Parameters<typeof describeMacros>[0]);
           return (
-            <Row key={m.id} title={`${m.name} — ${m.osc_ids.length} track(s)${flags ? ' · ' + flags : ''}`}>
+            <Row key={m.id} rowKey={`move:${m.id}`} selection={selection} title={`${m.name} — ${m.osc_ids.length} track(s)${flags ? ' · ' + flags : ''}`}>
               <span className="text-white">{m.name}</span>
               <span className="text-gray-500">
                 {' '}{m.osc_ids.length}trk{flags && ` · ${flags}`}{macro && ` · ${macro}`}
@@ -91,7 +123,7 @@ export const CueContents: React.FC<{ cue: CueData; manualOscIds: number[] }> = (
 
       <Section title="zones" count={zones.length}>
         {zones.map((z) => (
-          <Row key={z.id} title={describeChannels(z.channels)}>
+          <Row key={z.id} rowKey={`zone:${z.id}`} selection={selection} title={describeChannels(z.channels)}>
             <span className="text-white">{z.name || z.id}</span>
             <span className="text-gray-500">
               {' '}{describeZoneShape(z.shape)} · {describeChannels(z.channels)}
@@ -103,7 +135,7 @@ export const CueContents: React.FC<{ cue: CueData; manualOscIds: number[] }> = (
 
       <Section title="modulations" count={modulations.length}>
         {modulations.map((m) => (
-          <Row key={m.id}>
+          <Row key={m.id} rowKey={`mod:${m.id}`} selection={selection}>
             <span className="text-white">{m.name || `${m.source.toLowerCase()}→${m.channel.toLowerCase()}`}</span>
             <span className="text-gray-500">
               {' '}×{m.scale}
@@ -132,7 +164,7 @@ export const CueContents: React.FC<{ cue: CueData; manualOscIds: number[] }> = (
             .map(([k, v]) => `${k}=${v}`)
             .join(' ');
           return (
-            <Row key={obj} title={parts}>
+            <Row key={obj} rowKey={`chan:${obj}`} selection={selection} title={parts}>
               <span className="text-white">{objIndexLabel(Number(obj), manualOscIds)}</span>
               <span className="text-gray-500"> {parts}</span>
             </Row>
@@ -144,12 +176,12 @@ export const CueContents: React.FC<{ cue: CueData; manualOscIds: number[] }> = (
         <div className="mt-1.5">
           <div className="text-gray-500 text-[9px] font-semibold uppercase tracking-wider">scene</div>
           <div className="mt-0.5 space-y-0.5">
-            {macroLine && <Row><span className="text-gray-500">macros {macroLine}</span></Row>}
+            {macroLine && <Row rowKey="macros" selection={selection}><span className="text-gray-500">macros {macroLine}</span></Row>}
             {cue.global_graph && (
-              <Row><span className="text-gray-500">global graph · {cue.global_graph.nodes?.length ?? 0} nodes</span></Row>
+              <Row rowKey="global_graph" selection={selection}><span className="text-gray-500">global graph · {cue.global_graph.nodes?.length ?? 0} nodes</span></Row>
             )}
             {cue.signal_graph && (
-              <Row><span className="text-gray-500">signal graph · {cue.signal_graph.nodes?.length ?? 0} nodes</span></Row>
+              <Row rowKey="signal_graph" selection={selection}><span className="text-gray-500">signal graph · {cue.signal_graph.nodes?.length ?? 0} nodes</span></Row>
             )}
             {scopeOff.length > 0 && (
               <Row>

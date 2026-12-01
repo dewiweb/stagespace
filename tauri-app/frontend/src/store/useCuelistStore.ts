@@ -44,6 +44,13 @@ interface CuelistState {
   /// aucune capture live, le frontend fournit le payload complet).
   storeScoreCue: (cue: StoreScoreCueRequest) => Promise<CueData>;
   recallCue: (cueId: string, opts?: { skipPreWait?: boolean; timeOffset?: number; fadeOverride?: number }) => Promise<void>;
+  /// Recall partiel (CONSOLE CO3) — « recall la sélection ». Geste
+  /// chirurgical de l'opérateur, PAS une exécution de show : pas de
+  /// pre_wait/follow/timers, pas d'avancement de la position show
+  /// (currentCueIndex ne bouge pas), la cue reste armée — l'examen
+  /// continue, on peut itérer sélection par sélection. Le backend ne
+  /// touche que la sélection (upsert pur, jamais de kill/clear).
+  recallCuePartial: (cueId: string, selection: PartialRecallSelection) => Promise<void>;
   deleteCue: (cueId: string) => void;
   duplicateCue: (cueId: string, opts?: { name?: string }) => string | undefined;
   /// Met à jour un cue en place (fade_duration éditable post-store) —
@@ -62,6 +69,21 @@ interface CuelistState {
   /// Entrée d'un message timecode (déjà en secondes) — chasse + recall.
   handleTimecode: (tc: number) => void;
   setTcChaseEnabled: (enabled: boolean) => void;
+}
+
+/// Sélection de composants pour le recall partiel — miroir TS du
+/// contrat Rust `PartialRecallSelection`. Listes vides = catégorie
+/// non touchée ; construit depuis les clés de sélection de l'inspector
+/// (move:<id>, zone:<id>, mod:<id>, pos:<obj>, chan:<obj>, macros, …).
+export interface PartialRecallSelection {
+  move_ids: string[];
+  zone_ids: string[];
+  modulation_ids: string[];
+  position_objects: number[];
+  channel_objects: number[];
+  macros: boolean;
+  global_graph: boolean;
+  signal_graph: boolean;
 }
 
 const STORAGE_KEY = 'stagespace-cuelist';
@@ -222,6 +244,26 @@ export const useCuelistStore = create<CuelistState>((set, get) => ({
     } catch (e) {
       console.error('[recallCue] Failed:', e);
       toast.error('Cue recall failed: ' + e);
+    } finally {
+      set({ isRecalling: false });
+    }
+  },
+
+  recallCuePartial: async (cueId, selection) => {
+    if (get().isRecalling) return;
+    const cue = get().cues.find((c) => c.id === cueId);
+    if (!cue) return;
+    set({ isRecalling: true });
+    try {
+      await invoke('recall_cue_partial', { cue, selection });
+      // Même re-synchronisation que le recall complet : le backend a
+      // réécrit zones/modulations/canaux/positions — le store frontend
+      // doit suivre ou le panneau FX affiche l'avant-recall.
+      const { useGraphStore } = await import('./useGraphStore');
+      useGraphStore.getState().refreshSpatialFx().catch(() => {});
+    } catch (e) {
+      console.error('[recallCuePartial] Failed:', e);
+      toast.error('Partial recall failed: ' + e);
     } finally {
       set({ isRecalling: false });
     }
