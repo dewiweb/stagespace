@@ -55,9 +55,7 @@ pub struct GraphEffects {
 /// modulations vivent dans la collection nommée (éditable en live),
 /// migrées au chargement du show. Il ne reste ici que la configuration
 /// déclarée par la chaîne elle-même : stratégie de merge et MoveRef.
-pub fn extract_graph_effects(
-    graph: &Graph,
-) -> Result<GraphEffects, PostProcessCompileError> {
+pub fn extract_graph_effects(graph: &Graph) -> Result<GraphEffects, PostProcessCompileError> {
     let mut effects = GraphEffects::default();
 
     let Some(output) = graph

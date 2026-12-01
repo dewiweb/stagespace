@@ -99,9 +99,10 @@ pub struct ModulationParams {
     pub object_index: Option<usize>,
     /// Position du listener pour la source `angvel` (défaut : origine)
     pub listener: Option<[f64; 3]>,
-    /// Intervention live jetable (busking) : exclue des captures de cues
-    /// et survit aux recalls. Défaut false = contenu de scène capturé.
-    pub live_only: Option<bool>,
+    /// Marquage explicite de l'état *tenue* — défaut true (toucher = tenir,
+    /// modèle console) : tout write opérateur tient l'entité. Les chemins
+    /// machine (replay au load de show) passent `hold: false` explicitement.
+    pub hold: Option<bool>,
     /// Identité stable — round-trip save/load. Absent à la création → généré.
     pub id: Option<String>,
     /// Nom propre affiché.
@@ -142,7 +143,7 @@ pub async fn add_channel_modulation(
     if let Some(l) = params.listener {
         rule.listener = require_finite_vec3("listener", l)?;
     }
-    rule.live_only = params.live_only.unwrap_or(false);
+    rule.held = params.hold.unwrap_or(true);
     if let Some(id) = params.id.filter(|s| !s.is_empty()) {
         rule.id = id;
     }
@@ -212,9 +213,9 @@ pub struct ZoneParams {
     /// Effet positionnel optionnel : {"kind": "repel|attract|dampen|vortex",
     /// "strength": f64} — déplace les objets mergés blendé par l'influence.
     pub effect: Option<ZoneEffect>,
-    /// Intervention live jetable (busking) : exclue des captures de cues
-    /// et survit aux recalls. Défaut false = contenu de scène capturé.
-    pub live_only: Option<bool>,
+    /// Marquage explicite de l'état *tenue* — défaut true (toucher = tenir,
+    /// modèle console). Les chemins machine (replay au load) passent false.
+    pub hold: Option<bool>,
     /// Actif/inactif — l'interaction live première (enable/disable sans
     /// détruire la zone). Défaut true.
     pub enabled: Option<bool>,
@@ -306,7 +307,7 @@ fn build_zone(params: ZoneParams) -> Result<Zone, IpcError> {
         objects: params.objects,
         enabled: params.enabled.unwrap_or(true),
         effect: params.effect,
-        live_only: params.live_only.unwrap_or(false),
+        held: params.hold.unwrap_or(true),
         id: params
             .id
             .filter(|s| !s.is_empty())
@@ -365,6 +366,42 @@ pub async fn clear_zones(state: State<'_, AppState>) -> Result<(), IpcError> {
     Ok(())
 }
 
+/// Libère une zone *tenue* — le « Clear » unitaire de la console : l'entité
+/// n'est pas détruite, elle redevient vulnérable au prochain recall (la
+/// partition reprend ses droits). Seul chemin de sortie de l'état tenu
+/// hors capture/panic.
+#[tauri::command]
+pub async fn release_zone(id: String, state: State<'_, AppState>) -> Result<(), IpcError> {
+    let merge_rt = lock_or_recover(&state.merge_runtime);
+    if merge_rt.release_zone(&id) {
+        Ok(())
+    } else {
+        Err(IpcError::not_found(format!("No held zone with id {id}")))
+    }
+}
+
+/// Libère une modulation *tenue* — même sémantique que `release_zone`.
+#[tauri::command]
+pub async fn release_modulation(id: String, state: State<'_, AppState>) -> Result<(), IpcError> {
+    let merge_rt = lock_or_recover(&state.merge_runtime);
+    if merge_rt.release_modulation(&id) {
+        Ok(())
+    } else {
+        Err(IpcError::not_found(format!(
+            "No held modulation with id {id}"
+        )))
+    }
+}
+
+/// Libère tout le programmer — zones et modulations tenues. Le « Clear »
+/// global de la console : relâche tout sans rien détruire.
+#[tauri::command]
+pub async fn release_all_held(state: State<'_, AppState>) -> Result<(), IpcError> {
+    let merge_rt = lock_or_recover(&state.merge_runtime);
+    merge_rt.release_all_held();
+    Ok(())
+}
+
 /// Liste les zones actives
 #[tauri::command]
 pub async fn list_zones(state: State<'_, AppState>) -> Result<Vec<Zone>, IpcError> {
@@ -385,4 +422,3 @@ pub async fn get_profile_channels(
         .map_err(IpcError::validation)?;
     Ok(p.supported_channels())
 }
-

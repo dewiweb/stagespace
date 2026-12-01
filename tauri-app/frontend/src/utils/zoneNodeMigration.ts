@@ -205,8 +205,8 @@ export function migrateGlobalGraphEffects(
         channels,
         objects,
         effect,
-        // Graphe = design par définition — jamais live_only (mirroir rust).
-        live_only: false,
+        // Graphe = design par définition — jamais tenue (mirroir rust).
+        hold: false,
         enabled: flexBool(params.enabled) ?? true,
         name,
       });
@@ -234,7 +234,7 @@ export function migrateGlobalGraphEffects(
         max,
         object_index: remapTrack(flexUsize(params.object), oscIds),
         listener: flexVec3(params.listener) ?? [0, 0, 0],
-        live_only: false,
+        hold: false,
         name,
       });
       modulationNodeIds.push(node.id);
@@ -283,7 +283,7 @@ export function zoneParamsToStructural(params: ZoneParams): Zone {
     objects: params.objects ?? null,
     enabled: params.enabled ?? true,
     effect: params.effect ?? null,
-    live_only: false,
+    held: false,
   };
 }
 
@@ -313,6 +313,6 @@ export function modulationParamsToStructural(params: ModulationParams): ChannelM
     min: params.min ?? -Infinity,
     max: params.max ?? Infinity,
     listener: params.listener ?? [0, 0, 0],
-    live_only: false,
+    held: false,
   } as ChannelModulation;
 }

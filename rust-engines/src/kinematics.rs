@@ -113,11 +113,10 @@ pub struct ChannelModulation {
     /// `#[serde(default)]` pour la rétrocompat des cues persistées.
     #[serde(default)]
     pub listener: [f64; 3],
-    /// Intervention live jetable (busking) — opt-out du contenu de scène :
-    /// exclue des captures de cues ET survit aux recalls. Même concept que
-    /// `Zone::live_only` — « intervention live vs contenu de scène ».
-    #[serde(default)]
-    pub live_only: bool,
+    /// État *tenue* (programmer console) — voir `Zone::held`. L'alias serde
+    /// migre l'ancien `live_only`.
+    #[serde(default, alias = "live_only")]
+    pub held: bool,
 }
 
 impl ChannelModulation {
@@ -141,11 +140,9 @@ impl ChannelModulation {
             min: f64::NEG_INFINITY,
             max: f64::INFINITY,
             listener: [0.0, 0.0, 0.0],
-            live_only: false,
+            held: false,
         }
     }
-
-
 }
 
 /// État cinématique d'un objet — positions/vitesses précédentes + mesures
@@ -431,10 +428,6 @@ mod tests {
         assert_eq!(out[&0].presence, Some(10.0));
     }
 
-
-
-
-
     #[test]
     fn test_angular_speed_orbiting_object() {
         // Objet en orbite à r=1, vitesse angulaire réelle 1 rad/s → 57.3°/s
@@ -493,16 +486,13 @@ mod tests {
         }
         let mut states = HashMap::new();
         states.insert(0usize, st);
-        let rule = ChannelModulation::new(KinematicSource::AngularSpeed, SpatialChannel::Presence, 1.0);
+        let rule =
+            ChannelModulation::new(KinematicSource::AngularSpeed, SpatialChannel::Presence, 1.0);
         let out = apply_modulations(&[rule], &states);
         // ω orbital = 1 rad/s → ~57.3°/s (indépendant du rayon)
         let v = out[&0].presence.unwrap();
         assert!((v - 57.30).abs() < 2.0, "presence={v}");
     }
-
-
-
-
 
     #[test]
     fn test_apply_modulations_inverted_bounds_no_panic() {

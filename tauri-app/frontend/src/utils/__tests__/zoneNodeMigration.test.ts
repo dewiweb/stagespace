@@ -54,7 +54,7 @@ describe('migrateGlobalGraphEffects', () => {
     expect(z.channels).toEqual({ gain: 0.8, spread: 1 });
     expect(z.effect).toEqual({ kind: 'repel', strength: 1.5 });
     expect(z.name).toBe('zone-global-1');
-    expect(z.live_only).toBe(false);
+    expect(z.hold).toBe(false);
   });
 
   it('converts a box zone node, min/max as flex vec3', () => {
@@ -176,7 +176,7 @@ describe('zoneParamsToStructural', () => {
     });
     expect(z.shape).toEqual({ shape: 'sphere', center: [1, 2, 3], radius: 2 });
     expect(z.name).toBe('test');
-    expect(z.live_only).toBe(false);
+    expect(z.held).toBe(false);
     expect(z.id).toBe('');
   });
 });

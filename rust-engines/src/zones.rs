@@ -239,12 +239,15 @@ pub struct Zone {
     /// `None` = zone canaux-only (comportement historique).
     #[serde(default)]
     pub effect: Option<ZoneEffect>,
-    /// Intervention live jetable (busking) — opt-out du contenu de scène :
-    /// exclue des captures de cues ET survit aux recalls (le clear du
-    /// recall ne la touche pas). Défaut false : une zone du panneau est
-    /// du contenu de scène, capturée et restaurée avec les cues.
-    #[serde(default)]
-    pub live_only: bool,
+    /// État *tenue* (programmer console) — l'opérateur a touché cette zone,
+    /// elle domine les recalls jusqu'à libération explicite : le clear du
+    /// recall ne la touche pas, et la version cue de la même entité ne
+    /// l'écrase pas. Posée automatiquement sur tout write opérateur
+    /// (toucher = tenir), relâchée par release ou capture. L'alias serde
+    /// migre l'ancien `live_only` (déclaration manuelle, sémantique
+    /// absorbée par le chantier CONSOLE).
+    #[serde(default, alias = "live_only")]
+    pub held: bool,
 }
 
 fn default_enabled() -> bool {
@@ -360,7 +363,6 @@ impl Zone {
             } => turbulence_vec(pos, scale, speed, t, seed as u64) * (strength * influence),
         }
     }
-
 }
 
 /// Applique toutes les zones sur les canaux effectifs d'un objet.
@@ -439,7 +441,7 @@ mod tests {
             objects: None,
             enabled: true,
             effect: None,
-            live_only: false,
+            held: false,
         }
     }
 
@@ -537,12 +539,41 @@ mod tests {
             objects: None,
             enabled: true,
             effect: None,
-            live_only: false,
+            held: false,
         };
         let mut eff = SpatialChannels::default();
         apply_zones(&[z1, z2], 0, &Vector3::new(0.0, 0.0, 0.0), &mut eff);
         assert_eq!(eff.gain, Some(0.0)); // z1
         assert_eq!(eff.spread, Some(1.0)); // z2
+    }
+
+    #[test]
+    fn test_live_only_alias_migrates_to_held() {
+        // Migration des shows existants : un .hfg sérialisé avant CO4 porte
+        // `"live_only": true` — l'alias serde doit le faire entrer dans
+        // `held`, sinon les interventions live des anciens shows perdent
+        // leur protection au premier recall.
+        let json = r#"{
+            "id": "z-test",
+            "name": "legacy",
+            "shape": { "shape": "sphere", "center": [0.0, 0.0, 0.0], "radius": 1.0 },
+            "falloff": 0.0,
+            "channels": {},
+            "objects": null,
+            "enabled": true,
+            "effect": null,
+            "live_only": true
+        }"#;
+        let z: Zone = serde_json::from_str(json).expect("legacy zone deserializes");
+        assert!(z.held, "live_only:true doit migrer vers held:true");
+        // Et l'absence totale du champ (shows encore plus anciens) → défaut false.
+        let json_bare = json.replace(
+            r#",
+            "live_only": true"#,
+            "",
+        );
+        let z2: Zone = serde_json::from_str(&json_bare).expect("bare zone");
+        assert!(!z2.held);
     }
 
     #[test]
@@ -555,12 +586,6 @@ mod tests {
         ));
         assert!(!any_zone_applies(&[z], 0, &Vector3::new(9.0, 0.0, 0.0)));
     }
-
-
-
-
-
-
 
     #[test]
     fn test_gain_neutral_is_zero_db() {
@@ -603,7 +628,7 @@ mod tests {
             objects: None,
             enabled: true,
             effect: Some(effect),
-            live_only: false,
+            held: false,
         }
     }
 
@@ -655,8 +680,6 @@ mod tests {
         );
         assert!((d.norm() - MAX_ZONE_DISPLACEMENT).abs() < 1e-9);
     }
-
-
 
     // ═══ Champs niveau 1 (F1) — wind/rail/turbulence, memoryless mais
     // vélocité-dépendants (wind/rail) ou temps-dépendants (turbulence).

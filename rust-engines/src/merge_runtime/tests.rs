@@ -367,8 +367,6 @@ fn test_manual_positions_ignore_signal_deltas() {
     );
 }
 
-
-
 /// Sink de test qui échoue sur chaque envoi — vérifie que les erreurs
 /// remontent dans osc_error_rate (sinon un renderer down est invisible).
 struct FailSink;

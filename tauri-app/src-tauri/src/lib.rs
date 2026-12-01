@@ -33,12 +33,13 @@ use commands::merge_commands::{
     clear_all_spatial_channels, clear_channel_modulations, clear_manual_position,
     clear_spatial_channel, clear_zones, deactivate_all_moves, deactivate_move, diagnose_graph,
     get_merge_perf_stats, get_profile_channels, get_track_positions, list_active_moves,
-    list_channel_modulations, list_effective_channels, list_spatial_channels,
-    list_zones, remove_channel_modulation, remove_zone, set_global_macro, set_global_origin,
-    set_global_osc_ids, set_kinematic_smoothing, set_manual_position, set_merge_strategy,
-    set_move_macro, set_move_playback_mode, set_move_priority, set_move_speed, set_move_weight,
-    set_spatial_channel, set_track_depths, set_track_position, set_track_positions, throw_object,
-    update_global_graph, update_move_graph_merged, update_signal_graph, update_zone,
+    list_channel_modulations, list_effective_channels, list_spatial_channels, list_zones,
+    release_all_held, release_modulation, release_zone, remove_channel_modulation, remove_zone,
+    set_global_macro, set_global_origin, set_global_osc_ids, set_kinematic_smoothing,
+    set_manual_position, set_merge_strategy, set_move_macro, set_move_playback_mode,
+    set_move_priority, set_move_speed, set_move_weight, set_spatial_channel, set_track_depths,
+    set_track_position, set_track_positions, throw_object, update_global_graph,
+    update_move_graph_merged, update_signal_graph, update_zone,
 };
 use commands::network::discover_osc_targets;
 use commands::osc::{
@@ -648,6 +649,9 @@ pub fn stagespace_invoke_handler<R: tauri::Runtime>(invoke: tauri::ipc::Invoke<R
         add_zone,
         update_zone,
         remove_zone,
+        release_zone,
+        release_modulation,
+        release_all_held,
         clear_zones,
         list_zones,
         // Effets déclarés par le graph global (nodes Zone/Velocity)

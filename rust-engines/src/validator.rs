@@ -667,7 +667,6 @@ impl Validator {
                 "{n_sources} source nodes (Merge/MoveRef) reachable from Output — exactly one allowed"
             )), src_ids.clone()));
         }
-
     }
 
     /// Vérifie la compatibilité des comptages (n_objects)

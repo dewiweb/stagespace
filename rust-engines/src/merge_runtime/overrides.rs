@@ -329,14 +329,50 @@ impl MergeRuntime {
     /// Efface toutes les règles de modulation
     /// Clear sélectif pour le recall de cue : retire les modulations de
     /// contenu de scène (remplacées par le snapshot) mais préserve les
-    /// interventions `live_only` — le busking survit au changement de scène.
-    pub fn clear_modulations_keep_live(&self) {
+    /// entités *tenues* — le programmer de l'opérateur domine la playback,
+    /// modèle console (chantier CONSOLE).
+    pub fn clear_modulations_keep_held(&self) {
         let mut guard = self
             .channel_modulations
             .write()
             .unwrap_or_else(|e| e.into_inner());
-        let survivors: Vec<_> = (**guard).iter().filter(|m| m.live_only).cloned().collect();
+        let survivors: Vec<_> = (**guard).iter().filter(|m| m.held).cloned().collect();
         *guard = Arc::new(survivors);
+    }
+
+    /// Ids des modulations *tenues* — la dominance au recall (la version
+    /// cue de la même entité ne doit pas écraser la version tenue).
+    pub fn held_modulation_ids(&self) -> Vec<String> {
+        let guard = self
+            .channel_modulations
+            .read()
+            .unwrap_or_else(|e| e.into_inner());
+        (**guard)
+            .iter()
+            .filter(|m| m.held)
+            .map(|m| m.id.clone())
+            .collect()
+    }
+
+    /// Libère une modulation tenue — release explicite, seul chemin de
+    /// sortie de l'état tenu hors capture/panic.
+    pub fn release_modulation(&self, id: &str) -> bool {
+        let mut guard = self
+            .channel_modulations
+            .write()
+            .unwrap_or_else(|e| e.into_inner());
+        let mut mods = (**guard).clone();
+        let mut found = false;
+        for m in mods.iter_mut() {
+            if m.id == id && m.held {
+                m.held = false;
+                found = true;
+            }
+        }
+        if found {
+            *guard = Arc::new(mods);
+        }
+        found
     }
 
     pub fn clear_modulations(&self) {
@@ -485,12 +521,65 @@ impl MergeRuntime {
 
     /// Clear sélectif pour le recall de cue : retire les zones de contenu
     /// de scène (qui seront remplacées par le snapshot du cue) mais
-    /// préserve les interventions `live_only` — le busking de
-    /// l'opérateur survit au changement de scène.
-    pub fn clear_zones_keep_live(&self) {
+    /// préserve les zones *tenues* — le programmer de l'opérateur domine
+    /// la playback, modèle console (chantier CONSOLE).
+    pub fn clear_zones_keep_held(&self) {
         let mut guard = self.zones.write().unwrap_or_else(|e| e.into_inner());
-        let survivors: Vec<_> = (**guard).iter().filter(|z| z.live_only).cloned().collect();
+        let survivors: Vec<_> = (**guard).iter().filter(|z| z.held).cloned().collect();
         *guard = Arc::new(survivors);
+    }
+
+    /// Ids des zones *tenues* — la dominance au recall (la version cue de
+    /// la même entité ne doit pas écraser la version tenue).
+    pub fn held_zone_ids(&self) -> Vec<crate::zones::ZoneId> {
+        let guard = self.zones.read().unwrap_or_else(|e| e.into_inner());
+        (**guard)
+            .iter()
+            .filter(|z| z.held)
+            .map(|z| z.id.clone())
+            .collect()
+    }
+
+    /// Libère une zone tenue — release explicite, seul chemin de sortie
+    /// de l'état tenu hors capture/panic.
+    pub fn release_zone(&self, id: &crate::zones::ZoneId) -> bool {
+        let mut guard = self.zones.write().unwrap_or_else(|e| e.into_inner());
+        let mut zones = (**guard).clone();
+        let mut found = false;
+        for z in zones.iter_mut() {
+            if z.id == *id && z.held {
+                z.held = false;
+                found = true;
+            }
+        }
+        if found {
+            *guard = Arc::new(zones);
+        }
+        found
+    }
+
+    /// Libère tout le programmer — zones et modulations. Le « Clear »
+    /// de la console : relâche toutes les entités tenues sans les détruire.
+    pub fn release_all_held(&self) {
+        {
+            let mut guard = self.zones.write().unwrap_or_else(|e| e.into_inner());
+            let mut zones = (**guard).clone();
+            for z in zones.iter_mut() {
+                z.held = false;
+            }
+            *guard = Arc::new(zones);
+        }
+        {
+            let mut guard = self
+                .channel_modulations
+                .write()
+                .unwrap_or_else(|e| e.into_inner());
+            let mut mods = (**guard).clone();
+            for m in mods.iter_mut() {
+                m.held = false;
+            }
+            *guard = Arc::new(mods);
+        }
     }
 
     /// Récupère les zones actives (pour debug/persistance)

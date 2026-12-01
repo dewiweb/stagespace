@@ -65,14 +65,14 @@ Le modèle console, transposé à la composition spatiale :
 | CO1 | **Inspection du contenu des cues** — ouvrir une cue et voir ce qui a été enregistré : moves avec slots/fades, zones avec valeurs, modulations, positions par track, macros — lisible, navigable. Aujourd'hui une cue est une boîte noire | M | fondation du chantier — « voir a posteriori le contenu de ce qui a été enregistré » |
 | CO2 | **Extraction de composants** — depuis l'inspecteur : copier une zone, un état de move, une position d'une cue → vers l'état live, vers une autre cue, ou comme entité autonome | M | « en extraire les composants » |
 | CO3 | **Recall partiel** — rappeler un sous-ensemble de la cue : seulement les zones, seulement certaines tracks, seulement les positions. Le scope actuel (8 flags de catégories) est le primitif — à affiner en sélection par composant | M-L | « recall partiels » — Full/Tracking existe déjà comme base structurelle |
-| CO4 | **La couche Live** — busking sans déclaration : protection automatique au recall (entité en édition dans l'inspector + touchées récemment), capture comme moment de tri délibéré, couche visible comme géographie (section Live, teinte viewer) plutôt que flag invisible. Remplace la sémantique `live_only` | M-L | issue de la discussion F2 du 1er déc. — zéro paperasse, zéro mensonge d'interface |
+| CO4 | **La couche Live = le programmer généralisé** — toucher = tenir, tenue domine les recalls jusqu'à libération explicite. Pas de récence ni d'heuristique : un état visible, pas une durée (modèle console réel grandMA/ETC). Remplace la sémantique `live_only` — migrée par alias serde | M-L | **a–d livrés (8 déc.)** : `held` sur zones/modulations, dominance au recall testée, release IPC, capture relâche le programmer. Reste **CO4e** : visibilité — section programmer, badges rows, teinte viewer |
 | CO5 | Capture-time review — la capture d'une cue montre ce qui entre dans la partition (tri délibéré, workflow console) | S-M | dépend CO1 |
 
-Pré-requis design : note de design à écrire avant tout code — le tableau
-lifecycle (panic/recall/reprise) devra y être réconcilié avec F3 (vélocités
-inertielles), qui partage les mêmes questions. Ordre conseillé : CO1 →
-CO4 → CO3/CO2 — l'inspection fonde tout, la couche Live est la valeur
-live immédiate.
+Design note écrite : `design/console-cue-workflow.md` — le modèle console
+réel (programmer) y est arrêté, avec le journal d'implémentation. Ordre
+réel suivi : **CO4 d'abord** (le programmer est le cœur sémantique — Store
+et la protection au recall en dépendent), puis CO1 → CO3/CO2 → CO5.
+Reste en vol : CO4e (visibilité programmer).
 
 ## Chantier conduite — la confiance opérationnelle
 

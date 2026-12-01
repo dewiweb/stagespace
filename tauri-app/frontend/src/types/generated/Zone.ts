@@ -47,9 +47,12 @@ enabled: boolean,
  */
 effect: ZoneEffect | null, 
 /**
- * Intervention live jetable (busking) — opt-out du contenu de scène :
- * exclue des captures de cues ET survit aux recalls (le clear du
- * recall ne la touche pas). Défaut false : une zone du panneau est
- * du contenu de scène, capturée et restaurée avec les cues.
+ * État *tenue* (programmer console) — l'opérateur a touché cette zone,
+ * elle domine les recalls jusqu'à libération explicite : le clear du
+ * recall ne la touche pas, et la version cue de la même entité ne
+ * l'écrase pas. Posée automatiquement sur tout write opérateur
+ * (toucher = tenir), relâchée par release ou capture. L'alias serde
+ * migre l'ancien `live_only` (déclaration manuelle, sémantique
+ * absorbée par le chantier CONSOLE).
  */
-live_only: boolean, };
+held: boolean, };

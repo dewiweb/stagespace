@@ -231,3 +231,61 @@ kill moves non listés en Full seulement.
 | CO2 | Extraction — copier composants entre cues/live | lecture + écriture par les chemins IPC existants |
 | CO5 | Capture ×3 + update ×2 — Store/scope/complète + update scope/complète | store_cue existe — update = réinjection scopée dans une cue existante, nouveau chemin |
 
+## 6. Journal d'implémentation
+
+### CO4a–CO4d livrés *(8 déc.)* — le programmer existe, la visibilité reste partielle
+
+**Ce qui est en place et testé :**
+
+- **`held` remplace `live_only`** sur `Zone` et `ChannelModulation`
+  (rust-engines). Migration des shows existants par alias serde
+  (`#[serde(default, alias = "live_only")]`) — testé
+  (`test_live_only_alias_migrates_to_held`) : un .hfg d'avant CO4 voit
+  ses interventions migrer vers l'état tenu, comportement équivalent
+  à la promesse D5 avec un mécanisme plus simple (pas de conversion
+  au load — l'alias fait le travail structurellement).
+- **Toucher = tenir** — `ZoneParams`/`ModulationParams` portent
+  `hold: Option<bool>` défaut true : toute écriture opérateur IPC
+  (création, update inspector) tient l'entité. Les chemins machine
+  passent explicitement `hold: false` — le replay au load de show
+  (persistenceSlice) est corrigé, sans quoi toutes les zones
+  restaurées naîtraient tenues et bloqueraient les recalls suivants.
+  L'automation score écrit directement au merge runtime — jamais
+  tenue, correct par construction.
+- **Dominance au recall** — les ids tenus sont skippés à la
+  réinjection (pattern park : `add_zone` empile sans dédupliquer,
+  le skip est la seule protection). Testé :
+  `test_held_zone_dominates_reinjection_no_stacking` et son pendant
+  modulation — la version tenue survit, la version snapshot du même
+  id n'est PAS empilée, l'état tenu est préservé.
+- **Capture relâche** — `store_cue` strip les flags `held` dans le
+  snapshot (la partition ne porte jamais d'état opérateur) puis
+  appelle `release_all_held` : entrer dans la partition relâche le
+  programmer, exactement le flux Store console.
+- **Release explicite** — IPC `release_zone` / `release_modulation` /
+  `release_all_held`. Release ≠ destruction : l'entité survit,
+  vulnérable au prochain recall.
+- **Panic** — souverain, aucune protection (inchangé, cohérent avec
+  le bypass end_mode).
+
+**Décision consciente — collision de nom `held` :** le merge runtime a
+un `held_positions` préexistant pour les positions end:hold (« l'objet
+reste où le move l'a laissé »). Les deux concepts sont distincts —
+mémoire éphémère de fin de move vs état programmer — mais le nommage
+se chevauche. Accepté comme collision type-scopée tolérable
+(`Zone.held` vs `merge.held_positions` ne vivent pas dans le même
+scope) plutôt que de renommer un concept end:hold stabilisé et
+documenté dans AGENTS.md. Si la confusion devient réelle en usage,
+le renommage du côté end:hold (`rest_positions` ou similaire) sera
+le chantier d'une heure — pas l'inverse.
+
+**Ce qui reste pour CO4e (visibilité) :** section programmer du panneau
+spatial, badge rows dans les listes, teinte viewer distincte, action
+release-all visible. Le badge + bouton release de l'inspector zone
+existe déjà (livré avec CO4d — le premier élément de visibilité,
+console-shaped : visibilité + release, pas de déclaration). La
+checkbox paperasse `live_only` est morte dans l'inspector ET dans
+le formulaire de création de modulation — zéro déclaration partout.
+
+**Vérifications :** 614/614 engines, 133/133 backend (dont 4 nouveaux
+tests recall/capture/release), 700/700 frontend, clippy/fmt/tsc verts.

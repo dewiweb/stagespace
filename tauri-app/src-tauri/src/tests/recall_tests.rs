@@ -562,11 +562,11 @@ mod recall_tests {
     }
 
     #[test]
-    fn test_live_only_zones_survive_recall_scene_zones_replaced() {
+    fn test_held_zones_survive_recall_scene_zones_replaced() {
         // Coexistence des deux cas : les zones de scène suivent les cues,
-        // les interventions live_only (busking) survivent au recall.
+        // les entités *tenues* (programmer — busking) survivent au recall.
         let sh = make_shared();
-        let make_zone = |live_only: bool| stagespace_engines::Zone {
+        let make_zone = |held: bool| stagespace_engines::Zone {
             id: stagespace_engines::zones::gen_zone_id(),
             name: "test".to_string(),
             shape: stagespace_engines::zones::ZoneShape::Sphere {
@@ -578,28 +578,28 @@ mod recall_tests {
             objects: None,
             enabled: true,
             effect: None,
-            live_only,
+            held,
         };
         {
             let mr = sh.merge_runtime.lock().unwrap();
             mr.add_zone(make_zone(false)).expect("scene zone");
-            mr.add_zone(make_zone(true)).expect("live zone");
+            mr.add_zone(make_zone(true)).expect("held zone");
         }
-        // Modulations : même concept unifié « intervention live vs contenu
-        // de scène » — une règle live_only survit, les autres sont remplacées.
-        let make_mod = |live_only: bool| {
+        // Modulations : même concept unifié « programmer vs contenu de
+        // scène » — une règle tenue survit, les autres sont remplacées.
+        let make_mod = |held: bool| {
             let mut m = stagespace_engines::ChannelModulation::new(
                 stagespace_engines::KinematicSource::Speed,
                 SpatialChannel::Spread,
                 1.0,
             );
-            m.live_only = live_only;
+            m.held = held;
             m
         };
         {
             let mr = sh.merge_runtime.lock().unwrap();
             mr.add_modulation(make_mod(false)).expect("scene mod");
-            mr.add_modulation(make_mod(true)).expect("live mod");
+            mr.add_modulation(make_mod(true)).expect("held mod");
         }
         let mut cue = make_cue();
         cue.zones = Some(vec![make_zone(false)]);
@@ -608,11 +608,8 @@ mod recall_tests {
         let mr = sh.merge_runtime.lock().unwrap();
         let mods = mr.modulations();
         assert_eq!(mods.len(), 2, "modulation capturée + survivante");
-        assert!(
-            mods.iter().any(|m| m.live_only),
-            "la modulation live_only survit"
-        );
-        assert_eq!(mods.iter().filter(|m| !m.live_only).count(), 1);
+        assert!(mods.iter().any(|m| m.held), "la modulation tenue survit");
+        assert_eq!(mods.iter().filter(|m| !m.held).count(), 1);
         let zones = mr.zones();
         assert_eq!(
             zones.len(),
@@ -621,13 +618,154 @@ mod recall_tests {
             zones.len()
         );
         assert!(
-            zones.iter().any(|z| z.live_only),
-            "l'intervention live_only survit au recall"
+            zones.iter().any(|z| z.held),
+            "l'entité tenue survit au recall"
         );
         assert_eq!(
-            zones.iter().filter(|z| !z.live_only).count(),
+            zones.iter().filter(|z| !z.held).count(),
             1,
             "les zones de scène sont remplacées par le snapshot (pas d'empilement)"
         );
+    }
+
+    #[test]
+    fn test_held_zone_dominates_reinjection_no_stacking() {
+        // Dominance console : la cue snapshot contient une zone portant le
+        // MÊME id qu'une zone tenue — la version tenue gagne, la version
+        // snapshot n'est PAS empilée par-dessus (add_zone ne déduplique
+        // pas, le skip à la réinjection est la seule protection).
+        let sh = make_shared();
+        let shared_id = stagespace_engines::zones::gen_zone_id();
+        let make_zone_with_id = |id: &str, name: &str, held: bool| stagespace_engines::Zone {
+            id: id.to_string(),
+            name: name.to_string(),
+            shape: stagespace_engines::zones::ZoneShape::Sphere {
+                center: [0.0, 0.0, 0.0],
+                radius: 2.0,
+            },
+            falloff: 0.5,
+            channels: stagespace_engines::SpatialChannels::default(),
+            objects: None,
+            enabled: true,
+            effect: None,
+            held,
+        };
+        {
+            let mr = sh.merge_runtime.lock().unwrap();
+            // Zone tenue — l'opérateur l'a modifiée à la main (nom "live-edit").
+            mr.add_zone(make_zone_with_id(&shared_id, "live-edit", true))
+                .expect("held zone");
+        }
+        let mut cue = make_cue();
+        // La cue transporte la version de la partition (nom "score-version").
+        cue.zones = Some(vec![make_zone_with_id(&shared_id, "score-version", false)]);
+        recall_cue_inner(cue, sh.clone()).expect("recall");
+        let mr = sh.merge_runtime.lock().unwrap();
+        let zones = mr.zones();
+        assert_eq!(
+            zones.len(),
+            1,
+            "pas d'empilement — la version snapshot est skippée, got {}",
+            zones.len()
+        );
+        assert_eq!(zones[0].name, "live-edit", "la version tenue domine");
+        assert!(zones[0].held, "l'état tenu est préservé au recall");
+    }
+
+    #[test]
+    fn test_held_modulation_dominates_reinjection_no_stacking() {
+        // Même dominance côté modulations — par id de règle.
+        let sh = make_shared();
+        let make_mod_with_scale = |id: &str, scale: f64, held: bool| {
+            let mut m = stagespace_engines::ChannelModulation::new(
+                stagespace_engines::KinematicSource::Speed,
+                SpatialChannel::Spread,
+                scale,
+            );
+            m.id = id.to_string();
+            m.held = held;
+            m
+        };
+        {
+            let mr = sh.merge_runtime.lock().unwrap();
+            // Modulation tenue — gain retouché à la main (2.5).
+            mr.add_modulation(make_mod_with_scale("mod-1", 2.5, true))
+                .expect("held mod");
+        }
+        let mut cue = make_cue();
+        cue.channel_modulations = Some(vec![make_mod_with_scale("mod-1", 1.0, false)]);
+        recall_cue_inner(cue, sh.clone()).expect("recall");
+        let mr = sh.merge_runtime.lock().unwrap();
+        let mods = mr.modulations();
+        assert_eq!(
+            mods.len(),
+            1,
+            "pas d'empilement — la version snapshot est skippée, got {}",
+            mods.len()
+        );
+        assert!(
+            (mods[0].scale - 2.5).abs() < 1e-6,
+            "la version tenue domine (scale {})",
+            mods[0].scale
+        );
+        assert!(mods[0].held, "l'état tenu est préservé au recall");
+    }
+
+    #[test]
+    fn test_release_all_held_clears_flags_without_destroying() {
+        // La primitive que store_cue invoque en fin de capture : release =
+        // sortie du programmer sans destruction. L'entité devient vulnérable
+        // au prochain recall (elle sera remplacée par le snapshot), elle n'est
+        // pas supprimée — c'est le « Clear » de la console.
+        let sh = make_shared();
+        let make_zone = |held: bool| stagespace_engines::Zone {
+            id: stagespace_engines::zones::gen_zone_id(),
+            name: "test".to_string(),
+            shape: stagespace_engines::zones::ZoneShape::Sphere {
+                center: [0.0, 0.0, 0.0],
+                radius: 2.0,
+            },
+            falloff: 0.5,
+            channels: stagespace_engines::SpatialChannels::default(),
+            objects: None,
+            enabled: true,
+            effect: None,
+            held,
+        };
+        let make_mod = |held: bool| {
+            let mut m = stagespace_engines::ChannelModulation::new(
+                stagespace_engines::KinematicSource::Speed,
+                SpatialChannel::Spread,
+                1.0,
+            );
+            m.held = held;
+            m
+        };
+        {
+            let mr = sh.merge_runtime.lock().unwrap();
+            mr.add_zone(make_zone(true)).expect("held zone");
+            mr.add_modulation(make_mod(true)).expect("held mod");
+            assert_eq!(mr.held_zone_ids().len(), 1, "une zone tenue avant release");
+            assert_eq!(
+                mr.held_modulation_ids().len(),
+                1,
+                "une modulation tenue avant release"
+            );
+        }
+        sh.merge_runtime.lock().unwrap().release_all_held();
+        let mr = sh.merge_runtime.lock().unwrap();
+        assert!(mr.held_zone_ids().is_empty(), "plus rien de tenu");
+        assert!(mr.held_modulation_ids().is_empty(), "plus rien de tenu");
+        assert_eq!(
+            mr.zones().len(),
+            1,
+            "l'entité survit — release ≠ suppression"
+        );
+        assert_eq!(
+            mr.modulations().len(),
+            1,
+            "l'entité survit — release ≠ suppression"
+        );
+        assert!(mr.zones().iter().all(|z| !z.held), "flags effacés");
     }
 }

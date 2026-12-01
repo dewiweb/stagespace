@@ -2,6 +2,7 @@ import React from 'react';
 import { X } from 'lucide-react';
 import { useGraphStore } from '../../store/useGraphStore';
 import { toast } from '../../utils/toast-helpers';
+import { safeInvoke } from '../../utils/tauri';
 import { Section } from '../ui/Section';
 import { TrackGrid } from '../TrackGrid';
 import Slider from '../ui/Slider';
@@ -424,15 +425,20 @@ export default function ZoneInspector({ zoneId }: { zoneId: string }) {
         <Section title="Targeting">
           <ZoneTrackGrid zone={zone} write={write} />
           <div className="text-gray-500 text-xs">all lit = unrestricted — unlighting everything snaps back to all (a zone can't target nothing)</div>
-          <label className="flex items-center gap-2 text-xs text-gray-400 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={zone.live_only ?? false}
-              onChange={(e) => write((z) => ({ ...z, live_only: e.target.checked }))}
-              className="accent-stagespace-accent"
-            />
-            live only — excluded from cue captures, survives recalls
-          </label>
+          {zone.held && (
+            <div className="flex items-center gap-2 text-xs">
+              <span className="px-1.5 py-0.5 rounded bg-stagespace-warning/15 text-stagespace-warning border border-stagespace-warning">
+                held — dominates recalls
+              </span>
+              <button
+                className="px-1.5 py-0.5 rounded bg-gray-700 hover:bg-gray-600 text-gray-300"
+                title="Release — the partition takes over at the next recall (console Clear)"
+                onClick={() => safeInvoke('release_zone', { id: zone.id }).catch((e) => toast.error(`Release failed: ${e}`))}
+              >
+                release
+              </button>
+            </div>
+          )}
         </Section>
       </div>
     </div>

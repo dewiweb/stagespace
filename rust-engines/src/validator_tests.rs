@@ -505,10 +505,6 @@ mod tests {
         );
     }
 
-
-
-
-
     #[test]
     fn test_vectorfield_valid_subgraph() {
         // Objects + Duration + VectorField + Output = graphe valide

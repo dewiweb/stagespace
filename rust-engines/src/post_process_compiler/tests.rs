@@ -544,10 +544,6 @@ fn test_build_transform_chain_rejects_engine() {
     }
 }
 
-
-
-
-
 #[test]
 fn test_extract_graph_effects_merge_strategy() {
     use crate::merge_runtime::MergeStrategy;
@@ -585,10 +581,6 @@ fn test_extract_graph_effects_merge_strategy() {
     );
     assert!(extract_graph_effects(&graph).is_err());
 }
-
-
-
-
 
 #[test]
 fn test_global_chain_source_rules() {
@@ -944,5 +936,3 @@ fn test_lfo_jitter_are_post_process_nodes() {
     assert!(is_post_process_node(&NodeType::LFO));
     assert!(is_post_process_node(&NodeType::Jitter));
 }
-
-

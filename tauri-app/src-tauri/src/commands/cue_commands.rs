@@ -82,19 +82,20 @@ pub async fn store_cue(
         let merge_rt = lock_or_recover(&state.merge_runtime);
         (
             merge_rt.object_channels(),
-            // Les modulations live_only (busking jetable) ne sont pas
-            // capturées — le contenu de scène seul entre dans le snapshot.
+            // Capture complète : tout entre dans le snapshot, entités tenues
+            // comprises — mais la partition ne porte jamais l'état tenu
+            // (strip held) : un recall restaure du contenu de scène, pas
+            // de l'état opérateur. Le tri live/partition sera l'affaire
+            // des modes de capture (chantier CONSOLE CO5).
             merge_rt
                 .modulations()
                 .into_iter()
-                .filter(|m| !m.live_only)
+                .map(|m| stagespace_engines::ChannelModulation { held: false, ..m })
                 .collect(),
-            // Les zones live_only (busking jetable) ne sont pas capturées —
-            // le contenu de scène seul entre dans le snapshot.
             merge_rt
                 .zones()
                 .into_iter()
-                .filter(|z| !z.live_only)
+                .map(|z| stagespace_engines::Zone { held: false, ..z })
                 .collect(),
             merge_rt.track_depths(),
         )
@@ -277,6 +278,12 @@ pub async fn store_cue(
         follow: request.follow,
         timecode: request.timecode,
     };
+
+    // Entrer dans la partition relâche implicitement — les entités capturées
+    // sont désormais protégées par la cue elle-même ; l'opérateur repart
+    // les mains libres (modèle console : la protection change de mains).
+    // Toute réécriture ultérieure re-tient naturellement (toucher = tenir).
+    lock_or_recover(&state.merge_runtime).release_all_held();
 
     // Émettre l'événement pour que le frontend persiste le cue
     emit_ui(&state.event_sink, "cue-stored", &cue);
@@ -767,8 +774,18 @@ pub(crate) fn recall_cue_inner(
             .as_ref()
             .filter(|_| !tracking || scope.channels)
         {
-            merge_rt.clear_modulations_keep_live();
+            merge_rt.clear_modulations_keep_held();
+            // Dominance console : une modulation *tenue* par l'opérateur
+            // n'est jamais écrasée par la version cue de la même entité —
+            // le programmer domine la playback jusqu'à libération explicite.
+            // (Obligatoire aussi pour l'unicité : add_modulation empile sans
+            // déduplication, la tenue survit au clear.)
+            let held_ids: std::collections::HashSet<String> =
+                merge_rt.held_modulation_ids().into_iter().collect();
             for rule in mods.iter() {
+                if held_ids.contains(&rule.id) {
+                    continue;
+                }
                 // Un cue au-delà du cap tronque au lieu d'échouer le recall
                 // entier — les 64 premières règles suffisent en pratique.
                 if merge_rt.add_modulation(rule.clone()).is_err() {
@@ -777,8 +794,15 @@ pub(crate) fn recall_cue_inner(
             }
         }
         if let Some(zs) = cue.zones.as_ref().filter(|_| !tracking || scope.zones) {
-            merge_rt.clear_zones_keep_live();
+            merge_rt.clear_zones_keep_held();
+            // Dominance console — même sémantique que les modulations :
+            // la version tenue survit au clear et n'est pas écrasée.
+            let held_ids: std::collections::HashSet<_> =
+                merge_rt.held_zone_ids().into_iter().collect();
             for z in zs.iter() {
+                if held_ids.contains(&z.id) {
+                    continue;
+                }
                 if merge_rt.add_zone(z.clone()).is_err() {
                     break;
                 }

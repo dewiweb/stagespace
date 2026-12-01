@@ -282,7 +282,10 @@ function validateSections(raw: ShowFileEnvelope) {
 
 // ─── Conversions pour le restore des spatial FX ───
 
-/// Zone (état backend) → ZoneParams (payload add_zone)
+/// Zone (état backend) → ZoneParams (payload add_zone) — chemin MACHINE :
+/// le replay au load passe `hold: false` explicitement, sinon le défaut
+/// console toucher = tenir marquerait toutes les zones restaurées comme
+/// tenues et bloquerait les recalls suivants.
 function zoneToParams(z: Zone): ZoneParams {
   const channels: Record<string, number> = {};
   for (const [k, v] of Object.entries(z.channels ?? {})) {
@@ -297,7 +300,7 @@ function zoneToParams(z: Zone): ZoneParams {
       channels,
       objects: z.objects ?? null,
       effect: z.effect ?? null,
-      live_only: z.live_only ?? null,
+      hold: false,
       id: z.id ?? null,
       name: z.name ?? null,
     };
@@ -310,7 +313,7 @@ function zoneToParams(z: Zone): ZoneParams {
     channels,
     objects: z.objects ?? null,
     effect: z.effect ?? null,
-    live_only: z.live_only ?? null,
+    hold: false,
   };
 }
 
@@ -332,7 +335,7 @@ function modulationToParams(m: ChannelModulation): ModulationParams {
     max: m.max,
     object_index: m.object,
     listener: m.listener ?? null,
-    live_only: m.live_only ?? null,
+    hold: false,
     id: m.id ?? null,
     name: m.name ?? null,
   };

@@ -773,7 +773,7 @@ pub fn cmd_zone_add(args: &[&str]) -> Result<String, String> {
         objects,
         enabled: !opts.contains_key("disabled"),
         effect: None,
-        live_only: false,
+        held: false,
     };
     let state = cli_state::state();
     let merge_rt = state

@@ -37,9 +37,10 @@ export interface ZoneParams {
   /// SDF de la zone. Type complet généré depuis le backend (repel/attract/
   /// dampen/vortex memoryless + wind/rail/turbulence niveau 1).
   effect?: ZoneEffect | null;
-  /// Intervention live jetable (busking) — exclue des captures de cues et
-  /// survit aux recalls. Défaut false = contenu de scène capturé.
-  live_only?: boolean | null;
+  /// Marquage write-time de l'état *tenue* (programmer console) — absent =
+  /// true côté backend (toucher = tenir). Seuls les chemins machine (replay
+  /// au load de show) passent explicitement false.
+  hold?: boolean | null;
   /// Actif/inactif — enable/disable live sans détruire la zone. Défaut true.
   enabled?: boolean | null;
   /// Identité stable — round-trip save/load : une zone restaurée garde son
@@ -60,9 +61,9 @@ export interface ModulationParams {
   object_index?: number | null;
   /// Position du listener pour 'angvel' (défaut : origine)
   listener?: [number, number, number] | null;
-  /// Intervention live jetable (busking) — exclue des captures de cues et
-  /// survit aux recalls. Défaut false = contenu de scène capturé.
-  live_only?: boolean | null;
+  /// Marquage write-time de l'état *tenue* — absent = true côté backend
+  /// (toucher = tenir). Seuls les chemins machine passent explicitement false.
+  hold?: boolean | null;
   /// Identité stable — round-trip save/load. Absent à la création → généré.
   id?: string | null;
   /// Nom propre affiché dans le panneau.
@@ -184,8 +185,10 @@ export function describeLiveChannels(channels: SpatialChannels): string {
 
 /// Conversion full-fidelity Zone → ZoneParams pour `update_zone` — TOUTE
 /// écriture passe par là : l'update remplace la zone entière côté backend,
-/// un champ omis est silencieusement perdu (live_only, enabled, id, name
-/// étaient effectivement perdus au re-place/resize avant l'unification).
+/// un champ omis est silencieusement perdu (enabled, id, name étaient
+/// effectivement perdus au re-place/resize avant l'unification).
+/// `hold` n'est volontairement PAS propagé : l'écriture inspector est un
+/// toucher opérateur, le backend applique le défaut console toucher = tenir.
 /// `geometry` : transformations optionnelles — `center` déplace la zone
 /// (box translatée, taille préservée), `radius` resize une sphère,
 /// `scale` resize une box autour de son centre courant.
@@ -204,7 +207,6 @@ export function zoneToParamsFull(
     enabled: zone.enabled ?? true,
     id: zone.id ?? null,
     name: zone.name ?? null,
-    live_only: zone.live_only ?? false,
   };
   if (zone.shape.shape === 'sphere') {
     return {

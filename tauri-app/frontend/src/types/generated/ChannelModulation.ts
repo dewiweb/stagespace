@@ -52,8 +52,7 @@ max: number | null,
  */
 listener: [number, number, number], 
 /**
- * Intervention live jetable (busking) — opt-out du contenu de scène :
- * exclue des captures de cues ET survit aux recalls. Même concept que
- * `Zone::live_only` — « intervention live vs contenu de scène ».
+ * État *tenue* (programmer console) — voir `Zone::held`. L'alias serde
+ * migre l'ancien `live_only`.
  */
-live_only: boolean, };
+held: boolean, };

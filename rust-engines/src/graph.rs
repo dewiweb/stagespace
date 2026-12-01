@@ -125,7 +125,6 @@ pub enum NodeType {
     /// Fonctionnellement équivalent à Input (produit les positions mergées).
     Merge,
 
-
     // Sources
     BPM,
     AudioAmplitude,
