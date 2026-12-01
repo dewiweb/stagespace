@@ -279,13 +279,31 @@ documenté dans AGENTS.md. Si la confusion devient réelle en usage,
 le renommage du côté end:hold (`rest_positions` ou similaire) sera
 le chantier d'une heure — pas l'inverse.
 
-**Ce qui reste pour CO4e (visibilité) :** section programmer du panneau
-spatial, badge rows dans les listes, teinte viewer distincte, action
-release-all visible. Le badge + bouton release de l'inspector zone
-existe déjà (livré avec CO4d — le premier élément de visibilité,
-console-shaped : visibilité + release, pas de déclaration). La
-checkbox paperasse `live_only` est morte dans l'inspector ET dans
-le formulaire de création de modulation — zéro déclaration partout.
+### CO4e livrée *(8 déc., même journée)* — la visibilité totale
+
+- **Barre programmer** en tête du panneau Spatial FX — visible
+  uniquement quand le programmer n'est pas vide (son absence est
+  l'état nominal). Chips par entité tenue avec release unitaire au
+  clic + « release all » — le Clear de la console.
+- **Badges rows** — puce orange « held » sur les rows zones et
+  modulations des listes.
+- **Teinte viewer** — les zones tenues se rendent en orange warning
+  (`VIZ.zoneHeld`) au lieu du cyan contenu de scène : l'état tenu est
+  visible dans la scène elle-même, le « rouge manuel » des consoles
+  adapté à la palette.
+- **Inspector** — badge + bouton release (livré avec CO4d).
+- **Réactivité** — les actions release passent par le slice
+  (`releaseZone`/`releaseModulation`/`releaseAllHeld` → invoke +
+  refreshSpatialFx) ; `storeCue` rafraîchit le panneau FX après
+  capture puisque la capture relâche tout côté backend.
+  `store_score_cue` n'en a pas besoin — il capture la partition, pas
+  l'état opérateur.
+
+**CO4 est clos.** Le programmer existe, domine, se voit et se relâche —
+zéro déclaration, zéro heuristique. Le chantier continue avec CO1
+(inspection des cues) qui donnera sa surface à CO2/CO3, puis CO5
+(les trois modes de capture + update) où le programmer trouvera son
+rôle de source du Store.
 
 **Vérifications :** 614/614 engines, 133/133 backend (dont 4 nouveaux
 tests recall/capture/release), 700/700 frontend, clippy/fmt/tsc verts.

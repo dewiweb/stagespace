@@ -294,6 +294,12 @@ export interface SpatialFxSlice {
   /// (même discipline que les macros : setMacros + pushMacrosToRuntime).
   patchZoneLocal: (id: string, zone: Zone) => void;
   removeZone: (id: string) => Promise<void>;
+  /// Release console — sortie du programmer sans destruction : l'entité
+  /// redevient vulnérable au prochain recall. Trois niveaux : entité,
+  /// ou tout le programmer (le « Clear » global).
+  releaseZone: (id: string) => Promise<void>;
+  releaseModulation: (id: string) => Promise<void>;
+  releaseAllHeld: () => Promise<void>;
   clearZones: () => Promise<void>;
   addModulation: (params: ModulationParams) => Promise<void>;
   removeModulation: (id: string) => Promise<void>;
@@ -399,6 +405,21 @@ export const createSpatialFxSlice: StateCreator<SpatialFxSlice, [], [], SpatialF
   clearZones: async () => {
     await invoke('clear_zones');
     set({ selectedZoneId: null, editingZoneId: null });
+    await get().refreshSpatialFx();
+  },
+
+  releaseZone: async (id) => {
+    await invoke('release_zone', { id });
+    await get().refreshSpatialFx();
+  },
+
+  releaseModulation: async (id) => {
+    await invoke('release_modulation', { id });
+    await get().refreshSpatialFx();
+  },
+
+  releaseAllHeld: async () => {
+    await invoke('release_all_held');
     await get().refreshSpatialFx();
   },
 

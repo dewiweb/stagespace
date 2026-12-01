@@ -125,6 +125,11 @@ export const useCuelistStore = create<CuelistState>((set, get) => ({
       const cues = [...get().cues, cue];
       set({ cues });
       saveToStorage(cues);
+      // La capture relâche le programmer côté backend (entrer dans la
+      // partition relâche — flux Store console) : le panneau FX doit
+      // refléter la libération sans attendre la prochaine édition.
+      const { useGraphStore } = await import('./useGraphStore');
+      useGraphStore.getState().refreshSpatialFx().catch(() => {});
       return cue;
     } catch (e) {
       console.error('[storeCue] Failed:', e);

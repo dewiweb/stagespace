@@ -76,6 +76,9 @@ export default function SpatialFxPanel() {
   const clearModulations = useGraphStore((s) => s.clearModulations);
   const setKinematicSmoothing = useGraphStore((s) => s.setKinematicSmoothing);
   const setSpatialChannel = useGraphStore((s) => s.setSpatialChannel);
+  const releaseZone = useGraphStore((s) => s.releaseZone);
+  const releaseModulation = useGraphStore((s) => s.releaseModulation);
+  const releaseAllHeld = useGraphStore((s) => s.releaseAllHeld);
   const clearSpatialChannel = useGraphStore((s) => s.clearSpatialChannel);
   const clearAllSpatialChannels = useGraphStore((s) => s.clearAllSpatialChannels);
   const editingZoneId = useGraphStore((s) => s.editingZoneId);
@@ -223,6 +226,8 @@ export default function SpatialFxPanel() {
     }
   };
 
+  const heldCount = zones.filter((z) => z.held).length + modulations.filter((m) => m.held).length;
+
   const channelEntries = Object.entries(objectChannels);
 
   return (
@@ -241,6 +246,50 @@ export default function SpatialFxPanel() {
         <div className="mx-2 mt-1.5 px-2 py-1 bg-stagespace-warning/15 border border-stagespace-warning/40 rounded text-stagespace-warning/90 text-[10px] font-mono">
           profile {oscProfile} sends: {profileChannels.map((c) => c.toLowerCase()).join(' ')}
           — other channels produce silence
+        </div>
+      )}
+
+
+      {/* ── Programmer — ce qui est *tenu* (console : on sait toujours ce
+          qu'on tient). Toucher = tenir ; release ≠ destruction, l'entité
+          redevient vulnérable au prochain recall. Visible uniquement quand
+          le programmer n'est pas vide — son absence est l'état nominal. */}
+      {heldCount > 0 && (
+        <div className="mx-0 px-2 py-1.5 bg-stagespace-warning/10 border border-stagespace-warning/50 rounded">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-stagespace-warning text-[10px] font-semibold uppercase tracking-wider">
+              programmer — {heldCount} held
+            </span>
+            <button
+              onClick={() => releaseAllHeld().catch((e) => toast.error(`Release failed: ${e}`))}
+              className="text-stagespace-warning hover:text-white text-[10px] px-1.5 py-0.5 rounded border border-stagespace-warning/60 hover:bg-stagespace-warning/20 transition-colors"
+              title="Release everything — console Clear: nothing is destroyed, the partition takes over at the next recall"
+            >
+              release all
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {zones.filter((z) => z.held).map((z) => (
+              <button
+                key={z.id}
+                onClick={() => releaseZone(z.id).catch((e) => toast.error(`Release failed: ${e}`))}
+                className="text-[10px] px-1.5 py-0.5 rounded bg-stagespace-warning/15 text-stagespace-warning border border-stagespace-warning/40 hover:bg-stagespace-warning/30 transition-colors"
+                title={`Release zone « ${z.name || z.id} »`}
+              >
+                {z.name || z.id} ×
+              </button>
+            ))}
+            {modulations.filter((m) => m.held).map((m) => (
+              <button
+                key={m.id}
+                onClick={() => releaseModulation(m.id).catch((e) => toast.error(`Release failed: ${e}`))}
+                className="text-[10px] px-1.5 py-0.5 rounded bg-stagespace-warning/15 text-stagespace-warning border border-stagespace-warning/40 hover:bg-stagespace-warning/30 transition-colors"
+                title={`Release modulation « ${m.name || m.id} »`}
+              >
+                {m.name || m.id} ×
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
@@ -286,6 +335,11 @@ export default function SpatialFxPanel() {
                       {zone.objects && ` · tracks=[${objIndicesLabel(zone.objects, manualOscIds)}]`}
                       {!zone.enabled && ' · disabled'}
                     </div>
+                    {zone.held && (
+                      <span className="inline-block mt-0.5 px-1 py-px rounded bg-stagespace-warning/15 text-stagespace-warning border border-stagespace-warning/40 text-[9px] font-medium">
+                        held
+                      </span>
+                    )}
                   </div>
                   <button onClick={(e) => { e.stopPropagation(); setConfirmRemove({ label: zone.name ? `zone « ${zone.name} »` : 'this zone', action: () => {
                     removeZone(zone.id).catch((err) => toast.error(`Spatial FX failed: ${err}`));
@@ -397,6 +451,11 @@ export default function SpatialFxPanel() {
                       {mod.min !== null && ` min=${mod.min}`}
                       {mod.max !== null && ` max=${mod.max}`}
                     </div>
+                    {mod.held && (
+                      <span className="inline-block mt-0.5 px-1 py-px rounded bg-stagespace-warning/15 text-stagespace-warning border border-stagespace-warning/40 text-[9px] font-medium">
+                        held
+                      </span>
+                    )}
                   </div>
                   <button onClick={() => setConfirmRemove({ label: mod.name ? `modulation « ${mod.name} »` : 'this modulation', action: () => removeModulation(mod.id).catch((e) => toast.error(`Spatial FX failed: ${e}`)) })} className={removeBtnCls} aria-label="Remove modulation"><X size={11} /></button>
                 </div>

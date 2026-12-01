@@ -43,6 +43,9 @@ export const VIZ = {
   /// distinction de provenance = une fonction).
   zoneGraph: '#8b5cf6',
   zoneManual: UI_HEX.osc,
+  /// Zone *tenue* (programmer console) — orange warning, le « rouge manuel »
+  /// des consoles adapté à la palette : on voit toujours ce qu'on tient.
+  zoneHeld: UI_HEX.warning,
   /// Fantômes au repos — inerte, non-position-live : dim translucide.
   restGhost: UI_HEX.dim,
   /// Labels discrets lisibles sur fond sombre (radar, hol markers).

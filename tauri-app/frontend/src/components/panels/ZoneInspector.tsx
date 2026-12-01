@@ -2,7 +2,6 @@ import React from 'react';
 import { X } from 'lucide-react';
 import { useGraphStore } from '../../store/useGraphStore';
 import { toast } from '../../utils/toast-helpers';
-import { safeInvoke } from '../../utils/tauri';
 import { Section } from '../ui/Section';
 import { TrackGrid } from '../TrackGrid';
 import Slider from '../ui/Slider';
@@ -168,6 +167,7 @@ export default function ZoneInspector({ zoneId }: { zoneId: string }) {
   const updateZone = useGraphStore((s) => s.updateZone);
   const patchZoneLocal = useGraphStore((s) => s.patchZoneLocal);
   const setEditingZoneId = useGraphStore((s) => s.setEditingZoneId);
+  const releaseZone = useGraphStore((s) => s.releaseZone);
 
   // Zone supprimée par ailleurs (clear all, autre client) → sortir du mode
   // inspection plutôt qu'éditer un fantôme.
@@ -433,7 +433,7 @@ export default function ZoneInspector({ zoneId }: { zoneId: string }) {
               <button
                 className="px-1.5 py-0.5 rounded bg-gray-700 hover:bg-gray-600 text-gray-300"
                 title="Release — the partition takes over at the next recall (console Clear)"
-                onClick={() => safeInvoke('release_zone', { id: zone.id }).catch((e) => toast.error(`Release failed: ${e}`))}
+                onClick={() => releaseZone(zone.id).catch((e) => toast.error(`Release failed: ${e}`))}
               >
                 release
               </button>

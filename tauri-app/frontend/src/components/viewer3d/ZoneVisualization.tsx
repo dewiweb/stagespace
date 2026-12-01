@@ -7,6 +7,7 @@ import { VIZ } from '../../utils/uiColors';
 
 
 const MANUAL_COLOR = VIZ.zoneManual;
+const HELD_COLOR = VIZ.zoneHeld;
 
 interface ZoneVisualizationProps {
   sceneRef: React.RefObject<THREE.Scene | null>;
@@ -122,7 +123,9 @@ export const ZoneVisualization: React.FC<ZoneVisualizationProps> = ({ sceneRef }
     // éditables ici (leur source de vérité est le graphe, pas le slice FX).
     //
     zones.forEach((z) =>
-      buildZoneMeshes(z, MANUAL_COLOR).forEach((m) => {
+      // Tenue = teinte programmer — l'état tenu est visible dans la scène
+      // (WYSIWYG console : on sait toujours ce qu'on tient).
+      buildZoneMeshes(z, z.held ? HELD_COLOR : MANUAL_COLOR).forEach((m) => {
         m.userData.isZone = true;
         m.userData.zoneId = z.id;
         // Opacité de base taguée — le boost hover/selection repart d'elle
