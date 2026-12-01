@@ -3,7 +3,6 @@ import { X, Copy, ChevronDown, ChevronRight } from 'lucide-react';
 import ContextMenu from '../ui/ContextMenu';
 import { useCuelistStore, type CueData } from '../../store/useCuelistStore';
 import { useGraphStore } from '../../store/useGraphStore';
-import { CueAuditionRadar, computeCueGhosts } from '../cues/CueAuditionRadar';
 import { CueContents } from '../cues/CueContents';
 import { doCuePrev, doCueNext, doCueRecallById } from '../../utils/liveActions';
 import { useGlobalGraphStore } from '../../store/useGlobalGraphStore';
@@ -22,7 +21,6 @@ export const CuelistPanel: React.FC<{ readonly?: boolean; canStore?: boolean }> 
   const pending = useCuelistStore((s) => s.pending);
   const deleteCue = useCuelistStore((s) => s.deleteCue);
   const duplicateCue = useCuelistStore((s) => s.duplicateCue);
-  const updateCue = useCuelistStore((s) => s.updateCue);
   const moveCue = useCuelistStore((s) => s.moveCue);
   // Rappels/next/prev passent par liveActions (guard recallBusy unifié).
 
@@ -267,32 +265,12 @@ export const CuelistPanel: React.FC<{ readonly?: boolean; canStore?: boolean }> 
                 </span>
                 <div className="flex-1 min-w-0">
                   <div className="text-white text-xs font-medium truncate flex items-center gap-1">
-                    {cue.id === armedCueId && !readonly ? (
-                      <>
-                        <input
-                          defaultValue={cue.name}
-                          key={`${cue.id}-name-${cue.name}`}
-                          onClick={(e) => e.stopPropagation()}
-                          onDoubleClick={(e) => e.stopPropagation()}
-                          onBlur={(e) => e.target.value.trim() && updateCue({ ...cue, name: e.target.value.trim() })}
-                          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-                          className="w-24 px-1 py-0 bg-gray-900 border border-gray-700 rounded text-white text-xs focus:outline-none focus:border-stagespace-accent"
-                          title="Rename cue"
-                        />
-                        <input
-                          defaultValue={cue.cue_number ?? ''}
-                          key={`${cue.id}-num-${cue.cue_number}`}
-                          onClick={(e) => e.stopPropagation()}
-                          onDoubleClick={(e) => e.stopPropagation()}
-                          placeholder="n°"
-                          onBlur={(e) => updateCue({ ...cue, cue_number: e.target.value.trim() || null })}
-                          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-                          className="w-10 px-1 py-0 bg-gray-900 border border-gray-700 rounded text-stagespace-conduite text-right text-xs font-mono focus:outline-none"
-                          title="cue_number — le label que /stagespace/cue/recall matche"
-                        />
-                      </>
-                    ) : (
-                      cue.name
+                    {/* Nom + n° en readout — l'édition des paramètres
+                        vit dans l'inspector (doctrine examen/édition à
+                        droite) ; la row est navigation/exécution pure. */}
+                    {cue.name}
+                    {cue.cue_number && (
+                      <span className="text-stagespace-conduite text-[10px] font-mono">{cue.cue_number}</span>
                     )}
                     {cue.id === armedCueId && (() => {
                       // Même contrat que le backend : scope gate chaque
@@ -350,92 +328,8 @@ export const CuelistPanel: React.FC<{ readonly?: boolean; canStore?: boolean }> 
                     ) : (cue.active_move_ids?.length ?? 0) > 0 && (
                       <span>{cue.active_move_ids?.length} move(s)</span>
                     )}
-                    {!readonly && cue.id === armedCueId ? (
-                      <label
-                        className="flex items-center gap-1 text-stagespace-conduite"
-                        onClick={(e) => e.stopPropagation()}
-                        onDoubleClick={(e) => e.stopPropagation()}
-                      >
-                        fade
-                        <input
-                          type="number"
-                          min={0}
-                          step={0.1}
-                          defaultValue={cue.fade_duration}
-                          key={`${cue.id}-${cue.fade_duration}`}
-                          onChange={(e) => {
-                            const v = Math.max(0, Number(e.target.value));
-                            if (!isNaN(v)) updateCue({ ...cue, fade_duration: v });
-                          }}
-                          className="w-12 px-1 py-0 bg-gray-900 border border-stagespace-conduite/60 rounded text-stagespace-conduite text-right font-mono focus:outline-none"
-                        />
-                        s
-                      </label>
-                    ) : (
-                      <span>· {cue.fade_duration}s</span>
-                    )}
-                    {!readonly && cue.id === armedCueId && (
-                      <span
-                        className="flex items-center gap-1"
-                        onClick={(e) => e.stopPropagation()}
-                        onDoubleClick={(e) => e.stopPropagation()}
-                      >
-                        <select
-                          value={cue.mode ?? 'Full'}
-                          onChange={(e) =>
-                            updateCue({ ...cue, mode: e.target.value as 'Full' | 'Tracking' })
-                          }
-                          className="bg-gray-900 border border-gray-700 rounded text-gray-300 text-[10px] px-0.5"
-                        >
-                          <option value="Full">Full</option>
-                          <option value="Tracking">Tracking</option>
-                        </select>
-                        {cue.mode === 'Tracking' && (
-                          <ScopeEditor cue={cue} updateCue={updateCue} />
-                        )}
-                        <input
-                          type="number"
-                          min={0}
-                          step={0.1}
-                          title="pre-wait (s)"
-                          defaultValue={cue.pre_wait ?? 0}
-                          key={`${cue.id}-pw-${cue.pre_wait}`}
-                          onChange={(e) => {
-                            const v = Math.max(0, Number(e.target.value));
-                            if (!isNaN(v)) updateCue({ ...cue, pre_wait: v });
-                          }}
-                          className="w-10 px-1 py-0 bg-gray-900 border border-gray-700 rounded text-gray-300 text-right font-mono"
-                        />
-                        <input
-                          type="number"
-                          min={0}
-                          step={0.1}
-                          placeholder="follow"
-                          title="follow (s, vide = off)"
-                          defaultValue={cue.follow ?? ''}
-                          key={`${cue.id}-fw-${cue.follow}`}
-                          onChange={(e) => {
-                            const v = e.target.value === '' ? null : Math.max(0, Number(e.target.value));
-                            updateCue({ ...cue, follow: v });
-                          }}
-                          className="w-10 px-1 py-0 bg-gray-900 border border-gray-700 rounded text-gray-300 text-right font-mono"
-                        />
-                        <input
-                          type="number"
-                          min={0}
-                          step={0.04}
-                          placeholder="TC s"
-                          title="timecode (s, vide = off)"
-                          defaultValue={cue.timecode ?? ''}
-                          key={`${cue.id}-tc-${cue.timecode}`}
-                          onChange={(e) => {
-                            const v = e.target.value === '' ? null : Math.max(0, Number(e.target.value));
-                            updateCue({ ...cue, timecode: v });
-                          }}
-                          className="w-12 px-1 py-0 bg-gray-900 border border-gray-700 rounded text-gray-300 text-right font-mono"
-                        />
-                      </span>
-                    )}
+                    <span>· {cue.fade_duration}s</span>
+
                   </div>
                 </div>
                 {!readonly && (
@@ -463,21 +357,6 @@ export const CuelistPanel: React.FC<{ readonly?: boolean; canStore?: boolean }> 
                   </button>
                 )}
               </div>
-              {/* Audition — où la cue pose les objets, SANS émettre :
-                  fantômes cue (manual_positions + move origins) vs
-                  positions actuellement émises. */}
-              {cue.id === armedCueId && (() => {
-                const ghosts = computeCueGhosts(cue);
-                if (ghosts.length === 0) return null;
-                return (
-                  <div className="mx-3 mb-1">
-                    <CueAuditionRadar
-                      ghosts={ghosts}
-                      emitted={Object.values(useGraphStore.getState().emittedPositions)}
-                    />
-                  </div>
-                );
-              })()}
               {/* Inspection CO1 — le contenu enregistré, structuré par
                   catégorie. Surface de lecture pure : extraction (CO2) et
                   recall partiel (CO3) y trouveront leurs contrôles. */}
@@ -602,24 +481,3 @@ function TcStatus() {
 }
 
 /// Checkboxes de scope pour une cue Tracking.
-function ScopeEditor({ cue, updateCue }: { cue: CueData; updateCue: (c: CueData) => void }) {
-  const SCOPE_KEYS = ['moves','channels','positions','zones','global_graph','signal_graph','macros','osc_mappings'] as const;
-  const scope = cue.scope ?? Object.fromEntries(SCOPE_KEYS.map((k) => [k, true]));
-  return (
-    <span className="flex items-center gap-0.5">
-      {SCOPE_KEYS.map((k) => (
-        <label key={k} className="text-[10px] text-gray-400 flex items-center" title={k}>
-          <input
-            type="checkbox"
-            checked={(scope as Record<string, boolean>)[k] ?? true}
-            onChange={(e) =>
-              updateCue({ ...cue, scope: { ...scope, [k]: e.target.checked } })
-            }
-            className="w-2.5 h-2.5"
-          />
-          {k.slice(0, 3)}
-        </label>
-      ))}
-    </span>
-  );
-}

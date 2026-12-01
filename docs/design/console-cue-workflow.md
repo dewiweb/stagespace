@@ -381,3 +381,39 @@ update-in-place, dominance, positions filtrées, no-op vide), 713/713
 frontend (+3 tests mode sélection + 5 CO1 existants), tsc/fmt verts.
 Validation live dev-bridge : sélection → recall → seules les entités
 choisies appliquées, le reste intact, teintes correctes.
+
+### Migration des contrôles et du radar + champs Blender *(1er déc.)* — la doctrine appliquée partout, un design-system naissant
+
+Suite à deux remarques owner successives : les contrôles d'édition des
+paramètres de la cue ET le mini radar d'audition vivaient dans les rows
+de la cuelist — la même divergence que CO1 avait corrigée pour l'examen,
+appliquée aux *paramètres* et à *l'audition visuelle*. Puis : le layout
+dispersait label et input plusieurs par ligne, et les inputs HTML natifs
+étaient en-deçà du niveau professionnel visé — direction arrêtée :
+**le design des champs de Blender, partout** (décision owner explicite :
+« à implémenter partout où on a des sliders et des inputs »).
+
+**La migration.** L'inspector est la surface d'examen ET d'édition de
+la cue armée — radar d'audition en tête, puis les propriétés. La row
+redevient navigation/exécution pure — les paramètres y restent en
+readouts compacts : on lit dans la liste, on édite dans l'inspector.
+Aucune perte en conduite (radar propre U3). Réactivité corrigée :
+le radar de row lisait les positions émises non-réactivement.
+
+**Le design-system Blender — `ui/NumField`, `ui/TextField`, `ui/SelectField`.**
+Le geste fondamental : le champ EST le contrôle, unifié — drag
+horizontal = scrub (1px = 1 step ; Shift = ×0.1 fin ; Ctrl = snapping
+10×step) avec pointer capture ; clic sans drag (< 3px) = édition ;
+◂ ▸ au survol ; fill proportionnel pour les bornés ; flèches clavier
+au focus. Nullable : « — », scrub part de 0, saisie vide = null.
+Commit au blur/Enter — jamais de re-render par frappe en live.
+
+**Layout : une ligne par contrôle** — label à gauche, champ pleine
+largeur, empilement vertical : l'inspecteur se lit comme un panneau de
+propriétés Blender.
+
+**Rollout app-wide** (la section qui suivra documentera la migration) :
+le `Slider` partagé est réimplémenté EN NumField par l'intérieur —
+son API survit (label/layout/tone/unit), toutes ses surfaces héritent
+du design sans migration individuelle ; les `type="range"` locaux et
+inputs numériques nus migrent ensuite surface par surface.

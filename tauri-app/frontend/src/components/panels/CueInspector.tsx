@@ -3,7 +3,12 @@ import { X } from 'lucide-react';
 import { useCuelistStore } from '../../store/useCuelistStore';
 import { useGraphStore } from '../../store/useGraphStore';
 import { CueContents, type CueSelection } from '../cues/CueContents';
+import { CueAuditionRadar, computeCueGhosts } from '../cues/CueAuditionRadar';
 import type { PartialRecallSelection } from '../../store/useCuelistStore';
+import type { CueScope } from '../../types/generated/CueScope';
+import { NumField } from '../ui/NumField';
+import { TextField } from '../ui/TextField';
+import { SelectField } from '../ui/SelectField';
 
 /// Inspector de cue — la surface d'examen principale (chantier CONSOLE
 /// CO1), pendant du ZoneInspector : keyed sur la cue ARMÉE. Armer est le
@@ -22,7 +27,9 @@ export default function CueInspector({ cueId }: { cueId: string }) {
   const armCue = useCuelistStore((s) => s.armCue);
   const manualOscIds = useGraphStore((s) => s.manualOscIds);
   const recallCuePartial = useCuelistStore((s) => s.recallCuePartial);
+  const updateCue = useCuelistStore((s) => s.updateCue);
   const isRecalling = useCuelistStore((s) => s.isRecalling);
+  const emittedPositions = useGraphStore((s) => s.emittedPositions);
 
   // Sélection des composants (CO3) — état d'examen transitoire, local à
   // la workbench : armer une autre cue la réinitialise, désarmer la jette.
@@ -117,6 +124,162 @@ export default function CueInspector({ cueId }: { cueId: string }) {
           mais ici avec l'espace pour respirer : c'est la workbench où
           CO2 (extraction) et CO3 (recall partiel) monteront leurs
           contrôles par composant. */}
+      {/* Radar d'audition — où la cue pose les objets SANS émettre.
+          Migré depuis la row de la cuelist (même migration doctrine que
+          les paramètres) : l'examen visuel habite avec l'examen
+          structurel. La conduite conserve son propre radar (U3) —
+          aucune perte sur la surface sans inspector. Souscription
+          réactive aux positions émises — le radar bouge en live. */}
+      {(() => {
+        const ghosts = computeCueGhosts(cue);
+        if (ghosts.length === 0) return null;
+        return (
+          <div className="px-3 pt-2 flex-shrink-0">
+            <CueAuditionRadar
+              ghosts={ghosts}
+              emitted={Object.values(emittedPositions)}
+            />
+          </div>
+        );
+      })()}
+
+      {/* Propriétés de la cue — l'édition vit ICI, pas dans la liste :
+          la doctrine « examen et édition dans l'inspector » étendue aux
+          paramètres. La row de la cuelist redevient navigation/exécution
+          pure (armer, recall, réordonner) — ses badges sont des readouts
+          compacts de ce qui s'édite ici.
+
+          Layout : UNE LIGNE PAR CONTRÔLE (décision owner) — label à
+          gauche, champ pleine largeur, calqué sur les panneaux de
+          propriétés de Blender. Les champs sont les primitives
+          design-system ui/NumField / TextField / SelectField : scrub
+          horizontal, édition au clic, ◂▸ au survol, fill proportionnel
+          pour les bornés. Commit au blur/Enter — pas de re-render par
+          frappe en live. */}
+      <div className="px-3 py-2 border-b border-gray-700/50 flex-shrink-0 space-y-1">
+        {([
+          ['name', 'name'],
+          ['number', 'n°'],
+          ['fade', 'fade'],
+          ['mode', 'mode'],
+          ['wait', 'wait'],
+          ['follow', 'follow'],
+          ['tc', 'tc'],
+        ] as const).map(([key, lab]) => (
+          <div key={key} className="flex items-center gap-2">
+            <span className="text-gray-500 text-[9px] uppercase tracking-wider w-11 flex-shrink-0">{lab}</span>
+            <div className="flex-1 min-w-0">
+              {key === 'name' && (
+                <TextField
+                  value={cue.name}
+                  onCommit={(v) => v && updateCue({ ...cue, name: v })}
+                  aria-label="Cue name"
+                />
+              )}
+              {key === 'number' && (
+                <TextField
+                  value={cue.cue_number ?? null}
+                  onCommit={(v) => updateCue({ ...cue, cue_number: v })}
+                  placeholder="—"
+                  nullable
+                  mono
+                  align="center"
+                  aria-label="cue_number — le label que /stagespace/cue/recall matche"
+                />
+              )}
+              {key === 'fade' && (
+                <NumField
+                  value={cue.fade_duration}
+                  onChange={(v) => v !== null && updateCue({ ...cue, fade_duration: v })}
+                  min={0}
+                  max={30}
+                  step={0.1}
+                  unit="s"
+                  tone="conduite"
+                  aria-label="Crossfade duration on recall (s)"
+                />
+              )}
+              {key === 'mode' && (
+                <SelectField
+                  value={cue.mode ?? 'Full'}
+                  options={[
+                    { value: 'Full' as const, label: 'Full' },
+                    { value: 'Tracking' as const, label: 'Tracking' },
+                  ]}
+                  onChange={(v) => updateCue({ ...cue, mode: v })}
+                  aria-label="Cue mode"
+                />
+              )}
+              {key === 'wait' && (
+                <NumField
+                  value={cue.pre_wait ?? 0}
+                  onChange={(v) => v !== null && updateCue({ ...cue, pre_wait: v })}
+                  min={0}
+                  max={60}
+                  step={0.1}
+                  unit="s"
+                  aria-label="pre-wait (s) — délai avant exécution"
+                />
+              )}
+              {key === 'follow' && (
+                <NumField
+                  value={cue.follow ?? null}
+                  onChange={(v) => updateCue({ ...cue, follow: v })}
+                  min={0}
+                  max={60}
+                  step={0.1}
+                  unit="s"
+                  nullable
+                  aria-label="follow (s) — auto-GO de la cue suivante, vide = off"
+                />
+              )}
+              {key === 'tc' && (
+                <NumField
+                  value={cue.timecode ?? null}
+                  onChange={(v) => updateCue({ ...cue, timecode: v })}
+                  min={0}
+                  step={1}
+                  unit="s"
+                  nullable
+                  aria-label="timecode (s) — la cue tire quand le TC entrant la franchit, vide = off"
+                />
+              )}
+            </div>
+          </div>
+        ))}
+        {cue.mode === 'Tracking' && (
+          <div className="flex items-start gap-2">
+            <span className="text-gray-500 text-[9px] uppercase tracking-wider w-11 flex-shrink-0 pt-0.5" title="Tracking scope — catégories que le recall applique">scope</span>
+            <div className="flex-1 flex flex-wrap gap-x-2 gap-y-0.5">
+              {(['moves','channels','positions','zones','global_graph','signal_graph','macros','osc_mappings'] as const).map((k) => {
+                // CueScope généré = les 8 clés obligatoires — les cues
+                // plus anciennes peuvent n'en porter aucune, le défaut
+                // est true partout (le recall touche tout en Tracking).
+                const scope = {
+                  moves: true, channels: true, positions: true, zones: true,
+                  global_graph: true, signal_graph: true, macros: true, osc_mappings: true,
+                  // Cast Partial — le type généré prétend les 8 clés
+                  // obligatoires, mais une cue persistée d'avant le scope
+                  // peut violer le contrat en runtime (localStorage).
+                  ...((cue.scope as Partial<CueScope> | undefined) ?? {}),
+                };
+                return (
+                  <label key={k} className="text-[10px] text-gray-400 flex items-center gap-0.5" title={k}>
+                    <input
+                      type="checkbox"
+                      checked={scope[k]}
+                      onChange={(e) => updateCue({ ...cue, scope: { ...scope, [k]: e.target.checked } })}
+                      className="w-2.5 h-2.5 accent-stagespace-conduite"
+                    />
+                    {k.replace('global_graph', 'glob').replace('signal_graph', 'sig').replace('osc_mappings', 'osc')}
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
       <div className="flex-1 overflow-y-auto px-3 py-2">
         <CueContents cue={cue} manualOscIds={manualOscIds} selection={selection} />
       </div>
