@@ -1,7 +1,7 @@
 # PLUGINS_WASM.md — WASM plugin system for custom nodes
 
 > ℹ️ **Les items forward de ce document sont désormais suivis dans
-> [`ROADMAP.md`](ROADMAP.md)** (fusion des roadmaps, 1er déc. 2026).
+> [`ROADMAP.md`](../ROADMAP.md)** (fusion des roadmaps, 1er déc. 2026).
 > Ce fichier reste la référence de design de sa feature.
 Status: **shipped (v0.5.2) — phases 1+2+3+4+5 delivered + ABI v2, phase 6
 mostly delivered** — functional host runtime + Tauri integration (registry

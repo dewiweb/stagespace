@@ -4,7 +4,7 @@
 > show programming — a timeline where the show IS the structure, above
 > the discrete cue machine of Conduite.
 > Implementation status & phased plan live in
-> [score-sequencer-plan.md](score-sequencer-plan.md).
+> [score-sequencer-plan.md](../archive/score-sequencer-plan.md).
 
 ## Why
 

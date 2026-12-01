@@ -1,7 +1,7 @@
 # Roadmap post-0.7.0
 
 > ⚠️ **ARCHIVÉ le 1er déc. 2026** — les roadmaps ont été fusionnées dans
-> [`ROADMAP.md`](../ROADMAP.md), seul document vivant. Ce fichier est conservé
+> [`ROADMAP.md`](../../ROADMAP.md), seul document vivant. Ce fichier est conservé
 > comme archive de design / historique — **ne plus mettre à jour**.
 Élaborée à partir de `owner-audit.md` (réflexions owner,
 numérotées A1–A6 ci-dessous), du backlog technique reporté de 0.7.0 et

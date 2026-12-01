@@ -1,10 +1,10 @@
 # Score sequencer — implementation plan & progress tracker
 
 > ⚠️ **ARCHIVÉ le 1er déc. 2026** — les roadmaps ont été fusionnées dans
-> [`ROADMAP.md`](ROADMAP.md), seul document vivant. Ce fichier est conservé
+> [`ROADMAP.md`](../ROADMAP.md), seul document vivant. Ce fichier est conservé
 > comme archive de design / historique — **ne plus mettre à jour**.
 > Living document on branch `feat/score-sequencer`.
-> Design rationale: [score-sequencer.md](score-sequencer.md).
+> Design rationale: [score-sequencer.md](../design/score-sequencer.md).
 > **Update this file whenever a phase lands or its scope changes** —
 > it is the single source of truth for "where is the sequencer".
 

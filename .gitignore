@@ -37,3 +37,7 @@ plugin-examples/**/*.ssx
 # Scratch local (audits Puppeteer, essais) — jamais versionné
 .scratch/
 
+
+# mdBook build output (build locally with scripts/build-docs.sh)
+docs/book/book/
+.docs-build/

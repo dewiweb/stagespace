@@ -1,55 +1,78 @@
 # Documentation index
 
-Entry point for all project documentation. Each doc carries a status
-banner; the table below summarizes it.
+Entry point for all project documentation.
+
+## Layout
+
+```
+docs/
+├── ROADMAP.md      — the single living roadmap (canonical)
+├── dev-bridge.md   — remote UI / headless bridge how-to
+├── README.md       — this index
+├── book/           — user documentation (mdBook → GitHub Pages)
+├── design/         — design references of living features
+├── research/       — positioning studies (the "why" documents)
+└── archive/        — audits, snapshots, closed/superseded plans
+```
+
+Rule of thumb: **a document lives at root only while it is alive**.
+When a feature ships, its design doc stays in `design/` as the reference;
+when a plan closes or an audit is acted upon, it moves to `archive/`.
+
+## Living documents
+
+| Doc | Contents | Status |
+|---|---|---|
+| `ROADMAP.md` | **The single living roadmap** — merged 1er déc. 2026 from the historical roadmaps; every closed chantier updates it in the same commit | **Current — canonical** |
+| `dev-bridge.md` | Remote UI / headless bridge — backend over HTTP+SSE, LAN/SSH tunnel setup | Current |
+| `../AGENTS.md` | Repo layout, build/test commands, conventions, OSC show control, live-safety | Current — the canonical dev reference |
+| `../MANUAL_TESTING.md` | Manual QA checklist (visual, audio, OSC, stability) | Current |
 
 ## For users
 
 | Doc | Contents | Status |
 |---|---|---|
-| `book/` | **The user documentation** — mdBook published to GitHub Pages ([dewiweb.github.io/stagespace](https://dewiweb.github.io/stagespace/)) on every push. All sources are canonical in `book/src/`: `manual/` (§1–13 split per chapter), `appendices/` (A–I), `use-cases.md`, `console-integration.md`, `osc-api.md`, `screenshots/`. Build locally with `../scripts/build-docs.sh` (requires mdBook 0.5.4) | Current — restructured 0.9.0 |
-| `book/src/screenshots/` | Real app captures referenced by the manual — regenerate with `node ../scripts/capture-screenshots.mjs` from the repo root while the dev bridge runs (`cargo test --test dev_bridge -- --ignored` in `tauri-app/src-tauri`); pass a regex such as `23-modulation` to refresh one capture | Current |
+| `book/` | **The user documentation** — mdBook published to GitHub Pages ([dewiweb.github.io/stagespace](https://dewiweb.github.io/stagespace/)) on every push. All sources are canonical in `book/src/`: `manual/` (§1–13), `appendices/` (A–I), `use-cases.md`, `console-integration.md`, `osc-api.md`, `screenshots/`. Build locally with `../scripts/build-docs.sh` (requires mdBook 0.5.4) | Current — restructured 0.9.0 |
+| `book/src/screenshots/` | Real app captures — regenerate with `node ../scripts/capture-screenshots.mjs` from the repo root while the dev bridge runs; pass a regex such as `23-modulation` to refresh one capture | Current |
 
-## For developers
-
-| Doc | Contents | Status |
-|---|---|---|
-| `../AGENTS.md` | Repo layout, build/test commands, conventions, OSC show control, live-safety | Current — the canonical dev reference |
-| `ROADMAP.md` | **The single living roadmap** — merged 1er déc. 2026 from the historical roadmaps; every closed chantier updates it in the same commit | **Current — canonical** |
-| `PLUGINS_WASM.md` | WASM plugin host spec: `.ssx` format, ABI v1/v2, security limits | Shipped (v0.5.2) — current spec |
-| `gui-refonte-v2.md` | GUI direction: PERFORM/Edit surfaces, Simple/Expert vocabulary | Active direction — supersedes `gui-refactor-plan.md` |
-| `dev-plan-spatial.md` | Object-mixing plan around operator phases (boxing/conduite/live) | **Archived** — vision doc; forward items in `ROADMAP.md` |
-| `../MANUAL_TESTING.md` | Manual QA checklist (visual, audio, OSC, stability) | Current — graph-editor gestures in `book/src/manual/graph-editor.md` |
-
-## Architecture & research
+## `design/` — living feature references
 
 | Doc | Contents | Status |
 |---|---|---|
-| `ARCHITECTURE_FUTURE.md` | Hybrid global-graph design (workers + merge + post-process) | **Implemented** — kept as design rationale |
-| `ROADMAP_GRAPH_GLOBAL.md` | Phased plan P1–P5 (done) → P6+ (open) | Mostly implemented — design reference; remaining items in `ROADMAP.md` |
-| `score-sequencer.md` | Multitrack automation sequencer — the score as ultimate programming level (design, S1–S4) | Design note — supersedes today's rehearsal tape |
-| `score-sequencer-plan.md` | Sequencer implementation plan & progress tracker | **Archived** — design reference; real state in `ROADMAP.md` (the doc was partially stale) |
-| `RESEARCH_STATE_OF_ART.md` | Software landscape, psychoacoustics, HCI, positioning | Research reference |
-| `spatial-object-mixing-study.md` | Positioning study for object-oriented mixing | Reference — rationale for `dev-plan-spatial.md` |
+| `design/PLUGINS_WASM.md` | WASM plugin host spec: `.ssx` format, ABI v1/v2, security limits | Shipped (v0.5.2) — current spec; forward items in `ROADMAP.md` |
+| `design/gui-refonte-v2.md` | GUI direction: PERFORM/Edit surfaces, Simple/Expert vocabulary | Active direction |
+| `design/score-sequencer.md` | Multitrack automation sequencer — the score as ultimate programming level (design, S1–S4) | Design note — real implementation state in `ROADMAP.md` |
+| `design/position-presets-design.md` | Poses (position presets) — capture/snap/goto design | Shipped — design reference |
+| `design/ROADMAP_GRAPH_GLOBAL.md` | Hybrid global-graph phased plan P1–P5 | Implemented — design reference; remaining items in `ROADMAP.md` |
+| `design/ARCHITECTURE_FUTURE.md` | Hybrid global-graph design (workers + merge + post-process) | **Implemented** — kept as design rationale |
 
-## Audits (snapshots — fixed items aren't re-marked)
+## `research/` — positioning studies
 
-| Doc | Contents | Status |
-|---|---|---|
-| `AUDITS_1.0.md` | Pre-1.0 backend/architecture/UX audits + plan T1–T7 | Snapshot |
-| `audit-fresh-eyes-2026-11.md` | Independent 6-reviewer audit, file:line evidence | Snapshot (2026-11-01) |
-| `gui-audit.md` + `gui-audit/lot-*.md` | GUI audit, findings F1–F16 / S1–S14 | Snapshot — traceability for `gui-refonte-v2.md` |
-| `sanitation-plan.md` | Modularization plan (phases 0–5 + >1200 catch-up) | Largely implemented |
-| `gui-refactor-plan.md` | First GUI fix plan | Superseded by `gui-refonte-v2.md` |
+| Doc | Contents |
+|---|---|
+| `research/RESEARCH_STATE_OF_ART.md` | Software landscape, psychoacoustics, HCI, positioning |
+| `research/spatial-object-mixing-study.md` | Positioning study for object-oriented mixing — rationale of the spatial vision |
 
-## Documentation roadmap
+## `archive/` — audits, snapshots, closed plans
 
-- ~~Post-0.7.0 working documents~~ — **fusionnés dans `ROADMAP.md`**
-  (1er déc. 2026) : `post-0.7.0/` reste l'archive du cycle 0.7.x→0.9.x
-  (owner audit, roadmap exécutée en 9 lots, backlog e2e).
-- ~~Manual / wiki refresh with up-to-date screenshots~~ — **done in
-  0.7.0** (captures régénérées, `scripts/capture-screenshots.mjs`
-  commité, wiki synchronisé).
+Fixed items in snapshots aren't re-marked — these documents are frozen
+at their date. Forward-looking items all live in `ROADMAP.md`.
+
+| Doc | Contents |
+|---|---|
+| `archive/post-0.7.0/` | The 0.7.x→0.9.x cycle — owner audit, roadmap executed in 9 lots (the execution model that proved itself), e2e validations, design notes champs de force / zones first-class |
+| `archive/dev-plan-spatial.md` | Object-mixing vision plan (boxing/conduite/live axes) — archived at the roadmap merge |
+| `archive/score-sequencer-plan.md` | Sequencer implementation tracker — archived (partially stale); real state in `ROADMAP.md` |
+| `archive/AUDITS_1.0.md` | Pre-1.0 backend/architecture/UX audits + plan T1–T7 |
+| `archive/audit-fresh-eyes-2026-11.md` | Independent 6-reviewer audit, file:line evidence |
+| `archive/gui-audit.md` + `archive/gui-audit/lot-*.md` | GUI audit, findings F1–F16 / S1–S14 — traceability for `design/gui-refonte-v2.md` |
+| `archive/gui-ergonomics-audit.md` | Ergonomics-focused audit |
+| `archive/ux-audit.md`, `archive/ux-audit-2026-11.md` | UX audits |
+| `archive/book-audit-veracity.md` | Documentation veracity audit (0.9.0 cycle) |
+| `archive/color-harmonization.md` | Viewer color harmonization design+audit |
+| `archive/e2e-findings.md` | E2E findings log |
+| `archive/sanitation-plan.md` | Modularization plan (phases 0–5) — largely implemented |
+| `archive/gui-refactor-plan.md` | First GUI fix plan — superseded by `design/gui-refonte-v2.md` |
 
 ## Elsewhere in the repo
 

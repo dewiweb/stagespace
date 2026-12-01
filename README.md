@@ -271,11 +271,12 @@ sent as separate messages per the profile's capability matrix
 ## Documentation
 
 - **[docs/README.md](docs/README.md) — full documentation index by profile, with per-doc status**
+- **[docs/ROADMAP.md](docs/ROADMAP.md) — the single living roadmap** (what is being built, in what order)
 - [AGENTS.md](AGENTS.md) — conventions, build commands, CI
 - [User manual — online book](https://dewiweb.github.io/stagespace/) — operator manual, sources in [docs/book/src/](docs/book/src/) (split per chapter: `manual/`, `appendices/`)
 - [docs/book/src/console-integration.md](docs/book/src/console-integration.md) — driving STAGESPACE from a console/QLab/Companion
 - [docs/book/src/use-cases.md](docs/book/src/use-cases.md) — field use cases and open limits
-- [docs/PLUGINS_WASM.md](docs/PLUGINS_WASM.md) — WASM plugin system (.ssx format, ABI, SDK)
+- [docs/design/PLUGINS_WASM.md](docs/design/PLUGINS_WASM.md) — WASM plugin system (.ssx format, ABI, SDK)
 - [docs/dev-bridge.md](docs/dev-bridge.md) — Remote UI / headless bridge (backend over HTTP+SSE)
 - [MANUAL_TESTING.md](MANUAL_TESTING.md) - Manual testing checklist
 - [LOGGING.md](rust-engines/LOGGING.md) - Logging system guide
@@ -284,8 +285,8 @@ sent as separate messages per the profile's capability matrix
 - [TESTING.md](rust-engines/TESTING.md) - Testing guide
 - [BENCHMARKS.md](rust-engines/BENCHMARKS.md) - Benchmarks guide
 - [CONTRIBUTING.md](CONTRIBUTING.md) - Contribution guide
-- [ROADMAP_GRAPH_GLOBAL.md](docs/ROADMAP_GRAPH_GLOBAL.md) - Global graph architecture roadmap
-- [ARCHITECTURE_FUTURE.md](docs/ARCHITECTURE_FUTURE.md) - Design document (implemented — kept as rationale)
+- [docs/design/ROADMAP_GRAPH_GLOBAL.md](docs/design/ROADMAP_GRAPH_GLOBAL.md) — hybrid global-graph architecture (implemented — design rationale)
+- [docs/design/ARCHITECTURE_FUTURE.md](docs/design/ARCHITECTURE_FUTURE.md) — global-graph design document (implemented — kept as rationale)
 
 ## Tests
 

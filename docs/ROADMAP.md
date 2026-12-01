@@ -155,8 +155,8 @@ preuve que la méthode « un chantier, une clôture » fonctionne.*
 
 | Document | Rôle désormais |
 |---|---|
-| `post-0.7.0/roadmap.md` | archive — le modèle d'exécution par lots |
-| `dev-plan-spatial.md` | archive — la vision qui a guidé les axes A/B/C |
-| `score-sequencer-plan.md` | référence de design du séquenceur (partiellement obsolète — l'état réel est ici) |
-| `ROADMAP_GRAPH_GLOBAL.md` | référence de design de l'architecture hybride |
-| `PLUGINS_WASM.md` | référence de design du système de plugins |
+| [`archive/post-0.7.0/roadmap.md`](archive/post-0.7.0/roadmap.md) | archive — le modèle d'exécution par lots |
+| [`archive/dev-plan-spatial.md`](archive/dev-plan-spatial.md) | archive — la vision qui a guidé les axes A/B/C |
+| [`archive/score-sequencer-plan.md`](archive/score-sequencer-plan.md) | référence de design du séquenceur (partiellement obsolète — l'état réel est ici) |
+| [`design/ROADMAP_GRAPH_GLOBAL.md`](design/ROADMAP_GRAPH_GLOBAL.md) | référence de design de l'architecture hybride |
+| [`design/PLUGINS_WASM.md`](design/PLUGINS_WASM.md) | référence de design du système de plugins |

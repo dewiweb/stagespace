@@ -114,7 +114,7 @@ npm run lint       # eslint
 Third-party developers can create WASM nodes packaged as a `.ssx` bundle
 (zip: `manifest.json` + `module.wasm`) — loaded at runtime, sandboxed
 (wasmtime fuel, traps → zero position, no host imports), without
-recompiling STAGESPACE. See `docs/PLUGINS_WASM.md` for the architecture
+recompiling STAGESPACE. See `docs/design/PLUGINS_WASM.md` for the architecture
 and `plugin-sdk/README.md` for the full author guide. In short:
 
 ```bash
