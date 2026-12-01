@@ -1,12 +1,16 @@
 import React from 'react';
+import { NumField } from './NumField';
 
-/// Slider partagé — remplace les ~6 implémentations locales
-/// (Inspector, macros, MovesTable, MacroControls, DrawToolbar).
+/// Slider partagé — réimplémenté sur NumField (design-system Blender) :
+/// le champ unifié scrubbable remplace le range HTML + boîte de valeur.
+/// L'API historique est préservée — toutes les surfaces consommatrices
+/// (Inspector, macros, MovesTable, MacroControls, DrawToolbar, zones,
+/// transforms) héritent du design Blender sans migration individuelle.
 ///
 /// layout:
-///  - 'row'    : label à gauche (w-16), range, valeur à droite — panels
-///  - 'stack'  : label+valeur sur une ligne, range dessous — MacroControls
-///  - 'bare'   : range seul — overlays compacts (draw Z, TrackGrid depth)
+///  - 'row'    : label à gauche (w-16), champ pleine largeur — panels
+///  - 'stack'  : label sur une ligne, champ dessous — MacroControls
+///  - 'bare'   : champ seul — overlays compacts (draw Z, TrackGrid depth)
 interface SliderProps {
   label?: string;
   value: number;
@@ -16,27 +20,20 @@ interface SliderProps {
   onChange: (v: number) => void;
   /// Suffixe affiché après la valeur ("°", "%", "s", "x")
   unit?: string;
-  /// Teinte fonctionnelle du range — accent chrome par défaut,
-  /// modulation pour les paramètres pilotés par un signal.
+  /// Teinte fonctionnelle — accent chrome par défaut, modulation pour
+  /// les paramètres pilotés par un signal.
   tone?: 'accent' | 'modulation';
   layout?: 'row' | 'stack' | 'bare';
   /// Affiche la valeur en vert quand le contrôle agit sur un move live
   live?: boolean;
-  /// Valeur cliquable → saisie libre (Enter/blur = commit, Esc = annule).
-  /// La valeur saisie n'est bornée que par `min` — pas par `max` (le range
-  /// sature) : sert pour les champs sans plafond réel (ex. duration, le
-  /// backend n'a pas de borne haute).
+  /// Déprécié — le champ est TOUJOURS éditable au clic (design Blender).
+  /// Conservé pour compatibilité d'API le temps de la migration.
   editable?: boolean;
   disabled?: boolean;
   /// Nombre de décimales forcé (sinon déduit du step)
   decimals?: number;
   className?: string;
 }
-
-const TONES: Record<NonNullable<SliderProps['tone']>, string> = {
-  accent: 'accent-stagespace-accent',
-  modulation: 'accent-stagespace-modulation',
-};
 
 export const Slider: React.FC<SliderProps> = ({
   label,
@@ -49,69 +46,38 @@ export const Slider: React.FC<SliderProps> = ({
   tone = 'accent',
   layout = 'row',
   live = false,
-  editable = false,
+  editable: _editable,
   disabled = false,
   decimals,
   className = '',
 }) => {
-  const dec = decimals ?? (step < 0.1 ? 2 : step < 1 ? 1 : 0);
-  const display = `${value.toFixed(dec)}${unit ?? ''}`;
-  const [draft, setDraft] = React.useState<string | null>(null);
-  const commit = () => {
-    const v = parseFloat(draft ?? '');
-    if (Number.isFinite(v)) onChange(Math.max(min, v));
-    setDraft(null);
-  };
-  const valueEl = (cls: string) =>
-    draft !== null ? (
-      <input
-        autoFocus
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') commit();
-          if (e.key === 'Escape') setDraft(null);
-        }}
-        className={`bg-gray-900 text-white rounded border border-stagespace-accent/60 px-0.5 ${cls}`}
-      />
-    ) : (
-      <span
-        onClick={editable && !disabled ? () => setDraft(value.toFixed(dec)) : undefined}
-        title={editable && !disabled ? 'Click to type a value' : undefined}
-        className={`text-xs font-mono ${live ? 'text-stagespace-live' : 'text-white'} ${
-          editable && !disabled ? 'cursor-text border-b border-dashed border-gray-600 hover:border-gray-400' : ''
-        } ${cls}`}
-      >
-        {display}
-      </span>
-    );
-  const input = (
-    <input
-      type="range"
-      aria-label={label ?? 'slider'}
+  // Mapping des teintes historiques vers les tons du champ — `live`
+  // prime sur la teinte fonctionnelle (contrôle agissant sur du live).
+  const fieldTone = live ? 'live' : tone === 'modulation' ? 'modulation' : 'default';
+  const field = (
+    <NumField
+      value={value}
+      onChange={(v) => v !== null && onChange(v)}
       min={min}
       max={max}
       step={step}
-      value={value}
+      unit={unit}
+      decimals={decimals}
       disabled={disabled}
-      onChange={(e) => onChange(parseFloat(e.target.value))}
-      className={`nodrag flex-1 min-w-0 h-1.5 ${TONES[tone]} disabled:opacity-30 ${
-        layout === 'bare' ? className : ''
-      }`}
+      tone={fieldTone}
+      aria-label={label ?? 'slider'}
     />
   );
 
-  if (layout === 'bare') return input;
+  if (layout === 'bare') return <div className={className}>{field}</div>;
 
   if (layout === 'stack') {
     return (
       <div className={`space-y-1 ${className}`}>
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-gray-400 text-xs truncate" title={label}>{label}</span>
-          {valueEl('')}
-        </div>
-        {input}
+        {label !== undefined && (
+          <span className="text-gray-400 text-xs truncate block" title={label}>{label}</span>
+        )}
+        {field}
       </div>
     );
   }
@@ -123,8 +89,7 @@ export const Slider: React.FC<SliderProps> = ({
           {label}
         </span>
       )}
-      {input}
-      {valueEl('w-12 text-right flex-shrink-0')}
+      <div className="flex-1 min-w-0">{field}</div>
     </div>
   );
 };

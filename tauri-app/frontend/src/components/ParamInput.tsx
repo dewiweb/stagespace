@@ -6,6 +6,7 @@
 /// NodeParamsPanel.NodeParamField (règle modularisation — triple duplication).
 import React from 'react';
 import { Slider } from './ui/Slider';
+import { NumField } from './ui/NumField';
 import type { ParamDef, NodeParamValue } from './nodeParamSchema';
 import { NODE_INPUT_CLS, NODE_INPUT_MONO_CLS } from './editor/LinkedTracksField';
 import { useGraphStore } from '../store/useGraphStore';
@@ -105,33 +106,22 @@ export const ParamInput: React.FC<{
           />
         );
       }
-      if (compact) {
-        return (
-          <input
-            type="number"
-            step={def.step ?? 0.1}
+      // Non borné — NumField scrubbable sans fill (pas de plage) :
+      // le drag reste utilisable, la saisie exacte au clic (A2.9).
+      return (() => {
+        const numField = (
+          <NumField
+            value={typeof value === 'number' ? value : 0}
             min={def.min}
             max={def.max}
-            value={typeof value === 'number' ? value : 0}
-            onChange={(e) => onChange(parseFloat(e.target.value) || 0)}
-            onKeyDown={blurOnEnter}
-            className={NODE_INPUT_CLS}
+            step={def.step ?? 0.1}
+            onChange={(v) => v !== null && onChange(v)}
+            tone={compact ? 'default' : live ? 'live' : 'default'}
+            aria-label={def.label}
           />
         );
-      }
-      return (
-        <FieldRow def={def}>
-          <input
-            type="number"
-            step={def.step ?? 0.1}
-            min={def.min}
-            max={def.max}
-            value={typeof value === 'number' ? value : 0}
-            onChange={(e) => onChange(parseFloat(e.target.value) || 0)}
-            className={FIELD_CLS}
-          />
-        </FieldRow>
-      );
+        return compact ? numField : <FieldRow def={def}>{numField}</FieldRow>;
+      })();
 
     case 'boolean':
       if (compact) {

@@ -27,14 +27,14 @@ interface NumFieldProps {
   nullable?: boolean;
   disabled?: boolean;
   /// Teinte de la valeur — hérite la sémantique live/conduite des surfaces.
-  tone?: 'default' | 'conduite';
+  tone?: 'default' | 'conduite' | 'live' | 'modulation';
   'aria-label'?: string;
 }
 
 export const NumField: React.FC<NumFieldProps> = ({
   value,
   onChange,
-  min = 0,
+  min,
   max,
   step = 0.1,
   unit,
@@ -52,15 +52,15 @@ export const NumField: React.FC<NumFieldProps> = ({
   const rootRef = React.useRef<HTMLDivElement>(null);
 
   const clamp = (v: number) => {
-    let r = Math.max(min, v);
+    let r = min !== undefined ? Math.max(min, v) : v;
     if (max !== undefined) r = Math.min(max, r);
     return r;
   };
   const snap = (v: number) => Math.round(v / step) * step;
 
-  const display = value === null ? '—' : `${value.toFixed(dec)}${unit ? ` ${unit}` : ''}`;
+  const display = value === null ? '—' : `${value.toFixed(dec)}${unit ?? ''}`;
   const fillPct =
-    value !== null && max !== undefined && max > min
+    value !== null && min !== undefined && max !== undefined && max > min
       ? Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100))
       : null;
 
@@ -70,7 +70,10 @@ export const NumField: React.FC<NumFieldProps> = ({
       onChange(null);
     } else {
       const v = parseFloat(t);
-      if (Number.isFinite(v)) onChange(clamp(v));
+      // Soft-bound Blender : la borne max contraint le SCRUB, pas la
+      // saisie — un plafond arbitraire ne doit pas interdire une valeur
+      // légitime tapée explicitement (ex. duration sans plafond réel).
+      if (Number.isFinite(v)) onChange(min !== undefined ? Math.max(min, v) : v);
     }
     setEditing(false);
   };
@@ -112,7 +115,11 @@ export const NumField: React.FC<NumFieldProps> = ({
     onChange(clamp(snap((value ?? 0) + dir * step)));
   };
 
-  const toneCls = tone === 'conduite' ? 'text-stagespace-conduite' : 'text-gray-100';
+  const toneCls =
+    tone === 'conduite' ? 'text-stagespace-conduite'
+    : tone === 'live' ? 'text-stagespace-live'
+    : tone === 'modulation' ? 'text-stagespace-modulation'
+    : 'text-gray-100';
 
   return (
     <div
@@ -135,7 +142,7 @@ export const NumField: React.FC<NumFieldProps> = ({
           setEditing(true);
         }
       }}
-      className={`relative flex items-center h-5 rounded select-none overflow-hidden
+      className={`nodrag relative flex items-center h-5 rounded select-none overflow-hidden
         bg-gray-800/80 border border-transparent
         ${disabled ? 'opacity-40' : 'cursor-ew-resize hover:bg-gray-700/80 hover:border-gray-600/60'}
         focus:outline-none focus:border-stagespace-accent/70

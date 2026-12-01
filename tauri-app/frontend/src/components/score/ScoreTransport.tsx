@@ -2,6 +2,8 @@
 /// durée, région de boucle (hard-wrap), zoom horizontal, hauteur
 /// des pistes. Transport = commandes IPC, jamais de lecture
 /// frontend (setTimeout) — l'horloge de vérité est le backend.
+import { Slider } from '../ui/Slider';
+import { NumField } from '../ui/NumField';
 import React from 'react';
 import { fmtMs, fmtTc } from './scoreUtils';
 
@@ -67,13 +69,14 @@ export const ScoreTransport: React.FC<{
     <span className="text-[10px] text-gray-500">/ {fmtMs(durationMs)}</span>
     <label className="text-[10px] text-gray-500 flex items-center gap-1">
       durée
-      <input
-        type="number" min={1} step={10} defaultValue={durationMs / 1000}
-        onBlur={(e) => onSetDurationMs(Number(e.target.value) * 1000)}
-        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-        className="w-14 bg-gray-800 border border-gray-700 rounded px-1 py-0.5 text-[10px]"
-      />
-      s
+      <div className="w-20">
+        <NumField
+          min={1} step={1} unit="s" decimals={0}
+          value={durationMs / 1000}
+          onChange={(v) => v !== null && onSetDurationMs(v * 1000)}
+          aria-label="durée"
+        />
+      </div>
     </label>
     {/* Loop region — rebouclage hard-wrap du transport [start, end) */}
     {(() => {
@@ -81,13 +84,14 @@ export const ScoreTransport: React.FC<{
       const boundIn = (label: string, val: number, onSet: (v: number) => void) => (
         <label className="text-[10px] text-gray-500 flex items-center gap-1">
           {label}
-          <input
-            key={val}
-            type="number" min={0} step={1} defaultValue={val / 1000}
-            onBlur={(e) => { const v = Number(e.target.value); if (v >= 0) onSet(v * 1000); }}
-            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-            className="w-12 bg-gray-800 border border-gray-700 rounded px-1 py-0.5 text-[10px]"
-          />
+          <div className="w-16">
+            <NumField
+              min={0} step={1} decimals={1} unit="s"
+              value={val / 1000}
+              onChange={(v) => v !== null && v >= 0 && onSet(v * 1000)}
+              aria-label={label}
+            />
+          </div>
         </label>
       );
       return (
@@ -152,11 +156,9 @@ export const ScoreTransport: React.FC<{
     <span className="text-[10px] text-gray-500 w-10 text-right">{pxPerSec.toFixed(0)}px/s</span>
     <label className="text-[10px] text-gray-500 flex items-center gap-1" title="Hauteur des pistes">
       <span className="text-[9px]">⇳</span>
-      <input
-        type="range" min={24} max={96} step={4} value={laneH}
-        onChange={(e) => onLaneH(Number(e.target.value))}
-        className="w-16 accent-stagespace-accent"
-      />
+      <div className="w-20">
+        <Slider layout="bare" min={24} max={96} step={4} value={laneH} onChange={onLaneH} decimals={0} unit="px" />
+      </div>
     </label>
   </div>
 );

@@ -1,4 +1,5 @@
 import React from 'react';
+import { Slider } from './ui/Slider';
 import { TrackAssignment, useMoveEditorStore } from '../store/useMoveEditorStore';
 import EmptyState from './ui/EmptyState';
 import ContextMenu from './ui/ContextMenu';
@@ -215,17 +216,16 @@ export const TrackGrid: React.FC<TrackGridProps> = ({
                     {Math.round(depth * 100)}
                   </span>
                 </div>
-                {/* Mini depth slider */}
+                {/* Mini depth — champ scrubbable Blender ; la valeur
+                    vit dans le champ, le readout % au-dessus reste la
+                    lecture rapide en contexte grille. */}
                 {isSelected && updateAssignment && (
-                  <input
-                    type="range" min={0} max={1} step={0.05} value={depth}
-                    onChange={(e) => {
-                      e.stopPropagation();
-                      updateAssignment(t.id, { depth: parseFloat(e.target.value) });
-                    }}
-                    onClick={(e) => e.stopPropagation()}
-                    className="w-full h-0.5 mt-0.5 accent-stagespace-accent"
-                  />
+                  <div onClick={(e) => e.stopPropagation()} className="mt-0.5">
+                    <Slider
+                      layout="bare" min={0} max={1} step={0.05} value={depth}
+                      onChange={(v) => updateAssignment(t.id, { depth: v })}
+                    />
+                  </div>
                 )}
               </div>
             );

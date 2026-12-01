@@ -1,13 +1,41 @@
 /// <reference types="vitest/globals" />
 /// ScorePoseEditor — l'édition numérique des poses : brouillon local,
 /// dirty tracking, add/remove tracks, save atomique via pose_save.
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, beforeAll, vi } from 'vitest';
 import { render, fireEvent, screen } from '@testing-library/react';
 import { ScorePoseEditor } from '../ScorePoseEditor';
 import { usePoseStore } from '../../../store/usePoseStore';
 import { useGraphStore } from '../../../store/useGraphStore';
 import { resetStore, clearInvokeCalls, getInvokeCalls, setInvokeResponse } from '../../../store/__tests__/testHelpers';
 import type { Pose } from '../../../types/generated/Pose';
+
+// jsdom n'a ni PointerEvent ni setPointerCapture — polyfills nécessaires
+// pour le geste clic→édition du NumField (même pattern que ui/NumField.test).
+beforeAll(() => {
+  Element.prototype.setPointerCapture = vi.fn() as never;
+  Element.prototype.releasePointerCapture = vi.fn() as never;
+  class PointerEventPolyfill extends MouseEvent {
+    pointerId: number;
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init);
+      this.pointerId = init.pointerId ?? 0;
+    }
+  }
+  (window as unknown as { PointerEvent: typeof MouseEvent }).PointerEvent =
+    PointerEventPolyfill as never;
+});
+
+/// Édition d'un NumField : clic sans drag = mode édition, saisie, Enter.
+/// Indexé dans l'ordre du DOM — row T1 axes xyz puis row T3.
+function editAxisField(index: number, text: string) {
+  const fields = screen.getAllByRole('spinbutton');
+  const el = fields[index];
+  fireEvent.pointerDown(el, { clientX: 100, pointerId: 1 });
+  fireEvent.pointerUp(el, { clientX: 100, pointerId: 1 });
+  const input = el.querySelector('input')!;
+  fireEvent.change(input, { target: { value: text } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+}
 
 const pose: Pose = {
   name: 'line-up',
@@ -38,17 +66,15 @@ describe('ScorePoseEditor', () => {
     render(<ScorePoseEditor pose={pose} onInsert={() => {}} />);
     const saveBtn = screen.getByText('✓ save') as HTMLButtonElement;
     expect(saveBtn.disabled).toBe(true);
-    // Edit d'un axe — premier input number de la première row (x de T1)
-    const inputs = document.querySelectorAll('input[type="number"]');
-    fireEvent.change(inputs[0], { target: { value: '5' } });
+    // Edit d'un axe — premier champ de la première row (x de T1)
+    editAxisField(0, '5');
     expect(saveBtn.disabled).toBe(false);
     expect(screen.getByText('modifié')).toBeTruthy();
   });
 
   it('save → pose_save avec le brouillon complet', async () => {
     render(<ScorePoseEditor pose={pose} onInsert={() => {}} />);
-    const inputs = document.querySelectorAll('input[type="number"]');
-    fireEvent.change(inputs[0], { target: { value: '5' } });
+    editAxisField(0, '5');
     fireEvent.click(screen.getByText('✓ save'));
     await new Promise((r) => setTimeout(r, 0));
     const calls = getInvokeCalls().filter((c) => c.cmd === 'pose_save');
@@ -82,10 +108,11 @@ describe('ScorePoseEditor', () => {
 
   it('revert — abandonne le brouillon', () => {
     render(<ScorePoseEditor pose={pose} onInsert={() => {}} />);
-    const inputs = document.querySelectorAll('input[type="number"]');
-    fireEvent.change(inputs[0], { target: { value: '9' } });
+    editAxisField(0, '9');
     fireEvent.click(screen.getByText('revert'));
-    expect((inputs[0] as HTMLInputElement).value).toBe('2');
+    // Le champ affiche à nouveau la valeur d'origine (2.0 — 1 décimale
+    // déduite du step 0.1), le brouillon est abandonné.
+    expect(screen.getAllByRole('spinbutton')[0].textContent).toBe('2.0');
     expect((screen.getByText('✓ save') as HTMLButtonElement).disabled).toBe(true);
   });
 });

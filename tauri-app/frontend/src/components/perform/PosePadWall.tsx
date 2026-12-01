@@ -3,6 +3,7 @@
 /// Auto-contenu (même pattern que PosesPanel) : lit usePoseStore, refresh
 /// au mount. Monté dans l'onglet POSES de la zone centrale du jeu.
 import React from 'react';
+import { NumField } from '../ui/NumField';
 import { usePoseStore } from '../../store/usePoseStore';
 import { useGraphStore } from '../../store/useGraphStore';
 import { doPoseSnap, doPoseGoto, doPoseCapture, POSE_EASINGS } from '../../utils/liveActions';
@@ -73,14 +74,16 @@ export const PosePadWall: React.FC = () => {
           title="Durée de la rampe goto (hold sur un pad)"
         >
           <span>hold goto</span>
-          <input
-            type="number"
-            min={0.2}
-            step={0.5}
-            value={gotoDuration}
-            onChange={(e) => setGotoDuration(Math.max(0.2, Number(e.target.value) || 2.0))}
-            className="w-12 bg-gray-900 border border-gray-700 rounded px-1 py-0.5 text-[10px] text-gray-300 focus:border-stagespace-accent focus:outline-none"
-          />
+          <div className="w-16">
+            <NumField
+              min={0.2}
+              step={0.5}
+              unit="s"
+              value={gotoDuration}
+              onChange={(v) => v !== null && setGotoDuration(Math.max(0.2, v))}
+              aria-label="Durée de la rampe goto (hold sur un pad)"
+            />
+          </div>
           <span>s</span>
         </label>
         <select

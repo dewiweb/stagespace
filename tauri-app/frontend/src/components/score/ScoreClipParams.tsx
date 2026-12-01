@@ -4,6 +4,7 @@
 /// repeat, champs par type de ref (geste/throw/osc/soundcheck/solo/
 /// view), duplication.
 import React from 'react';
+import { NumField } from '../ui/NumField';
 import type { ScoreClipDoc } from '../../store/useScoreStore';
 import type { MoveSlot } from '../../store/slices/moveSlotsTypes';
 import { effectiveTrackIds } from '../../utils/scoreResolve';
@@ -73,21 +74,20 @@ export const ScoreClipParams: React.FC<{
   const numIn = (label: string, val: number | undefined, onSet: (v: number | undefined) => void, title?: string) => (
     <label className="flex items-center gap-1" title={title}>
       <span className="w-20 text-gray-500">{label}</span>
-      <input
-        // key par valeur — une mutation externe du clip (split,
-        // menu contextuel) re-initialise l'input non contrôlé au
-        // lieu d'afficher la valeur d'avant.
-        key={`${c.id}-${label}-${val ?? 'x'}`}
-        type="number" min={0} step={0.5} defaultValue={val != null ? val / 1000 : ''}
-        placeholder="—"
-        onBlur={(e) => {
-          const v = e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) * 1000);
-          onSet(v);
-        }}
-        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-        className="w-20 bg-gray-800 border border-gray-700 rounded px-1 py-0.5 text-[10px]"
-      />
-      s
+      <div className="w-24">
+        {/* NumField contrôlé — supprime le pattern key-reset : la valeur
+            externe est la vérité à tout instant. Scrub live = feedback
+            immédiat sur la timeline (mieux que le blur-commit). */}
+        <NumField
+          min={0}
+          step={0.5}
+          unit="s"
+          nullable
+          value={val != null ? val / 1000 : null}
+          onChange={(v) => onSet(v === null ? undefined : Math.max(0, v * 1000))}
+          aria-label={label}
+        />
+      </div>
     </label>
   );
   /// Champ numérique BRUT (unité du paramètre — pas des secondes) :
@@ -95,13 +95,14 @@ export const ScoreClipParams: React.FC<{
   const rawIn = (label: string, val: number, onSet: (v: number) => void, title?: string) => (
     <label className="flex items-center gap-1" title={title}>
       <span className="w-20 text-gray-500">{label}</span>
-      <input
-        key={`${c.id}-${label}-${val}`}
-        type="number" step={0.5} defaultValue={val}
-        onBlur={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) onSet(v); }}
-        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-        className="w-20 bg-gray-800 border border-gray-700 rounded px-1 py-0.5 text-[10px]"
-      />
+      <div className="w-24">
+        <NumField
+          step={0.5}
+          value={val}
+          onChange={(v) => v !== null && onSet(v)}
+          aria-label={label}
+        />
+      </div>
     </label>
   );
   /// Champ texte (adresse OSC, args, cible) — commit au blur/Enter.
@@ -268,13 +269,17 @@ export const ScoreClipParams: React.FC<{
                 {slot.anchorMode === 'follow' && (
                   <label className="flex items-center gap-1" title="Track cible suivie (numéro de track)">
                     <span className="w-20 text-gray-500">cible</span>
-                    <input
-                      key={`${c.id}-anchor-${slot.anchorTarget ?? 'x'}`}
-                      type="number" min={0} defaultValue={slot.anchorTarget ?? ''}
-                      onBlur={(e) => onSlotEdit('anchorTarget', parseInt(e.target.value) || 0)}
-                      onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-                      className="w-20 bg-gray-800 border border-gray-700 rounded px-1 py-0.5 text-[10px]"
-                    />
+                    <div className="w-20">
+                      <NumField
+                        min={0}
+                        step={1}
+                        decimals={0}
+                        nullable
+                        value={slot.anchorTarget ?? null}
+                        onChange={(v) => onSlotEdit('anchorTarget', v ?? 0)}
+                        aria-label="Track cible"
+                      />
+                    </div>
                   </label>
                 )}
                 {slot.anchorMode === 'pose' && (
@@ -329,20 +334,19 @@ export const ScoreClipParams: React.FC<{
                   {(['x', 'y', 'z'] as const).map((axis, i) => (
                     <label key={axis} className="flex items-center gap-0.5" title={`Composante ${axis} de la vélocité (m/s)`}>
                       {axis}
-                      <input
-                        key={`${c.id}-vel-${axis}-${ref.vel[i]}`}
-                        type="number" step={0.5} defaultValue={ref.vel[i]}
-                        onBlur={(e) => {
-                          const v = Number(e.target.value);
-                          if (Number.isFinite(v)) {
+                      <div className="w-16">
+                        <NumField
+                          step={0.5}
+                          value={ref.vel[i]}
+                          onChange={(v) => {
+                            if (v === null) return;
                             const vel: [number, number, number] = [...ref.vel];
                             vel[i] = v;
                             onUpdateRef(c.id, { ...ref, vel });
-                          }
-                        }}
-                        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-                        className="w-14 bg-gray-800 border border-gray-700 rounded px-1 py-0.5 text-[10px]"
-                      />
+                          }}
+                          aria-label={`Composante ${axis} de la vélocité (m/s)`}
+                        />
+                      </div>
                     </label>
                   ))}
                 </span>

@@ -1,4 +1,5 @@
 import React from 'react';
+import { NumField } from '../ui/NumField';
 import { Play, Globe, SlidersHorizontal, ListOrdered, AudioLines, Pin } from 'lucide-react';
 import { TrackGrid } from '../TrackGrid';
 import { AudioModList } from '../AudioModControls';
@@ -324,15 +325,17 @@ export const LiveDrawer: React.FC = () => {
                 ))}
               </div>
               {slot.anchorMode === 'follow' && (
-                <input
-                  type="number"
-                  min={0}
-                  placeholder="cible"
-                  title="Track cible suivie (numéro de track)"
-                  value={slot.anchorTarget ?? ''}
-                  onChange={(e) => setSlotAnchorTarget(slot.id, parseInt(e.target.value) || 0)}
-                  className="mt-1 w-full py-1 px-2 text-xs rounded bg-gray-800 text-gray-300"
-                />
+                <div className="mt-1" title="Track cible suivie (numéro de track)">
+                  <NumField
+                    min={0}
+                    step={1}
+                    decimals={0}
+                    nullable
+                    value={slot.anchorTarget ?? null}
+                    onChange={(v) => setSlotAnchorTarget(slot.id, v ?? 0)}
+                    aria-label="Track cible suivie"
+                  />
+                </div>
               )}
               {slot.anchorMode === 'pose' && (
                 <PoseAnchorPicker slotId={slot.id} value={slot.anchorPose ?? ''} />

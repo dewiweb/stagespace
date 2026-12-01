@@ -412,8 +412,37 @@ Commit au blur/Enter — jamais de re-render par frappe en live.
 largeur, empilement vertical : l'inspecteur se lit comme un panneau de
 propriétés Blender.
 
-**Rollout app-wide** (la section qui suivra documentera la migration) :
-le `Slider` partagé est réimplémenté EN NumField par l'intérieur —
-son API survit (label/layout/tone/unit), toutes ses surfaces héritent
-du design sans migration individuelle ; les `type="range"` locaux et
-inputs numériques nus migrent ensuite surface par surface.
+**Rollout app-wide — exécuté** (décision owner : « partout où on a
+des sliders et des inputs ») :
+
+1. **`Slider` réimplémenté sur NumField** — l'API historique survit
+   (label/layout/tone/unit/live/decimals), les 8 surfaces consommatrices
+   (Inspector, macros, MovesTable, GlobalTransformSurface, ZoneInspector,
+   LiveDrawer, ParamInput, AudioModControls) héritent du design Blender
+   sans modification. `editable` est déprécié — le champ est toujours
+   éditable au clic. Contrat préservé : saisie au-delà du max autorisée
+   (soft-bound Blender : le max contraint le scrub, pas la saisie).
+2. **Les 4 `type="range"` locaux migrés** — ScoreTransport (hauteur de
+   lanes), SettingsModal (reality strength), TrackGrid (depth mini),
+   GestureStrip (compresseur spatial — wide strip = grande course de
+   scrub, le geste performance par excellence).
+3. **Les `type="number"` continus migrés** — ScorePoseEditor (axes xyz
+   : drag horizontal = l'objet glisse sur l'axe, geste position
+   naturel), PosesPanel/PosePadWall (goto duration), LiveDrawer et
+   ScoreClipParams (anchor target, timings s↔ms, vélocités de throw),
+   ScoreTransport (durée, bounds in/out), la fade de capture de la
+   cuelist, ParamInput non-borné. Les patterns key-reset/blur-commit
+   disparaissent — NumField contrôlé rend la valeur externe vérité à
+   tout instant.
+4. **Décision de design documentée — ce qui ne migre PAS** : les ports
+   et identifiants numériques (SettingsModal OSC/PSN) restent des inputs
+   texte — ce ne sont pas des grandeurs continues, le scrub n'y a pas
+   de sens même dans Blender (qui utilise des champs texte pour les
+   identifiants). De même les selects à comportement spécial du canvas
+   de nodes (blur-on-enter pour rendre le focus au canvas) gardent leur
+   mécanique.
+
+**Vérifications rollout :** suite complète verte (tests uiKit réécrits
+pour la sémantique Blender, tests ScorePoseEditor adaptés au modèle
+clic→édition — le polyfill PointerEvent jsdom est documenté dans les
+deux suites), tsc/lint verts.

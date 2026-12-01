@@ -1,22 +1,48 @@
 /// <reference types="vitest/globals" />
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeAll } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import Slider from '../ui/Slider';
 import Modal from '../ui/Modal';
 import IconButton from '../ui/IconButton';
 import { closeTopModal, isModalOpen } from '../../utils/modalGuard';
 
-describe('ui/Slider', () => {
-  it('renders label + formatted value and forwards changes (row)', () => {
+describe('ui/Slider — réimplémentation Blender (NumField)', () => {
+  beforeAll(() => {
+    // Même polyfill que les tests NumField — jsdom n'a pas PointerEvent.
+    Element.prototype.setPointerCapture = vi.fn() as never;
+    Element.prototype.releasePointerCapture = vi.fn() as never;
+    class PointerEventPolyfill extends MouseEvent {
+      pointerId: number;
+      constructor(type: string, init: PointerEventInit = {}) {
+        super(type, init);
+        this.pointerId = init.pointerId ?? 0;
+      }
+    }
+    (window as unknown as { PointerEvent: typeof MouseEvent }).PointerEvent =
+      PointerEventPolyfill as never;
+  });
+
+  it('renders label + formatted value (row layout)', () => {
     const onChange = vi.fn();
     render(
       <Slider label="Speed" value={1.5} min={0} max={4} step={0.1} onChange={onChange} unit="x" />,
     );
     expect(screen.getByText('Speed')).toBeInTheDocument();
     expect(screen.getByText('1.5x')).toBeInTheDocument();
-    fireEvent.change(screen.getByRole('slider'), { target: { value: '2.5' } });
-    expect(onChange).toHaveBeenCalledWith(2.5);
+  });
+
+  it('horizontal drag scrubs the value — continuous onChange comme le range historique', () => {
+    const onChange = vi.fn();
+    render(
+      <Slider label="Speed" value={1.5} min={0} max={4} step={0.1} onChange={onChange} unit="x" />,
+    );
+    const el = screen.getByRole('spinbutton');
+    fireEvent.pointerDown(el, { clientX: 100, pointerId: 1 });
+    fireEvent.pointerMove(el, { clientX: 110, pointerId: 1 });
+    fireEvent.pointerUp(el, { clientX: 110, pointerId: 1 });
+    // 10px × 0.1 = +1.0 depuis 1.5 → 2.5
+    expect(onChange).toHaveBeenLastCalledWith(expect.closeTo(2.5, 5));
   });
 
   it('renders stack layout with live styling', () => {
@@ -27,50 +53,48 @@ describe('ui/Slider', () => {
     expect(screen.getByText('90°')).toBeInTheDocument();
   });
 
-  it('renders bare layout without label/value chrome', () => {
-    const { container } = render(
+  it('bare layout renders the unified field — la valeur vit dedans (Blender), pas de chrome externe', () => {
+    render(
       <Slider layout="bare" value={0.5} min={0} max={1} step={0.05} onChange={() => {}} />,
     );
-    expect(container.querySelector('input[type="range"]')).toBeInTheDocument();
-    expect(container.textContent).toBe('');
+    expect(screen.getByText('0.50')).toBeInTheDocument();
+    // Plus aucun range HTML — le scrub est le contrôle
+    expect(document.querySelector('input[type="range"]')).not.toBeInTheDocument();
   });
 
-  it('editable: click on the value opens an input, Enter commits beyond max', () => {
+  it('click enters edit mode, Enter commits beyond max (soft-bound)', () => {
     const onChange = vi.fn();
     render(
       <Slider label="Duration" value={30} min={0.5} max={60} step={0.5} editable onChange={onChange} unit="s" />,
     );
-    fireEvent.click(screen.getByText('30.0s'));
+    const el = screen.getByRole('spinbutton');
+    fireEvent.pointerDown(el, { clientX: 100, pointerId: 1 });
+    fireEvent.pointerUp(el, { clientX: 100, pointerId: 1 });
     const field = screen.getByDisplayValue('30.0');
     fireEvent.change(field, { target: { value: '120' } });
     fireEvent.keyDown(field, { key: 'Enter' });
-    // La saisie n'est pas clampée au max du range (pas de plafond backend)
+    // La saisie n'est pas clampée au max du scrub (pas de plafond backend)
     expect(onChange).toHaveBeenCalledWith(120);
   });
 
-  it('editable: Esc cancels without committing, blur clamps to min', () => {
+  it('Esc cancels without committing, blur clamps to min', () => {
     const onChange = vi.fn();
     render(
       <Slider label="Duration" value={30} min={0.5} max={60} step={0.5} editable onChange={onChange} unit="s" />,
     );
-    fireEvent.click(screen.getByText('30.0s'));
+    const open = () => {
+      const el = screen.getByRole('spinbutton');
+      fireEvent.pointerDown(el, { clientX: 100, pointerId: 1 });
+      fireEvent.pointerUp(el, { clientX: 100, pointerId: 1 });
+    };
+    open();
     fireEvent.keyDown(screen.getByDisplayValue('30.0'), { key: 'Escape' });
     expect(onChange).not.toHaveBeenCalled();
-    // blur avec une valeur sous le min → clampée à min
-    fireEvent.click(screen.getByText('30.0s'));
+    open();
     const field = screen.getByDisplayValue('30.0');
     fireEvent.change(field, { target: { value: '0.1' } });
     fireEvent.blur(field);
     expect(onChange).toHaveBeenCalledWith(0.5);
-  });
-
-  it('non-editable: clicking the value does nothing', () => {
-    const { container } = render(
-      <Slider label="Speed" value={1.5} min={0} max={4} step={0.1} onChange={() => {}} />,
-    );
-    fireEvent.click(screen.getByText('1.5'));
-    // Un seul input (le range) — pas de champ de saisie
-    expect(container.querySelectorAll('input').length).toBe(1);
   });
 });
 

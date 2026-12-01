@@ -2,6 +2,7 @@
 /// docs/position-presets-design.md). Auto-contenu : lit `usePoseStore`
 /// directement (les poses sont backend-owned — `invoke` atteint le
 /// backend depuis n'importe quelle fenêtre, pas besoin du broadcast
+import { NumField } from '../ui/NumField';
 /// de la conduite). Refresh au mount ; mutations → refresh auto.
 import React, { useEffect, useState } from 'react';
 import { usePoseStore } from '../../store/usePoseStore';
@@ -76,14 +77,16 @@ export const PosesPanel: React.FC<{ fill?: boolean }> = ({ fill = true }) => {
         <span>Poses — position presets</span>
         <label className="flex items-center gap-1 normal-case tracking-normal" title="Goto ramp duration (seconds)">
           <span className="text-gray-600">goto</span>
-          <input
-            type="number"
-            min={0.2}
-            step={0.5}
-            value={gotoDuration}
-            onChange={(e) => setGotoDuration(Math.max(0.2, Number(e.target.value) || 2.0))}
-            className="w-12 bg-gray-900 border border-gray-700 rounded px-1 py-0.5 text-[10px] text-gray-300 focus:border-stagespace-accent focus:outline-none"
-          />
+          <div className="w-16">
+            <NumField
+              min={0.2}
+              step={0.5}
+              unit="s"
+              value={gotoDuration}
+              onChange={(v) => v !== null && setGotoDuration(Math.max(0.2, v))}
+              aria-label="Goto ramp duration (seconds)"
+            />
+          </div>
           <span className="text-gray-600">s</span>
         </label>
         <select

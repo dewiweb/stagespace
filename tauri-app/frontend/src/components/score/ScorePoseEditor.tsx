@@ -4,6 +4,7 @@
 /// sans placer les objets physiquement (design §8 « Édition »).
 /// Sauvegarde explicite via pose_save (remplacement atomique backend).
 import React, { useState } from 'react';
+import { NumField } from '../ui/NumField';
 import { usePoseStore } from '../../store/usePoseStore';
 import { useGraphStore } from '../../store/useGraphStore';
 import type { Pose } from '../../types/generated/Pose';
@@ -87,15 +88,17 @@ export const ScorePoseEditor: React.FC<{
                 title={patched ? undefined : 'Track not patched — skipped at recall'}>
                 T{t}{patched ? '' : ' ⚠'}
               </span>
+              {/* NumField scrubbable — drag horizontal = l'objet glisse
+                  sur l'axe, geste position naturel (Blender). */}
               {AXIS.map((_, axis) => (
-                <input
-                  key={axis}
-                  type="number"
-                  step={0.1}
-                  value={draft[t]?.[axis] ?? 0}
-                  onChange={(e) => setAxis(t, axis, Number(e.target.value) || 0)}
-                  className="w-14 bg-gray-900 border border-gray-700 rounded px-1 py-0.5 text-[10px] text-gray-200 focus:border-stagespace-accent focus:outline-none text-right"
-                />
+                <div key={axis} className="w-16">
+                  <NumField
+                    step={0.1}
+                    value={draft[t]?.[axis] ?? 0}
+                    onChange={(v) => v !== null && setAxis(t, axis, v)}
+                    aria-label={`axis ${axis}`}
+                  />
+                </div>
               ))}
               <button
                 onClick={() => removeTrack(t)}

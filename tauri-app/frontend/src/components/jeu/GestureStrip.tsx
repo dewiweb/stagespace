@@ -2,6 +2,7 @@
 /// compression spatiale (slider live k) + release de la stase attention.
 /// Partagé par la surface Jeu et la fenêtre ?view=run.
 import React from 'react';
+import { Slider } from '../ui/Slider';
 import { doAttention, doGesture, doSpatial } from '../../utils/liveActions';
 import { useSpatialKStore } from '../../utils/liveActionsSpatial';
 import { useGraphStore } from '../../store/useGraphStore';
@@ -30,19 +31,22 @@ export const GestureStrip: React.FC = () => {
     <div className="flex gap-3 items-stretch">
       <div className="flex-1 bg-gray-900 rounded-lg px-4 py-2.5 flex items-center gap-3">
         <span className="text-[10px] text-gray-500 uppercase tracking-widest flex-shrink-0">spatial</span>
-        <input
-          type="range"
-          min={0.3}
-          max={2.5}
-          step={0.05}
-          value={spatialK}
-          onChange={(e) => {
-            doSpatial(parseFloat(e.target.value));
-          }}
-          className="flex-1 accent-stagespace-modulation"
-          title="Compresseur spatial — k<1 resserre le champ, k>1 l'étend"
-        />
-        <span className="text-[10px] text-gray-600 w-14 text-right">×{spatialK.toFixed(2)}</span>
+        {/* Champ scrubbable Blender — wide strip = grande course de
+            scrub, le geste performance par excellence. La valeur vit
+            dans le champ (×k lisible en permanence). */}
+        <div className="flex-1" title="Compresseur spatial — k<1 resserre le champ, k>1 l'étend">
+          <Slider
+            layout="bare"
+            min={0.3}
+            max={2.5}
+            step={0.05}
+            value={spatialK}
+            onChange={doSpatial}
+            tone="modulation"
+            unit="×"
+            decimals={2}
+          />
+        </div>
       </div>
       <div className="flex gap-1.5">
         {GESTURES.map((g) => (

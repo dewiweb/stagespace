@@ -1,4 +1,5 @@
 import React from 'react';
+import { Slider } from './ui/Slider';
 import { useGraphStore } from '../store/useGraphStore';
 import { safeInvoke as invoke } from '../utils/tauri';
 import { toast } from '../utils/toast-helpers';
@@ -463,14 +464,13 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               <label className="text-gray-500 text-xs block mb-1">
                 Distance reality — {realityStrength > 0 ? `${Math.round(realityStrength * 100)}%` : 'off'}
               </label>
-              <input
-                type="range"
+              <Slider
+                layout="bare"
                 min={0}
                 max={1}
                 step={0.05}
                 value={realityStrength}
-                onChange={(e) => setRealityStrength(parseFloat(e.target.value))}
-                className="w-full accent-stagespace-accent"
+                onChange={setRealityStrength}
               />
             </div>
           </section>

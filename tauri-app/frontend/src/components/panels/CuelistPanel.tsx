@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { NumField } from '../ui/NumField';
 import { X, Copy, ChevronDown, ChevronRight } from 'lucide-react';
 import ContextMenu from '../ui/ContextMenu';
 import { useCuelistStore, type CueData } from '../../store/useCuelistStore';
@@ -182,15 +183,17 @@ export const CuelistPanel: React.FC<{ readonly?: boolean; canStore?: boolean }> 
           placeholder="Cue name..."
           className="flex-1 min-w-0 px-2 py-1 text-xs bg-gray-900 border border-gray-700 rounded text-white placeholder-gray-600 focus:outline-none focus:border-stagespace-accent"
         />
-        <input
-          type="number"
-          min={0}
-          step={0.1}
-          value={newCueFade}
-          onChange={(e) => setNewCueFade(Math.max(0, Number(e.target.value) || 0))}
-          title="Crossfade duration on recall (s)"
-          className="w-14 flex-shrink-0 px-1.5 py-1 text-xs bg-gray-900 border border-gray-700 rounded text-white text-right font-mono focus:outline-none focus:border-stagespace-accent"
-        />
+        <div className="w-20 flex-shrink-0" title="Crossfade duration on recall (s)">
+          <NumField
+            min={0}
+            step={0.1}
+            unit="s"
+            value={newCueFade}
+            onChange={(v) => v !== null && setNewCueFade(Math.max(0, v))}
+            tone="conduite"
+            aria-label="Crossfade duration on recall (s)"
+          />
+        </div>
         <button
           onClick={() => handleStoreCue()}
           disabled={!newCueName.trim()}
