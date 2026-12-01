@@ -72,4 +72,26 @@ follow: number | null,
 /**
  * Timecode de déclenchement (s)
  */
-timecode: number | null, };
+timecode: number | null, 
+/**
+ * CO5 — capture filtrée par catégories INDÉPENDAMMENT du mode :
+ * les flags `scope` à false vident les catégories correspondantes
+ * dans le snapshot, que la cue soit Full ou Tracking. Défaut false
+ * (compat : le scope ne filtrait qu'en Tracking).
+ */
+capture_scoped: boolean | null, 
+/**
+ * CO5 — flux Store console : ne capturer QUE le programmer —
+ * zones/modulations tenues, positions manuelles, moves en jeu
+ * (lecture B : le move en jeu est dans le programmer par
+ * construction). Les catégories sans sémantique tenue (channels,
+ * macros globales, graphes, mappings) sont exclues.
+ */
+held_only: boolean | null, 
+/**
+ * CO5 — relâcher le programmer après capture. Correct pour Store
+ * (entrer dans la partition relâche) ; FAUX pour les captures
+ * d'update (maintenance d'une cue existante — l'opérateur n'a
+ * rien rangé, il continue de tenir). Défaut true (compat).
+ */
+release: boolean | null, };

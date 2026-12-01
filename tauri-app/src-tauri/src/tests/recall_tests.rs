@@ -1034,4 +1034,151 @@ mod recall_tests {
             "aucun move spawné par l'extraction"
         );
     }
+
+    // ─── CO5 — capture ×3 : scope capture-time, Store held_only, release ───
+
+    fn make_store_request() -> crate::commands::cue_commands::StoreCueRequest {
+        // StoreCueRequest n'expose pas de constructeur — la désérialisation
+        // serde est le chemin honnête (même forme que le frontend).
+        serde_json::from_value(serde_json::json!({
+            "name": "cap",
+            "description": "",
+            "graph": { "nodes": [], "edges": [] },
+            "macros": null,
+            "spatial_macros": null,
+            "track_indices": [],
+            "fade_duration": 1.0,
+            "cue_number": null,
+            "global_graph": null,
+            "signal_graph": null,
+            "active_move_ids": [],
+            "per_track_depths": [],
+            "manual_positions": { "0": [1.0, 2.0, 3.0] },
+            "mode": "Full",
+            "scope": {
+                "moves": true, "channels": true, "positions": true, "zones": true,
+                "global_graph": true, "signal_graph": true, "macros": true, "osc_mappings": true
+            },
+            "pre_wait": 0.0,
+            "follow": null,
+            "timecode": null
+        }))
+        .expect("request valide")
+    }
+
+    fn add_test_zone(sh: &crate::commands::state::Shared, held: bool) {
+        let z = stagespace_engines::Zone {
+            id: stagespace_engines::zones::gen_zone_id(),
+            name: if held { "held-z" } else { "free-z" }.to_string(),
+            shape: stagespace_engines::zones::ZoneShape::Sphere {
+                center: [0.0, 0.0, 0.0],
+                radius: 2.0,
+            },
+            falloff: 0.5,
+            channels: stagespace_engines::SpatialChannels::default(),
+            objects: None,
+            enabled: true,
+            effect: None,
+            held,
+        };
+        sh.merge_runtime.lock().unwrap().add_zone(z).expect("zone");
+    }
+
+    #[test]
+    fn test_capture_scoped_filters_categories_in_full_mode() {
+        // CO5 — avant le chantier le scope ne filtrait qu'en Tracking ;
+        // la capture par scope du tableau D4 l'applique quel que soit le
+        // mode : positions=false → positions vides, zones présentes.
+        let sh = make_shared();
+        add_test_zone(&sh, false);
+        let mut req = make_store_request();
+        req.capture_scoped = Some(true);
+        req.scope.positions = false;
+        let cue = crate::commands::cue_commands::store_cue_inner(req, sh).expect("capture");
+        assert!(
+            cue.manual_positions.is_empty() && cue.per_track_depths.is_empty(),
+            "positions hors scope — non capturées"
+        );
+        assert!(
+            cue.zones.as_ref().map(|z| z.len()).unwrap_or(0) == 1,
+            "zones dans le scope — capturées"
+        );
+    }
+
+    #[test]
+    fn test_capture_full_mode_without_scoped_flag_captures_everything() {
+        // Compat : sans capture_scoped, une cue Full capture tout même si
+        // des flags scope sont faux (le scope n'a de sens qu'en Tracking /
+        // capture explicite) — comportement historique préservé.
+        let sh = make_shared();
+        let mut req = make_store_request();
+        req.scope.positions = false;
+        let cue = crate::commands::cue_commands::store_cue_inner(req, sh).expect("capture");
+        assert_eq!(
+            cue.manual_positions.len(),
+            1,
+            "sans capture_scoped le filtrage ne s'applique pas en Full"
+        );
+    }
+
+    #[test]
+    fn test_store_held_only_captures_programmer_only() {
+        // CO5 lecture B — Store = le programmer : zones tenues uniquement,
+        // positions manuelles (touchées par nature), PAS les catégories
+        // sans sémantique tenue (channels exclues). Les flags sont strips.
+        let sh = make_shared();
+        add_test_zone(&sh, true);
+        add_test_zone(&sh, false);
+        {
+            // Un channel statique existe au runtime — il ne doit PAS entrer.
+            let mr = sh.merge_runtime.lock().unwrap();
+            mr.set_object_channel(0, SpatialChannel::Gain, 0.5);
+        }
+        let mut req = make_store_request();
+        req.held_only = Some(true);
+        let cue = crate::commands::cue_commands::store_cue_inner(req, sh.clone()).expect("capture");
+        let zones = cue.zones.as_ref().expect("zones capturées");
+        assert_eq!(zones.len(), 1, "seule la zone tenue entre dans le Store");
+        assert_eq!(zones[0].name, "held-z");
+        assert!(!zones[0].held, "la partition ne porte jamais l'état tenu (strip)");
+        assert!(
+            cue.object_channels.is_none(),
+            "channels — pas de sémantique tenue, exclus du Store"
+        );
+        assert_eq!(
+            cue.manual_positions.len(),
+            1,
+            "positions manuelles — touchées par nature, incluses"
+        );
+    }
+
+    #[test]
+    fn test_capture_release_false_preserves_programmer() {
+        // CO5 — la capture d'update ne doit PAS relâcher : l'opérateur
+        // maintient une cue, il n'a rien rangé dans la partition.
+        let sh = make_shared();
+        add_test_zone(&sh, true);
+        let mut req = make_store_request();
+        req.release = Some(false);
+        let _ = crate::commands::cue_commands::store_cue_inner(req, sh.clone()).expect("capture");
+        assert_eq!(
+            sh.merge_runtime.lock().unwrap().held_zone_ids().len(),
+            1,
+            "release=false — le programmer survit à la capture"
+        );
+    }
+
+    #[test]
+    fn test_capture_default_releases_programmer() {
+        // Compat/flux Store — sans flag explicite la capture relâche :
+        // entrer dans la partition sort les entités du programmer.
+        let sh = make_shared();
+        add_test_zone(&sh, true);
+        let req = make_store_request();
+        let _ = crate::commands::cue_commands::store_cue_inner(req, sh.clone()).expect("capture");
+        assert!(
+            sh.merge_runtime.lock().unwrap().held_zone_ids().is_empty(),
+            "release par défaut — entrer dans la partition relâche"
+        );
+    }
 }

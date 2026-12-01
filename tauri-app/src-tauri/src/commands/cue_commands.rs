@@ -68,6 +68,25 @@ pub struct StoreCueRequest {
     /// Timecode de déclenchement (s)
     #[serde(default)]
     pub timecode: Option<f64>,
+    /// CO5 — capture filtrée par catégories INDÉPENDAMMENT du mode :
+    /// les flags `scope` à false vident les catégories correspondantes
+    /// dans le snapshot, que la cue soit Full ou Tracking. Défaut false
+    /// (compat : le scope ne filtrait qu'en Tracking).
+    #[serde(default)]
+    pub capture_scoped: Option<bool>,
+    /// CO5 — flux Store console : ne capturer QUE le programmer —
+    /// zones/modulations tenues, positions manuelles, moves en jeu
+    /// (lecture B : le move en jeu est dans le programmer par
+    /// construction). Les catégories sans sémantique tenue (channels,
+    /// macros globales, graphes, mappings) sont exclues.
+    #[serde(default)]
+    pub held_only: Option<bool>,
+    /// CO5 — relâcher le programmer après capture. Correct pour Store
+    /// (entrer dans la partition relâche) ; FAUX pour les captures
+    /// d'update (maintenance d'une cue existante — l'opérateur n'a
+    /// rien rangé, il continue de tenir). Défaut true (compat).
+    #[serde(default)]
+    pub release: Option<bool>,
 }
 
 /// Stocke un cue (snapshot complet)
@@ -76,10 +95,20 @@ pub async fn store_cue(
     request: StoreCueRequest,
     state: State<'_, AppState>,
 ) -> Result<Cue, IpcError> {
+    let sh = crate::commands::state::Shared::from_state(&state);
+    store_cue_inner(request, sh)
+}
+
+/// Corps testable de la capture — CO5 : scope capture-time (tous modes),
+/// held_only (flux Store = le programmer seul), release paramétré.
+pub(crate) fn store_cue_inner(
+    request: StoreCueRequest,
+    sh: crate::commands::state::Shared,
+) -> Result<Cue, IpcError> {
     // Capturer l'état runtime réel du backend (P1-P4) — l'engine détient la
     // vérité, le frontend ne voit qu'une partie de cet état.
     let (object_channels, channel_modulations, zones, per_track_depths) = {
-        let merge_rt = lock_or_recover(&state.merge_runtime);
+        let merge_rt = lock_or_recover(&sh.merge_runtime);
         (
             merge_rt.object_channels(),
             // Capture complète : tout entre dans le snapshot, entités tenues
@@ -90,17 +119,21 @@ pub async fn store_cue(
             merge_rt
                 .modulations()
                 .into_iter()
+                // CO5 — Store = le programmer seul : filtrer aux tenues
+                // AVANT le strip (le strip efface l'information).
+                .filter(|m| !request.held_only.unwrap_or(false) || m.held)
                 .map(|m| stagespace_engines::ChannelModulation { held: false, ..m })
                 .collect(),
             merge_rt
                 .zones()
                 .into_iter()
+                .filter(|z| !request.held_only.unwrap_or(false) || z.held)
                 .map(|z| stagespace_engines::Zone { held: false, ..z })
                 .collect(),
             merge_rt.track_depths(),
         )
     };
-    let osc_mappings = lock_or_recover(&state.osc_receiver).list_mappings();
+    let osc_mappings = lock_or_recover(&sh.osc_receiver).list_mappings();
 
     // Validation frontière : NaN/inf dans un snapshot → valeurs pourries
     // réinjectées au recall (fade NaN, positions NaN, depths NaN).
@@ -127,7 +160,7 @@ pub async fn store_cue(
     // Phase 5 : snapshot complet de chaque move actif — assez pour que
     // `recall_cue` puisse les recréer seul (graph, tracks, loop, direction).
     let moves: Vec<stagespace_engines::MoveSnapshot> = {
-        let movements = lock_or_recover(&state.movements);
+        let movements = lock_or_recover(&sh.movements);
         movements
             .values()
             .map(|m| {
@@ -180,11 +213,16 @@ pub async fn store_cue(
     // manual_positions/depths restreints aux tracks du scope ; catégories
     // scope=false → None/vide (le recall ne les touche pas).
     let tracking = request.mode == stagespace_engines::CueMode::Tracking;
+    // CO5 — le scope filtre à la capture en Tracking (sémantique
+    // historique) OU quand l'opérateur demande une capture par scope
+    // explicite, quel que soit le mode (capture-scoped du tableau D4).
+    let filter_by_scope = tracking || request.capture_scoped.unwrap_or(false);
     let scope = request.scope;
     let scoped = |idx: usize| -> bool {
         !tracking || request.track_indices.is_empty() || request.track_indices.contains(&idx)
     };
-    let object_channels = if tracking && !scope.channels {
+    let held_only = request.held_only.unwrap_or(false);
+    let object_channels = if (filter_by_scope && !scope.channels) || held_only {
         None
     } else {
         Some(
@@ -194,25 +232,33 @@ pub async fn store_cue(
                 .collect::<std::collections::HashMap<_, _>>(),
         )
     };
-    let channel_modulations = if tracking && !scope.channels {
+    let channel_modulations = if filter_by_scope && !scope.channels {
         None
     } else {
         Some(channel_modulations)
     };
-    let manual_positions: std::collections::HashMap<usize, [f64; 3]> = request
-        .manual_positions
-        .into_iter()
-        .filter(|(i, _)| !tracking || scope.positions && scoped(*i))
-        .collect();
+    let manual_positions: std::collections::HashMap<usize, [f64; 3]> = if filter_by_scope
+        && !scope.positions
+    {
+        // Catégorie hors scope — rien ne part dans le snapshot (le recall
+        // ne touche pas ce qui n'est pas enregistré).
+        std::collections::HashMap::new()
+    } else {
+        request
+            .manual_positions
+            .into_iter()
+            .filter(|(i, _)| !tracking || scope.positions && scoped(*i))
+            .collect()
+    };
     // Vecteur positionnel : garder l'alignement index → track. Le scope
     // ne filtre PAS ici (sinon l'index 5 retomberait à 0) — il s'applique
     // au recall, en merge par index sur les depths courantes.
-    let per_track_depths = if tracking && !scope.positions {
+    let per_track_depths = if filter_by_scope && !scope.positions {
         Vec::new()
     } else {
         per_track_depths
     };
-    let moves = if tracking && !scope.moves {
+    let moves = if filter_by_scope && !scope.moves {
         Vec::new()
     } else {
         moves
@@ -227,7 +273,7 @@ pub async fn store_cue(
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs_f64())
             .unwrap_or(0.0),
-        macros: if tracking && !scope.macros {
+        macros: if (filter_by_scope && !scope.macros) || held_only {
             None
         } else {
             request.macros
@@ -235,17 +281,17 @@ pub async fn store_cue(
         track_indices: request.track_indices,
         fade_duration: request.fade_duration,
         cue_number: request.cue_number,
-        global_graph: if tracking && !scope.global_graph {
+        global_graph: if (filter_by_scope && !scope.global_graph) || held_only {
             None
         } else {
             request.global_graph
         },
-        signal_graph: if tracking && !scope.signal_graph {
+        signal_graph: if (filter_by_scope && !scope.signal_graph) || held_only {
             None
         } else {
             request.signal_graph
         },
-        active_move_ids: if tracking && !scope.moves {
+        active_move_ids: if filter_by_scope && !scope.moves {
             Vec::new()
         } else {
             request.active_move_ids
@@ -254,19 +300,19 @@ pub async fn store_cue(
         // request était toujours [] côté frontend.
         per_track_depths,
         manual_positions,
-        spatial_macros: if tracking && !scope.macros {
+        spatial_macros: if (filter_by_scope && !scope.macros) || held_only {
             None
         } else {
             request.spatial_macros
         },
         object_channels,
         channel_modulations,
-        osc_mappings: if tracking && !scope.osc_mappings {
+        osc_mappings: if (filter_by_scope && !scope.osc_mappings) || held_only {
             None
         } else {
             Some(osc_mappings)
         },
-        zones: if tracking && !scope.zones {
+        zones: if filter_by_scope && !scope.zones {
             None
         } else {
             Some(zones)
@@ -283,10 +329,12 @@ pub async fn store_cue(
     // sont désormais protégées par la cue elle-même ; l'opérateur repart
     // les mains libres (modèle console : la protection change de mains).
     // Toute réécriture ultérieure re-tient naturellement (toucher = tenir).
-    lock_or_recover(&state.merge_runtime).release_all_held();
+    if request.release.unwrap_or(true) {
+        lock_or_recover(&sh.merge_runtime).release_all_held();
+    }
 
     // Émettre l'événement pour que le frontend persiste le cue
-    emit_ui(&state.event_sink, "cue-stored", &cue);
+    emit_ui(&sh.event_sink, "cue-stored", &cue);
 
     Ok(cue)
 }

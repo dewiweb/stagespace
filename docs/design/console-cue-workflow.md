@@ -606,3 +606,23 @@ aucun nouveau chemin IPC.
 
 **Validé en live** — clic sur le nom de la zone → édition inline,
 Enter committe end-to-end. 730/730 tests.
+
+### CO5 en cours *(2 déc.)* — décisions de mise en œuvre
+
+**Store — lecture B retenue (arbitrage owner)** : le programmer contient
+les entités à flag `held` (zones, modulations) + les positions manuelles
+(touchées par nature) + **les moves en jeu** — sur une console réelle le
+move en jeu EST dans le programmer par construction, le tweak live ou
+pas. Les catégories sans sémantique tenue (channels, macros globales,
+graphes, mappings) n'entrent pas dans un Store. Lecture A (strict flag)
+écartée comme inutilisable en pratique, C (held sur moves) écartée comme
+surcoût sans gain réel.
+
+**Architecture** — même découverte qu'à CO2 : la cuelist vit au frontend,
+`store_cue` retourne le snapshot. Donc : capture-scope = filtrage de la
+capture par les flags (le scope existe dans la requête, jamais appliqué
+hors Tracking — extension) ; update = capture + merge par catégorie
+FRONTEND dans la cue existante (precedent `mergeCueComponents`). Le
+piège : `store_cue` relâche le programmer (`release_all_held` — correct
+pour Store, faux pour les captures d'update) → extraction d'un chemin de
+capture paramétré (`release` flag).
