@@ -66,16 +66,37 @@ La discussion de design (1er déc.) a établi :
   les .hfg sauvegardés (phase dev, pas de contrainte rétrocompat —
   mais il faut une décision propre : absorber dans la couche Live ?)
 
-## 4. Inventaire existant (à compléter — exploration en cours)
+## 4. Inventaire existant — le modèle de données (exploration 1er déc.)
 
-- `Cue.mode` Full|Tracking — recall partiel structurel existant
-- `Cue.scope` — 8 flags de catégories (channels/positions/…) déjà
-  câblés au recall (cue_commands.rs — restriction par track du scope)
-- Cue fields : `pre_wait`, `follow`, `timecode`
-- `/stagespace/cue/recall <n> [fade]` — recall par OSC
-- Scope flags : `scope=false → None/vide` — le recall ne touche pas
-  ces catégories (base CO3)
+**La cue est déjà un snapshot complet** — `rust-engines/src/cuelist.rs` :
 
-*(suite de l'inventaire : struct Cue/MoveSnapshot dans rust-engines,
-snapshot au capture, rendu CuelistPanel — exploration interrompue,
-à reprendre)*
+| Champ | Contenu | Composant extractible ? |
+|---|---|---|
+| `graph` | sub-graph du move principal (legacy — pré-multi-moves) | oui |
+| `moves: Vec<MoveSnapshot>` | snapshot complet de chaque move actif (sub-graph, tracks, loop…) — assez pour recréer seul | **oui — le composant move** |
+| `zones: Option<Vec<Zone>>` | zones P4 complètes | **oui — par zone (id+nom Z1)** |
+| `channel_modulations` | règles P2 | oui — par modulation |
+| `object_channels` | object_index → SpatialChannels ; None = ne pas toucher, Some = restaurer exactement | par track |
+| `manual_positions` | object_index → xyz | par track |
+| `macros` / `spatial_macros` | globales + radius/height | un composant |
+| `global_graph` / `signal_graph` | pipelines post-process + modulation | un composant chacun |
+| `osc_mappings` | mappings OSC IN | un composant |
+| `per_track_depths` | pour node PerTrackDepth | par track |
+| `active_move_ids` | ids au store — recall désactive les non-listés | (mécanisme, pas composant) |
+| `track_indices` | tracks ciblées (vide = toutes) | le filtre recall partiel existe en germe |
+
+**`CueScope` — 8 flags** : moves, channels, positions, zones, global_graph,
+signal_graph, macros, osc_mappings. `scope=false` → catégorie non touchée
+au recall — **le recall partiel par catégorie existe déjà** ; CO3 = l'affiner
+au composant/track + l'exposer.
+
+**`CueMode`** : Full = snapshot complet ; Tracking = incrémental (moves non
+listés tournent encore, merge/no-kill).
+
+**Constat majeur** : les composants existent déjà comme champs typés avec
+identités stables (zones id+nom depuis Z1, modulations id+nom, moves).
+CO1/CO2/CO3 sont de la lecture/sélection/copie sur une structure riche —
+pas de migration de modèle nécessaire. Le chantier est plus léger que prévu.
+
+*(reste à explorer : MoveSnapshot exact, le chemin capture côté backend,
+le rendu actuel CuelistPanel, la mécanique de recall — prochaine session)*
