@@ -44,10 +44,35 @@ Reste :
 
 | # | Item | Taille | Notes |
 |---|------|--------|-------|
-| F2 | **Lifecycle éphémère/épinglé des zones+modulations du panneau FX** — que survit un panic/recall/reload ? `live_only` existe déjà (chantier C) ; le readback par couche est désormais là (inspector zones). Le manque : la sémantique de persistance cohérente et son exposition | M | post-0.7.0 F2 + Z5 |
+| ~~F2~~ | ~~Lifecycle éphémère/épinglé~~ — **absorbé par le chantier CONSOLE (CO4/CO5), décision owner 1er déc.** : la sémantique `live_only` est remplacée par la couche Live automatique+géographique ; le readback d'attribution vit dans CO1 | — | post-0.7.0 F2 + Z5 |
 | F3 | **État vélocité au merge + vortex inertiel** — lifecycle panic/recall/reprise de la vélocité, premier champ niveau 2 (force dépendant de la vitesse mesurée) | L | post-0.7.0 F3, dépend de F2 conceptuellement |
 | A1.4 | **Régénération des shows exemples** — `full-feature-show.hfg` périmé (zones résiduelles sans effet, nodes zombie fossilisés dans 7 cues). Cible : script de génération CLI, artefacts reproductibles vérifiés en CI. **Débloqué** (chantier C clos) | M | post-0.7.0 |
 | X1 | Polish zones résiduel — hit-zone sliders ~6px trop fine, plage strength (max 5 alors que vortex=10 testé en live) | XS | session UX 1er déc. |
+
+## Chantier CONSOLE — le workflow cue lumière *(nouveau, arrêté 1er déc.)*
+
+*Décision owner 1er déc. 2026 : adopter le modèle du workflow console
+lumière. Absorbe et remplace le reste de F2 (readback/attribution) et la
+sémantique `live_only` telle qu'implémentée — la discussion de design a
+montré que le flag à la création est de la paperasse invisible : la
+distinction partition/geste doit être automatique pour la protection,
+géographique pour la durée, délibérée au moment de la capture.*
+
+Le modèle console, transposé à la composition spatiale :
+
+| # | Item | Taille | Notes |
+|---|------|--------|-------|
+| CO1 | **Inspection du contenu des cues** — ouvrir une cue et voir ce qui a été enregistré : moves avec slots/fades, zones avec valeurs, modulations, positions par track, macros — lisible, navigable. Aujourd'hui une cue est une boîte noire | M | fondation du chantier — « voir a posteriori le contenu de ce qui a été enregistré » |
+| CO2 | **Extraction de composants** — depuis l'inspecteur : copier une zone, un état de move, une position d'une cue → vers l'état live, vers une autre cue, ou comme entité autonome | M | « en extraire les composants » |
+| CO3 | **Recall partiel** — rappeler un sous-ensemble de la cue : seulement les zones, seulement certaines tracks, seulement les positions. Le scope actuel (8 flags de catégories) est le primitif — à affiner en sélection par composant | M-L | « recall partiels » — Full/Tracking existe déjà comme base structurelle |
+| CO4 | **La couche Live** — busking sans déclaration : protection automatique au recall (entité en édition dans l'inspector + touchées récemment), capture comme moment de tri délibéré, couche visible comme géographie (section Live, teinte viewer) plutôt que flag invisible. Remplace la sémantique `live_only` | M-L | issue de la discussion F2 du 1er déc. — zéro paperasse, zéro mensonge d'interface |
+| CO5 | Capture-time review — la capture d'une cue montre ce qui entre dans la partition (tri délibéré, workflow console) | S-M | dépend CO1 |
+
+Pré-requis design : note de design à écrire avant tout code — le tableau
+lifecycle (panic/recall/reprise) devra y être réconcilié avec F3 (vélocités
+inertielles), qui partage les mêmes questions. Ordre conseillé : CO1 →
+CO4 → CO3/CO2 — l'inspection fonde tout, la couche Live est la valeur
+live immédiate.
 
 ## Chantier conduite — la confiance opérationnelle
 
@@ -116,9 +141,10 @@ compose pas encore confortablement — le reste est de l'édition.*
 les deux jalons sont proches et indépendants. Le séquenceur est le chantier
 le plus long et peut absorber les fins de phase des deux autres.
 
-1. **1.0.0 champs de force** — F2, F3, A1.4, X1
-2. **Confiance conduite** — B1.1–B1.3 (petit, show-critical)
-3. **Séquenceur composable** — S-CRV, S-EDT, S-REC, S-POS, S-END
+1. **Chantier CONSOLE** — CO1→CO5 (décision owner 1er déc. — le modèle workflow console lumière ; absorbe le reste F2 et redéfinit la couche live)
+2. **1.0.0 champs de force** — F3, A1.4, X1 (F2 absorbé par CONSOLE)
+3. **Confiance conduite** — B1.1–B1.3 (petit, show-critical)
+4. **Séquenceur composable** — S-CRV, S-EDT, S-REC, S-POS, S-END
 4. **Après 1.0.0** — redéfinir selon l'usage réel avant d'ouvrir la
    phase boxing ou S4
 
