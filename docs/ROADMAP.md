@@ -1,0 +1,162 @@
+# ROADMAP — Stagespace
+
+> **Document vivant unique.** Fusionne et remplace les roadmaps historiques
+> au 1er déc. 2026 : `post-0.7.0/roadmap.md`, `dev-plan-spatial.md`,
+> `score-sequencer-plan.md` — conservées comme archives de design, plus
+> jamais mises à jour. Les items forward de `ROADMAP_GRAPH_GLOBAL.md` et
+> `PLUGINS_WASM.md` sont également rapatriés ici (ces docs restent les
+> références de design de leurs features).
+>
+> **Règles de vie :**
+> 1. Fermer un chantier = mettre à jour ce fichier **dans le même commit**
+>    (les roadmaps historiques sont mortes d'avoir été des apéritifs).
+> 2. Tout item indique sa taille (S/M/L/XL) et son origine.
+> 3. Un item barré indique le commit ou la date de clôture.
+> 4. L'état « livré » signifie vérifié dans le code, pas écrit dans une
+>    doc — l'audit du 1er déc. a montré plusieurs items 🔲 en réalité ✅.
+
+---
+
+## État des lieux au 1er déc. 2026
+
+**Architecture** : hybride P1–P5 livrée (MergeRuntime, workers parallèles,
+graphe post-process global, zones, VectorField). Plugins WASM phases 1–5 +
+ABI v2. Zones first-class closes (Z1–Z4) + UX live inspector (création un
+clic, édition sticky, targeting TrackGrid — `1fcce80`).
+
+**Conduite** : la mécanique live est largement écrite — throw, gestures,
+attention, spatial compressor, soundcheck, rehearsal tape, log opérationnel
+(ShowLogPanel), ingest PSN, `AnchorMode::Follow` dans le worker. **Non
+validée bout-en-bout** pour la plupart.
+
+**Séquenceur** : cœur runtime solide et sous-estimé par sa propre doc —
+exécution backend survivant à la webview, loop region, fades, lane modes,
+automation lanes objets/param/transform/globalfx/modulation, blend modes,
+seek-while-playing, split/duplicate de clips.
+
+---
+
+## Jalon courant — 1.0.0 « champs de force »
+
+Le jalon déclaré de la roadmap post-0.7.0. F1 est livré (wind, rail,
+turbulence — `460fb55`), les zones sont désormais manipulables en live.
+Reste :
+
+| # | Item | Taille | Notes |
+|---|------|--------|-------|
+| F2 | **Lifecycle éphémère/épinglé des zones+modulations du panneau FX** — que survit un panic/recall/reload ? `live_only` existe déjà (chantier C) ; le readback par couche est désormais là (inspector zones). Le manque : la sémantique de persistance cohérente et son exposition | M | post-0.7.0 F2 + Z5 |
+| F3 | **État vélocité au merge + vortex inertiel** — lifecycle panic/recall/reprise de la vélocité, premier champ niveau 2 (force dépendant de la vitesse mesurée) | L | post-0.7.0 F3, dépend de F2 conceptuellement |
+| A1.4 | **Régénération des shows exemples** — `full-feature-show.hfg` périmé (zones résiduelles sans effet, nodes zombie fossilisés dans 7 cues). Cible : script de génération CLI, artefacts reproductibles vérifiés en CI. **Débloqué** (chantier C clos) | M | post-0.7.0 |
+| X1 | Polish zones résiduel — hit-zone sliders ~6px trop fine, plage strength (max 5 alors que vortex=10 testé en live) | XS | session UX 1er déc. |
+
+## Chantier conduite — la confiance opérationnelle
+
+*Origine : dev-plan-spatial axes B/C. La mécanique est écrite, la tour de
+contrôle manque — c'est le trou show-critical.*
+
+| # | Item | Taille | Notes |
+|---|------|--------|-------|
+| B1.1 | **Bannière stream health** — voyant permanent : âge trames PSN, lock TC, taux erreur OSC. Les métriques backend existent (`PerfStats`, `osc_error_rate`, déjà pollé 500ms) — c'est essentiellement de l'UI. Aujourd'hui un flux PSN coupé en spectacle est invisible | S-M | **prioritaire** |
+| B1.2 | Validation end-to-end `anchor:follow` — la mécanique existe (worker, frame par frame), jamais testée en conditions réelles. Exposition dans le Playback tab de l'inspector (aujourd'hui seulement dans les params de clips score) + cas limites (cible perdue, track non mappée) | S-M | |
+| B1.3 | Validation PSN avec un vrai flux (BlackTrax/Kystar) — le récepteur est écrit, jamais confronté au réel | — | dépend matériel |
+| B1.4 | **Confidence view** — état par objet : qui est piloté par quoi, depuis quand, avec quelle fraîcheur | M | dev-plan-spatial B1.2 |
+| B1.5 | **Media sync out** — MTC/LTC pour la régie — aucune trace dans le code | M | dev-plan-spatial |
+| B1.6 | **Play surface** — pad grid performatif | L | dev-plan-spatial C1.4 |
+
+## Chantier séquenceur — composable
+
+*Origine : score-sequencer-plan.md. Le cœur joue les partitions, on ne les
+compose pas encore confortablement — le reste est de l'édition.*
+
+| # | Item | Taille | Notes |
+|---|------|--------|-------|
+| S-CRV | **Outils courbes** — le plus gros morceau. Backend interp linear/step/smooth prêt mais CurveEditor reste basique : tangentes/bezier, marquee/multi-select de points, snap grille, copier/coller entre courbes, undo score-scoped. Décision au démarrage : custom canvas vs `react-timeline-editor` | L | |
+| S-EDT | **Édition de clips complétion** — copy/paste, multi-select + déplacement groupé, ripple edit (split/duplicate déjà faits) | M | |
+| S-REC | **Record→tracks** — la rehearsal tape devient un mode d'enregistrement du séquenceur : conversion tape → clips sur lanes objets. Ferme la duplication tape/séquenceur | M | |
+| S-POS | **Clips position/park/throw** sur pistes objets — automatise la couche manuelle | M | |
+| S-END | End-mode des courbes (hold/revert — réutiliser `end_mode`) | S | |
+| S4 | **Audit TC chase d'abord** — le plan dit « non commencé » mais `/stagespace/score/chase` existe déjà dans les commandes OSC : évaluer l'existant avant de planifier. Puis poly-temporel | L-XL | |
+
+## Chantier boxing (axe A) — le son avant le spectacle
+
+*Origine : dev-plan-spatial axe A. Horizon moyen terme.*
+
+| # | Item | Taille | Notes |
+|---|------|--------|-------|
+| A-TRAJ | Bibliothèque de trajectoires cataloguées — la galerie existe, pas le métier : tags, aperçu, organisation | M | |
+| A-DIST | Distance reality layer — l'amplitude réelle vs la position dessinée | M | |
+| A-PERC | Perceptual meters — ce que le public perçoit, pas ce que le moteur calcule | M-L | |
+| A-VENUE | **Auto-venue adaptation** — remapping d'un show sur une géométrie de salle différente. Le « differentiator #1 » du plan spatial | L | |
+| A-BINA | Binaural bounce pour répétition casque | M | |
+
+## Dette technique consciente — file parallèle
+
+*À caser en fin de chantier ou quand ça mord. Ne pas en faire un chantier.*
+
+| # | Item | Taille | Origine |
+|---|------|--------|---------|
+| D1 | `PositionBuffer::read_stale` + watchdog crash worker — différés explicitement en P1 | M | ROADMAP_GRAPH_GLOBAL |
+| D2 | OSC mapping : destination `modparam:`, matching multi-segments `#`, valeurs dérivées delta/velocity | M | ROADMAP_GRAPH_GLOBAL |
+| D3 | Learn-by-demonstration pour le mapping OSC | M | ROADMAP_GRAPH_GLOBAL |
+| D4 | Shapes de zones additionnelles (cylindre, half-space) + zones temporelles — **si un cas d'usage réel émerge, pas avant** | M | ROADMAP_GRAPH_GLOBAL P4 |
+| D5 | Plugins : icône palette, tests de rendu palette/params, job CI wasm | S | PLUGINS_WASM |
+| D6 | Contradiction sémantique du geste/axe `front` — gelée, à trancher un jour | — | post-0.7.0 B5 |
+
+## Pistes de recherche — sans engagement
+
+- ABI plugins stateful (pré-requis éventuel de physics-in-plugins)
+- Granularité par-viewer des prefs de visibilité, si l'usage la réclame
+
+---
+
+## Phasage
+
+**Ordre retenu** (session du 1er déc.) : la question « moteur d'abord
+(1.0.0) vs spectacle d'abord (B1.x) » est laissée à la décision owner —
+les deux jalons sont proches et indépendants. Le séquenceur est le chantier
+le plus long et peut absorber les fins de phase des deux autres.
+
+1. **1.0.0 champs de force** — F2, F3, A1.4, X1
+2. **Confiance conduite** — B1.1–B1.3 (petit, show-critical)
+3. **Séquenceur composable** — S-CRV, S-EDT, S-REC, S-POS, S-END
+4. **Après 1.0.0** — redéfinir selon l'usage réel avant d'ouvrir la
+   phase boxing ou S4
+
+---
+
+## Clôturé — récapitulatif d'archive
+
+*Le détail reste dans les docs d'origine (archives de design). Ceci est la
+preuve que la méthode « un chantier, une clôture » fonctionne.*
+
+- **Post-0.7.0** (exécutée en 9 lots, sept.–nov. 2026) : A2 modulation
+  (scope Move/Global, ModChips, clic-droit Modulate) · A3 toggles
+  visibilité (T/I, overlays, menus) · A4 infra documentaire (mdBook,
+  Pages, lint images, 4 conduites) · A5 transform per-move réelle ×
+  globale clarifiée · A6 track IDs (ranges, picker visuel) · B1–B9
+  (poseramp, findings e2e, plugins manifests, resync, copie canonique
+  modulation…) — 0.8.0 et 0.9.0 livrées
+- **Zones first-class** : Z1 identité stable · Z2 migration + adressage
+  `zone:<name>:<field>` · Z3 retrait des nodes graph · Z4/Z5 manipulation
+  directe + readback — UX live inspector, création un clic, édition
+  sticky, targeting TrackGrid (déc. 2026, `6ccf320`→`1fcce80`)
+- **Champs niveau 1** : wind, rail, turbulence (`460fb55`) — validés live
+  (fit de cercle de Kasa)
+- **Live play (dev-plan-spatial C)** : throw, gestures (explode/converge/
+  orbit/front), attention, spatial compressor, source de contrôle par
+  objet, ingest PSN, `AnchorMode::Follow` — écrit, validation en chantier B
+- **Boxing base** : soundcheck cyclique, rehearsal tape, log opérationnel
+- **Séquenceur cœur** : exécution backend résiliente, loop region, fades,
+  lane modes, automation lanes, blend modes, seek-live, split/duplicate
+- **Architecture** : hybride P1–P5, plugins WASM ABI v2, transform deux
+  scopes, CLI + E2E, bridge headless/remote
+
+## Archives de design (ne plus mettre à jour)
+
+| Document | Rôle désormais |
+|---|---|
+| `post-0.7.0/roadmap.md` | archive — le modèle d'exécution par lots |
+| `dev-plan-spatial.md` | archive — la vision qui a guidé les axes A/B/C |
+| `score-sequencer-plan.md` | référence de design du séquenceur (partiellement obsolète — l'état réel est ici) |
+| `ROADMAP_GRAPH_GLOBAL.md` | référence de design de l'architecture hybride |
+| `PLUGINS_WASM.md` | référence de design du système de plugins |

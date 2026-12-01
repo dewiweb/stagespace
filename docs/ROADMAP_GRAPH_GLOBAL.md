@@ -1,5 +1,8 @@
 # Action Plan: Hybrid Global Graph
 
+> ℹ️ **Les items forward de ce document sont désormais suivis dans
+> [`ROADMAP.md`](ROADMAP.md)** (fusion des roadmaps, 1er déc. 2026).
+> Ce fichier reste la référence de design de sa feature.
 Architectural reference: `ARCHITECTURE_FUTURE.md`
 
 > ## ⚑ Global status — September 2025

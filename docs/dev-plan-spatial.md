@@ -1,5 +1,8 @@
 # Development plan — object-oriented mixing
 
+> ⚠️ **ARCHIVÉ le 1er déc. 2026** — les roadmaps ont été fusionnées dans
+> [`ROADMAP.md`](ROADMAP.md), seul document vivant. Ce fichier est conservé
+> comme archive de design / historique — **ne plus mettre à jour**.
 > **Status: planning document.** Read together with
 > `spatial-object-mixing-study.md` (rationale) and
 > `ROADMAP_GRAPH_GLOBAL.md` (implementation status — the P1–P5 spatial

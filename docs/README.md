@@ -15,9 +15,10 @@ banner; the table below summarizes it.
 | Doc | Contents | Status |
 |---|---|---|
 | `../AGENTS.md` | Repo layout, build/test commands, conventions, OSC show control, live-safety | Current — the canonical dev reference |
+| `ROADMAP.md` | **The single living roadmap** — merged 1er déc. 2026 from the historical roadmaps; every closed chantier updates it in the same commit | **Current — canonical** |
 | `PLUGINS_WASM.md` | WASM plugin host spec: `.ssx` format, ABI v1/v2, security limits | Shipped (v0.5.2) — current spec |
 | `gui-refonte-v2.md` | GUI direction: PERFORM/Edit surfaces, Simple/Expert vocabulary | Active direction — supersedes `gui-refactor-plan.md` |
-| `dev-plan-spatial.md` | Object-mixing plan around operator phases (boxing/conduite/live) | Plan — P1–P5 tracks shipped, see roadmap |
+| `dev-plan-spatial.md` | Object-mixing plan around operator phases (boxing/conduite/live) | **Archived** — vision doc; forward items in `ROADMAP.md` |
 | `../MANUAL_TESTING.md` | Manual QA checklist (visual, audio, OSC, stability) | Current — graph-editor gestures in `book/src/manual/graph-editor.md` |
 
 ## Architecture & research
@@ -25,9 +26,9 @@ banner; the table below summarizes it.
 | Doc | Contents | Status |
 |---|---|---|
 | `ARCHITECTURE_FUTURE.md` | Hybrid global-graph design (workers + merge + post-process) | **Implemented** — kept as design rationale |
-| `ROADMAP_GRAPH_GLOBAL.md` | Phased plan P1–P5 (done) → P6+ (open) | Mostly implemented — remaining in "Remaining" callouts |
+| `ROADMAP_GRAPH_GLOBAL.md` | Phased plan P1–P5 (done) → P6+ (open) | Mostly implemented — design reference; remaining items in `ROADMAP.md` |
 | `score-sequencer.md` | Multitrack automation sequencer — the score as ultimate programming level (design, S1–S4) | Design note — supersedes today's rehearsal tape |
-| `score-sequencer-plan.md` | Sequencer implementation plan & progress tracker (branch `feat/score-sequencer`) | Living doc — update on every phase landing |
+| `score-sequencer-plan.md` | Sequencer implementation plan & progress tracker | **Archived** — design reference; real state in `ROADMAP.md` (the doc was partially stale) |
 | `RESEARCH_STATE_OF_ART.md` | Software landscape, psychoacoustics, HCI, positioning | Research reference |
 | `spatial-object-mixing-study.md` | Positioning study for object-oriented mixing | Reference — rationale for `dev-plan-spatial.md` |
 
@@ -43,9 +44,9 @@ banner; the table below summarizes it.
 
 ## Documentation roadmap
 
-- **Post-0.7.0 working documents** — `post-0.7.0/` : owner audit
-  (entrée vivante), roadmap du cycle, backlog e2e. Voir l'index du
-  dossier.
+- ~~Post-0.7.0 working documents~~ — **fusionnés dans `ROADMAP.md`**
+  (1er déc. 2026) : `post-0.7.0/` reste l'archive du cycle 0.7.x→0.9.x
+  (owner audit, roadmap exécutée en 9 lots, backlog e2e).
 - ~~Manual / wiki refresh with up-to-date screenshots~~ — **done in
   0.7.0** (captures régénérées, `scripts/capture-screenshots.mjs`
   commité, wiki synchronisé).
