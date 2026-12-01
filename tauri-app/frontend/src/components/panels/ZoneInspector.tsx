@@ -3,11 +3,10 @@ import { X } from 'lucide-react';
 import { useGraphStore } from '../../store/useGraphStore';
 import { toast } from '../../utils/toast-helpers';
 import { Section } from '../ui/Section';
+import { TrackGrid } from '../TrackGrid';
 import Slider from '../ui/Slider';
 import {
   SPATIAL_CHANNELS,
-  objIndicesLabel,
-  parseObjectsSpecUI,
   zoneToParamsFull,
   type SpatialChannelName,
   type Zone,
@@ -168,7 +167,6 @@ export default function ZoneInspector({ zoneId }: { zoneId: string }) {
   const updateZone = useGraphStore((s) => s.updateZone);
   const patchZoneLocal = useGraphStore((s) => s.patchZoneLocal);
   const setEditingZoneId = useGraphStore((s) => s.setEditingZoneId);
-  const manualOscIds = useGraphStore((s) => s.manualOscIds);
 
   // Zone supprimée par ailleurs (clear all, autre client) → sortir du mode
   // inspection plutôt qu'éditer un fantôme.
@@ -424,7 +422,8 @@ export default function ZoneInspector({ zoneId }: { zoneId: string }) {
 
         {/* ── Targeting ── */}
         <Section title="Targeting">
-          <ObjectsField zone={zone} write={write} manualOscIds={manualOscIds} />
+          <ZoneTrackGrid zone={zone} write={write} />
+          <div className="text-gray-500 text-xs">all lit = unrestricted — unlighting everything snaps back to all (a zone can't target nothing)</div>
           <label className="flex items-center gap-2 text-xs text-gray-400 cursor-pointer">
             <input
               type="checkbox"
@@ -509,46 +508,67 @@ function ChannelRows({ zone, write }: { zone: Zone; write: (u: (z: Zone) => Zone
   );
 }
 
-/// Filtre d'objets — track numbers opérateur, validation à la frontière
-/// (même convention que l'ancien formulaire : rejet des tracks inconnus).
-function ObjectsField({
-  zone,
-  write,
-  manualOscIds,
-}: {
-  zone: Zone;
-  write: (u: (z: Zone) => Zone) => void;
-  manualOscIds: number[];
-}) {
-  const display = objIndicesLabel(zone.objects ?? [], manualOscIds);
-  const [draft, setDraft] = React.useState<string | null>(null);
-  const commit = () => {
-    if (draft === null) return;
-    const parsed = parseObjectsSpecUI(draft, manualOscIds);
-    if (parsed.invalid || parsed.unknownTracks.length > 0) {
-      toast.error(
-        parsed.unknownTracks.length > 0
-          ? `Unknown track${parsed.unknownTracks.length > 1 ? 's' : ''}: ${parsed.unknownTracks.join(',')} — not in the current track mapping`
-          : 'Invalid objects — track numbers separated by commas (#n = raw object)',
-      );
-      setDraft(null);
-      return;
-    }
-    write((z) => ({ ...z, objects: parsed.indices }));
-    setDraft(null);
+/// Ciblage des tracks — la TrackGrid de l'app en mode select-only (pas
+/// de depth : une zone couvre une track ou pas). Conversion à la frontière
+/// (AGENTS.md) : la grille parle track_id, zone.objects parle obj_index.
+/// Sémantique backend : objects null/vide = toutes les tracks — la grille
+/// rend alors toutes les cellules allumées ; vider entièrement la sélection
+/// revient à « toutes » (une zone ne peut pas ne rien cibler — la couper
+/// se fait par le toggle enabled, pas par le ciblage).
+function ZoneTrackGrid({ zone, write }: { zone: Zone; write: (u: (z: Zone) => Zone) => void }) {
+  const manualOscIds = useGraphStore((s) => s.manualOscIds);
+  const holProject = useGraphStore((s) => s.holProject);
+
+  // Même construction que les pickers MovesTable/PosesPanel — couleurs
+  // et noms du .hol, fallback ids manuels.
+  const tracks = React.useMemo(
+    () =>
+      holProject?.tracks.length
+        ? holProject.tracks.map((t) => ({ id: t.id, name: t.name, color: t.color, position: t.position }))
+        : manualOscIds.map((id) => ({ id, name: `#${id}` })),
+    [holProject, manualOscIds],
+  );
+  const allIds = React.useMemo(() => tracks.map((t) => t.id), [tracks]);
+
+  // Ensemble allumé en espace track_id — objects null/vide = tout allumé.
+  // Les obj_index sans track courante dans le mapping sont invisibles ici
+  // (ils persistent dans la donnée, juste non représentés).
+  const litSet = React.useMemo(() => {
+    if (!zone.objects || zone.objects.length === 0) return new Set(allIds);
+    return new Set(
+      zone.objects
+        .map((obj) => manualOscIds[obj])
+        .filter((id): id is number => id !== undefined),
+    );
+  }, [zone.objects, manualOscIds, allIds]);
+
+  const writeSelection = (trackIds: number[]) => {
+    const isAll = trackIds.length === 0 || trackIds.length >= allIds.length;
+    const objects = isAll
+      ? null
+      : trackIds.map((tid) => manualOscIds.indexOf(tid)).filter((i) => i >= 0);
+    write((z) => ({ ...z, objects }));
   };
+
+  const toggle = (tid: number) => {
+    const next = new Set(litSet);
+    if (next.has(tid)) next.delete(tid);
+    else next.add(tid);
+    writeSelection([...next]);
+  };
+
+  if (tracks.length === 0) {
+    return <div className="text-gray-500 text-xs">no tracks in the mapping — the zone covers everything</div>;
+  }
   return (
-    <input
-      value={draft ?? display}
-      placeholder="tracks (optional: 1,3,5 — empty = all)"
-      aria-label="objects filter"
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') commit();
-        if (e.key === 'Escape') setDraft(null);
-      }}
-      className={`${inputCls} font-mono`}
+    <TrackGrid
+      compact
+      tracks={tracks}
+      selectedTrackIds={litSet}
+      toggleTrackSelection={toggle}
+      setTrackSelection={writeSelection}
+      assignments={[]}
     />
   );
 }
+
