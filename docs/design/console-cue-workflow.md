@@ -119,22 +119,36 @@ généralise ce modèle des positions aux zones et modulations.
 - **capture** : entrer dans la partition relâche implicitement — la
   protection devient l'affaire de la cue.
 
-### D4 — Trois modes de capture *(décision owner)*
+### D4 — Capture et update : la boîte à outils complète *(décision owner)*
 
 Le console-flow bottom-up ET le snapshot documentaire top-down coexistent,
-plus le filtre catégories :
+plus le filtre catégories — **et l'update, l'opération de maintenance des
+cues existantes, distincte du store qui crée** :
 
-| Mode | Contenu capturé | Flux |
-|---|---|---|
-| **Store** | le programmer — les entités **tenues** (ce que l'opérateur a touché), rien d'autre | composition live : « je sculpte puis j'enregistre ce que j'ai sculpté » — le flux console pur |
-| **Capture par scope** | l'état complet **filtré par catégories** (les 8 flags existants : moves/channels/positions/zones/graphes/macros/mappings) | capture ciblée — « juste les zones de cet état » |
-| **Capture complète** | l'état runtime complet (comportement actuel conservé) | snapshot documentaire : « cet état est bon, figeons tout » |
+| Opération | Cible | Contenu | Flux |
+|---|---|---|---|
+| **Store** | cue **nouvelle** | le programmer — les entités **tenues** (ce que l'opérateur a touché), rien d'autre | composition live : « je sculpte puis j'enregistre ce que j'ai sculpté » — le flux console pur |
+| **Capture par scope** | cue nouvelle | l'état complet **filtré par catégories** (les 8 flags : moves/channels/positions/zones/graphes/macros/mappings) | capture ciblée — « juste les zones de cet état » |
+| **Capture complète** | cue nouvelle | l'état runtime complet (comportement actuel conservé) | snapshot documentaire : « cet état est bon, figeons tout » |
+| **Update par scope** | cue **existante** | l'état courant **réinjecté dans la cue, filtré par catégories** — seules les catégories choisies sont rafraîchies | maintenance : « la cue 5 est bonne sauf les positions — je règle les positions, j'update positions » |
+| **Update complète** | cue existante | l'état courant réinjecté dans toutes les catégories | « cette cue doit refléter exactement l'état actuel » |
 
-Le tri n'a pas besoin d'une revue bureaucratique — il est **structurel** :
-le mode choisi est le tri. Sur console c'est pareil : Store n'enregistre
-que le programmer par construction. L'UI de capture devient un choix de
-mode à trois entrées (avec les flags de catégories pour le mode scope),
-remplaçant le formulaire actuel à taille unique.
+**Sémantique de l'update proposée** : pour chaque catégorie scopée, le
+contenu de la cue est **remplacé par l'état courant de cette catégorie** —
+rafraîchissement et ajout confondus (les entités nouvelles entrent, les
+absentes sortent — la cue reflète l'état, point). C'est la seule sémantique
+non bureaucratique : pas de diff interactif, pas de questions. Ce qui n'est
+pas scopé n'est pas touché — une mise à jour zones ne change pas les moves.
+
+**Cible de l'update** : la cue courante par défaut (la dernière rappelée/
+armée — le flux console : tu es dans la cue, tu l'ajustes, tu updates) ;
+sélection explicite d'une autre cue possible.
+
+Le tri capture n'a pas besoin d'une revue bureaucratique — il est
+**structurel** : le mode choisi est le tri. Sur console c'est pareil :
+Store n'enregistre que le programmer par construction. L'UI devient le
+choix de l'opération (store/update) × mode (scope/complète) avec les flags
+de catégories, remplaçant le formulaire actuel à taille unique.
 
 ### D5 — Migration `live_only`
 
@@ -215,5 +229,5 @@ kill moves non listés en Full seulement.
 | CO4 | Couche Live — protection auto, géographie visible, migration flag | merge a déjà les filtres ; le sticky editing existe |
 | CO3 | Recall partiel composants | scope + track_indices + crossfade — l'infrastructure est là |
 | CO2 | Extraction — copier composants entre cues/live | lecture + écriture par les chemins IPC existants |
-| CO5 | Trois modes de capture — Store (programmer), scope, complète | store_cue existe — sélection d'entités tenues à ajouter, UI à refaire |
+| CO5 | Capture ×3 + update ×2 — Store/scope/complète + update scope/complète | store_cue existe — update = réinjection scopée dans une cue existante, nouveau chemin |
 
