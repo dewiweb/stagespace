@@ -940,4 +940,98 @@ mod recall_tests {
         let mr = sh.merge_runtime.lock().unwrap();
         assert_eq!(mr.zones().len(), 1, "rien appliqué");
     }
+
+    #[test]
+    fn test_extract_to_live_zones_held_positions_placed() {
+        // CO2 — extraction vers live : placement chirurgical, pas exécution.
+        // Les zones extraites naissent TENUES (toucher = tenir — l'opérateur
+        // qui place est propriétaire), même si le snapshot les stocke libres.
+        // Les positions sont placées, la zone live hors sélection survit.
+        use crate::commands::cue_commands::{extract_cue_to_live_inner, PartialRecallSelection};
+        let sh = make_shared();
+        {
+            let mr = sh.merge_runtime.lock().unwrap();
+            mr.add_zone(make_zone_named("z-live", "live-only", false))
+                .expect("live zone");
+        }
+        let mut cue = make_cue();
+        cue.zones = Some(vec![
+            make_zone_named("z-a", "cue-a", false), // stockée libre dans la cue
+            make_zone_named("z-b", "cue-b", false),
+        ]);
+        cue.manual_positions.insert(0, [3.0, 1.0, 0.0]);
+        let sel = PartialRecallSelection {
+            zone_ids: vec!["z-a".to_string()],
+            position_objects: vec![0],
+            ..Default::default()
+        };
+        extract_cue_to_live_inner(cue, sel, sh.clone()).expect("extract");
+        let mr = sh.merge_runtime.lock().unwrap();
+        let zones = mr.zones();
+        let za = zones.iter().find(|z| z.id == "z-a").expect("z-a placée");
+        assert!(
+            za.held,
+            "la zone extraite naît TENUE — extraction = acte opérateur"
+        );
+        assert!(
+            zones.iter().any(|z| z.id == "z-live"),
+            "la zone live hors sélection survit"
+        );
+        assert!(
+            !zones.iter().any(|z| z.id == "z-b"),
+            "la zone non sélectionnée n'est pas extraite"
+        );
+        assert_eq!(
+            mr.manual_position(0),
+            Some([3.0, 1.0, 0.0]),
+            "position extraite placée"
+        );
+    }
+
+    #[test]
+    fn test_extract_to_live_overwrites_held_same_id_is_the_touch() {
+        // Pas de dominance à l'extraction : écraser une entité tenue du
+        // même id est l'intention même — l'extraction EST le toucher.
+        use crate::commands::cue_commands::{extract_cue_to_live_inner, PartialRecallSelection};
+        let sh = make_shared();
+        {
+            let mr = sh.merge_runtime.lock().unwrap();
+            mr.add_zone(make_zone_named("z-a", "held-live-version", true))
+                .expect("held zone");
+        }
+        let mut cue = make_cue();
+        cue.zones = Some(vec![make_zone_named("z-a", "cue-version", false)]);
+        let sel = PartialRecallSelection {
+            zone_ids: vec!["z-a".to_string()],
+            ..Default::default()
+        };
+        extract_cue_to_live_inner(cue, sel, sh.clone()).expect("extract");
+        let mr = sh.merge_runtime.lock().unwrap();
+        let zones = mr.zones();
+        assert_eq!(zones.len(), 1, "update in place — pas d'empilement");
+        assert_eq!(
+            zones[0].name, "cue-version",
+            "l'extraction écrase la tenue — toucher délibéré"
+        );
+        assert!(zones[0].held, "et reste tenue — propriété opérateur");
+    }
+
+    #[test]
+    fn test_extract_to_live_never_spawns_moves() {
+        // Un move sélectionné n'est PAS spawné — extraction ≠ exécution.
+        // La destination d'un move extrait est la library (frontend).
+        use crate::commands::cue_commands::{extract_cue_to_live_inner, PartialRecallSelection};
+        let sh = make_shared();
+        let cue = make_cue();
+        let sel = PartialRecallSelection {
+            move_ids: vec!["whatever".to_string()],
+            ..Default::default()
+        };
+        extract_cue_to_live_inner(cue, sel, sh.clone()).expect("extract");
+        let mr = sh.merge_runtime.lock().unwrap();
+        assert!(
+            !mr.has_move("whatever"),
+            "aucun move spawné par l'extraction"
+        );
+    }
 }

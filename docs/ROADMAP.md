@@ -72,10 +72,8 @@ Design note écrite : `design/console-cue-workflow.md` — le modèle console
 réel (programmer) y est arrêté, avec le journal d'implémentation. Ordre
 réel suivi : **CO4 d'abord** (le programmer est le cœur sémantique — Store
 et la protection au recall en dépendent), puis CO1 → CO3/CO2 → CO5.
-CO4, CO1 et CO3 sont clos — le chantier continue avec CO2
-(extraction, qui réutilisera la sélection de la workbench) puis CO5
-(capture ×3 + update ×2) où le programmer trouvera son rôle de source
-du Store.
+CO4, CO1, CO3 et CO2 sont clos — il reste CO5 (capture ×3 + update ×2),
+où le programmer trouvera son rôle de source du Store.
 
 ## Chantier conduite — la confiance opérationnelle
 

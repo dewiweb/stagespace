@@ -446,3 +446,49 @@ des sliders et des inputs ») :
 pour la sémantique Blender, tests ScorePoseEditor adaptés au modèle
 clic→édition — le polyfill PointerEvent jsdom est documenté dans les
 deux suites), tsc/lint verts.
+
+### CO2 livré *(1er déc.)* — l'extraction : même sélection, autre verbe
+
+**La découverte architecturale qui a simplifié le chantier** : la cuelist
+vit entièrement côté frontend (le recall reçoit la cue complète en
+paramètre — le backend n'en garde pas de copie). Deux des trois
+destinations d'extraction sont donc de la chirurgie de données frontend
+pure, sans aucun IPC nouveau.
+
+**Les trois destinations et leurs sémantiques distinctes** — l'extraction
+n'est pas un recall par un autre nom, chaque destination a sa vérité :
+
+- **→ live** (`extract_cue_to_live`, backend) : placement chirurgical
+  **instantané** (pas de crossfade — le fondu exécuté est le territoire
+  du recall) et **tenu** (toucher = tenir : l'opérateur qui place est
+  propriétaire, les entités naissent held). **Pas de dominance** —
+  différence fondatrice avec le recall : écraser une entité tenue du
+  même id EST l'intention déclarée de l'extraction, l'extraction est
+  elle-même le toucher. Couvre zones/modulations/positions/canaux/macros.
+- **→ moves library** (frontend pur) : un MoveSnapshot figé dans une cue
+  redevient un MoveSlot autonome — graphe complet, macros, loop/fades/
+  end/anchor copiés, nom dédupliqué par suffixe. C'est la destination la
+  plus précieuse : les moves capturés dans les cues redeviennent
+  éditables et rejouables hors de toute cue.
+- **→ cue** (frontend pur) : chirurgie de données — merge immutable des
+  composants sélectionnés dans une autre cue (`mergeCueComponents`).
+  Upsert par id stable (zones/modulations/moves), merge par objet
+  (positions/canaux), remplacement en bloc pour les catégories
+  (macros/graphes). Copier du contenu entre cues ne demande plus de
+  passer par le live.
+
+**Moves exclus du live** — un move live est de l'exécution (spawn), pas
+du placement. La destination d'extraction d'un move est la library.
+**Graphes exclus du live** — hot-swapper un graphe est une
+reconfiguration, territoire du recall ; vers une cue ils se copient
+(chirurgie). Les exclusions sont déclarées dans le tooltip de l'action —
+pas de drop silencieux.
+
+**UI** — la barre de sélection de la workbench gagne une rangée :
+`extract [destination ▾] [extract]` — une ligne, le pattern une-ligne-
+par-contrôle. Recall applique (exécution fondue), extract copie (données)
+— même sélection, deux verbes.
+
+**Vérifications :** 3 tests backend (placement tenu, écrasement du même
+id = le toucher, jamais de spawn), 6 tests frontend (merge immutable,
+upsert, déduplication de nom). 141/141 backend, 722/722 frontend.

@@ -983,6 +983,124 @@ pub async fn recall_cue_partial(
     Ok(())
 }
 
+/// Extraction vers l'état live (CO2) — matérialise les composants
+/// sélectionnés d'une cue comme état opérateur, SANS exécution :
+///
+/// - **pas de crossfade** — placement chirurgical instantané, pas une
+///   performance (le fondu exécuté est le territoire du recall)
+/// - **tenu** — toucher = tenir : les zones/modulations extraites
+///   naissent held, l'opérateur en est propriétaire (CO4). Pas de skip
+///   de dominance : l'extraction EST le toucher — écraser une entité
+///   tenue du même id est exactement l'intention déclarée.
+/// - **moves exclus** — un move live est de l'exécution (spawn), pas du
+///   placement. L'extraction d'un move a sa destination propre : la
+///   library (frontend pur).
+/// - macros incluses — la transform globale est de l'état plaçable.
+#[tauri::command]
+pub async fn extract_cue_to_live(
+    cue: Cue,
+    selection: PartialRecallSelection,
+    state: State<'_, AppState>,
+) -> Result<(), IpcError> {
+    let sh = crate::commands::state::Shared::from_state(&state);
+    tauri::async_runtime::spawn_blocking(move || extract_cue_to_live_inner(cue, selection, sh))
+        .await
+        .map_err(|e| IpcError::internal(format!("Extract task failed: {e}")))?;
+    Ok(())
+}
+
+pub(crate) fn extract_cue_to_live_inner(
+    cue: Cue,
+    selection: PartialRecallSelection,
+    sh: crate::commands::state::Shared,
+) -> Result<(), IpcError> {
+    {
+        // Macros globales — upsert atomique, même primitive que le recall.
+        if selection.macros && (cue.macros.is_some() || cue.spatial_macros.is_some()) {
+            let merge_rt = lock_or_recover(&sh.merge_runtime);
+            let ms = merge_rt.macros();
+            let mut snap = ms.snapshot();
+            if let Some(ref macros) = cue.macros {
+                snap.scale = macros.scale;
+                snap.shift = nalgebra::Vector3::new(macros.shift_x, macros.shift_y, macros.shift_z);
+                snap.yaw = macros.yaw;
+                snap.pitch = macros.pitch;
+                snap.roll = macros.roll;
+            }
+            if let Some(ref spatial) = cue.spatial_macros {
+                snap.radius_scale = spatial.radius_scale;
+                snap.height_offset = spatial.height_offset;
+            }
+            ms.restore_all(&snap);
+        }
+
+        // Positions manuelles — placement opérateur par nature.
+        {
+            let merge_rt = lock_or_recover(&sh.merge_runtime);
+            for obj in &selection.position_objects {
+                if let Some(pos) = cue.manual_positions.get(obj) {
+                    merge_rt.set_manual_position(*obj, *pos);
+                }
+            }
+        }
+
+        // Canaux objets — upsert par objet.
+        if let Some(ref channels) = cue.object_channels {
+            let merge_rt = lock_or_recover(&sh.merge_runtime);
+            for obj in &selection.channel_objects {
+                if let Some(chs) = channels.get(obj) {
+                    for (ch, v) in chs.iter() {
+                        merge_rt.set_object_channel(*obj, ch, v);
+                    }
+                }
+            }
+        }
+
+        // Zones — upsert en HELD : l'extraction est un acte de placement
+        // opérateur. Pas de dominance — toucher une entité tenue du même
+        // id est l'intention même.
+        if let Some(ref zones) = cue.zones {
+            let merge_rt = lock_or_recover(&sh.merge_runtime);
+            for z in zones.iter() {
+                if !selection.zone_ids.contains(&z.id) {
+                    continue;
+                }
+                let mut placed = z.clone();
+                placed.held = true;
+                if !merge_rt.update_zone_by_id(&z.id, placed.clone()) {
+                    if merge_rt.add_zone(placed).is_err() {
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Modulations — même upsert en held.
+        if let Some(ref mods) = cue.channel_modulations {
+            let merge_rt = lock_or_recover(&sh.merge_runtime);
+            for rule in mods.iter() {
+                if !selection.modulation_ids.contains(&rule.id) {
+                    continue;
+                }
+                let mut placed = rule.clone();
+                placed.held = true;
+                let existing_idx = merge_rt.modulations().iter().position(|m| m.id == rule.id);
+                match existing_idx {
+                    Some(idx) => {
+                        merge_rt.update_modulation(idx, placed);
+                    }
+                    None => {
+                        if merge_rt.add_modulation(placed).is_err() {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        Ok::<(), IpcError>(())
+    }
+}
+
 pub(crate) fn recall_cue_partial_inner(
     cue: Cue,
     selection: PartialRecallSelection,

@@ -7,6 +7,8 @@ import { CueAuditionRadar, computeCueGhosts } from '../cues/CueAuditionRadar';
 import type { PartialRecallSelection } from '../../store/useCuelistStore';
 import type { CueScope } from '../../types/generated/CueScope';
 import { NumField } from '../ui/NumField';
+import { mergeCueComponents, moveSnapshotToSlot } from '../../utils/cueExtraction';
+import { toast } from '../../utils/toast-helpers';
 import { TextField } from '../ui/TextField';
 import { SelectField } from '../ui/SelectField';
 
@@ -27,6 +29,8 @@ export default function CueInspector({ cueId }: { cueId: string }) {
   const armCue = useCuelistStore((s) => s.armCue);
   const manualOscIds = useGraphStore((s) => s.manualOscIds);
   const recallCuePartial = useCuelistStore((s) => s.recallCuePartial);
+  const extractCueToLive = useCuelistStore((s) => s.extractCueToLive);
+  const allCues = useCuelistStore((s) => s.cues);
   const updateCue = useCuelistStore((s) => s.updateCue);
   const isRecalling = useCuelistStore((s) => s.isRecalling);
   const emittedPositions = useGraphStore((s) => s.emittedPositions);
@@ -35,6 +39,9 @@ export default function CueInspector({ cueId }: { cueId: string }) {
   // la workbench : armer une autre cue la réinitialise, désarmer la jette.
   // Pas de persistance — une sélection n'est pas de la donnée de show.
   const [selectedKeys, setSelectedKeys] = React.useState<ReadonlySet<string>>(new Set());
+  // Destination d'extraction (CO2) — 'live' | 'library' | 'cue:<id>'.
+  // État transitoire de la workbench, comme la sélection.
+  const [extractTarget, setExtractTarget] = React.useState<string>('live');
   React.useEffect(() => {
     setSelectedKeys(new Set());
   }, [cueId]);
@@ -71,6 +78,47 @@ export default function CueInspector({ cueId }: { cueId: string }) {
       else if (key === 'signal_graph') p.signal_graph = true;
     }
     return p;
+  };
+
+  /// Extraction (CO2) — même sélection, autre verbe : copier au lieu
+  /// d'appliquer. Trois destinations aux sémantiques distinctes :
+  ///  - live     : placement chirurgical tenu, instantané — pas d'exécution
+  ///  - library  : les moves figés redeviennent des moves autonomes éditables
+  ///  - cue:<id> : chirurgie de données — merge des composants dans une
+  ///               autre cue (frontend pur, la cuelist vit ici)
+  const runExtraction = () => {
+    if (!cue || selectedKeys.size === 0) return;
+    if (extractTarget === 'live') {
+      void extractCueToLive(cueId, buildPayload());
+      return;
+    }
+    if (extractTarget === 'library') {
+      const moveIds = [...selectedKeys].filter((k) => k.startsWith('move:')).map((k) => k.slice(5));
+      if (moveIds.length === 0) {
+        toast.warning('No move selected — only moves extract to the library');
+        return;
+      }
+      void (async () => {
+        const { useGraphStore } = await import('../../store/useGraphStore');
+        const existing = useGraphStore.getState().moveSlots.map((s) => s.name);
+        const slots = moveIds
+          .map((id) => cue.moves.find((m) => m.id === id))
+          .filter((m): m is NonNullable<typeof m> => m != null)
+          .map((snap) => moveSnapshotToSlot(snap, existing));
+        if (slots.length > 0) {
+          useGraphStore.getState().insertMoveSlots(slots as never);
+          toast.success(`${slots.length} move${slots.length > 1 ? 's' : ''} extracted to library`);
+        }
+      })();
+      return;
+    }
+    if (extractTarget.startsWith('cue:')) {
+      const targetId = extractTarget.slice(4);
+      const target = allCues.find((c) => c.id === targetId);
+      if (!target) return;
+      updateCue(mergeCueComponents(cue, target, selectedKeys));
+      toast.success(`extracted to cue ${target.cue_number ?? ''} — ${target.name}`.trim());
+    }
   };
 
   // Cue supprimée par ailleurs → désarmer plutôt qu'inspecter un fantôme.
@@ -308,6 +356,38 @@ export default function CueInspector({ cueId }: { cueId: string }) {
             title="Recall only the selected components — never kills anything, never touches the rest (dynamic Tracking)"
           >
             {isRecalling ? 'recalling…' : 'recall selection'}
+          </button>
+        </div>
+      )}
+      {/* Rangée extraction (CO2) — la sélection de la workbench vers une
+          destination. Même geste, autre verbe : recall applique (exécution
+          fondue), extract copie (données). */}
+      {selectedKeys.size > 0 && (
+        <div className="px-3 py-2 border-t border-gray-700/30 flex-shrink-0 flex items-center gap-2">
+          <span className="text-gray-500 text-[10px] font-mono flex-shrink-0">extract</span>
+          <div className="flex-1 min-w-0">
+            <SelectField
+              value={extractTarget}
+              onChange={setExtractTarget}
+              aria-label="extract destination"
+              options={[
+                { value: 'live', label: '→ live (held, instant)' },
+                { value: 'library', label: '→ moves library' },
+                ...allCues
+                  .filter((c) => c.id !== cueId)
+                  .map((c) => ({
+                    value: `cue:${c.id}`,
+                    label: `→ cue ${c.cue_number ?? '—'} ${c.name}`.trim(),
+                  })),
+              ]}
+            />
+          </div>
+          <button
+            onClick={runExtraction}
+            className="px-2.5 py-1 rounded text-[10px] font-semibold bg-stagespace-accent/15 text-stagespace-accent border border-stagespace-accent/40 hover:bg-stagespace-accent/25 flex-shrink-0"
+            title="Copy the selected components to the destination — live placement is instant and held; moves never execute (extraction is data, not performance); graphs are not placed live (use recall for reconfiguration)"
+          >
+            extract
           </button>
         </div>
       )}

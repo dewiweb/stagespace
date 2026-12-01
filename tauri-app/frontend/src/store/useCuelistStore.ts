@@ -51,6 +51,10 @@ interface CuelistState {
   /// continue, on peut itérer sélection par sélection. Le backend ne
   /// touche que la sélection (upsert pur, jamais de kill/clear).
   recallCuePartial: (cueId: string, selection: PartialRecallSelection) => Promise<void>;
+  /// Extraction vers live (CO2) — placement chirurgical instantané, les
+  /// entités naissent tenues. Pas d'exécution : les moves sont ignorés
+  /// (leur destination d'extraction est la library).
+  extractCueToLive: (cueId: string, selection: PartialRecallSelection) => Promise<void>;
   deleteCue: (cueId: string) => void;
   duplicateCue: (cueId: string, opts?: { name?: string }) => string | undefined;
   /// Met à jour un cue en place (fade_duration éditable post-store) —
@@ -266,6 +270,21 @@ export const useCuelistStore = create<CuelistState>((set, get) => ({
       toast.error('Partial recall failed: ' + e);
     } finally {
       set({ isRecalling: false });
+    }
+  },
+
+  extractCueToLive: async (cueId, selection) => {
+    const cue = get().cues.find((c) => c.id === cueId);
+    if (!cue) return;
+    try {
+      await invoke('extract_cue_to_live', { cue, selection });
+      // Le backend a placé zones/modulations/canaux/positions — le store
+      // frontend suit, les entités placées apparaissent tenues (CO4).
+      const { useGraphStore } = await import('./useGraphStore');
+      useGraphStore.getState().refreshSpatialFx().catch(() => {});
+    } catch (e) {
+      console.error('[extractCueToLive] Failed:', e);
+      toast.error('Extract to live failed: ' + e);
     }
   },
 
