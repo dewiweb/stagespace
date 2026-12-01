@@ -626,3 +626,35 @@ FRONTEND dans la cue existante (precedent `mergeCueComponents`). Le
 piège : `store_cue` relâche le programmer (`release_all_held` — correct
 pour Store, faux pour les captures d'update) → extraction d'un chemin de
 capture paramétré (`release` flag).
+
+### CO5 livré *(2 déc.)* — la boîte à outils capture/update complète
+
+**Backend** (`d944a83`) — la capture paramétrée : `capture_scoped` étend
+le filtrage catégories à tous les modes (avant : Tracking seul) ;
+`held_only` implémente le Store lecture B ; `release` paramétré — la
+capture d'update ne relâche pas le programmer. `store_cue` extrait en
+`_inner` testable. 5 tests backend (146/146).
+
+**Frontend** — la barre de capture de la cuelist devient le choix de
+l'opération (D4 : « le mode choisi est le tri ») : un SelectField à 5
+entrées — capture complète / capture par scope / ★ store (programmer)
+/ update / update full — puis name/fade/bouton contextuel. Les flags
+de catégories n'apparaissent que pour les opérations scopées, en
+checkboxes compactes. Release=true pour toute création de cue (flux
+historique inchangé), false pour l'update.
+
+**Update — frontend pur** comme anticipé (même découverte qu'à CO2) :
+`store_cue` est en réalité capture_state — il retourne le snapshot sans
+le persister ; l'update récolte les catégories et jette l'enveloppe.
+`mergeCaptureIntoCue` — pour chaque catégorie scopée le contenu est
+remplacé par l'état courant (ajout et rafraîchissement confondus, pas
+de diff interactif) ; l'identité de la cue (id, nom, n°, fade, mode,
+timing) intégralement préservée — l'update rafraîchit du contenu,
+jamais de la métadonnée opérateur. Cible par défaut : la cue armée,
+sinon la courante — « tu es dans la cue, tu l'ajustes, tu updates ».
+Toast de retour avec les catégories rafraîchies. 5 tests purs (735/735).
+
+**Dette de validation** — le cycle end-to-end live (bridge) reste à
+faire : le bridge doit être recompilé pour les nouveaux paramètres
+backend. La couverture unitaire est forte mais le wiring IPC mérite
+la validation honnête — première tâche de la prochaine session.

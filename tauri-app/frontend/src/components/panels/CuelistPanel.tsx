@@ -13,6 +13,11 @@ import EmptyState from '../ui/EmptyState';
 import { OscArmToggle } from '../ui/OscArmToggle';
 import { Badge } from '../ui/Badge';
 import { toast } from '../../utils/toast-helpers';
+import { SelectField } from '../ui/SelectField';
+import { mergeCaptureIntoCue, scopeSummary, FULL_SCOPE } from '../../utils/cueUpdate';
+import { safeInvoke } from '../../utils/tauri';
+import type { Cue } from '../../types/generated/Cue';
+import type { CueScope } from '../../types/generated/CueScope';
 
 export const CuelistPanel: React.FC<{ readonly?: boolean; canStore?: boolean }> = ({ readonly = false, canStore = true }) => {
   const cues = useCuelistStore((s) => s.cues);
@@ -21,12 +26,27 @@ export const CuelistPanel: React.FC<{ readonly?: boolean; canStore?: boolean }> 
   const storeCue = useCuelistStore((s) => s.storeCue);
   const pending = useCuelistStore((s) => s.pending);
   const deleteCue = useCuelistStore((s) => s.deleteCue);
+  const updateCue = useCuelistStore((s) => s.updateCue);
   const duplicateCue = useCuelistStore((s) => s.duplicateCue);
   const moveCue = useCuelistStore((s) => s.moveCue);
   // Rappels/next/prev passent par liveActions (guard recallBusy unifié).
 
   const [newCueName, setNewCueName] = useState('');
   const [newCueFade, setNewCueFade] = useState(0.5);
+  // CO5 — la boîte à outils capture (D4) : le choix de l'opération est le
+  // tri, pas une revue bureaucratique. capture = complète (comportement
+  // historique) ; scope = filtrée par catégories ; store = le programmer
+  // (tenues + positions + moves en jeu, lecture B) ; update/-full =
+  // maintenance de la cue courante — le contenu scopé est remplacé par
+  // l'état courant, l'identité de la cue préservée.
+  type CaptureOp = 'capture' | 'scope' | 'store' | 'update' | 'update-full';
+  const [captureOp, setCaptureOp] = useState<CaptureOp>('capture');
+  const [scopeFlags, setScopeFlags] = useState<CueScope>({ ...FULL_SCOPE });
+  const isUpdate = captureOp === 'update' || captureOp === 'update-full';
+  const isScoped = captureOp === 'scope' || captureOp === 'update';
+  const activeScope: CueScope = captureOp === 'update-full' || captureOp === 'capture'
+    ? FULL_SCOPE
+    : scopeFlags;
   // Confirmation avant delete — un cue supprimé n'est pas récupérable et
   // le bouton ✕ est adjacent au recall (un misclick live coûte le cue).
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
@@ -128,14 +148,73 @@ export const CuelistPanel: React.FC<{ readonly?: boolean; canStore?: boolean }> 
       pre_wait: 0,
       follow: null,
       timecode: null,
+      // CO5 — le mode de capture est porté par la requête : le backend
+      // filtre au plus près du runtime (le strip held efface l'info).
+      capture_scoped: captureOp === 'scope',
+      held_only: captureOp === 'store',
+      release: true,
     };
 
     try {
-      await storeCue(cueData);
+      await storeCue(cueData as never);
       setNewCueName('');
     } catch (e) {
       console.error('[storeCue] Failed:', e);
       toast.error(`Cue not saved: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  // CO5 — update : capturer l'état SANS relâcher le programmer (maintenir
+  // une cue n'est pas ranger), merger les catégories scopées dans la cue
+  // cible. La cible par défaut = la cue armée, sinon la cue courante —
+  // le flux console : tu es dans la cue, tu l'ajustes, tu updates.
+  const handleUpdateCue = async () => {
+    const target = cues.find((c) => c.id === armedCueId) ?? cues[currentCueIndex];
+    if (!target) {
+      toast.error('No cue to update — arm or select one first');
+      return;
+    }
+    const scope = activeScope;
+    const slot = moveSlots.find((sl) => sl.id === editingSlotId);
+    const manualPosMap: Record<number, [number, number, number]> = {};
+    Object.entries(manualPositions).forEach(([k, v]) => {
+      manualPosMap[Number(k)] = v;
+    });
+    try {
+      // store_cue est en réalité capture_state — il retourne le snapshot
+      // sans le persister (la cuelist vit ici) : on récolte les catégories,
+      // on jette l'enveloppe.
+      const captured = await safeInvoke<Cue>('store_cue', {
+        request: {
+          name: target.name,
+          description: '',
+          graph: { nodes, edges },
+          macros: null,
+          spatial_macros: null,
+          track_indices: slot?.trackIds ?? [],
+          fade_duration: target.fade_duration,
+          cue_number: null,
+          global_graph: null,
+          signal_graph: null,
+          active_move_ids: movements.map((m) => m.id),
+          per_track_depths: [],
+          manual_positions: manualPosMap,
+          mode: 'Full',
+          scope: FULL_SCOPE,
+          pre_wait: 0,
+          follow: null,
+          timecode: null,
+          capture_scoped: false,
+          held_only: false,
+          release: false,
+        },
+      });
+      const merged = mergeCaptureIntoCue(target as unknown as Cue, captured, scope);
+      updateCue(merged as unknown as CueData);
+      toast.success(`'${target.name}' updated — ${scopeSummary(scope)}`);
+    } catch (e) {
+      console.error('[updateCue] Failed:', e);
+      toast.error(`Update failed: ${e instanceof Error ? e.message : String(e)}`);
     }
   };
 
@@ -174,14 +253,31 @@ export const CuelistPanel: React.FC<{ readonly?: boolean; canStore?: boolean }> 
           dans la fenêtre détachée — son storage est read-only, un store
           y paraîtrait marcher sans persister. */}
       {canStore && (
-      <div className="px-3 py-2 border-b border-stagespace-border flex items-center gap-1">
+      <div className="px-3 py-2 border-b border-stagespace-border space-y-1">
+      {/* CO5 — opération d'abord : le mode choisi est le tri (D4). */}
+      <div className="flex items-center gap-1">
+        <div className="w-24 flex-shrink-0">
+          <SelectField
+            value={captureOp}
+            options={[
+              { value: 'capture' as const, label: 'capture' },
+              { value: 'scope' as const, label: 'cap scope' },
+              { value: 'store' as const, label: '★ store' },
+              { value: 'update' as const, label: 'update' },
+              { value: 'update-full' as const, label: 'upd full' },
+            ]}
+            onChange={(v) => setCaptureOp(v)}
+            aria-label="Capture operation — capture=complète, cap scope=filtrée, store=le programmer, update=maintenance de la cue courante"
+          />
+        </div>
         <input
           type="text"
           value={newCueName}
           onChange={(e) => setNewCueName(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && handleStoreCue()}
           placeholder="Cue name..."
-          className="flex-1 min-w-0 px-2 py-1 text-xs bg-gray-900 border border-gray-700 rounded text-white placeholder-gray-600 focus:outline-none focus:border-stagespace-accent"
+          disabled={isUpdate}
+          className="flex-1 min-w-0 px-2 py-1 text-xs bg-gray-900 border border-gray-700 rounded text-white placeholder-gray-600 focus:outline-none focus:border-stagespace-accent disabled:opacity-30"
         />
         <div className="w-20 flex-shrink-0" title="Crossfade duration on recall (s)">
           <NumField
@@ -194,20 +290,50 @@ export const CuelistPanel: React.FC<{ readonly?: boolean; canStore?: boolean }> 
             aria-label="Crossfade duration on recall (s)"
           />
         </div>
-        <button
-          onClick={() => handleStoreCue()}
-          disabled={!newCueName.trim()}
-          className="flex-shrink-0 px-2 py-1 text-xs bg-stagespace-tracking hover:opacity-90 text-gray-950 rounded disabled:opacity-30 font-medium"
-        >
-          ★ Store
-        </button>
-        <button
-          onClick={() => handleStoreCue(`Cue ${cues.length + 1}`)}
-          className="flex-shrink-0 px-2 py-1 text-xs bg-stagespace-tracking/25 hover:bg-stagespace-tracking/40 text-stagespace-tracking rounded font-medium active:scale-95"
-          title={`Capture instantanée — stocke l'état en « Cue ${cues.length + 1} » (renommable après)`}
-        >
-          ⚡
-        </button>
+        {isUpdate ? (
+          <button
+            onClick={handleUpdateCue}
+            disabled={cues.length === 0}
+            className="flex-shrink-0 px-2 py-1 text-xs bg-stagespace-conduite hover:opacity-90 text-gray-950 rounded disabled:opacity-30 font-medium"
+            title="Update — les catégories scopées de la cue armée/courante sont remplacées par l'état courant (le programmer n'est PAS relâché)"
+          >
+            ⟳ Update
+          </button>
+        ) : (
+          <>
+            <button
+              onClick={() => handleStoreCue()}
+              disabled={!newCueName.trim()}
+              className="flex-shrink-0 px-2 py-1 text-xs bg-stagespace-tracking hover:opacity-90 text-gray-950 rounded disabled:opacity-30 font-medium"
+              title={captureOp === 'store' ? 'Store — capture le programmer seul (tenues + positions + moves en jeu) et le relâche' : captureOp === 'scope' ? 'Capture filtrée par les catégories cochées' : "Capture complète de l’état"}
+            >
+              {captureOp === 'store' ? '★ Store' : '● Cap'}
+            </button>
+            <button
+              onClick={() => handleStoreCue(`Cue ${cues.length + 1}`)}
+              className="flex-shrink-0 px-2 py-1 text-xs bg-stagespace-tracking/25 hover:bg-stagespace-tracking/40 text-stagespace-tracking rounded font-medium active:scale-95"
+              title={`Capture instantanée — stocke l'état en « Cue ${cues.length + 1} » (renommable après)`}
+            >
+              ⚡
+            </button>
+          </>
+        )}
+      </div>
+      {isScoped && (
+        <div className="flex flex-wrap gap-x-2 gap-y-0.5 pb-0.5">
+          {(Object.keys(FULL_SCOPE) as (keyof CueScope)[]).map((k) => (
+            <label key={k} className="flex items-center gap-0.5 cursor-pointer" title={`Catégorie ${k}`}>
+              <input
+                type="checkbox"
+                checked={scopeFlags[k]}
+                onChange={() => setScopeFlags((prev) => ({ ...prev, [k]: !prev[k] }))}
+                className="w-2.5 h-2.5 accent-stagespace-conduite"
+              />
+              <span className="text-gray-500 text-[9px] uppercase tracking-wider">{k.replace('_', ' ')}</span>
+            </label>
+          ))}
+        </div>
+      )}
       </div>
       )}
 
