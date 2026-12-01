@@ -1,8 +1,9 @@
 # Design note CO0 — Chantier CONSOLE : le workflow cue lumière
 
 *Décision owner 1er déc. 2026 — adopter le modèle du workflow console
-lumière. Document de design en cours de rédaction — exploration du code
-en parallèle. Remplace la sémantique `live_only` (voir §3).*
+lumière. Exploration du code complète, D1–D6 arrêtées avec l'owner
+(modèle console réel — programmer + trois modes de capture).
+Remplace la sémantique `live_only` (voir §3).*
 
 ## 1. La décision et ses trois piliers
 
@@ -26,10 +27,10 @@ La discussion de design (1er déc.) a établi :
 - **La question n'est pas auto vs manuel mais OÙ vit la décision dans
   le temps.** La création est le pire moment (on ne sait pas encore).
   Les moments naturels : le recall (protection), la capture (tri).
-- **Protection automatique au recall** — signaux intrinsèques : entité
-  ouverte dans l'inspector (édition sticky — livrée dans la semaine)
-  + touchées dans les N dernières secondes. Couvre la douleur aiguë
-  sans aucune déclaration.
+- **Protection au recall** — le modèle console réel : *toucher = tenir*.
+  Un état visible et explicite, relâché par un acte délibéré — jamais
+  de fenêtre de récence (invention heuristique abandonnée — un état,
+  pas une durée). Déjà à moitié présent : les positions manuelles.
 - **Durée par géographie** — la couche Live est un ENDROIT visible
   (section du panneau, teinte viewer), pas une métadonnée cachée.
   Transfert par geste (drag), pas par checkbox. Référence console :
@@ -40,7 +41,7 @@ La discussion de design (1er déc.) a établi :
 | Mécanisme | Ancien (`live_only`) | Nouveau (CONSOLE) |
 |---|---|---|
 | Déclaration à la création | checkbox invisible | — rien |
-| Protection au recall | manuelle | automatique (édition + récence) |
+| Protection au recall | manuelle | toucher = tenir (état, jamais de timer) |
 | Tri à la capture | implicite par flag | moment délibéré visible |
 | Intervention longue | flag caché | couche Live géographique |
 
@@ -83,47 +84,57 @@ setlist) ; la sélection composants est l'opération *ponctuelle* de
 l'opérateur. Les deux composent sans se concurrencer — exactement comme
 une console : la cue a son contenu, l'opérateur a sa sélection au moment T.
 
-### D3 — La couche Live : sémantique arrêtée proposée
+### D3 — La couche Live = le programmer généralisé *(corrigé — modèle console réel)*
 
-**Définition** : est « live » toute entité runtime absente de la partition
-(jamais capturée) ou explicitement versée dans la couche. Le système le
-SAIT en comparant runtime et cues — pas de déclaration upfront.
+**Ce que font réellement les consoles (grandMA, ETC, Hog)** : dès que
+l'opérateur touche un paramètre, il entre dans le *programmer* / devient
+*manual*. Cet état **domine la playback toujours** — une cue go applique
+ses valeurs sauf là où le programmer tient. Pas de timer, pas d'heuristique :
+un état visible (canaux rouges sur ETC), relâché uniquement par un acte
+explicite (`Clear` / `Sneak`). **Il n'existe aucune distinction entre
+« entité de la partition en cours d'édition » et « entité live » — toucher
+= rendre manuel, point.**
 
-**Protection automatique au recall** (tous modes) :
-1. l'entité ouverte dans l'inspector (édition sticky — signal certain,
-   livré en déc.) ;
-2. toute entité modifiée dans les N dernières secondes (N ~30 s —
-   couvre le sculptage actif sans protéger l'oubli).
+**Ce modèle est déjà à moitié dans STAGESPACE** : les positions manuelles
+(objet draggé → `manual`, dominant les moves jusqu'à `clear` explicite)
+sont exactement le programmer, et park la version renforcée. Le chantier
+généralise ce modèle des positions aux zones et modulations.
 
-**Survie de la couche** :
-- recall Full/Tracking : la couche survit — acté owner (le busking
-  n'est pas reproductible par nature, et le destruction du geste live
-  est la douleur à éliminer). La protection renforce : même une entité
-  « scène » en cours d'édition n'est pas écrasée par le recall — elle
-  est re-sculptée après, l'opérateur est souverain.
-- **panic** : la protection NE s'applique PAS — panic est souverain,
-  tout s'arrête, positions aux origines. La couche Live meurt avec le
-  reste (cohérent avec le bypass end_mode existant). Un panic qui
-  épargne des zones actives serait un danger.
-- **load show** : nouveau document — tout meurt, aucune protection.
-- park reste l'extrême explicite : survit même au panic — les deux
-  mécanismes ne se concurrencent pas (park = positions, couche = zones/
-  modulations).
+**La sémantique arrêtée :**
 
-**Visibilité (WYSIWYG)** : section « Live » propre dans le panneau FX,
-teinte distincte dans le viewer (les couvertures existent — variante
-de couleur), badge dans les rows. L'appartenance à la couche est une
-géographie visible, jamais une métadonnée cachée.
+- **Toucher = tenir** — toute écriture opérateur (slider inspector, drag
+  3D, création) met l'entité dans l'état *tenue*. Une entité créée live
+  naît tenue.
+- **Tenue = domine les recalls** — un recall ne l'écrase pas, quel que
+  soit le mode (Full/Tracking). Pas de fenêtre de récence — la récence
+  était une invention heuristique, abandonnée : un état, pas une durée.
+- **Libération explicite seulement** — release par entité + release-all.
+  Libérer ne détruit rien : l'entité reste où elle est mais redevient
+  vulnérable au prochain recall (la partition reprend ses droits).
+- **Visibilité totale (WYSIWYG)** — section « programmer » du panneau,
+  teinte viewer distincte, badge rows. On sait toujours ce qu'on tient.
+- **panic** : aucune protection — panic est souverain, tout meurt
+  (cohérent avec le bypass end_mode existant).
+- **load show** : nouveau document — tout meurt.
+- **capture** : entrer dans la partition relâche implicitement — la
+  protection devient l'affaire de la cue.
 
-### D4 — Capture-time review (CO5)
+### D4 — Trois modes de capture *(décision owner)*
 
-La capture d'une cue est le moment de tri délibéré : l'UI montre ce qui
-va entrer dans la partition (entités scène + couche Live versable) avec
-la possibilité d'exclure ponctuellement. Pas un wizard bloquant — un
-panneau de confirmation léger, désactivable pour les captures rapides en
-flux (option settings). Les entités de la couche Live ne sont PAS
-capturées par défaut — « verser au design » est un geste explicite
-(drag vers la section scène, ou inclusion à la capture).
+Le console-flow bottom-up ET le snapshot documentaire top-down coexistent,
+plus le filtre catégories :
+
+| Mode | Contenu capturé | Flux |
+|---|---|---|
+| **Store** | le programmer — les entités **tenues** (ce que l'opérateur a touché), rien d'autre | composition live : « je sculpte puis j'enregistre ce que j'ai sculpté » — le flux console pur |
+| **Capture par scope** | l'état complet **filtré par catégories** (les 8 flags existants : moves/channels/positions/zones/graphes/macros/mappings) | capture ciblée — « juste les zones de cet état » |
+| **Capture complète** | l'état runtime complet (comportement actuel conservé) | snapshot documentaire : « cet état est bon, figeons tout » |
+
+Le tri n'a pas besoin d'une revue bureaucratique — il est **structurel** :
+le mode choisi est le tri. Sur console c'est pareil : Store n'enregistre
+que le programmer par construction. L'UI de capture devient un choix de
+mode à trois entrées (avec les flags de catégories pour le mode scope),
+remplaçant le formulaire actuel à taille unique.
 
 ### D5 — Migration `live_only`
 
@@ -139,8 +150,8 @@ Table unique — les deux chantiers partagent les mêmes événements :
 | Événement | Positions (existant) | Vélocités F3 | Couche Live |
 |---|---|---|---|
 | panic | origines, end_mode bypassé | reset à zéro | meurt — aucune protection |
-| recall cue | snapshot restauré | reset — reconstruction déterministe | survit + protection édition/récence |
-| entité protégée au recall | inchangée | **inchangée aussi** — protection = propriété opérateur totale | — |
+| recall cue | snapshot restauré | reset — reconstruction déterministe | tenues dominent — jamais écrasées |
+| entité tenue au recall | inchangée | **inchangée aussi** — tenue = propriété opérateur totale | — |
 | reprise opérateur (manual/park) | effets exclus | reset vélocité (pas d'inertie fantôme) | — |
 | end: hold | gel en place | reset — hold = gel pas glisse | — |
 | load show | reset total | reset total | meurt |
@@ -204,5 +215,5 @@ kill moves non listés en Full seulement.
 | CO4 | Couche Live — protection auto, géographie visible, migration flag | merge a déjà les filtres ; le sticky editing existe |
 | CO3 | Recall partiel composants | scope + track_indices + crossfade — l'infrastructure est là |
 | CO2 | Extraction — copier composants entre cues/live | lecture + écriture par les chemins IPC existants |
-| CO5 | Capture-time review | store_cue existe — c'est une UI + un paramètre d'exclusion |
+| CO5 | Trois modes de capture — Store (programmer), scope, complète | store_cue existe — sélection d'entités tenues à ajouter, UI à refaire |
 
