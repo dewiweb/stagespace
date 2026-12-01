@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { X, Copy } from 'lucide-react';
+import { X, Copy, ChevronDown, ChevronRight } from 'lucide-react';
 import ContextMenu from '../ui/ContextMenu';
 import { useCuelistStore, type CueData } from '../../store/useCuelistStore';
 import { useGraphStore } from '../../store/useGraphStore';
 import { CueAuditionRadar, computeCueGhosts } from '../cues/CueAuditionRadar';
+import { CueContents } from '../cues/CueContents';
 import { doCuePrev, doCueNext, doCueRecallById } from '../../utils/liveActions';
 import { useGlobalGraphStore } from '../../store/useGlobalGraphStore';
 import { useSignalGraphStore } from '../../store/useSignalGraphStore';
@@ -32,6 +33,18 @@ export const CuelistPanel: React.FC<{ readonly?: boolean; canStore?: boolean }> 
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
   // Menu clic-droit sur une cue — Duplicate/Delete.
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; cue: CueData } | null>(null);
+  // Inspection CO1 — rows expandables indépendamment : ouvrir une cue et
+  // voir ce qui a été enregistré. Plusieurs cues peuvent rester ouvertes
+  // (la comparaison est un cas d'usage — quelle différence entre 3 et 4 ?).
+  const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(new Set());
+  const toggleExpanded = (id: string) =>
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const manualOscIds = useGraphStore((s) => s.manualOscIds);
   // Arm-before-recall : un simple clic sur un cue l'arme (outline), le
   // double-clic déclenche le recall. Un recall tue TOUS les moves actifs —
   // un misclick en live viderait la scène. Store partagé (pas de state
@@ -231,6 +244,18 @@ export const CuelistPanel: React.FC<{ readonly?: boolean; canStore?: boolean }> 
                 }}
                 title={idx === currentCueIndex ? 'Current cue' : 'Click = arm · double-click = RECALL (replaces the whole scene)'}
               >
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleExpanded(cue.id);
+                  }}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                  className="text-gray-500 hover:text-white flex-shrink-0 -ml-1"
+                  title="Inspect — what this cue recorded (moves, zones, modulations, positions)"
+                  aria-label="Inspect cue contents"
+                >
+                  {expandedIds.has(cue.id) ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                </button>
                 <span className="text-gray-500 text-xs tabular-nums w-6 flex flex-col items-center">
                   {idx + 1}
                   {cue.id === armedCueId && !readonly && (
@@ -453,6 +478,14 @@ export const CuelistPanel: React.FC<{ readonly?: boolean; canStore?: boolean }> 
                   </div>
                 );
               })()}
+              {/* Inspection CO1 — le contenu enregistré, structuré par
+                  catégorie. Surface de lecture pure : extraction (CO2) et
+                  recall partiel (CO3) y trouveront leurs contrôles. */}
+              {expandedIds.has(cue.id) && (
+                <div className="mx-2 mb-1.5">
+                  <CueContents cue={cue} manualOscIds={manualOscIds} />
+                </div>
+              )}
               </React.Fragment>
             ))}
           </div>

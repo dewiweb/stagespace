@@ -1,10 +1,12 @@
 import React from 'react';
 import { useMoveEditorStore } from '../store/useMoveEditorStore';
 import { useGraphStore, NodeType } from '../store/useGraphStore';
+import { useCuelistStore } from '../store/useCuelistStore';
 import { TrackGrid } from './TrackGrid';
 import { PARAM_SCHEMA, NODE_DESCRIPTIONS, type ParamDef, type NodeParamValue, type GraphNodeData } from './nodeParamSchema';
 import { NodeParamsPanel } from './panels/NodeParamsPanel';
 import ZoneInspector from './panels/ZoneInspector';
+import CueInspector from './panels/CueInspector';
 import { ParamInput } from './ParamInput';
 import { silentCatch } from '../utils/tauri';
 import { graphHasStatefulEngine, STATEFUL_PLAYBACK_HINT } from '../utils/graphMigration';
@@ -134,8 +136,19 @@ export default function Inspector() {
   // transiente indépendante — highlight/couverture). Le contexte move
   // survit dessous et refait surface à la fermeture de la zone.
   const editingZoneId = useGraphStore((s) => s.editingZoneId);
+  const armedCueId = useCuelistStore((s) => s.armedCueId);
   if (editingZoneId) {
     return <ZoneInspector zoneId={editingZoneId} />;
+  }
+
+  // Inspection CO1 — la cue armée prend l'inspector quand aucun contexte
+  // d'édition n'est actif : armer EST le geste d'examen console (il révèle
+  // déjà les fantômes d'audition dans la scène — l'inspector complète avec
+  // le contenu enregistré). L'édition zone/slot gagne toujours : on ne
+  // dérobe pas l'espace de travail pour de l'examen — le contexte cue
+  // refait surface quand l'édition se ferme.
+  if (!editingSlotId && armedCueId) {
+    return <CueInspector cueId={armedCueId} />;
   }
 
   return (
