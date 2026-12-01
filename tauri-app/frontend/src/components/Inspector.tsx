@@ -3,11 +3,13 @@ import { pickInspectorContext } from '../utils/inspectSeq';
 import { useMoveEditorStore } from '../store/useMoveEditorStore';
 import { useGraphStore, NodeType } from '../store/useGraphStore';
 import { useCuelistStore } from '../store/useCuelistStore';
+import { usePoseStore } from '../store/usePoseStore';
 import { TrackGrid } from './TrackGrid';
 import { PARAM_SCHEMA, NODE_DESCRIPTIONS, type ParamDef, type NodeParamValue, type GraphNodeData } from './nodeParamSchema';
 import { NodeParamsPanel } from './panels/NodeParamsPanel';
 import ZoneInspector from './panels/ZoneInspector';
 import CueInspector from './panels/CueInspector';
+import PoseInspector from './panels/PoseInspector';
 import { ParamInput } from './ParamInput';
 import { silentCatch } from '../utils/tauri';
 import { graphHasStatefulEngine, STATEFUL_PLAYBACK_HINT } from '../utils/graphMigration';
@@ -146,15 +148,20 @@ export default function Inspector() {
   const slotInspectSeq = useGraphStore((s) => s.slotInspectSeq);
   const armedCueId = useCuelistStore((s) => s.armedCueId);
   const cueArmSeq = useCuelistStore((s) => s.cueArmSeq);
+  const selectedPoseName = usePoseStore((s) => s.selectedPoseName);
+  const poseInspectSeq = usePoseStore((s) => s.poseInspectSeq);
   const topContext = pickInspectorContext({
-    editingZoneId, armedCueId, editingSlotId,
-    zoneSeq: zoneInspectSeq, cueSeq: cueArmSeq, slotSeq: slotInspectSeq,
+    editingZoneId, armedCueId, editingSlotId, selectedPoseName,
+    zoneSeq: zoneInspectSeq, cueSeq: cueArmSeq, poseSeq: poseInspectSeq, slotSeq: slotInspectSeq,
   });
   if (topContext === 'zone' && editingZoneId) {
     return <ZoneInspector zoneId={editingZoneId} />;
   }
   if (topContext === 'cue' && armedCueId) {
     return <CueInspector cueId={armedCueId} />;
+  }
+  if (topContext === 'pose' && selectedPoseName) {
+    return <PoseInspector poseName={selectedPoseName} />;
   }
 
   return (

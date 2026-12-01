@@ -10,7 +10,8 @@ const base = {
   editingZoneId: null as string | null,
   armedCueId: null as string | null,
   editingSlotId: null as string | null,
-  zoneSeq: 0, cueSeq: 0, slotSeq: 0,
+  selectedPoseName: null as string | null,
+  zoneSeq: 0, cueSeq: 0, poseSeq: 0, slotSeq: 0,
 };
 
 describe('pickInspectorContext', () => {
@@ -68,6 +69,26 @@ describe('pickInspectorContext', () => {
     expect(pickInspectorContext({
       ...base, armedCueId: 'c', editingSlotId: 's',
     })).toBe('cue');
+  });
+
+  it('pose sélectionnée après cue armée → la pose gagne ; désélectionnée → la cue refait surface', () => {
+    const cueSeq = nextInspectSeq();
+    const poseSeq = nextInspectSeq();
+    expect(pickInspectorContext({
+      ...base, armedCueId: 'c', cueSeq, selectedPoseName: 'p', poseSeq,
+    })).toBe('pose');
+    expect(pickInspectorContext({
+      ...base, armedCueId: 'c', cueSeq, selectedPoseName: null, poseSeq,
+    })).toBe('cue');
+  });
+
+  it('pose entre cue et slot dans la priorité fixe à gestes nuls', () => {
+    expect(pickInspectorContext({
+      ...base, armedCueId: 'c', selectedPoseName: 'p', editingSlotId: 's',
+    })).toBe('cue');
+    expect(pickInspectorContext({
+      ...base, selectedPoseName: 'p', editingSlotId: 's',
+    })).toBe('pose');
   });
 
   it('rien d\'actif → null (le sol move-editor/global de l\'inspector)', () => {

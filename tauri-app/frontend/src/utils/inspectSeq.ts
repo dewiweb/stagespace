@@ -13,7 +13,7 @@ export function nextInspectSeq(): number {
   return seq;
 }
 
-export type InspectContextKind = 'zone' | 'cue' | 'slot';
+export type InspectContextKind = 'zone' | 'cue' | 'pose' | 'slot';
 
 /// Choix du contexte de l'inspector parmi les contextes ACTIFS, par
 /// récence de geste. À numéro nul égal (état restauré, aucun geste cette
@@ -24,13 +24,16 @@ export function pickInspectorContext(input: {
   editingZoneId: string | null;
   armedCueId: string | null;
   editingSlotId: string | null;
+  selectedPoseName: string | null;
   zoneSeq: number;
   cueSeq: number;
+  poseSeq: number;
   slotSeq: number;
 }): InspectContextKind | null {
   const active: Array<{ k: InspectContextKind; seq: number; pri: number }> = [];
-  if (input.editingZoneId) active.push({ k: 'zone', seq: input.zoneSeq, pri: 3 });
-  if (input.armedCueId) active.push({ k: 'cue', seq: input.cueSeq, pri: 2 });
+  if (input.editingZoneId) active.push({ k: 'zone', seq: input.zoneSeq, pri: 4 });
+  if (input.armedCueId) active.push({ k: 'cue', seq: input.cueSeq, pri: 3 });
+  if (input.selectedPoseName) active.push({ k: 'pose', seq: input.poseSeq, pri: 2 });
   if (input.editingSlotId) active.push({ k: 'slot', seq: input.slotSeq, pri: 1 });
   if (active.length === 0) return null;
   active.sort((a, b) => b.seq - a.seq || b.pri - a.pri);

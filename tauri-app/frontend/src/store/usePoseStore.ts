@@ -3,6 +3,7 @@
 /// rafraîchi après chaque mutation. Utilisé par le panel Poses, le dispatch
 /// OSC et l'enveloppe .hfg.
 import { create } from 'zustand';
+import { nextInspectSeq } from '../utils/inspectSeq';
 import { safeInvoke as invoke } from '../utils/tauri';
 import { toast } from '../utils/toast-helpers';
 import type { Pose } from '../types/generated/Pose';
@@ -13,6 +14,8 @@ interface PoseStore {
   /// (cercles pointillés) dans la vue 3D. Partagé entre fenêtres via le store.
   selectedPoseName: string | null;
   selectPose: (name: string | null) => void;
+  /// Récence du geste pose dans la course à l'inspector (superposition).
+  poseInspectSeq: number;
   refreshPoses: () => Promise<void>;
   /// Capture les positions live — `trackIds` undefined = toutes les
   /// tracks connues ; la sélection courante est passée par l'UI.
@@ -29,7 +32,13 @@ interface PoseStore {
 export const usePoseStore = create<PoseStore>((set, get) => ({
   poses: [],
   selectedPoseName: null,
-  selectPose: (name) => set({ selectedPoseName: name }),
+  poseInspectSeq: 0,
+  // Geste délibéré → récence inspector (superposition : le dernier geste
+  // gagne la surface, le contexte dessous survit intact).
+  selectPose: (name) =>
+    set(name !== null
+      ? { selectedPoseName: name, poseInspectSeq: nextInspectSeq() }
+      : { selectedPoseName: null }),
 
   refreshPoses: async () => {
     try {

@@ -525,3 +525,33 @@ geste, même récence, cohérence du modèle.
 **Validé en live** — le cycle exact : clic slot (move editor) → armer
 cue (CueInspector prend la surface) → désarmer (le move editor refait
 surface, édition intacte).
+
+### PoseInspector livré *(2 déc.)* — la pose sort de la boîte noire, quatrième contexte de récence
+
+**Analyse owner-validée** — la doctrine « l'inspector sert les entités,
+pas les tabs » départage les surfaces restantes : Poses = le vrai trou
+(une pose capturée était exactement la boîte noire qu'était une cue
+avant CO1 — positions, goto, morph invisibles et inéditables) ;
+modulations dans FX = trou différé (rows en lecture seule — les rendre
+éditables demande un nouveau chemin IPC d'update, chantier séparé) ;
+Rec/Log = légitimement rien (télécommande de transport / journal
+éphémère — pas de la donnée de show, pas d'entités identifiées).
+
+**Livré** — `PoseInspector` : positions par track en NumFields Blender
+(édition directe x/y/z par ligne), ajout/retrait de track, pattern
+dirty/save-revert exactement comme le ScorePoseEditor — la table
+d'édition est d'ailleurs le même composant partagé extrait
+(`components/pose/`) consommé par les deux surfaces, zéro duplication.
+Les actions d'exécution (snap/goto/morph) et les paramètres goto restent
+dans les rows et la barre du panel — doctrine tranchée dans le code :
+l'inspector est examen et édition, pas exécution. Le mécanisme de récence était générique par construction :
+la pose devient le quatrième contexte (`selectPose` prend son numéro,
+`pickInspectorContext` à quatre entrées, 14 tests).
+
+**Validé en live** — le cycle complet honnête : positions placées
+(`/stagespace/trackpos` via le bridge), capture par l'UI (« Pose
+'test-inspect' captured — 3 tracks »), clic sur la row → l'inspector
+affiche la pose avec ses positions exactes en champs éditables, les
+fantômes cibles apparaissent dans le viewer ; armer une cue reprend la
+surface (récence croisée cross-stores — la compétition testée en
+unitaire confirmée en réel).
