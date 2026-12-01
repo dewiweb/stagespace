@@ -4,7 +4,9 @@ import { useGraphStore } from '../../store/useGraphStore';
 import { toast } from '../../utils/toast-helpers';
 import { Section } from '../ui/Section';
 import { TrackGrid } from '../TrackGrid';
-import Slider from '../ui/Slider';
+import { NumField } from '../ui/NumField';
+import { SelectField } from '../ui/SelectField';
+import { TextField } from '../ui/TextField';
 import {
   SPATIAL_CHANNELS,
   zoneToParamsFull,
@@ -12,11 +14,6 @@ import {
   type Zone,
 } from '../../store/slices/spatialFxSlice';
 import type { ZoneEffect } from '../../types/generated/ZoneEffect';
-
-const inputCls =
-  'w-full px-2 py-1 bg-gray-800 text-white text-xs rounded border border-gray-700 focus:border-stagespace-accent focus:outline-none font-mono';
-const selectCls =
-  'w-full px-2 py-1.5 bg-gray-800 text-white text-xs rounded border border-gray-700 focus:border-stagespace-accent focus:outline-none';
 
 type EffectKind = NonNullable<ZoneEffect>['kind'];
 
@@ -31,71 +28,58 @@ const EFFECT_OPTIONS: { value: 'none' | EffectKind; label: string }[] = [
   { value: 'turbulence', label: 'turbulence — seeded buffet' },
 ];
 
-/// Petit champ numérique à commit explicite (Enter/blur, Esc annule) —
-/// la saisie libre ne doit pas pousser des états partiels au runtime
-/// à chaque frappe (contrairement aux sliders, continus et toujours valides).
-function NumField({
-  value,
-  onCommit,
-  label,
-  width = 'w-14',
-}: {
-  value: number;
-  onCommit: (v: number) => void;
-  label?: string;
-  width?: string;
-}) {
-  const [draft, setDraft] = React.useState<string | null>(null);
-  const commit = () => {
-    if (draft !== null) {
-      const v = parseFloat(draft);
-      if (Number.isFinite(v)) onCommit(v);
-    }
-    setDraft(null);
-  };
+/// UNE LIGNE PAR CONTRÔLE (décision owner, même pattern que le
+/// CueInspector) — label à gauche, champ pleine largeur, calqué sur les
+/// panneaux de propriétés de Blender. Les champs sont les primitives
+/// design-system ui/NumField / TextField / SelectField : scrub
+/// horizontal, édition au clic, ◂▸ au survol, fill proportionnel pour
+/// les bornés. Le scrub émet en continu — le write-through debouncé à
+/// 100ms absorbe exactement comme il absorbait les drags de slider.
+function Row({ label, title, children }: { label: string; title?: string; children: React.ReactNode }) {
   return (
-    <input
-      value={draft ?? String(Math.round(value * 100) / 100)}
-      aria-label={label}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') commit();
-        if (e.key === 'Escape') setDraft(null);
-      }}
-      className={`${inputCls} ${width} px-1 py-0.5 text-center`}
-    />
+    <div className="flex items-center gap-2" title={title}>
+      <span className="text-gray-500 text-[9px] uppercase tracking-wider w-14 flex-shrink-0 truncate">
+        {label}
+      </span>
+      <div className="flex-1 min-w-0">{children}</div>
+    </div>
   );
 }
 
-/// Triple x/y/z pour les positions/directions — commit par champ.
-function Vec3Fields({
+/// Triple x/y/z sur une ligne — chaque axe est un NumField scrubbable
+/// (drag horizontal = translation sur l'axe, geste naturel).
+function Vec3Row({
+  label,
   value,
-  onCommit,
-  labels,
+  onChange,
+  ariaPrefix,
 }: {
+  label: string;
   value: [number, number, number];
-  onCommit: (v: [number, number, number]) => void;
-  labels: [string, string, string];
+  onChange: (v: [number, number, number]) => void;
+  ariaPrefix: string;
 }) {
   return (
-    <div className="flex gap-1">
-      {([0, 1, 2] as const).map((k) => (
-        <div key={k} className="flex-1 flex items-center gap-0.5">
-          <span className="text-gray-500 text-xs font-mono">{labels[k]}</span>
-          <NumField
-            value={value[k]}
-            label={labels[k]}
-            width="w-full"
-            onCommit={(v) => {
-              const next = [...value] as [number, number, number];
-              next[k] = v;
-              onCommit(next);
-            }}
-          />
-        </div>
-      ))}
-    </div>
+    <Row label={label}>
+      <div className="flex gap-1">
+        {([0, 1, 2] as const).map((k) => (
+          <div key={k} className="flex-1 flex items-center gap-0.5 min-w-0">
+            <span className="text-gray-600 text-[9px] font-mono flex-shrink-0">{'xyz'[k]}</span>
+            <NumField
+              value={value[k]}
+              aria-label={`${ariaPrefix} ${'xyz'[k]}`}
+              step={0.1}
+              onChange={(v) => {
+                if (v === null) return;
+                const next = [...value] as [number, number, number];
+                next[k] = v;
+                onChange(next);
+              }}
+            />
+          </div>
+        ))}
+      </div>
+    </Row>
   );
 }
 
@@ -127,10 +111,10 @@ function buildEffect(kind: 'none' | EffectKind, prev: ZoneEffect | null): ZoneEf
 
 /// Surface d'édition LIVE d'une zone — le pendant zone de l'inspector de
 /// move. Pas de bouton submit : chaque contrôle patch le store optimiste
-/// (sliders réactifs) puis pousse au runtime debouncé à 100ms — discipline
+/// (scrub réactif) puis pousse au runtime debouncé à 100ms — discipline
 /// identique au GlobalTransformSurface / macros. Les gestes viewer (drag
 /// centre, molette radius) écrivent par le même chemin `updateZone` → les
-/// sliders suivent la scène bidirectionnellement, gratuitement.
+/// champs suivent la scène bidirectionnellement, gratuitement.
 
 /// Conversion de shape centrée — sphere→box inscrit le cube au rayon,
 /// box→sphere couvre la boîte (plus grand demi-extent) : l'emprise ne
@@ -189,7 +173,7 @@ export default function ZoneInspector({ zoneId }: { zoneId: string }) {
   /// Les écritures chaînées lisent le store synchronisé — le dernier état
   /// gagne, les updates intermédiaires ne partent jamais au runtime.
   /// La zone est relue dans le store à chaque write (pas la closure de
-  /// render) : deux sliders touchés dans le même batch React ne se
+  /// render) : deux champs touchés dans le même batch React ne se
   /// marchent pas dessus — chaque write part de l'état optimiste le plus frais.
   const write = (updater: (z: Zone) => Zone) => {
     const freshest = useGraphStore.getState().zones.find((z) => z.id === zoneId) ?? zone;
@@ -210,10 +194,6 @@ export default function ZoneInspector({ zoneId }: { zoneId: string }) {
   const effect = zone.effect ?? null;
   const kind: 'none' | EffectKind = effect?.kind ?? 'none';
   const shape = zone.shape;
-  const center: [number, number, number] =
-    shape.shape === 'sphere'
-      ? shape.center
-      : shape.min.map((v, k) => (v + shape.max[k]) / 2) as [number, number, number];
 
   return (
     <div className="h-full flex flex-col overflow-hidden bg-stagespace-panel">
@@ -242,21 +222,18 @@ export default function ZoneInspector({ zoneId }: { zoneId: string }) {
             <X size={13} />
           </button>
         </div>
-        <input
-          type="text"
-          key={zone.id}
-          defaultValue={zone.name}
-          placeholder="unnamed zone"
-          onBlur={(e) => {
-            const name = e.target.value.trim();
-            if (name !== zone.name) write((z) => ({ ...z, name }));
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-          }}
-          className="mt-1 w-full bg-transparent text-white text-sm font-semibold focus:outline-none focus:text-stagespace-accent placeholder:text-gray-600 placeholder:font-normal placeholder:italic"
-          title="Zone name — score curves address zones by name"
-        />
+        <div className="mt-1">
+          <TextField
+            key={zone.id}
+            value={zone.name}
+            placeholder="unnamed zone"
+            onCommit={(name) => {
+              const n = (name ?? '').trim();
+              if (n !== zone.name) write((z) => ({ ...z, name: n }));
+            }}
+            aria-label="Zone name — score curves address zones by name"
+          />
+        </div>
         {!zone.name.trim() && (
           <div className="text-stagespace-warning/80 text-xs mt-0.5" title="Score curves address zones by name">
             no name — no score
@@ -267,25 +244,25 @@ export default function ZoneInspector({ zoneId }: { zoneId: string }) {
       <div className="flex-1 overflow-y-auto">
         {/* ── Geometry ── */}
         <Section title="Geometry">
-          <select
-            value={shape.shape}
-            onChange={(e) =>
-              write((z) => ({ ...z, shape: convertShape(z.shape, e.target.value as 'sphere' | 'box') }))
-            }
-            className={selectCls}
-            title="Zone shape — conversion keeps the center and extent"
-          >
-            <option value="sphere">sphere</option>
-            <option value="box">box</option>
-          </select>
-          {shape.shape === 'sphere' ? (
-            <>
-              <div className="space-y-1">
-                <span className="text-gray-400 text-xs">Center</span>
-                <Vec3Fields
-                  value={center}
-                  labels={['x', 'y', 'z']}
-                  onCommit={(c) =>
+          <div className="space-y-1">
+            <Row label="shape" title="Zone shape — conversion keeps the center and extent">
+              <SelectField
+                value={shape.shape}
+                options={[
+                  { value: 'sphere' as const, label: 'sphere' },
+                  { value: 'box' as const, label: 'box' },
+                ]}
+                onChange={(v) => write((z) => ({ ...z, shape: convertShape(z.shape, v) }))}
+                aria-label="Zone shape"
+              />
+            </Row>
+            {shape.shape === 'sphere' ? (
+              <>
+                <Vec3Row
+                  label="center"
+                  value={shape.center}
+                  ariaPrefix="center"
+                  onChange={(c) =>
                     write((z) =>
                       z.shape.shape === 'sphere'
                         ? { ...z, shape: { shape: 'sphere', center: c, radius: z.shape.radius } }
@@ -293,127 +270,146 @@ export default function ZoneInspector({ zoneId }: { zoneId: string }) {
                     )
                   }
                 />
-              </div>
-              <Slider
-                label="Radius"
-                value={shape.radius}
-                min={0.1}
-                max={15}
-                step={0.1}
-                unit="m"
-                editable
-                live
-                onChange={(r) =>
-                  write((z) =>
-                    z.shape.shape === 'sphere'
-                      ? { ...z, shape: { shape: 'sphere', center: z.shape.center, radius: r } }
-                      : z,
-                  )
-                }
-              />
-            </>
-          ) : (
-            <>
-              <div className="space-y-1">
-                <span className="text-gray-400 text-xs">Min</span>
-                <Vec3Fields
+                <Row label="radius">
+                  <NumField
+                    value={shape.radius}
+                    min={0.1}
+                    max={15}
+                    step={0.1}
+                    unit="m"
+                    tone="live"
+                    aria-label="Radius"
+                    onChange={(r) =>
+                      r !== null &&
+                      write((z) =>
+                        z.shape.shape === 'sphere'
+                          ? { ...z, shape: { shape: 'sphere', center: z.shape.center, radius: r } }
+                          : z,
+                      )
+                    }
+                  />
+                </Row>
+              </>
+            ) : (
+              <>
+                <Vec3Row
+                  label="min"
                   value={shape.shape === 'box' ? shape.min : [0, 0, 0]}
-                  labels={['x', 'y', 'z']}
-                  onCommit={(min) =>
+                  ariaPrefix="min"
+                  onChange={(min) =>
                     write((z) =>
                       z.shape.shape === 'box' ? { ...z, shape: { shape: 'box', min, max: z.shape.max } } : z,
                     )
                   }
                 />
-              </div>
-              <div className="space-y-1">
-                <span className="text-gray-400 text-xs">Max</span>
-                <Vec3Fields
+                <Vec3Row
+                  label="max"
                   value={shape.shape === 'box' ? shape.max : [0, 0, 0]}
-                  labels={['x', 'y', 'z']}
-                  onCommit={(max) =>
+                  ariaPrefix="max"
+                  onChange={(max) =>
                     write((z) =>
                       z.shape.shape === 'box' ? { ...z, shape: { shape: 'box', min: z.shape.min, max } } : z,
                     )
                   }
                 />
-              </div>
-            </>
-          )}
-          <Slider
-            label="Falloff"
-            value={zone.falloff}
-            min={0}
-            max={3}
-            step={0.05}
-            unit="m"
-            editable
-            live
-            onChange={(f) => write((z) => ({ ...z, falloff: f }))}
-          />
-          <div className="text-gray-500 text-xs">center/radius follow the scene — drag and wheel-resize write here live</div>
+              </>
+            )}
+            <Row label="falloff">
+              <NumField
+                value={zone.falloff}
+                min={0}
+                max={3}
+                step={0.05}
+                unit="m"
+                tone="live"
+                aria-label="Falloff"
+                onChange={(f) => f !== null && write((z) => ({ ...z, falloff: f }))}
+              />
+            </Row>
+            <div className="text-gray-500 text-xs">center/radius follow the scene — drag and wheel-resize write here live</div>
+          </div>
         </Section>
 
         {/* ── Position effect ── */}
         <Section title="Position effect" badge={kind !== 'none' ? kind : undefined}>
-          <select
-            value={kind}
-            onChange={(e) => writeEffect(buildEffect(e.target.value as 'none' | EffectKind, effect))}
-            className={selectCls}
-            title="Position effect — displaces objects through the zone (blended by falloff)"
-          >
-            {EFFECT_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-          {effect && (
-            <Slider
-              label="Strength"
-              value={effect.strength}
-              min={0}
-              max={5}
-              step={0.1}
-              editable
-              live
-              tone="modulation"
-              onChange={(s) => writeEffect({ ...effect, strength: s })}
-            />
-          )}
-          {effect && (effect.kind === 'wind' || effect.kind === 'rail') && (
-            <div className="space-y-1">
-              <span className="text-gray-400 text-xs">{effect.kind === 'wind' ? 'Wind direction' : 'Rail axis'}</span>
-              <Vec3Fields
-                value={effect.direction}
-                labels={['x', 'y', 'z']}
-                onCommit={(direction) => writeEffect({ ...effect, direction })}
+          <div className="space-y-1">
+            <Row label="effect" title="Position effect — displaces objects through the zone (blended by falloff)">
+              <SelectField
+                value={kind}
+                options={EFFECT_OPTIONS}
+                onChange={(v) => writeEffect(buildEffect(v, effect))}
+                aria-label="Position effect kind"
               />
-            </div>
-          )}
-          {effect && effect.kind === 'wind' && (
-            <Slider
-              label="Drag"
-              value={effect.drag}
-              min={0}
-              max={1}
-              step={0.05}
-              editable
-              live
-              tone="modulation"
-              onChange={(drag) => writeEffect({ ...effect, drag })}
-            />
-          )}
-          {effect && effect.kind === 'turbulence' && (
-            <div className="flex gap-1 items-center">
-              <span className="text-gray-400 text-xs">scale</span>
-              <NumField value={effect.scale} label="scale" onCommit={(scale) => writeEffect({ ...effect, scale })} />
-              <span className="text-gray-400 text-xs">speed</span>
-              <NumField value={effect.speed} label="speed" onCommit={(speed) => writeEffect({ ...effect, speed })} />
-              <span className="text-gray-400 text-xs">seed</span>
-              <NumField value={effect.seed} label="seed" onCommit={(seed) => writeEffect({ ...effect, seed })} />
-            </div>
-          )}
+            </Row>
+            {effect && (
+              <Row label="strength">
+                <NumField
+                  value={effect.strength}
+                  min={0}
+                  max={5}
+                  step={0.1}
+                  tone="modulation"
+                  aria-label="Strength"
+                  onChange={(s) => s !== null && writeEffect({ ...effect, strength: s })}
+                />
+              </Row>
+            )}
+            {effect && (effect.kind === 'wind' || effect.kind === 'rail') && (
+              <Vec3Row
+                label={effect.kind === 'wind' ? 'wind dir' : 'rail axis'}
+                value={effect.direction}
+                ariaPrefix="direction"
+                onChange={(direction) => writeEffect({ ...effect, direction })}
+              />
+            )}
+            {effect && effect.kind === 'wind' && (
+              <Row label="drag">
+                <NumField
+                  value={effect.drag}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  tone="modulation"
+                  aria-label="Drag"
+                  onChange={(drag) => drag !== null && writeEffect({ ...effect, drag })}
+                />
+              </Row>
+            )}
+            {effect && effect.kind === 'turbulence' && (
+              <>
+                <Row label="scale">
+                  <NumField
+                    value={effect.scale}
+                    min={0.1}
+                    step={0.1}
+                    tone="modulation"
+                    aria-label="turbulence scale"
+                    onChange={(scale) => scale !== null && writeEffect({ ...effect, scale })}
+                  />
+                </Row>
+                <Row label="speed">
+                  <NumField
+                    value={effect.speed}
+                    min={0}
+                    step={0.1}
+                    tone="modulation"
+                    aria-label="turbulence speed"
+                    onChange={(speed) => speed !== null && writeEffect({ ...effect, speed })}
+                  />
+                </Row>
+                <Row label="seed">
+                  <NumField
+                    value={effect.seed}
+                    min={0}
+                    step={1}
+                    tone="modulation"
+                    aria-label="turbulence seed"
+                    onChange={(seed) => seed !== null && writeEffect({ ...effect, seed })}
+                  />
+                </Row>
+              </>
+            )}
+          </div>
         </Section>
 
         {/* ── Channels ── */}
@@ -445,11 +441,12 @@ export default function ZoneInspector({ zoneId }: { zoneId: string }) {
   );
 }
 
-/// Rows de canaux — édition inline à commit, ajout direct. Chaque mutation
-/// est un write-through complet (les canaux sont discrets, pas de drag).
+/// Rows de canaux — une ligne par canal (nom à gauche, champ scrubbable
+/// au centre, × à droite), ajout direct. Chaque mutation est un
+/// write-through complet (les canaux sont discrets, pas de drag).
 function ChannelRows({ zone, write }: { zone: Zone; write: (u: (z: Zone) => Zone) => void }) {
   const [newChannel, setNewChannel] = React.useState<SpatialChannelName>('Gain');
-  const [newValue, setNewValue] = React.useState('1');
+  const [newValue, setNewValue] = React.useState(1);
   const entries = (Object.entries(zone.channels) as [string, number | null][]).filter(
     ([, v]) => v !== null && v !== undefined,
   );
@@ -464,52 +461,57 @@ function ChannelRows({ zone, write }: { zone: Zone; write: (u: (z: Zone) => Zone
     });
 
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-1">
+      {/* Le créateur en tête — les existants dessous, dans le sens de
+          lecture de la section (décision owner). */}
+      <div className="flex items-center gap-1.5 pb-0.5">
+        <div className="w-14 flex-shrink-0">
+          <SelectField
+            value={newChannel}
+            options={SPATIAL_CHANNELS.map((c) => ({ value: c, label: c }))}
+            onChange={(v) => setNewChannel(v as SpatialChannelName)}
+            aria-label="channel to add"
+          />
+        </div>
+        <div className="flex-1 min-w-0">
+          <NumField
+            value={newValue}
+            step={0.05}
+            aria-label="channel value"
+            onChange={(v) => v !== null && setNewValue(v)}
+          />
+        </div>
+        <button
+          onClick={() => setChannel(newChannel.toLowerCase(), newValue)}
+          className="px-1.5 py-0.5 bg-stagespace-accent/20 border border-stagespace-accent/50 rounded text-stagespace-accent text-xs flex-shrink-0"
+          title="Add channel"
+        >
+          +
+        </button>
+      </div>
       {entries.length === 0 && (
         <div className="text-gray-500 text-xs">no channels — the zone only displaces positions</div>
       )}
       {entries.map(([ch, v]) => (
         <div key={ch} className="flex items-center gap-1.5">
-          <span className="text-gray-300 text-xs font-mono w-16 truncate">{ch}</span>
-          <NumField value={v as number} label={`${ch} value`} onCommit={(nv) => setChannel(ch, nv)} />
+          <span className="text-gray-500 text-[9px] uppercase tracking-wider w-14 flex-shrink-0 truncate">{ch}</span>
+          <div className="flex-1 min-w-0">
+            <NumField
+              value={v as number}
+              step={0.05}
+              aria-label={`${ch} value`}
+              onChange={(nv) => nv !== null && setChannel(ch, nv)}
+            />
+          </div>
           <button
             onClick={() => removeChannel(ch)}
-            className="text-stagespace-danger hover:opacity-80 ml-auto"
+            className="text-stagespace-danger hover:opacity-80 flex-shrink-0"
             aria-label={`Remove ${ch} channel`}
           >
             <X size={11} />
           </button>
         </div>
       ))}
-      <div className="flex gap-1 items-center">
-        <select
-          value={newChannel}
-          onChange={(e) => setNewChannel(e.target.value as SpatialChannelName)}
-          className={`${selectCls} flex-1`}
-        >
-          {SPATIAL_CHANNELS.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
-        <input
-          value={newValue}
-          onChange={(e) => setNewValue(e.target.value)}
-          className={`${inputCls} w-14`}
-          aria-label="channel value"
-        />
-        <button
-          onClick={() => {
-            const v = parseFloat(newValue);
-            if (!isNaN(v)) setChannel(newChannel.toLowerCase(), v);
-          }}
-          className="px-1.5 py-0.5 bg-stagespace-accent/20 border border-stagespace-accent/50 rounded text-stagespace-accent text-xs"
-          title="Add channel"
-        >
-          +
-        </button>
-      </div>
     </div>
   );
 }
@@ -577,4 +579,3 @@ function ZoneTrackGrid({ zone, write }: { zone: Zone; write: (u: (z: Zone) => Zo
     />
   );
 }
-

@@ -555,3 +555,28 @@ affiche la pose avec ses positions exactes en champs éditables, les
 fantômes cibles apparaissent dans le viewer ; armer une cue reprend la
 surface (récence croisée cross-stores — la compétition testée en
 unitaire confirmée en réel).
+
+### ZoneInspector aligné *(2 déc.)* — le design Blender atteint le dernier inspecteur
+
+**Constat owner** — le ZoneInspector était resté au design d'avant le
+rollout : il portait son propre `NumField` local (input brut à commit,
+sans scrub ni fill), des `<select>` natifs chromés, des vec3 empilés —
+le wrapper Slider repensé n'y suffisait pas parce que le composant
+n'utilisait pas que des sliders.
+
+**Réécriture de la couche visuelle** — la logique write-through
+(patch optimiste + push debouncé 100ms) est inchangée ; seule la couche
+de présentation migre : une ligne par contrôle (label uppercase 9px à
+gauche, champ pleine largeur), `NumField`/`SelectField`/`TextField` du
+design-system partout — center/min/max et directions en triples x/y/z
+scrubbables sur une ligne (drag horizontal = translation sur l'axe),
+radius/falloff/strength/drag en champs bornés à fill proportionnel,
+canaux une ligne par canal. Le scrub émettant en continu emprunte
+exactement le chemin des anciens drags de slider — le debounce existant
+absorbe sans adaptation.
+
+**Validé en live** — sphere wind-hall : shape/center/radius/falloff en
+rows Blender, sélection de l'effet wind committe end-to-end (badge de
+section, champs conditionnels, la row du panel reflète `wind=1` — le
+write-through round-trippe), et l'édition marque la zone held dans le
+programmer, conforme à la doctrine toucher = tenir.
