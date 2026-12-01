@@ -18,7 +18,7 @@ describe('mergeCueComponents', () => {
   it('zone extraite : upsert par id dans la cible, immutabilité préservée', () => {
     const zone = { id: 'z1', name: 'Z', shape: { shape: 'sphere', center: [0, 0, 0], radius: 1 }, falloff: 0.5, channels: {}, enabled: true, held: false } as never;
     const source = makeCue({ zones: [zone] });
-    const existing = { ...zone, id: 'z0', name: 'old' } as never;
+    const existing = { id: 'z0', name: 'old' } as never;
     const target = makeCue({ id: 'c2', zones: [existing] });
 
     const out = mergeCueComponents(source, target, new Set(['zone:z1']));

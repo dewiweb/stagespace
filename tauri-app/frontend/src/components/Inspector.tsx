@@ -1,4 +1,5 @@
 import React from 'react';
+import { pickInspectorContext } from '../utils/inspectSeq';
 import { useMoveEditorStore } from '../store/useMoveEditorStore';
 import { useGraphStore, NodeType } from '../store/useGraphStore';
 import { useCuelistStore } from '../store/useCuelistStore';
@@ -130,24 +131,29 @@ export default function Inspector() {
     />
   );
 
-  // Une zone en édition prend tout l'inspector — pendant exact de
-  // l'editingSlotId des moves : contexte sticky, posé par toute sélection
-  // zone mais SURVIVANT au clic à vide (la sélection viewer est une couche
-  // transiente indépendante — highlight/couverture). Le contexte move
-  // survit dessous et refait surface à la fermeture de la zone.
+  // Superposition par récence — la doctrine de l'inspector : le DERNIER
+  // geste délibéré de l'opérateur gagne la surface (clic zone dans FX,
+  // clic move dans Moves, cue armée dans Cues). Les contextes dessous ne
+  // sont JAMAIS détruits — fermer le contexte supérieur (× de la zone,
+  // désarmement de la cue) fait refaire surface le contexte actif le plus
+  // récent dessous. La priorité statique initiale (« l'édition gagne
+  // toujours ») a vécu : elle piégeait l'opérateur — armer une cue avec
+  // un move en édition ne montrait jamais la cue (constat utilisateur,
+  // session CO2). pickInspectorContext est la fonction pure testée de
+  // cette course.
   const editingZoneId = useGraphStore((s) => s.editingZoneId);
+  const zoneInspectSeq = useGraphStore((s) => s.zoneInspectSeq);
+  const slotInspectSeq = useGraphStore((s) => s.slotInspectSeq);
   const armedCueId = useCuelistStore((s) => s.armedCueId);
-  if (editingZoneId) {
+  const cueArmSeq = useCuelistStore((s) => s.cueArmSeq);
+  const topContext = pickInspectorContext({
+    editingZoneId, armedCueId, editingSlotId,
+    zoneSeq: zoneInspectSeq, cueSeq: cueArmSeq, slotSeq: slotInspectSeq,
+  });
+  if (topContext === 'zone' && editingZoneId) {
     return <ZoneInspector zoneId={editingZoneId} />;
   }
-
-  // Inspection CO1 — la cue armée prend l'inspector quand aucun contexte
-  // d'édition n'est actif : armer EST le geste d'examen console (il révèle
-  // déjà les fantômes d'audition dans la scène — l'inspector complète avec
-  // le contenu enregistré). L'édition zone/slot gagne toujours : on ne
-  // dérobe pas l'espace de travail pour de l'examen — le contexte cue
-  // refait surface quand l'édition se ferme.
-  if (!editingSlotId && armedCueId) {
+  if (topContext === 'cue' && armedCueId) {
     return <CueInspector cueId={armedCueId} />;
   }
 

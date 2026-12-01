@@ -6,6 +6,7 @@ import type { Cue } from '../types/generated/Cue';
 import type { StoreCueRequest } from '../types/generated/StoreCueRequest';
 import type { StoreScoreCueRequest } from '../types/generated/StoreScoreCueRequest';
 import { chase, type ChaseCue } from '../utils/timecodeChase';
+import { nextInspectSeq } from '../utils/inspectSeq';
 
 /// Cue complet tel que sérialisé par le backend — type généré (ts-rs).
 /// Inclut `moves`/`object_channels` capturés côté Rust au store.
@@ -31,6 +32,8 @@ interface CuelistState {
   /// (/stagespace/cue/arm|go) et les fenêtres détachées y accèdent.
   armedCueId: string | null;
   armCue: (id: string | null) => void;
+  cueArmSeq: number;
+  /// Récence du geste armer — la course à l'inspector (superposition).
   /// Chasse timecode activée (persistée).
   tcChaseEnabled: boolean;
   /// Dernier timecode reçu (secondes) + horodatage pour "TC lost".
@@ -130,7 +133,11 @@ export const useCuelistStore = create<CuelistState>((set, get) => ({
   currentCueIndex: -1,
   isRecalling: false,
   armedCueId: null,
-  armCue: (id) => set({ armedCueId: id }),
+  cueArmSeq: 0,
+  armCue: (id) =>
+    set(id !== null
+      ? { armedCueId: id, cueArmSeq: nextInspectSeq() }
+      : { armedCueId: null }),
   pending: null,
   tcChaseEnabled: safeParseStoredJson<boolean>(TC_CHASE_KEY, false),
   lastTimecode: null,

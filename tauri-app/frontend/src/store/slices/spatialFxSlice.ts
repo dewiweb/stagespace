@@ -1,4 +1,5 @@
 import { StateCreator } from 'zustand';
+import { nextInspectSeq } from '../../utils/inspectSeq';
 import { safeInvoke as invoke } from '../../utils/tauri';
 // Types générés depuis Rust via ts-rs — ne pas éditer les miroirs.
 import type { SpatialChannel } from '../../types/generated/SpatialChannel';
@@ -273,6 +274,9 @@ export interface SpatialFxSlice {
   /// n'efface QUE la sélection visuelle — on ne perd plus le fil de
   /// l'édition en regardant la scène.
   editingZoneId: string | null;
+  /// Récence du geste zone dans la course à l'inspector (superposition —
+  /// le dernier geste délibéré gagne, rien n'est détruit dessous).
+  zoneInspectSeq: number;
   setEditingZoneId: (id: string | null) => void;
   modulations: ChannelModulation[];
   objectChannels: Record<number, SpatialChannels>;
@@ -335,12 +339,17 @@ export const createSpatialFxSlice: StateCreator<SpatialFxSlice, [], [], SpatialF
   // n'efface QUE la couche visuelle transiente. La fermeture de l'édition
   // est un acte explicite séparé (setEditingZoneId(null)).
   setSelectedZoneId: (id) =>
-    set(id !== null ? { selectedZoneId: id, editingZoneId: id } : { selectedZoneId: null }),
+    set(id !== null
+      ? { selectedZoneId: id, editingZoneId: id, zoneInspectSeq: nextInspectSeq() }
+      : { selectedZoneId: null }),
   editingZoneId: null,
+  zoneInspectSeq: 0,
   // Fermeture explicite de l'édition — emporte aussi la sélection viewer
   // (l'opérateur en a fini avec la zone) ; poser un id sélectionne au passage.
   setEditingZoneId: (id) =>
-    set(id !== null ? { editingZoneId: id, selectedZoneId: id } : { editingZoneId: null, selectedZoneId: null }),
+    set(id !== null
+      ? { editingZoneId: id, selectedZoneId: id, zoneInspectSeq: nextInspectSeq() }
+      : { editingZoneId: null, selectedZoneId: null }),
   modulations: [],
   objectChannels: {},
   kinematicSmoothing: 0.5,

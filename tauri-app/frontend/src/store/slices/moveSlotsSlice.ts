@@ -25,6 +25,8 @@ export interface MoveSlotsSlice {
   currentSetlistIndex: number;
   /// ID du slot actuellement sélectionné pour édition (source de vérité pour l'UI)
   editingSlotId: string | null;
+  /// Récence du geste slot dans la course à l'inspector (superposition).
+  slotInspectSeq: number;
   /// Slot IDs avec une activation en cours (anti double-clic, non persisté)
   pendingPlays: string[];
   /// Slots stoppés par le dernier solo — restore candidat (unsolo).
@@ -128,6 +130,7 @@ export const createMoveSlotsSlice: StateCreator<MoveSlotsStore, [], [], MoveSlot
   setlistOrder: loadSetlistFromStorage(),
   currentSetlistIndex: -1,
   editingSlotId: null,
+  slotInspectSeq: 0,
   pendingPlays: [],
   soloSavedIds: [],
 

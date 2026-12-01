@@ -3,6 +3,7 @@
 /// du StateCreator ; retourne un fragment Partial<MoveSlotsSlice> spread
 /// dans le slice composite.
 import { safeInvoke as invoke } from '../../utils/tauri';
+import { nextInspectSeq } from '../../utils/inspectSeq';
 import { toast } from '../../utils/toast-helpers';
 import { graphHasStatefulEngine, migrateStoredGraph, STATEFUL_PLAYBACK_HINT } from '../../utils/graphMigration';
 import type { StateCreator } from 'zustand';
@@ -40,7 +41,11 @@ export const createSlotCrudMethods = (set: CreatorArgs[0], get: CreatorArgs[1]):
   selectSlotForEditing: (id) => {
     // L'auto-save (useGraphStore) a déjà sauvegardé le slot précédent
     // à chaque mutation. On n'a qu'à charger le nouveau slot.
-    set({ editingSlotId: id });
+    // Geste délibéré → récence inspector (superposition : le dernier
+    // geste gagne la surface, le contexte dessous survit intact).
+    set(id !== null
+      ? { editingSlotId: id, slotInspectSeq: nextInspectSeq() }
+      : { editingSlotId: id });
     // Exclusion mutuelle avec l'édition zone — une seule intention
     // d'inspection à la fois : choisir explicitement un move à éditer
     // ferme la zone inspectée (édition sticky + sélection viewer d'un

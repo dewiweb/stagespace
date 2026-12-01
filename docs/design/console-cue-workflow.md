@@ -492,3 +492,36 @@ par-contrôle. Recall applique (exécution fondue), extract copie (données)
 **Vérifications :** 3 tests backend (placement tenu, écrasement du même
 id = le toucher, jamais de spawn), 6 tests frontend (merge immutable,
 upsert, déduplication de nom). 141/141 backend, 722/722 frontend.
+
+### Superposition par récence *(2 déc.)* — l'inspector suit le dernier geste délibéré
+
+**Correction de doctrine majeure** — constat utilisateur : slot
+sélectionné dans Moves, puis cue armée dans Cues → l'inspector restait
+piégé sur le move. La priorité statique initiale (« l'édition gagne
+toujours », `!editingSlotId && armedCueId`) protégeait le travail en
+cours mais ignorait le geste délibéré d'examen — armer une cue EST une
+intention d'inspection, pas un bruit de fond.
+
+**La doctrine arrêtée — superposition par récence** : le DERNIER geste
+délibéré (clic zone dans FX, clic move dans Moves, cue armée dans Cues)
+gagne l'inspector. Les contextes dessous ne sont JAMAIS détruits —
+l'édition du slot, la sélection de la zone survivent intactes ; fermer
+le contexte supérieur (× de la zone, désarmement de la cue) fait
+refaire surface le contexte actif le plus récent dessous. Une pile de
+superposition implicite émerge de l'ordre de récence, sans aucune
+machine à états.
+
+**Mécanisme** — un compteur monotone partagé cross-stores
+(`utils/inspectSeq.ts`) : chaque geste prend un numéro unique dans son
+setter (`setEditingZoneId`, `selectSlotForEditing`, `armCue` — les
+trois gestes délibérés). `pickInspectorContext` — fonction pure testée
+(6 tests : le scénario utilisateur exact, l'inverse, les refontes de
+surface, les restaurations sans geste) — choisit le contexte actif le
+plus récent ; à numéros nuls égaux (état restauré, aucun geste), la
+priorité fixe zone > cue > slot préserve les surfaces d'édition.
+Armer via OSC (`/stagespace/cue/arm`) passe par le même setter — même
+geste, même récence, cohérence du modèle.
+
+**Validé en live** — le cycle exact : clic slot (move editor) → armer
+cue (CueInspector prend la surface) → désarmer (le move editor refait
+surface, édition intacte).
