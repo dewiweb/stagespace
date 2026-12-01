@@ -6,6 +6,8 @@ import React from 'react';
 /// champ EST le contrôle.
 ///  - **drag horizontal** n'importe où sur le champ = scrub la valeur
 ///    (1 px = 1 step ; Shift = ×0.1 fin ; Ctrl = snapping 10×step)
+///  - **w-full systématique** — chez Blender un champ remplit toujours sa
+///    cellule de layout ; le conteneur dimensionne, jamais le champ
 ///  - **clic sans drag** = mode édition — saisie libre, Enter/blur commit,
 ///    Esc annule
 ///  - **◂ ▸** aux bords au survol — clic = ±step
@@ -142,7 +144,7 @@ export const NumField: React.FC<NumFieldProps> = ({
           setEditing(true);
         }
       }}
-      className={`nodrag relative flex items-center h-5 rounded select-none overflow-hidden
+      className={`nodrag relative flex items-center h-5 w-full min-w-0 rounded select-none overflow-hidden
         bg-gray-800/80 border border-transparent
         ${disabled ? 'opacity-40' : 'cursor-ew-resize hover:bg-gray-700/80 hover:border-gray-600/60'}
         focus:outline-none focus:border-stagespace-accent/70
