@@ -382,6 +382,24 @@ impl MergeRuntime {
             .unwrap_or_else(|e| e.into_inner()) = Arc::new(Vec::new());
     }
 
+    /// Remplace une règle par identité stable — même adressage que
+    /// `remove_modulation_by_id` : l'opérateur édite une entité, pas un
+    /// rang. Édition en place, les autres règles ne dérivent pas.
+    pub fn update_modulation_by_id(&self, id: &str, rule: ChannelModulation) -> bool {
+        let mut guard = self
+            .channel_modulations
+            .write()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(pos) = guard.iter().position(|m| m.id == id) {
+            let mut rules = (**guard).clone();
+            rules[pos] = rule;
+            *guard = Arc::new(rules);
+            true
+        } else {
+            false
+        }
+    }
+
     /// Remplace la règle à `index` — édition en place : l'index est
     /// préservé (comme `update_zone`), aucun remove+add, les autres
     /// règles ne dérivent pas. Utilisé par les courbes du score

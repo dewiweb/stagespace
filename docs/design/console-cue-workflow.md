@@ -748,8 +748,58 @@ upd full ✓ / capture simple ✓** — la boîte à outils D4 est validée
 de bout en bout. **Le chantier CONSOLE est clos, validation
 comprise.** Reste le stock normal : ModulationInspector.
 
+### ModulationInspector *(3 déc.)* — le dernier trou de l'inspector comblé
+
+Les rows modulation du panneau FX étaient en lecture seule — le seul
+type d'entité sélectionnable sans surface d'édition. Le trou était
+transverse : aucun chemin IPC d'update n'existait côté backend.
+
+**Backend** — `update_channel_modulation`, calqué sur `update_zone` :
+édition par identité stable (`update_modulation_by_id` nouveau dans le
+runtime — édition en place, les autres règles ne dérivent pas),
+identité imposée par l'adresse, builder `build_modulation` extrait et
+partagé add/update (un seul endroit connaît la validation). Toucher =
+tenir : l'édition marque la modulation tenue sauf `hold: false`
+explicite — doctrine console inchangée.
+
+**Frontend** — `ModulationInspector`, clone disciplinaire du
+ZoneInspector : write-through optimiste + push debouncé 100ms, une
+ligne par contrôle (source/channel en SelectField, scale/offset/min/
+max en NumField scrubbables, min/max nullable = borne absente),
+listener x/y/z visible seulement pour la source angvel (conditionnel
+comme le formulaire de création), badge held en header, warning « no
+name — no score » (les courbes adressent les modulations par nom).
+Namespace boundary respectée : le champ track parle track_id, la
+conversion vers obj_index passe par la mapping courante — jamais
+d'arithmétique ±1.
+
+**La modulation = 5e contexte de récence** — zone et modulation (deux
+entités du même tab FX) en compétition par récence pure, sans
+exclusion mutuelle : fermer l'une fait refaire surface l'autre. Rows
+cliquables dans le panneau, × remove en stopPropagation.
+
+**Validé en live end-to-end** — modulation créée libre par IPC, clic
+row → inspector ouvert, édition du scale 0.5 → 0.85 → 0.62 : la row du
+panneau suit en temps réel (round-trip re-list), le backend porte la
+valeur. Et la validation a attrapé un **quatrième bug** de la session
+que les tests ne voyaient pas : le helper `modulationToParamsFull`
+re-transmettait `hold: mod.held` — l'édition d'une modulation née
+libre la laissait libre, neutralisant « toucher = tenir ». Le même
+geste sur une zone tenait correctement parce que `zoneToParamsFull`
+omet `hold` — le défaut backend (`unwrap_or(true)`) applique la
+doctrine. Alignement : le helper n'envoie plus `hold` — l'édition
+opérateur tient toujours, le release reste un geste explicite séparé.
+Re-validation : scale propagé ET `held=true` au backend.
+
+**Dette déclarée** — pas de test unitaire backend pour
+`update_modulation_by_id` (clone positionnel de chemins testés) ;
+la validation live a couvert le chemin complet et attrapé le bug
+doctrinal que le test unitaire n'aurait de toute façon pas vu (le
+défaut était dans le helper frontend, pas le runtime).
+
 ### État du chantier au 3 déc.
 
 CONSOLE CO1–CO5 : livré, validé e2e, poussé — **clos**. Blender
 design-system, récence inspector, PoseInspector, headers unifiés,
-ZoneInspector : livrés, validés live, poussés.
+ZoneInspector, ModulationInspector : livrés. L'inspector couvre
+désormais toutes les entités sélectionnables du produit.

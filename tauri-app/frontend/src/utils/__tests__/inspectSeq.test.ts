@@ -8,10 +8,11 @@ import { pickInspectorContext, nextInspectSeq } from '../inspectSeq';
 
 const base = {
   editingZoneId: null as string | null,
+  editingModulationId: null as string | null,
   armedCueId: null as string | null,
   editingSlotId: null as string | null,
   selectedPoseName: null as string | null,
-  zoneSeq: 0, cueSeq: 0, poseSeq: 0, slotSeq: 0,
+  zoneSeq: 0, modulationSeq: 0, cueSeq: 0, poseSeq: 0, slotSeq: 0,
 };
 
 describe('pickInspectorContext', () => {
@@ -93,5 +94,28 @@ describe('pickInspectorContext', () => {
 
   it('rien d\'actif → null (le sol move-editor/global de l\'inspector)', () => {
     expect(pickInspectorContext(base)).toBeNull();
+  });
+
+  it('modulation cliquée dans FX → elle gagne ; fermée → le contexte dessous refait surface', () => {
+    const cueSeq = nextInspectSeq();
+    const modulationSeq = nextInspectSeq();
+    expect(pickInspectorContext({
+      ...base, armedCueId: 'c', cueSeq, editingModulationId: 'm', modulationSeq,
+    })).toBe('modulation');
+    expect(pickInspectorContext({
+      ...base, armedCueId: 'c', cueSeq, editingModulationId: null, modulationSeq,
+    })).toBe('cue');
+  });
+
+  it('zone puis modulation — deux entités FX en compétition par récence pure', () => {
+    const zoneSeq = nextInspectSeq();
+    const modulationSeq = nextInspectSeq();
+    expect(pickInspectorContext({
+      ...base, editingZoneId: 'z', zoneSeq, editingModulationId: 'm', modulationSeq,
+    })).toBe('modulation');
+    // fermeture de la modulation → la zone refait surface, jamais détruite
+    expect(pickInspectorContext({
+      ...base, editingZoneId: 'z', zoneSeq, editingModulationId: null, modulationSeq,
+    })).toBe('zone');
   });
 });

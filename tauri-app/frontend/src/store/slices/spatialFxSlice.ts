@@ -193,6 +193,37 @@ export function describeLiveChannels(channels: SpatialChannels): string {
 /// `geometry` : transformations optionnelles — `center` déplace la zone
 /// (box translatée, taille préservée), `radius` resize une sphère,
 /// `scale` resize une box autour de son centre courant.
+/// Conversion enum → fil pour l'IPC modulation — le pendant de
+/// `zoneToParamsFull` : le store porte les variantes ts-rs ("Speed",
+/// "Gain"), le fil attend les chaînes minuscules ("speed", "gain").
+/// min/max null = borne absente (−∞/+∞) — round-trip exact. « Full »
+/// concerne les champs de la règle — l'état tenu n'est PAS round-trippé
+/// (voir plus bas) : ce helper sert le write-through opérateur.
+export function modulationToParamsFull(mod: ChannelModulation): ModulationParams {
+  const sourceMap: Record<KinematicSourceName, ModulationParams['source']> = {
+    Speed: 'speed',
+    Acceleration: 'accel',
+    Jerk: 'jerk',
+    AngularSpeed: 'angvel',
+  };
+  return {
+    source: sourceMap[mod.source],
+    channel: mod.channel.toLowerCase(),
+    scale: mod.scale,
+    offset: mod.offset,
+    min: mod.min,
+    max: mod.max,
+    object_index: mod.object,
+    listener: mod.listener,
+    // hold volontairement ABSENT — même discipline que zoneToParamsFull :
+    // le défaut backend (unwrap_or(true)) applique « toucher = tenir » —
+    // l'édition opérateur tient l'entité, même née libre. Le release est
+    // un geste explicite séparé, jamais un effet de bord du write-through.
+    id: mod.id,
+    name: mod.name || null,
+  };
+}
+
 export function zoneToParamsFull(
   zone: Zone,
   geometry?: { center?: [number, number, number]; radius?: number; scale?: number },
@@ -274,9 +305,11 @@ export interface SpatialFxSlice {
   /// n'efface QUE la sélection visuelle — on ne perd plus le fil de
   /// l'édition en regardant la scène.
   editingZoneId: string | null;
+  editingModulationId: string | null;
   /// Récence du geste zone dans la course à l'inspector (superposition —
   /// le dernier geste délibéré gagne, rien n'est détruit dessous).
   zoneInspectSeq: number;
+  modulationInspectSeq: number;
   setEditingZoneId: (id: string | null) => void;
   modulations: ChannelModulation[];
   objectChannels: Record<number, SpatialChannels>;
@@ -297,6 +330,9 @@ export interface SpatialFxSlice {
   /// restent réactifs pendant le drag, puis pousse au runtime debouncé
   /// (même discipline que les macros : setMacros + pushMacrosToRuntime).
   patchZoneLocal: (id: string, zone: Zone) => void;
+  setEditingModulationId: (id: string | null) => void;
+  updateModulation: (id: string, params: ModulationParams) => Promise<void>;
+  patchModulationLocal: (id: string, mod: ChannelModulation) => void;
   removeZone: (id: string) => Promise<void>;
   /// Release console — sortie du programmer sans destruction : l'entité
   /// redevient vulnérable au prochain recall. Trois niveaux : entité,
@@ -343,13 +379,29 @@ export const createSpatialFxSlice: StateCreator<SpatialFxSlice, [], [], SpatialF
       ? { selectedZoneId: id, editingZoneId: id, zoneInspectSeq: nextInspectSeq() }
       : { selectedZoneId: null }),
   editingZoneId: null,
+  editingModulationId: null,
   zoneInspectSeq: 0,
+  modulationInspectSeq: 0,
   // Fermeture explicite de l'édition — emporte aussi la sélection viewer
   // (l'opérateur en a fini avec la zone) ; poser un id sélectionne au passage.
   setEditingZoneId: (id) =>
     set(id !== null
       ? { editingZoneId: id, selectedZoneId: id, zoneInspectSeq: nextInspectSeq() }
       : { editingZoneId: null, selectedZoneId: null }),
+  // Même doctrine que la zone : sélectionner une modulation = intention
+  // de l'éditer (un seul geste) ; la fermeture est explicite et emporte
+  // la sélection visuelle.
+  setEditingModulationId: (id) =>
+    set(id !== null
+      ? { editingModulationId: id, modulationInspectSeq: nextInspectSeq() }
+      : { editingModulationId: null }),
+  updateModulation: async (id, params) => {
+    await invoke('update_channel_modulation', { id, params });
+    await get().refreshSpatialFx();
+  },
+  patchModulationLocal: (id, mod) => {
+    set({ modulations: get().modulations.map((m) => (m.id === id ? mod : m)) });
+  },
   modulations: [],
   objectChannels: {},
   kinematicSmoothing: 0.5,
@@ -439,6 +491,7 @@ export const createSpatialFxSlice: StateCreator<SpatialFxSlice, [], [], SpatialF
 
   removeModulation: async (id) => {
     await invoke('remove_channel_modulation', { id });
+    if (get().editingModulationId === id) set({ editingModulationId: null });
     await get().refreshSpatialFx();
   },
 

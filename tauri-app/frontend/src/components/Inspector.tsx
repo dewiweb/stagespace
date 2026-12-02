@@ -8,6 +8,7 @@ import { TrackGrid } from './TrackGrid';
 import { PARAM_SCHEMA, NODE_DESCRIPTIONS, type ParamDef, type NodeParamValue, type GraphNodeData } from './nodeParamSchema';
 import { NodeParamsPanel } from './panels/NodeParamsPanel';
 import ZoneInspector from './panels/ZoneInspector';
+import ModulationInspector from './panels/ModulationInspector';
 import CueInspector from './panels/CueInspector';
 import PoseInspector from './panels/PoseInspector';
 import { InspectorHeader } from './ui/InspectorHeader';
@@ -145,6 +146,8 @@ export default function Inspector() {
   // session CO2). pickInspectorContext est la fonction pure testée de
   // cette course.
   const editingZoneId = useGraphStore((s) => s.editingZoneId);
+  const editingModulationId = useGraphStore((s) => s.editingModulationId);
+  const modulationInspectSeq = useGraphStore((s) => s.modulationInspectSeq);
   const zoneInspectSeq = useGraphStore((s) => s.zoneInspectSeq);
   const slotInspectSeq = useGraphStore((s) => s.slotInspectSeq);
   const armedCueId = useCuelistStore((s) => s.armedCueId);
@@ -152,11 +155,14 @@ export default function Inspector() {
   const selectedPoseName = usePoseStore((s) => s.selectedPoseName);
   const poseInspectSeq = usePoseStore((s) => s.poseInspectSeq);
   const topContext = pickInspectorContext({
-    editingZoneId, armedCueId, editingSlotId, selectedPoseName,
-    zoneSeq: zoneInspectSeq, cueSeq: cueArmSeq, poseSeq: poseInspectSeq, slotSeq: slotInspectSeq,
+    editingZoneId, editingModulationId, armedCueId, editingSlotId, selectedPoseName,
+    zoneSeq: zoneInspectSeq, modulationSeq: modulationInspectSeq, cueSeq: cueArmSeq, poseSeq: poseInspectSeq, slotSeq: slotInspectSeq,
   });
   if (topContext === 'zone' && editingZoneId) {
     return <ZoneInspector zoneId={editingZoneId} />;
+  }
+  if (topContext === 'modulation' && editingModulationId) {
+    return <ModulationInspector modulationId={editingModulationId} />;
   }
   if (topContext === 'cue' && armedCueId) {
     return <CueInspector cueId={armedCueId} />;

@@ -66,6 +66,8 @@ export default function SpatialFxPanel() {
   // Sélecteurs granulaires — pas de full-store subscribe (60fps jank)
   const zones = useGraphStore((s) => s.zones);
   const modulations = useGraphStore((s) => s.modulations);
+  const editingModulationId = useGraphStore((s) => s.editingModulationId);
+  const setEditingModulationId = useGraphStore((s) => s.setEditingModulationId);
   const objectChannels = useGraphStore((s) => s.objectChannels);
   const refreshSpatialFx = useGraphStore((s) => s.refreshSpatialFx);
   const addZone = useGraphStore((s) => s.addZone);
@@ -437,7 +439,16 @@ export default function SpatialFxPanel() {
         ) : (
           <div className="space-y-1">
             {modulations.map((mod) => (
-              <div key={mod.id} className="p-2 bg-gray-800/50 rounded border border-gray-700/50">
+              <div
+                key={mod.id}
+                className={`p-2 bg-gray-800/50 rounded border cursor-pointer transition-colors ${
+                  editingModulationId === mod.id
+                    ? 'border-stagespace-modulation/60 bg-stagespace-modulation/5'
+                    : 'border-gray-700/50 hover:border-gray-600'
+                }`}
+                onClick={() => setEditingModulationId(mod.id)}
+                title="Click to inspect and edit this modulation"
+              >
                 <div className="flex justify-between items-start">
                   <div className="flex-1 min-w-0">
                     {mod.name && <div className="text-stagespace-accent text-xs font-medium truncate">{mod.name}</div>}
@@ -457,7 +468,7 @@ export default function SpatialFxPanel() {
                       </span>
                     )}
                   </div>
-                  <button onClick={() => setConfirmRemove({ label: mod.name ? `modulation « ${mod.name} »` : 'this modulation', action: () => removeModulation(mod.id).catch((e) => toast.error(`Spatial FX failed: ${e}`)) })} className={removeBtnCls} aria-label="Remove modulation"><X size={11} /></button>
+                  <button onClick={(e) => { e.stopPropagation(); setConfirmRemove({ label: mod.name ? `modulation « ${mod.name} »` : 'this modulation', action: () => removeModulation(mod.id).catch((err) => toast.error(`Spatial FX failed: ${err}`)) }); }} className={removeBtnCls} aria-label="Remove modulation"><X size={11} /></button>
                 </div>
               </div>
             ))}

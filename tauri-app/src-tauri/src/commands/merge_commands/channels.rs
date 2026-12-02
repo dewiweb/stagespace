@@ -113,11 +113,9 @@ pub struct ModulationParams {
 /// mesurés sur la trajectoire finale → canal spatial).
 /// value = clamp(source * scale + offset, min, max)
 /// object_index absent = tous les objets.
-#[tauri::command]
-pub async fn add_channel_modulation(
-    params: ModulationParams,
-    state: State<'_, AppState>,
-) -> Result<String, IpcError> {
+/// Construction validée partagée add/update — même pattern que
+/// `build_zone` : un seul endroit connaît les règles de validation.
+fn build_modulation(params: ModulationParams) -> Result<ChannelModulation, IpcError> {
     let mut rule = ChannelModulation::new(
         KinematicSource::from_str(&params.source).map_err(IpcError::validation)?,
         SpatialChannel::from_str(&params.channel).map_err(IpcError::validation)?,
@@ -150,6 +148,15 @@ pub async fn add_channel_modulation(
     if let Some(name) = params.name {
         rule.name = name;
     }
+    Ok(rule)
+}
+
+#[tauri::command]
+pub async fn add_channel_modulation(
+    params: ModulationParams,
+    state: State<'_, AppState>,
+) -> Result<String, IpcError> {
+    let rule = build_modulation(params)?;
     let id = rule.id.clone();
     let merge_rt = lock_or_recover(&state.merge_runtime);
     merge_rt
@@ -167,6 +174,26 @@ pub async fn remove_channel_modulation(
 ) -> Result<(), IpcError> {
     let merge_rt = lock_or_recover(&state.merge_runtime);
     if merge_rt.remove_modulation_by_id(&id) {
+        Ok(())
+    } else {
+        Err(IpcError::not_found(format!("No modulation with id {id}")))
+    }
+}
+
+/// Met à jour une modulation par identité stable — le write-through de
+/// l'inspector (ModulationInspector) : édition en place, l'identité est
+/// imposée par l'adresse, jamais par la charge. Toucher = tenir : sauf
+/// `hold: false` explicite, l'édition marque la modulation tenue.
+#[tauri::command]
+pub async fn update_channel_modulation(
+    id: String,
+    params: ModulationParams,
+    state: State<'_, AppState>,
+) -> Result<(), IpcError> {
+    let mut rule = build_modulation(params)?;
+    rule.id = id.clone();
+    let merge_rt = lock_or_recover(&state.merge_runtime);
+    if merge_rt.update_modulation_by_id(&id, rule) {
         Ok(())
     } else {
         Err(IpcError::not_found(format!("No modulation with id {id}")))
