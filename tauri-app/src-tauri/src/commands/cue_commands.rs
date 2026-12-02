@@ -1052,7 +1052,7 @@ pub async fn extract_cue_to_live(
     let sh = crate::commands::state::Shared::from_state(&state);
     tauri::async_runtime::spawn_blocking(move || extract_cue_to_live_inner(cue, selection, sh))
         .await
-        .map_err(|e| IpcError::internal(format!("Extract task failed: {e}")))?;
+        .map_err(|e| IpcError::internal(format!("Extract task failed: {e}")))??;
     Ok(())
 }
 
@@ -1114,10 +1114,10 @@ pub(crate) fn extract_cue_to_live_inner(
                 }
                 let mut placed = z.clone();
                 placed.held = true;
-                if !merge_rt.update_zone_by_id(&z.id, placed.clone()) {
-                    if merge_rt.add_zone(placed).is_err() {
-                        break;
-                    }
+                if !merge_rt.update_zone_by_id(&z.id, placed.clone())
+                    && merge_rt.add_zone(placed).is_err()
+                {
+                    break;
                 }
             }
         }
@@ -1294,10 +1294,10 @@ pub(crate) fn recall_cue_partial_inner(
             if !selection.zone_ids.contains(&z.id) || held_ids.contains(&z.id) {
                 continue;
             }
-            if !merge_rt.update_zone_by_id(&z.id, z.clone()) {
-                if merge_rt.add_zone(z.clone()).is_err() {
-                    break;
-                }
+            if !merge_rt.update_zone_by_id(&z.id, z.clone())
+                && merge_rt.add_zone(z.clone()).is_err()
+            {
+                break;
             }
         }
     }
