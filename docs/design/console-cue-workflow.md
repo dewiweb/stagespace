@@ -871,8 +871,13 @@ direct (pas de dirty state : la valeur éditée EST la valeur appliquée),
 vider un champ dé-épingle le canal ; rows cliquables toggle dans le
 panneau, clear en stopPropagation. 737/737 tests, tsc propre.
 
-**Reste pour la prochaine session** : validation live (bridge +
-navigation vers une row object channel) ; la question du formulaire de
+**Validé en live (3 déc.)** — canal spread épinglé à 0.4 par IPC, clic
+row → inspector CHANNEL track 1 ouvert avec les 7 canaux, édition
+0.4 → 0.75 : triple round-trip visible — champ inspector, row du
+panneau ET readback « live — computed by merge » tous à 0.75. Le
+write-through direct (sans dirty state) est confirmé end-to-end.
+
+**Reste pour la prochaine session** : la question du formulaire de
 création — contrairement aux zones/kinematics, créer ici n'est pas une
 naissance d'entité mais une écriture clé-valeur : « instant creation »
 ne se transpose pas naturellement, le formulaire a peut-être sa
