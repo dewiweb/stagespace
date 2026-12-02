@@ -75,7 +75,7 @@ export default function ModulationInspector({ modulationId }: { modulationId: st
       if (!m) return;
       pending.current = null;
       updateModulation(m.id, modulationToParamsFull(m)).catch((e) =>
-        toast.error(`Modulation update failed: ${e}`));
+        toast.error(`Kinematic rule update failed: ${e}`));
     }, 100);
   };
 
@@ -96,7 +96,7 @@ export default function ModulationInspector({ modulationId }: { modulationId: st
   return (
     <div className="h-full flex flex-col overflow-hidden bg-stagespace-panel">
       <InspectorHeader
-        type="modulation"
+        type="kinematic"
         tone="text-stagespace-modulation"
         name={mod.name}
         onRename={(n) => write((m) => ({ ...m, name: n }))}
@@ -111,7 +111,7 @@ export default function ModulationInspector({ modulationId }: { modulationId: st
           ) : undefined
         }
         onClose={() => setEditingModulationId(null)}
-        closeTitle="Close modulation inspector — end editing (the context below resurfaces)"
+        closeTitle="Close kinematic inspector — end editing (the context below resurfaces)"
       />
       {!mod.name.trim() && (
         <div className="px-3 py-1 text-stagespace-warning/80 text-xs border-b border-gray-700/50" title="Score curves address modulations by name">
@@ -126,7 +126,7 @@ export default function ModulationInspector({ modulationId }: { modulationId: st
               <SelectField
                 value={mod.source}
                 options={SOURCE_OPTIONS}
-                aria-label="Modulation source"
+                aria-label="Kinematic source"
                 onChange={(v) => write((m) => ({ ...m, source: v as KinematicSourceName }))}
               />
             </Row>
@@ -134,14 +134,14 @@ export default function ModulationInspector({ modulationId }: { modulationId: st
               <SelectField
                 value={mod.channel}
                 options={SPATIAL_CHANNELS.map((c) => ({ value: c, label: c.toLowerCase() }))}
-                aria-label="Modulation channel"
+                aria-label="Kinematic channel"
                 onChange={(v) => write((m) => ({ ...m, channel: v as SpatialChannelName }))}
               />
             </Row>
             <Row label="scale" title="Gain applied to the measure before the offset">
               <NumField
                 value={mod.scale}
-                aria-label="Modulation scale"
+                aria-label="Kinematic scale"
                 step={0.05}
                 onChange={(v) => { if (v !== null) write((m) => ({ ...m, scale: v })); }}
               />
@@ -149,7 +149,7 @@ export default function ModulationInspector({ modulationId }: { modulationId: st
             <Row label="offset" title="Added after the scale">
               <NumField
                 value={mod.offset}
-                aria-label="Modulation offset"
+                aria-label="Kinematic offset"
                 step={0.05}
                 onChange={(v) => { if (v !== null) write((m) => ({ ...m, offset: v })); }}
               />
@@ -157,7 +157,7 @@ export default function ModulationInspector({ modulationId }: { modulationId: st
             <Row label="min" title="Lower bound of the result — empty = unbounded (−∞)">
               <NumField
                 value={mod.min}
-                aria-label="Modulation min"
+                aria-label="Kinematic min"
                 step={0.05}
                 onChange={(v) => write((m) => ({ ...m, min: v }))}
               />
@@ -165,7 +165,7 @@ export default function ModulationInspector({ modulationId }: { modulationId: st
             <Row label="max" title="Upper bound of the result — empty = unbounded (+∞)">
               <NumField
                 value={mod.max}
-                aria-label="Modulation max"
+                aria-label="Kinematic max"
                 step={0.05}
                 onChange={(v) => write((m) => ({ ...m, max: v }))}
               />
@@ -173,7 +173,7 @@ export default function ModulationInspector({ modulationId }: { modulationId: st
             <Row label="track" title="Object the measure is taken on — empty = all objects">
               <NumField
                 value={objectTrack}
-                aria-label="Modulation track"
+                aria-label="Kinematic track"
                 step={1}
                 min={1}
                 onChange={(v) => writeTrack(v === null ? null : Math.round(v))}

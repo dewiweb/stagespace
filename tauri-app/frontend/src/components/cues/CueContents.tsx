@@ -133,7 +133,7 @@ export const CueContents: React.FC<{ cue: CueData; manualOscIds: number[]; selec
         ))}
       </Section>
 
-      <Section title="modulations" count={modulations.length}>
+      <Section title="kinematics" count={modulations.length}>
         {modulations.map((m) => (
           <Row key={m.id} rowKey={`mod:${m.id}`} selection={selection}>
             <span className="text-white">{m.name || `${m.source.toLowerCase()}→${m.channel.toLowerCase()}`}</span>

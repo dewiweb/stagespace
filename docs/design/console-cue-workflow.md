@@ -818,6 +818,21 @@ création. `addModulation` retourne l'id créé (pattern addZone) pour la
 sélection immédiate. Validé en live : création instantanée + inspector
 ouvert, formulaire tué, smoothing conservé.
 
+### Renommage « kinematic » *(3 déc., suite)* — la collision de nom résolue en surface
+
+**Décision owner** — les règles cinématiques ne s'appellent plus
+« modulation » dans la surface produit : section FX « Kinematics »,
+création « + New rule », type d'inspector « kinematic », section
+« kinematics » dans le contenu des cues, tooltips et confirmations
+alignés. La collision avec les modulateurs des graphes per-move/
+globaux disparaît pour l'opérateur.
+
+**Le fil est inchangé** — IPC (`add_channel_modulation`…), adressage
+score `mod:<name>:<field>`, types générés, cues persistées : aucune
+migration, le renommage est de surface pure (décision actée dans la
+réponse owner). Si un jour le fil suit, ce sera un chantier séparé
+avec rétrocompat des shows.
+
 ### État du chantier au 3 déc.
 
 CONSOLE CO1–CO5 : livré, validé e2e, poussé — **clos**. Blender

@@ -255,7 +255,7 @@ export default function SpatialFxPanel() {
                 key={m.id}
                 onClick={() => releaseModulation(m.id).catch((e) => toast.error(`Release failed: ${e}`))}
                 className="text-[10px] px-1.5 py-0.5 rounded bg-stagespace-warning/15 text-stagespace-warning border border-stagespace-warning/40 hover:bg-stagespace-warning/30 transition-colors"
-                title={`Release modulation « ${m.name || m.id} »`}
+                title={`Release kinematic rule « ${m.name || m.id} »`}
               >
                 {m.name || m.id} ×
               </button>
@@ -323,7 +323,7 @@ export default function SpatialFxPanel() {
       </Section>
 
       {/* ── Kinematic modulations ── */}
-      <Section title="Modulations" count={modulations.length} onClear={() => clearModulations().catch((e) => toast.error(`Spatial FX failed: ${e}`))}>
+      <Section title="Kinematics" count={modulations.length} onClear={() => clearModulations().catch((e) => toast.error(`Spatial FX failed: ${e}`))}>
         {/* Création en un clic — pattern des zones : tout le raffinage
             vit dans l'inspector. Règles cinématiques (mesure de mouvement
             → canal spatial) — aucun rapport avec les modulateurs des
@@ -331,14 +331,14 @@ export default function SpatialFxPanel() {
         <button
           onClick={handleAddModulation}
           className="w-full py-1.5 mb-2 bg-gray-800 hover:bg-gray-700 border border-dashed border-gray-600 hover:border-stagespace-accent text-gray-300 hover:text-white text-xs rounded font-medium transition-colors"
-          title="Create a speed → spread modulation (×0.1, all tracks) — selected immediately, refine it live in the inspector"
+          title="Create a speed → spread kinematic rule (×0.1, all tracks) — selected immediately, refine it live in the inspector"
         >
-          + New modulation
+          + New rule
         </button>
         {modulations.length === 0 ? (
           <EmptyState
             size="sm"
-            title="No modulations"
+            title="No kinematic rules"
             hint="Drive a channel from motion (speed → spread, angular speed → yaw…)."
           />
         ) : (
@@ -352,7 +352,7 @@ export default function SpatialFxPanel() {
                     : 'border-gray-700/50 hover:border-gray-600'
                 }`}
                 onClick={() => setEditingModulationId(editingModulationId === mod.id ? null : mod.id)}
-                title="Click to inspect and edit this modulation"
+                title="Click to inspect and edit this kinematic rule"
               >
                 <div className="flex justify-between items-start">
                   <div className="flex-1 min-w-0">
@@ -373,7 +373,7 @@ export default function SpatialFxPanel() {
                       </span>
                     )}
                   </div>
-                  <button onClick={(e) => { e.stopPropagation(); setConfirmRemove({ label: mod.name ? `modulation « ${mod.name} »` : 'this modulation', action: () => removeModulation(mod.id).catch((err) => toast.error(`Spatial FX failed: ${err}`)) }); }} className={removeBtnCls} aria-label="Remove modulation"><X size={11} /></button>
+                  <button onClick={(e) => { e.stopPropagation(); setConfirmRemove({ label: mod.name ? `rule « ${mod.name} »` : 'this kinematic rule', action: () => removeModulation(mod.id).catch((err) => toast.error(`Spatial FX failed: ${err}`)) }); }} className={removeBtnCls} aria-label="Remove kinematic rule"><X size={11} /></button>
                 </div>
               </div>
             ))}
