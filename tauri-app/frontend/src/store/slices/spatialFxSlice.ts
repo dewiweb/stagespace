@@ -341,7 +341,7 @@ export interface SpatialFxSlice {
   releaseModulation: (id: string) => Promise<void>;
   releaseAllHeld: () => Promise<void>;
   clearZones: () => Promise<void>;
-  addModulation: (params: ModulationParams) => Promise<void>;
+  addModulation: (params: ModulationParams) => Promise<string | null>;
   removeModulation: (id: string) => Promise<void>;
   clearModulations: () => Promise<void>;
   setKinematicSmoothing: (smoothing: number) => Promise<void>;
@@ -485,8 +485,9 @@ export const createSpatialFxSlice: StateCreator<SpatialFxSlice, [], [], SpatialF
   },
 
   addModulation: async (params) => {
-    await invoke('add_channel_modulation', { params });
+    const id = await invoke<string>('add_channel_modulation', { params }).catch(() => null);
     await get().refreshSpatialFx();
+    return typeof id === 'string' ? id : null;
   },
 
   removeModulation: async (id) => {

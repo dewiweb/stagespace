@@ -13,8 +13,6 @@ import {
   objIndexLabel,
   objIndicesLabel,
   parseObjectsSpecUI,
-  parseVec3,
-  type KinematicSourceName,
   type SpatialChannelName,
 } from '../../store/slices/spatialFxSlice';
 
@@ -121,15 +119,6 @@ export default function SpatialFxPanel() {
 
 
   // ── Modulation form state ──
-  const [mSource, setMSource] = React.useState<KinematicSourceName>('Speed');
-  const [mName, setMName] = React.useState('');
-  const [mChannel, setMChannel] = React.useState<SpatialChannelName>('Spread');
-  const [mScale, setMScale] = React.useState('0.1');
-  const [mOffset, setMOffset] = React.useState('');
-  const [mMin, setMMin] = React.useState('');
-  const [mMax, setMMax] = React.useState('');
-  const [mObject, setMObject] = React.useState('');
-  const [mListener, setMListener] = React.useState('0,0,0');
   const [smoothing, setSmoothing] = React.useState('0.5');
 
   // ── Channel form state ──
@@ -164,38 +153,18 @@ export default function SpatialFxPanel() {
   };
 
   const handleAddModulation = async () => {
-    const scale = parseFloat(mScale);
-    if (isNaN(scale)) return;
-    const num = (s: string) => (s.trim() === '' ? null : parseFloat(s));
+    // Création en un clic — pattern des zones : la modulation naît aux
+    // défauts (speed → spread ×0.1, tous objets), sélectionnée pour
+    // édition ; tout le raffinage vit dans l'inspector. Règle cinématique,
+    // rien à voir avec les modulateurs des graphes per-move/globaux.
     try {
-      const sourceMap: Record<string, 'speed' | 'accel' | 'jerk' | 'angvel'> = {
-        Speed: 'speed',
-        Acceleration: 'accel',
-        Jerk: 'jerk',
-        AngularSpeed: 'angvel',
-      };
-      // La saisie parle track number — conversion à la frontière. Un track
-      // inconnu du mapping est rejeté plutôt que résolu vers un mauvais objet.
-      const mObjParsed = parseObjectsSpecUI(mObject, manualOscIds);
-      if (mObjParsed.invalid || mObjParsed.unknownTracks.length > 0 || (mObjParsed.indices?.length ?? 0) > 1) {
-        toast.error(
-          mObjParsed.unknownTracks.length > 0
-            ? `Unknown track: ${mObjParsed.unknownTracks.join(',')} — not in the current track mapping`
-            : 'Invalid object — a single track number (#n = raw object)',
-        );
-        return;
-      }
-      await addModulation({
-        source: sourceMap[mSource] ?? 'speed',
-        channel: mChannel.toLowerCase(),
-        scale,
-        offset: num(mOffset),
-        min: num(mMin),
-        max: num(mMax),
-        object_index: mObjParsed.indices?.[0] ?? null,
-        listener: mSource === 'AngularSpeed' ? parseVec3(mListener) : null,
-        name: mName.trim() === '' ? null : mName.trim(),
+      const createdId = await addModulation({
+        source: 'speed',
+        channel: 'spread',
+        scale: 0.1,
+        name: null,
       });
+      if (createdId) setEditingModulationId(createdId);
     } catch (e) {
       console.error('Failed to add modulation:', e);
       toast.error(`Add modulation failed: ${e}`);
@@ -355,81 +324,17 @@ export default function SpatialFxPanel() {
 
       {/* ── Kinematic modulations ── */}
       <Section title="Modulations" count={modulations.length} onClear={() => clearModulations().catch((e) => toast.error(`Spatial FX failed: ${e}`))}>
-        <div className="space-y-1.5 mb-2">
-          <div className="flex gap-1.5">
-            <select value={mSource} onChange={(e) => setMSource(e.target.value as KinematicSourceName)} className={selectCls}>
-              <option value="Speed">speed</option>
-              <option value="Acceleration">accel</option>
-              <option value="Jerk">jerk</option>
-              <option value="AngularSpeed">angvel°/s</option>
-            </select>
-            <span className="text-gray-400 self-center text-xs">→</span>
-            <select value={mChannel} onChange={(e) => setMChannel(e.target.value as SpatialChannelName)} className={selectCls}>
-              {SPATIAL_CHANNELS.map((c) => (
-                <option key={c} value={c}>
-                  {c.toLowerCase()}{sentLabel(c)}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="flex gap-1.5">
-            <input type="text" value={mScale} onChange={(e) => setMScale(e.target.value)} placeholder="scale" className={`${inputCls} font-mono`} />
-            <input type="text" value={mOffset} onChange={(e) => setMOffset(e.target.value)} placeholder="offset" className={`${inputCls} font-mono`} />
-          </div>
-          <div className="flex gap-1.5">
-            <input type="text" value={mMin} onChange={(e) => setMMin(e.target.value)} placeholder="min (-∞)" className={`${inputCls} font-mono`} />
-            <input type="text" value={mMax} onChange={(e) => setMMax(e.target.value)} placeholder="max (+∞)" className={`${inputCls} font-mono`} />
-            <input type="text" value={mObject} onChange={(e) => setMObject(e.target.value)} placeholder="track (all)" className={`${inputCls} font-mono`} />
-          </div>
-          {mSource === 'AngularSpeed' && (
-            <div className="flex gap-1.5">
-              <input
-                type="text"
-                value={mListener}
-                onChange={(e) => setMListener(e.target.value)}
-                placeholder="listener x,y,z"
-                className={`${inputCls} font-mono`}
-                title="Listener point position — angular speed is measured around this point (°/s)"
-              />
-            </div>
-          )}
-          <input
-            type="text"
-            value={mName}
-            onChange={(e) => setMName(e.target.value)}
-            placeholder="name (optional)"
-            className={inputCls}
-            title="Proper name of the modulation — shown in the list, stable across sessions"
-          />
-          <button
-            onClick={handleAddModulation}
-            disabled={isNaN(parseFloat(mScale))}
-            className="w-full py-1.5 bg-stagespace-accent hover:opacity-90 text-gray-950 text-xs rounded font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            Add Modulation
-          </button>
-          <div className="flex gap-1.5 items-center">
-            <input
-              type="text"
-              value={smoothing}
-              onChange={(e) => setSmoothing(e.target.value)}
-              placeholder="0.5"
-              className={`${inputCls} font-mono`}
-              title="Kinematic smoothing [0, 0.99] — 0 = raw, high = heavily smoothed"
-            />
-            <button
-              onClick={() => {
-                const v = parseFloat(smoothing);
-                if (!isNaN(v) && v >= 0 && v < 1) {
-                  setKinematicSmoothing(v).catch((e) => toast.error(`Spatial FX failed: ${e}`));
-                }
-              }}
-              className="px-2 py-1.5 bg-gray-700 hover:bg-gray-600 text-white text-xs rounded whitespace-nowrap"
-            >
-              Set smoothing
-            </button>
-          </div>
-        </div>
+        {/* Création en un clic — pattern des zones : tout le raffinage
+            vit dans l'inspector. Règles cinématiques (mesure de mouvement
+            → canal spatial) — aucun rapport avec les modulateurs des
+            graphes per-move/globaux malgré la parenté de nom. */}
+        <button
+          onClick={handleAddModulation}
+          className="w-full py-1.5 mb-2 bg-gray-800 hover:bg-gray-700 border border-dashed border-gray-600 hover:border-stagespace-accent text-gray-300 hover:text-white text-xs rounded font-medium transition-colors"
+          title="Create a speed → spread modulation (×0.1, all tracks) — selected immediately, refine it live in the inspector"
+        >
+          + New modulation
+        </button>
         {modulations.length === 0 ? (
           <EmptyState
             size="sm"
@@ -446,7 +351,7 @@ export default function SpatialFxPanel() {
                     ? 'border-stagespace-modulation/60 bg-stagespace-modulation/5'
                     : 'border-gray-700/50 hover:border-gray-600'
                 }`}
-                onClick={() => setEditingModulationId(mod.id)}
+                onClick={() => setEditingModulationId(editingModulationId === mod.id ? null : mod.id)}
                 title="Click to inspect and edit this modulation"
               >
                 <div className="flex justify-between items-start">
@@ -474,6 +379,31 @@ export default function SpatialFxPanel() {
             ))}
           </div>
         )}
+        {/* Lissage cinématique GLOBAL — un paramètre du moteur de mesure,
+            pas d'une règle : il vit au bas de la section, compact, hors
+            du chemin de création. */}
+        <div className="flex gap-1.5 mt-2 items-center">
+          <input
+            type="text"
+            value={smoothing}
+            onChange={(e) => setSmoothing(e.target.value)}
+            placeholder="0.5"
+            className={`${inputCls} font-mono`}
+            title="Kinematic smoothing [0, 0.99] — 0 = raw, high = heavily smoothed. Global: applies to all modulation measurements"
+          />
+          <button
+            onClick={() => {
+              const v = parseFloat(smoothing);
+              if (!isNaN(v) && v >= 0 && v < 1) {
+                setKinematicSmoothing(v).catch((e) => toast.error(`Spatial FX failed: ${e}`));
+              }
+            }}
+            className="px-2 py-1.5 bg-gray-700 hover:bg-gray-600 text-white text-xs rounded whitespace-nowrap"
+            title="Apply smoothing globally"
+          >
+            smoothing
+          </button>
+        </div>
       </Section>
 
       {/* ── Object channels ── */}

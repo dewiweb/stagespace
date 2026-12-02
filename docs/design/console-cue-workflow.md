@@ -797,6 +797,27 @@ la validation live a couvert le chemin complet et attrapé le bug
 doctrinal que le test unitaire n'aurait de toute façon pas vu (le
 défaut était dans le helper frontend, pas le runtime).
 
+### Panneau FX modulations calqué sur les zones *(3 déc., suite)*
+
+**Décision owner** — la section modulations du panneau FX adopte le
+pattern des zones : création instantanée « + New modulation » (défauts
+speed → spread ×0.1, tous objets — sélectionnée immédiatement pour
+édition), le formulaire de création tué, tout le raffinage dans
+l'inspector. Rows en toggle (reclic = fermeture), comme les zones.
+
+**Distinction de domaine actée** — ces règles cinématiques (mesure de
+mouvement → canal spatial) n'ont RIEN à voir avec les modulateurs des
+graphes per-move/globaux malgré la parenté de nom ; le commentaire de
+la section le dit dans le code. La question du renommage produit
+(kinematic ?) reste ouverte — le fil (IPC, adressage score
+`mod:<name>:<field>`) rend le renommage profond coûteux.
+
+**Smoothing** — paramètre GLOBAL du moteur de mesure, pas d'une règle :
+conservé en ligne compacte au bas de la section, hors du chemin de
+création. `addModulation` retourne l'id créé (pattern addZone) pour la
+sélection immédiate. Validé en live : création instantanée + inspector
+ouvert, formulaire tué, smoothing conservé.
+
 ### État du chantier au 3 déc.
 
 CONSOLE CO1–CO5 : livré, validé e2e, poussé — **clos**. Blender
