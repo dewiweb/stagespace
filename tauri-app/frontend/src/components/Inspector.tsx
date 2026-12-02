@@ -9,6 +9,7 @@ import { PARAM_SCHEMA, NODE_DESCRIPTIONS, type ParamDef, type NodeParamValue, ty
 import { NodeParamsPanel } from './panels/NodeParamsPanel';
 import ZoneInspector from './panels/ZoneInspector';
 import ModulationInspector from './panels/ModulationInspector';
+import ObjectChannelInspector from './panels/ObjectChannelInspector';
 import CueInspector from './panels/CueInspector';
 import PoseInspector from './panels/PoseInspector';
 import { InspectorHeader } from './ui/InspectorHeader';
@@ -147,6 +148,8 @@ export default function Inspector() {
   // cette course.
   const editingZoneId = useGraphStore((s) => s.editingZoneId);
   const editingModulationId = useGraphStore((s) => s.editingModulationId);
+  const editingChannelObj = useGraphStore((s) => s.editingChannelObj);
+  const channelInspectSeq = useGraphStore((s) => s.channelInspectSeq);
   const modulationInspectSeq = useGraphStore((s) => s.modulationInspectSeq);
   const zoneInspectSeq = useGraphStore((s) => s.zoneInspectSeq);
   const slotInspectSeq = useGraphStore((s) => s.slotInspectSeq);
@@ -155,14 +158,17 @@ export default function Inspector() {
   const selectedPoseName = usePoseStore((s) => s.selectedPoseName);
   const poseInspectSeq = usePoseStore((s) => s.poseInspectSeq);
   const topContext = pickInspectorContext({
-    editingZoneId, editingModulationId, armedCueId, editingSlotId, selectedPoseName,
-    zoneSeq: zoneInspectSeq, modulationSeq: modulationInspectSeq, cueSeq: cueArmSeq, poseSeq: poseInspectSeq, slotSeq: slotInspectSeq,
+    editingZoneId, editingModulationId, editingChannelObj, armedCueId, editingSlotId, selectedPoseName,
+    zoneSeq: zoneInspectSeq, modulationSeq: modulationInspectSeq, channelSeq: channelInspectSeq, cueSeq: cueArmSeq, poseSeq: poseInspectSeq, slotSeq: slotInspectSeq,
   });
   if (topContext === 'zone' && editingZoneId) {
     return <ZoneInspector zoneId={editingZoneId} />;
   }
   if (topContext === 'modulation' && editingModulationId) {
     return <ModulationInspector modulationId={editingModulationId} />;
+  }
+  if (topContext === 'channel' && editingChannelObj !== null) {
+    return <ObjectChannelInspector objectIndex={editingChannelObj} />;
   }
   if (topContext === 'cue' && armedCueId) {
     return <CueInspector cueId={armedCueId} />;

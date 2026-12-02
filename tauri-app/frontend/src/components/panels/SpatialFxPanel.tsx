@@ -65,6 +65,8 @@ export default function SpatialFxPanel() {
   const zones = useGraphStore((s) => s.zones);
   const modulations = useGraphStore((s) => s.modulations);
   const editingModulationId = useGraphStore((s) => s.editingModulationId);
+  const editingChannelObj = useGraphStore((s) => s.editingChannelObj);
+  const setEditingChannelObj = useGraphStore((s) => s.setEditingChannelObj);
   const setEditingModulationId = useGraphStore((s) => s.setEditingModulationId);
   const objectChannels = useGraphStore((s) => s.objectChannels);
   const refreshSpatialFx = useGraphStore((s) => s.refreshSpatialFx);
@@ -456,14 +458,23 @@ export default function SpatialFxPanel() {
         ) : (
           <div className="space-y-1">
             {channelEntries.map(([obj, channels]) => (
-              <div key={obj} className="p-2 bg-gray-800/50 rounded border border-gray-700/50">
+              <div
+                key={obj}
+                className={`p-2 bg-gray-800/50 rounded border cursor-pointer transition-colors ${
+                  editingChannelObj === parseInt(obj, 10)
+                    ? 'border-stagespace-modulation/60 bg-stagespace-modulation/5'
+                    : 'border-gray-700/50 hover:border-gray-600'
+                }`}
+                onClick={() => setEditingChannelObj(editingChannelObj === parseInt(obj, 10) ? null : parseInt(obj, 10))}
+                title="Click to inspect and edit this object's pinned channels"
+              >
                 <div className="flex justify-between items-start">
                   <div className="flex-1 min-w-0">
                     <div className="text-white text-xs font-mono">track {objIndexLabel(parseInt(obj, 10), manualOscIds)}</div>
                     <div className="text-gray-500 text-xs font-mono truncate">{describeChannels(channels)}</div>
                   </div>
                   <button
-                    onClick={() => clearSpatialChannel(parseInt(obj, 10)).catch((e) => toast.error(`Spatial FX failed: ${e}`))}
+                    onClick={(e) => { e.stopPropagation(); clearSpatialChannel(parseInt(obj, 10)).catch((err) => toast.error(`Spatial FX failed: ${err}`)); }}
                     className={removeBtnCls}
                     aria-label="Clear object channels"
                   ><X size={11} /></button>

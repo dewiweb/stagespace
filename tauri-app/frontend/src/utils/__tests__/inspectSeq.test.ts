@@ -9,10 +9,11 @@ import { pickInspectorContext, nextInspectSeq } from '../inspectSeq';
 const base = {
   editingZoneId: null as string | null,
   editingModulationId: null as string | null,
+  editingChannelObj: null as number | null,
   armedCueId: null as string | null,
   editingSlotId: null as string | null,
   selectedPoseName: null as string | null,
-  zoneSeq: 0, modulationSeq: 0, cueSeq: 0, poseSeq: 0, slotSeq: 0,
+  zoneSeq: 0, modulationSeq: 0, channelSeq: 0, cueSeq: 0, poseSeq: 0, slotSeq: 0,
 };
 
 describe('pickInspectorContext', () => {

@@ -860,6 +860,25 @@ règles cinématiques, PAS à l'édition inline minimaliste. Implications :
 Session précédente épuisée avant implémentation — tout le contexte
 est ici.
 
+**Livraison partielle (3 déc., fin de session)** — la découverte clé a
+cassé la spec initiale : le stockage backend est `HashMap<objet,
+channels>`, donc la paire (objet, canal) EST déjà une clé stable (pas
+de décalage d'index comme les zones) et `set_spatial_channel` EST le
+chemin d'update — le chantier backend s'est évaporé. Livré en
+frontend : `ObjectChannelInspector` (6e contexte de récence) — les
+canaux épinglés de l'objet en NumFields scrubbables write-through
+direct (pas de dirty state : la valeur éditée EST la valeur appliquée),
+vider un champ dé-épingle le canal ; rows cliquables toggle dans le
+panneau, clear en stopPropagation. 737/737 tests, tsc propre.
+
+**Reste pour la prochaine session** : validation live (bridge +
+navigation vers une row object channel) ; la question du formulaire de
+création — contrairement aux zones/kinematics, créer ici n'est pas une
+naissance d'entité mais une écriture clé-valeur : « instant creation »
+ne se transpose pas naturellement, le formulaire a peut-être sa
+raison d'être (choix track+canal+valeur en une passe) — à trancher ;
+la question held/programmer pour les channels.
+
 ### État du chantier au 3 déc.
 
 CONSOLE CO1–CO5 : livré, validé e2e, poussé — **clos**. Blender

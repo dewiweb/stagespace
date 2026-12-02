@@ -306,10 +306,12 @@ export interface SpatialFxSlice {
   /// l'édition en regardant la scène.
   editingZoneId: string | null;
   editingModulationId: string | null;
+  editingChannelObj: number | null;
   /// Récence du geste zone dans la course à l'inspector (superposition —
   /// le dernier geste délibéré gagne, rien n'est détruit dessous).
   zoneInspectSeq: number;
   modulationInspectSeq: number;
+  channelInspectSeq: number;
   setEditingZoneId: (id: string | null) => void;
   modulations: ChannelModulation[];
   objectChannels: Record<number, SpatialChannels>;
@@ -331,6 +333,7 @@ export interface SpatialFxSlice {
   /// (même discipline que les macros : setMacros + pushMacrosToRuntime).
   patchZoneLocal: (id: string, zone: Zone) => void;
   setEditingModulationId: (id: string | null) => void;
+  setEditingChannelObj: (obj: number | null) => void;
   updateModulation: (id: string, params: ModulationParams) => Promise<void>;
   patchModulationLocal: (id: string, mod: ChannelModulation) => void;
   removeZone: (id: string) => Promise<void>;
@@ -380,7 +383,9 @@ export const createSpatialFxSlice: StateCreator<SpatialFxSlice, [], [], SpatialF
       : { selectedZoneId: null }),
   editingZoneId: null,
   editingModulationId: null,
+  editingChannelObj: null,
   zoneInspectSeq: 0,
+  channelInspectSeq: 0,
   modulationInspectSeq: 0,
   // Fermeture explicite de l'édition — emporte aussi la sélection viewer
   // (l'opérateur en a fini avec la zone) ; poser un id sélectionne au passage.
@@ -395,6 +400,12 @@ export const createSpatialFxSlice: StateCreator<SpatialFxSlice, [], [], SpatialF
     set(id !== null
       ? { editingModulationId: id, modulationInspectSeq: nextInspectSeq() }
       : { editingModulationId: null }),
+  // Object channel — la paire (objet, canal) est sa propre clé stable ;
+  // l'édition se cale sur l'objet (ses canaux listés dans l'inspector).
+  setEditingChannelObj: (obj) =>
+    set(obj !== null
+      ? { editingChannelObj: obj, channelInspectSeq: nextInspectSeq() }
+      : { editingChannelObj: null }),
   updateModulation: async (id, params) => {
     await invoke('update_channel_modulation', { id, params });
     await get().refreshSpatialFx();
