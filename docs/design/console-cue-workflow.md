@@ -833,6 +833,33 @@ migration, le renommage est de surface pure (décision actée dans la
 réponse owner). Si un jour le fil suit, ce sera un chantier séparé
 avec rétrocompat des shows.
 
+### PROCHAIN CHANTIER — object channels : identité stable + full pattern *(décision owner 3 déc.)*
+
+**Décision actée** — les object channels (paires `(objet, canal) →
+valeur` du panneau FX) passent au pattern complet comme les zones et
+règles cinématiques, PAS à l'édition inline minimaliste. Implications :
+
+1. **Backend — identité stable** : chantier type Z1 pour les object
+   channels (id stable généré, migration transparente au funnel,
+   adressage par id dans remove/update — le remove actuel est
+   vraisemblablement par paire objet+canal). Points d'attention :
+   l'unicité est sur la PAIRE (un canal par objet), l'id est une
+   identité technique de row ; vérifier l'adressage score éventuel
+   (`chan:` ?) et la capture/recall des cues.
+2. **IPC d'update** — le chemin write-through n'existe pas, à créer
+   comme `update_zone`/`update_channel_modulation` (builder partagé).
+3. **Frontend** — création instantanée « + New channel » aux défauts
+   (track 1, gain, 1.0 ?) sélectionnée immédiatement, rows cliquables
+   toggle, ObjectChannelInspector (6e contexte de récence — le
+   mécanisme est générique), formulaire tué. Champs : track (namespace
+   boundary), channel (SelectField), value (NumField scrubbable).
+4. **Doctrine « toucher = tenir »** — vérifier si les object channels
+   ont un état held (les zones/kinematics oui) ; sinon, décider si le
+   programmer les inclut — à trancher à l'implémentation.
+
+Session précédente épuisée avant implémentation — tout le contexte
+est ici.
+
 ### État du chantier au 3 déc.
 
 CONSOLE CO1–CO5 : livré, validé e2e, poussé — **clos**. Blender
