@@ -701,12 +701,55 @@ en priorité — si confirmé, c'est un bug majeur (les ghosts détruisent
 l'état live). Sinon : reproduire la disparition pas à pas (créer la
 zone, puis vérifier `list_zones` après CHAQUE geste de la séquence).
 
-**Reste à valider** — TEST 4 (upd full), capture complète simple
-(sanity), la propriété release=false de l'update, et la compétition
-du mode dans les toasts. Puis le stock normal : ModulationInspector.
+### Validation e2e — complétée *(3 déc.)* — CO5 entièrement validé
 
-### État du chantier au soir du 2 déc.
+Reprise de la matrice dans le navigateur-bridge, sonde tenue
+(`e2e-sonde`, `held=true`) comme témoin du programmer :
 
-CONSOLE CO1–CO5 : code livré et poussé, validation e2e CO5 en cours
-(ci-dessus). Blender design-system, récence inspector, PoseInspector,
-headers unifiés, ZoneInspector : livrés, validés live, poussés.
+**TEST 3 — update : validé intégralement.** Reproduction propre :
+arm + update scopé zones — la sonde survit et **reste `held=true`
+pendant tout le cycle** : la propriété « update ne relâche pas le
+programmer » est confirmée en vrai. Merge correct : les zones de la
+cue sont REMPLACÉES par l'état courant (preuve de remplacement, pas
+d'union — les anciennes zones absentes du live disparaissent de la
+cue), fade/id/nom préservés.
+
+**Anomalie de la veille : NON REPRODUCTIBLE — close en watch item.**
+Reproduction avec terrain fidèle (deux zones libres + sonde tenue,
+overlap cue/backend comme hier) : toutes les zones survivent à
+l'update, surveillance à t+0/2/5/10s. Élimination exhaustive :
+- la capture backend directe `release=false` est innocente (prouvé)
+- l'arm/disarm est innocent (prouvé)
+- les ghosts de cue armée sont du rendu SVG pur — zéro injection
+  backend, et ne rendent même pas les zones (éliminé statiquement)
+- tous les chemins backend de suppression de zones sont des IPC
+  explicites (`remove_zone`, `clear_zones`, recall, chargement de
+  show) — aucun nettoyage automatique n'existe
+L'hypothèse résiduelle : une interaction avec l'état multiplement
+rechargé de la page d'hier (plusieurs builds successifs), ou un
+geste de la séquence originale non reproduit. Si la disparition se
+reproduit un jour, instrumenter alors — les chemins destructeurs
+sont peu nombreux et fermés.
+
+**TEST 4 — upd full : validé.** Le toast énumère les 8 catégories
+rafraîchies (« moves, channels, positions, zones, global_graph,
+signal_graph, macros, osc_mappings ») — la différence avec l'update
+scopé (« zones ») est visible dans la surface produit. La sonde
+reste tenue : release=false pour les deux opérations d'update.
+
+**TEST 5 — capture simple : validé, release confirmé dans l'autre
+sens.** Après la capture, la sonde passe **`held=false`** — la
+création relâche le programmer (flux console historique), jamais
+l'update. Le paramètre release est validé dans les deux directions
+end-to-end. La cue créée porte le nom saisi, capture complète.
+
+**Matrice finale CO5 : Store ✓ / capture scope ✓ / update ✓ /
+upd full ✓ / capture simple ✓** — la boîte à outils D4 est validée
+de bout en bout. **Le chantier CONSOLE est clos, validation
+comprise.** Reste le stock normal : ModulationInspector.
+
+### État du chantier au 3 déc.
+
+CONSOLE CO1–CO5 : livré, validé e2e, poussé — **clos**. Blender
+design-system, récence inspector, PoseInspector, headers unifiés,
+ZoneInspector : livrés, validés live, poussés.
