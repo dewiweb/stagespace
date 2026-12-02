@@ -237,19 +237,18 @@ pub(crate) fn store_cue_inner(
     } else {
         Some(channel_modulations)
     };
-    let manual_positions: std::collections::HashMap<usize, [f64; 3]> = if filter_by_scope
-        && !scope.positions
-    {
-        // Catégorie hors scope — rien ne part dans le snapshot (le recall
-        // ne touche pas ce qui n'est pas enregistré).
-        std::collections::HashMap::new()
-    } else {
-        request
-            .manual_positions
-            .into_iter()
-            .filter(|(i, _)| !tracking || scope.positions && scoped(*i))
-            .collect()
-    };
+    let manual_positions: std::collections::HashMap<usize, [f64; 3]> =
+        if filter_by_scope && !scope.positions {
+            // Catégorie hors scope — rien ne part dans le snapshot (le recall
+            // ne touche pas ce qui n'est pas enregistré).
+            std::collections::HashMap::new()
+        } else {
+            request
+                .manual_positions
+                .into_iter()
+                .filter(|(i, _)| !tracking || scope.positions && scoped(*i))
+                .collect()
+        };
     // Vecteur positionnel : garder l'alignement index → track. Le scope
     // ne filtre PAS ici (sinon l'index 5 retomberait à 0) — il s'applique
     // au recall, en merge par index sur les depths courantes.

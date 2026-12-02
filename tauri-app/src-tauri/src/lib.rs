@@ -36,12 +36,11 @@ use commands::merge_commands::{
     get_merge_perf_stats, get_profile_channels, get_track_positions, list_active_moves,
     list_channel_modulations, list_effective_channels, list_spatial_channels, list_zones,
     release_all_held, release_modulation, release_zone, remove_channel_modulation, remove_zone,
-    update_channel_modulation,
     set_global_macro, set_global_origin, set_global_osc_ids, set_kinematic_smoothing,
     set_manual_position, set_merge_strategy, set_move_macro, set_move_playback_mode,
     set_move_priority, set_move_speed, set_move_weight, set_spatial_channel, set_track_depths,
-    set_track_position, set_track_positions, throw_object, update_global_graph,
-    update_move_graph_merged, update_signal_graph, update_zone,
+    set_track_position, set_track_positions, throw_object, update_channel_modulation,
+    update_global_graph, update_move_graph_merged, update_signal_graph, update_zone,
 };
 use commands::network::discover_osc_targets;
 use commands::osc::{

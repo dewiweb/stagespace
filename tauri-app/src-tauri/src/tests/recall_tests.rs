@@ -1140,7 +1140,10 @@ mod recall_tests {
         let zones = cue.zones.as_ref().expect("zones capturées");
         assert_eq!(zones.len(), 1, "seule la zone tenue entre dans le Store");
         assert_eq!(zones[0].name, "held-z");
-        assert!(!zones[0].held, "la partition ne porte jamais l'état tenu (strip)");
+        assert!(
+            !zones[0].held,
+            "la partition ne porte jamais l'état tenu (strip)"
+        );
         assert!(
             cue.object_channels.is_none(),
             "channels — pas de sémantique tenue, exclus du Store"
