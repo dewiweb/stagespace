@@ -24,7 +24,7 @@ interface CustomNodeData extends Record<string, unknown> {
 
 type AppNode = Node<CustomNodeData>;
 
-const CustomNode: React.FC<NodeProps<AppNode>> = ({ data, id }) => {
+const CustomNode: React.FC<NodeProps<AppNode>> = ({ data, id, selected }) => {
   const [expanded, setExpanded] = useState(false);
   const [trackIdsText, setTrackIdsText] = useState<string | null>(null);
   const [paramMenu, setParamMenu] = useState<{ x: number; y: number; key: string; label: string } | null>(null);
@@ -226,7 +226,11 @@ const CustomNode: React.FC<NodeProps<AppNode>> = ({ data, id }) => {
 
   return (
     <div
-      className="bg-gray-800 border-2 border-gray-700 rounded-lg shadow-lg min-w-[200px] transition-shadow hover:shadow-xl"
+      className={`bg-gray-800 border-2 rounded-lg shadow-lg min-w-[200px] transition-shadow hover:shadow-xl ${
+        selected
+          ? 'border-stagespace-accent shadow-[0_0_14px_rgba(59,130,246,0.35)]'
+          : 'border-gray-700'
+      }`}
       title={issueMessages.length > 0 ? issueMessages.join('\n') : undefined}
     >
       {renderInputHandles()}
@@ -345,13 +349,19 @@ const CustomNode: React.FC<NodeProps<AppNode>> = ({ data, id }) => {
       {expanded && schema.length > 0 && (
         <div className="p-3 space-y-2">
           {schema.map((def) => {
-            const canModulate = isMoveNode && !!editingSlotId && def.modulable === true;
+            // Param intrinsèquement modulable (propriété du catalogue) —
+            // distinct de la modulation effectivement disponible (un move
+            // en cours d'édition, évalué au rendu du menu). Le menu reste
+            // visible quand le prérequis manque — item grisé avec
+            // explication, doctrine « dire pourquoi c'est grisé » — au lieu
+            // de tomber silencieusement sur le menu node.
+            const modulableParam = isMoveNode && def.modulable === true;
             return (
             <div
               key={def.key}
               className="flex flex-col gap-1"
               onContextMenu={(e) => {
-                if (!canModulate) return;
+                if (!modulableParam) return;
                 e.preventDefault();
                 e.stopPropagation();
                 setParamMenu({ x: e.clientX, y: e.clientY, key: def.key, label: def.label });
@@ -478,6 +488,10 @@ const CustomNode: React.FC<NodeProps<AppNode>> = ({ data, id }) => {
           items={[
             {
               label: `Modulate ${paramMenu.label}`,
+              disabled: !editingSlotId,
+              title: editingSlotId
+                ? undefined
+                : 'Select a move in the Moves table first — modulation targets a move param',
               onClick: () => {
                 if (!editingSlotId) return;
                 const target = (modulatedTargets.get(paramMenu.key) ?? [])[0] ?? `param:${id}:${paramMenu.key}`;
