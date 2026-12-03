@@ -693,3 +693,132 @@ sert deux intensités d'attention.
   des zones en action, readback spatial du merge). Hors scope des
   chantiers d'interaction, mais la revue doit le nommer : c'est la
   suite logique de la doctrine readback.
+
+---
+
+# PARTIE 4 — Ce que les use cases enseignent (2026-12-03)
+
+L'owner l'a rappelé : le produit a des use cases de référence
+(`docs/book/src/use-cases.md` + les quatre running sheets ORBE, GRID,
+SILLAGE, TRAVERSE). La revue se confronte ici au réel — ce que les
+opérateurs font effectivement, production par production, puis les
+besoins transverses qui en découlent pour le viewer.
+
+## 1. Production par production — le rôle réel du viewer
+
+### ORBE — acousmatique, cue-driven (24 objets, dôme 32 HP)
+
+L'opérateur est au **pupitre de diffusion** : cue list + pads, un geste
+à la fois — « the attention rule as an aesthetic ». Le patch organise
+les objets par **rôle spatial** : fondations aux coins bas, orbiteurs
+en anneau r=6m, solistes au front, nuages perlin, hauteurs à z=+4m.
+
+Ce que le viewer y est : la surface d'**anticipation et de vérification**
+— avant le GO, on regarde où va aller la scène ; pendant, on vérifie que
+le geste est ce qu'il doit être. La lecture des rôles spatiaux
+(coins/anneau/front/hauteurs) est la grammaire même de la pièce — le
+viewer doit la rendre lisible en un coup d'œil.
+
+### GRID — DJ busking (16 stems, club 360°, console-led)
+
+Le point critique : **« Origins : trackpos per track before each set —
+no .hol (variable club) »**. Le club change chaque soir — le layout
+spatial est un **réglage de spectacle**, refait à chaque venue, au
+soundcheck. Aujourd'hui ce réglage se fait par commandes OSC
+(`/stagespace/trackpos n x y z`) — des coordonnées numériques à la
+souris, pour un acte fondamentalement spatial. **Le viewer devrait être
+le lieu de cet arrangement** — c'est le geste « arranger le plateau »,
+exactement ce que le drag idle (P1.1) permet déjà… sauf que le drag
+écrit des positions *manuelles* (éphémères, que le panic balaye), pas
+des *origines* (persistantes, où le panic ramène). Il manque le geste
+« poser l'origine ici » — trou de workflow réel, découvert par use case.
+
+Autre fait : la conduite est console-led — pendant le set, l'opérateur
+regarde sa console, pas le laptop. Le viewer sert au **soundcheck et au
+monitoring**, pas au jeu proprement dit. Et le club est sombre —
+l'awareness rapide (où est quoi) prime sur la manipulation.
+
+### SILLAGE — théâtre danse, tracking PSN (24 objets)
+
+Le viewer y est un **moniteur de santé du tracking** : V1/V2 répondent-ils
+au PSN ? Le stream est-il vivant ? Les followers (F1 poursuit V1 avec
+800ms de retard) sont des **relations spatiales** — les voir, c'est
+comprendre le système. Le check de début de show (« ARM + tracking
+check — V1/V2 respond to PSN ») est une procédure visuelle : l'opérateur
+regarde si les objets bougent quand les danseurs bougent. Que voit le
+viewer aujourd'hui quand le stream PSN meurt ? L'objet se fige —
+silencieusement indistinguishable d'un objet arrêté normalement.
+**Dette sensorielle use-case-prouvée** : la vitalité d'un stream de
+tracking est une vérité spatiale à rendre visible.
+
+### TRAVERSE — multimédia (40 objets, tout en même temps)
+
+L'échelle maximale : 40 objets dont 8 couches génératives longues, 4
+musiciens **permanent-parked**, du busking dans un show timecodé. Deux
+enseignements :
+
+- **La lisibilité à l'échelle est un besoin de production**, pas un
+  confort — 40 objets en vue, le dimming/le focus/les toggles de
+  visibilité (décisions déjà actées) deviennent critiques. Le patch
+  par rôles (voix/musiciens/stems/génératifs/hauteurs/followers/FX)
+  demande une lecture groupée — aujourd'hui les couleurs suivent les
+  slots, pas les rôles.
+- **Le park permanent est un état spatial** — les musiciens sont sur
+  scène, visibles du public, et leurs positions ne doivent jamais
+  bouger. Le viewer devrait montrer l'état parked *dans l'espace*
+  (ParkedChip existe dans l'UI perform — la scène, elle, ne distingue
+  pas visuellement un objet parké).
+
+## 2. Besoins transverses dégagés par les use cases
+
+**UC1 — Arranger le plateau par venue** (GRID, tous en vrai) :
+poser/ajuster les origines `trackpos` visuellement, au soundcheck, en
+drag — distinct des positions manuelles éphémères. Geste candidat :
+drag idle écrit la position manuelle (actuel), et « définir comme
+origine » dans le menu contextuel de l'objet — le menu existe déjà
+(Release/Park/Copy/Paste), l'entrée y a sa place naturelle. *Nouveau
+chantier candidat — non couvert par VI1–VI7.*
+
+**UC2 — Santé du tracking visible** (SILLAGE, TRAVERSE) : la vitalité
+PSN/stream par objet — fraîcheur du dernier paquet, figement anormal.
+Relève de la dette sensorielle nommée en partie 3 — le use case prouve
+qu'elle est opérationnelle, pas théorique.
+
+**UC3 — Lisibilité par rôle à l'échelle** (TRAVERSE 40 objets, ORBE
+24) : lecture groupée du patch — couleurs/formes par rôle ou groupe,
+pas seulement par slot. À étudier : le mapping track→rôle vit dans le
+patch (le .hol nomme les tracks) — le viewer a déjà les labels.
+
+**UC4 — Park visible dans l'espace** (TRAVERSE, SILLAGE) : distinguer
+visuellement l'objet protégé — la protection console a sa marque
+spatiale. Cheap et cohérent avec « la scène montre la vérité ».
+
+**UC5 — La console est primaire en live** (GRID, TRAVERSE, use case §1) :
+le viewer sert au soundcheck et au monitoring — ce qui renforce encore
+l'asymétrie des moments designer/operator de la partie 3. La
+manipulation complète est un besoin de *préparation* ; en live le
+viewer est regardé, peu touché.
+
+**UC6 — Le cadre de référence du lieu** : `useHolMarkers` existe —
+anneaux et labels des tracks du .hol dans la scène. Le sweet spot WFS
+(use case 2b : « moves must stay in the zone covered by the array »)
+montre le niveau suivant : la couverture du système comme vérité
+spatiale. Hors scope interactions, rangé dans la dette sensorielle.
+
+## 3. Ce que les use cases changent à la revue
+
+1. **Ils valident la structure des moments** — designer/operator n'est
+   pas une abstraction : GRID arrange chaque soir (designer) puis ne
+   regarde plus (operator) ; SILLAGE monitore (operator) ; ORBE anticipe
+   (les deux). La grammaire à deux densités tient face au réel.
+2. **Ils ajoutent un chantier : UC1 origines visuelles** — le seul
+   vrai trou de workflow découvert, et il est dans le cœur du viewer.
+   À insérer dans l'ordonnancement — proposition : **VI5bis**, après
+   la sélection unifiée (le menu contextuel est déjà le bon véhicule,
+   pas de dépendance dure).
+3. **Ils reconfirment la dette sensorielle** comme chantier majeur
+   futur — UC2/UC4/UC6 en sont les premiers items concrets, chacun
+   adossé à une production réelle.
+4. **Ils temporent l'ambition du live-tactile** : la console étant
+   primaire en live, les gestes engagés du jeu restent la bonne
+   réponse — pas besoin d'y surinvestir.
