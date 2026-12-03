@@ -164,7 +164,10 @@ impl MergeRuntime {
         }
         drop(channels);
         // L'entité détruite emporte sa marque tenue (comme remove_zone).
-        let mut held = self.held_channels.write().unwrap_or_else(|e| e.into_inner());
+        let mut held = self
+            .held_channels
+            .write()
+            .unwrap_or_else(|e| e.into_inner());
         match channel {
             Some(ch) => {
                 held.remove(&(obj_index, ch));
@@ -196,7 +199,11 @@ impl MergeRuntime {
     }
 
     /// Une paire est-elle tenue ?
-    pub fn is_channel_held(&self, obj_index: usize, channel: crate::osc_sender::SpatialChannel) -> bool {
+    pub fn is_channel_held(
+        &self,
+        obj_index: usize,
+        channel: crate::osc_sender::SpatialChannel,
+    ) -> bool {
         self.held_channels
             .read()
             .unwrap_or_else(|e| e.into_inner())
@@ -205,7 +212,11 @@ impl MergeRuntime {
 
     /// Libère une paire tenue — release explicite, seul chemin de sortie
     /// de l'état tenu hors capture/panic (comme zones/modulations).
-    pub fn release_channel(&self, obj_index: usize, channel: crate::osc_sender::SpatialChannel) -> bool {
+    pub fn release_channel(
+        &self,
+        obj_index: usize,
+        channel: crate::osc_sender::SpatialChannel,
+    ) -> bool {
         self.held_channels
             .write()
             .unwrap_or_else(|e| e.into_inner())
@@ -678,7 +689,8 @@ impl MergeRuntime {
                 m.held = false;
             }
             *guard = Arc::new(mods);
-        }        {
+        }
+        {
             self.held_channels
                 .write()
                 .unwrap_or_else(|e| e.into_inner())

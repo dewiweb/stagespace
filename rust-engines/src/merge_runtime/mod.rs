@@ -183,7 +183,8 @@ pub struct MergeRuntime {
     /// Sidecar du programmer (chantier CONSOLE — décision owner) : les
     /// paires (objet, canal) TENUES. `object_channels` reste la donnée
     /// pure du merge (hot path inchangé) — l'état tenu vit à côté.
-    held_channels: Arc<RwLock<std::collections::HashSet<(usize, crate::osc_sender::SpatialChannel)>>>,
+    held_channels:
+        Arc<RwLock<std::collections::HashSet<(usize, crate::osc_sender::SpatialChannel)>>>,
     /// Objets « parkés » — les recalls de cues (Full et Tracking) n'écrivent
     /// jamais leurs canaux : la reprise manuelle d'un opérateur a priorité
     /// sur la mémoire enregistrée (sémantique Park des consoles).
