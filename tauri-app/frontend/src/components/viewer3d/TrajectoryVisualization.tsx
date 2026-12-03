@@ -47,14 +47,11 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
   const selectedMovementId = editingSlotId
     ? moveSlots.find((s) => s.id === editingSlotId)?.movementId ?? null
     : null;
-  // Focus cohérent avec la scène : slot sélectionné → son path seulement
-  // (stoppé = aucun path) ; aucun slot sélectionné → tous les paths.
-  // useMemo : identité stable entre renders (le filter sinon crée un tableau
-  // neuf à chaque render → l'effet ci-dessous re-samplerait en boucle).
-  const movementsToShow = useMemo(
-    () => (editingSlotId ? movements.filter((m) => m.id === selectedMovementId) : movements),
-    [movements, selectedMovementId, editingSlotId],
-  );
+  // Décision design (docs/design/trajectory-visibility.md) : union des
+  // sources — TOUS les movements actifs + le slot édité — le focus
+  // historique masquait les autres slots en jeu pendant l'édition.
+  // movements a déjà une identité stable (zustand) — pas de memo.
+  const movementsToShow = movements;
 
   // Slot en édition SANS movement actif — la trajectoire doit rester
   // visible quand le move est stoppé (handover 2c) : la forme est une
@@ -117,22 +114,26 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
           const nObjs = objectsRef.current?.length ?? 0;
           const nSamples = 128;
 
-          // Mode movement (système multi-move) : échantillonner depuis les movements à afficher
-          // (uniquement le move sélectionné si editingSlotId pointe vers un move actif, sinon tous)
-          if (hasMovements && movementsToShow.length > 0) {
-            if (inFlightRef.current) {
-              dirtyRef.current = true;
-              return;
-            }
-            inFlightRef.current = true;
-            const durationNode = useGraphStore.getState().nodes.find((n) => n.data.type === 'Duration');
-            const duration = Number(durationNode?.data.params?.duration ?? 4.0);
-            // Échantillonner chaque movement à afficher — UN invoke batché
-            // par move (sample_movement_trajectories retourne tous les paths
-            // avec leur track_index global). Avant : nObjs invokes séquentiels
-            // par move, dont la plupart échouaient silencieusement pour les
-            // moves couvrant peu de tracks.
-            try {
+          // Une SEULE passe unifiée (docs/design/trajectory-visibility.md) :
+          // union des sources — TOUS les movements actifs + le slot édité
+          // stoppé. Avant : branches mutuellement exclusives + focus qui
+          // masquait les trajectoires des autres slots en jeu pendant
+          // l'édition.
+          if (inFlightRef.current) {
+            dirtyRef.current = true;
+            return;
+          }
+          inFlightRef.current = true;
+          try {
+            // La passe redessine tout — purge préalable sinon le re-run
+            // "dirty" empilait des ghost lines sur les précédentes.
+            clearLines();
+            // 1. Playing movements — UN invoke batché par move
+            //    (sample_movement_trajectories retourne tous les paths avec
+            //    leur track_index global).
+            if (hasMovements && movementsToShow.length > 0) {
+              const durationNode = useGraphStore.getState().nodes.find((n) => n.data.type === 'Duration');
+              const duration = Number(durationNode?.data.params?.duration ?? 4.0);
               for (const movement of movementsToShow) {
                 if (cancelled) return;
                 try {
@@ -149,11 +150,17 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
                       return new THREE.Vector3(tx, ty, tz);
                     });
                     const geo = new THREE.BufferGeometry().setFromPoints(points);
-                    // Teinte par track_index global — stable entre moves
+                    // Teinte par track_index global — stable entre moves.
+                    // Dimming (décision design 3) : sélection d'édition
+                    // active → son move pleine opacité, les autres en
+                    // retrait mais visibles (awareness collision).
+                    const opacity = editingSlotId
+                      ? movement.id === selectedMovementId ? 0.55 : 0.15
+                      : movement.is_preview ? 0.2 : 0.35;
                     const hue = trackHue(path.track_index, nObjs);
                     const mat = new THREE.LineBasicMaterial({
                       color: new THREE.Color().setHSL(hue, 0.7, 0.5),
-                      transparent: true, opacity: movement.is_preview ? 0.2 : 0.35,
+                      transparent: true, opacity,
                     });
                     const line = new THREE.Line(geo, mat);
                     scene.add(line);
@@ -163,66 +170,55 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
                   // Un movement peut ne pas avoir de runtime — silencieux
                 }
               }
-            } finally {
-              inFlightRef.current = false;
-              // Un edit est arrivé pendant le sample — un seul re-run
-              // suffit (le dernier état du graphe gagne, les intermédiaires
-              // n'ont aucune valeur visuelle).
-              if (dirtyRef.current && !cancelled) {
-                dirtyRef.current = false;
-                fetchTrajectory();
+            }
+            // 2. Move stoppé en édition → sampling offline du graphe compilé
+            //    transitoirement (backend compile + sample + jette, aucun
+            //    movement runtime). Le graphe envoyé est celui de l'éditeur.
+            //    Pleine opacité : c'est par construction la sélection
+            //    d'édition.
+            if (stoppedEditingSlot?.graphJson && !cancelled) {
+              try {
+                const { holProject, manualOscIds } = useGraphStore.getState();
+                const trackIndices = computeTrackIndices(stoppedEditingSlot.trackIds, holProject, manualOscIds);
+                const graphData = prepareGraphForSave(stoppedEditingSlot.graphJson.nodes, stoppedEditingSlot.graphJson.edges);
+                const durationNode = stoppedEditingSlot.graphJson.nodes.find((n) => (n as { data?: { type?: string } }).data?.type === 'Duration');
+                const duration = Number((durationNode as { data?: { params?: { duration?: number } } } | undefined)?.data?.params?.duration ?? 4.0);
+                const paths = await invoke<Array<{ track_index: number; points: Array<[number, number, number, number]> }>>(
+                  'sample_compiled_trajectories',
+                  { graphJson: graphData, trackIndices, nSamples, duration },
+                );
+                for (const path of paths) {
+                  if (cancelled) return;
+                  if (path.points.length < 2) continue;
+                  const points = path.points.map((s) => {
+                    const [tx, ty, tz] = toThree(s[1], s[2], s[3]);
+                    return new THREE.Vector3(tx, ty, tz);
+                  });
+                  const geo = new THREE.BufferGeometry().setFromPoints(points);
+                  const hue = trackHue(path.track_index, nObjs);
+                  const mat = new THREE.LineBasicMaterial({
+                    color: new THREE.Color().setHSL(hue, 0.7, 0.5),
+                    transparent: true, opacity: 0.55,
+                  });
+                  const line = new THREE.Line(geo, mat);
+                  scene.add(line);
+                  pathLinesRef.current.push(line);
+                }
+              } catch {
+                // compilation impossible (graphe invalide en cours d'édition) — silencieux
               }
             }
-            return;
-          }
-          // Move stoppé en édition → sampling offline du graphe compilé
-          // transitoirement (backend compile + sample + jette, aucun
-          // movement runtime). Le graphe envoyé est celui de l'éditeur.
-          if (stoppedEditingSlot?.graphJson && !cancelled) {
-            if (inFlightRef.current) {
-              dirtyRef.current = true;
-              return;
-            }
-            inFlightRef.current = true;
-            try {
-              const { holProject, manualOscIds } = useGraphStore.getState();
-              const trackIndices = computeTrackIndices(stoppedEditingSlot.trackIds, holProject, manualOscIds);
-              const graphData = prepareGraphForSave(stoppedEditingSlot.graphJson.nodes, stoppedEditingSlot.graphJson.edges);
-              const durationNode = stoppedEditingSlot.graphJson.nodes.find((n) => (n as { data?: { type?: string } }).data?.type === 'Duration');
-              const duration = Number((durationNode as { data?: { params?: { duration?: number } } } | undefined)?.data?.params?.duration ?? 4.0);
-              const paths = await invoke<Array<{ track_index: number; points: Array<[number, number, number, number]> }>>(
-                'sample_compiled_trajectories',
-                { graphJson: graphData, trackIndices, nSamples, duration },
-              );
-              for (const path of paths) {
-                if (cancelled) return;
-                if (path.points.length < 2) continue;
-                const points = path.points.map((s) => {
-                  const [tx, ty, tz] = toThree(s[1], s[2], s[3]);
-                  return new THREE.Vector3(tx, ty, tz);
-                });
-                const geo = new THREE.BufferGeometry().setFromPoints(points);
-                const hue = trackHue(path.track_index, nObjs);
-                const mat = new THREE.LineBasicMaterial({
-                  color: new THREE.Color().setHSL(hue, 0.7, 0.5),
-                  transparent: true, opacity: 0.35,
-                });
-                const line = new THREE.Line(geo, mat);
-                scene.add(line);
-                pathLinesRef.current.push(line);
-              }
-            } catch {
-              // compilation impossible (graphe invalide en cours d'édition) — silencieux
-            } finally {
-              inFlightRef.current = false;
-              if (dirtyRef.current && !cancelled) {
-                dirtyRef.current = false;
-                fetchTrajectory();
-              }
+            // Pas de movement actif ni de slot stoppé édité → rien à tracer.
+          } finally {
+            inFlightRef.current = false;
+            // Un edit est arrivé pendant le sample — un seul re-run
+            // suffit (le dernier état du graphe gagne, les intermédiaires
+            // n'ont aucune valeur visuelle).
+            if (dirtyRef.current && !cancelled) {
+              dirtyRef.current = false;
+              fetchTrajectory();
             }
           }
-          // Pas de movement actif ni de slot stoppé édité → rien à tracer
-          // (l'ancienne branche "graph-main" legacy a été retirée).
         } catch {
           // invoke peut échouer si pas de runtime — silencieux
         }
