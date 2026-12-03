@@ -235,3 +235,259 @@ elles reflètent déjà les macros éditées.
 5. Ce qui est impossible est **dit** (grisé + pourquoi) — jamais
    silencieusement inerte. Le handle gelé quand rien ne joue est le
    contre-exemple fondateur.
+
+---
+
+# PARTIE 2 — Étude systémique UX/UI (2026-12-03)
+
+Décision owner : « c'est toute la logique de l'ensemble qui doit être
+étudiée en profondeur pour que les interactions soient intuitives en
+terme UX/UI ». Cette partie dépasse la matrice d'audit : elle analyse
+le modèle mental, la sélection, les modes, le langage gestuel et le
+feedback **comme un système** — puis propose la cible cohérente.
+
+## 1. Le modèle mental du produit
+
+Stagespace est une **console de spatialisation** — pas un éditeur de
+graphes avec une vue 3D accessoire. L'opérateur pense :
+
+- **la scène** est un plateau — les sources ont des positions, réelles
+  ou potentielles ;
+- **les trajectoires sont des objets** — pas des paramètres abstraits
+  d'un move : des formes dans l'espace qu'on place, tourne, scale ;
+- **les zones sont des régions d'influence** — de la matière scénique,
+  au même titre que les sources ;
+- **la partition** (cues/score) décide, le **programmer** (ce que je
+  touche) domine — la doctrine console déjà actée partout ailleurs.
+
+Conséquence directe : le viewer n'est pas une *visualisation* du
+backend, il est **la surface de travail principale** — tout ce qui s'y
+voit doit s'y manipuler, et ce qui ne s'y manipule pas doit le dire.
+C'est la doctrine « visibilité = manipulabilité » de la partie 1,
+maintenant fondée sur le modèle mental.
+
+## 2. Les trois surfaces — trois intentions, pas trois grammmaires
+
+| Surface | Intention | Ce que l'opérateur y fait | Exigence interaction |
+|---|---|---|---|
+| **Atelier** | composer | paramétrer trajectoires, zones, positions — précision, itération | manipulation complète, multi-sélection, modes riches |
+| **Jeu** | opérer | rattraper, positionner, lancer — vitesse, gestes directs, pardon | zéro mode, tout est immédiat, pas de clic de trop |
+| **Conduite** | conduire | suivre les cues, surveiller, intervenir ponctuellement | lecture d'abord — manipulation possible mais non première |
+
+**Principe systémique** : les *verbes* sont les mêmes partout (on ne
+réapprend pas le produit en changeant de surface), mais la *densité*
+diffère — l'atelier expose tout, le jeu n'expose que le direct. Le
+radar 2D est la vue jeu par excellence : pas de modes, gestes immédiats
+(tap/fling) — et il le reste. Le 3D de l'atelier est le lieu des modes.
+
+## 3. La sélection — la vraie colonne vertébrale
+
+L'audit révèle **quatre concepts de sélection parallèles** :
+
+| Concept | Portée | Rôle actuel |
+|---|---|---|
+| `selectedObjIndex` | global | tap-select unitaire — pilote l'inspector |
+| `manipSelection` | manipulate-mode | multi-sélection — purgée à la sortie du mode |
+| `selectedZoneId` | global | sélection zone unitaire — pilote l'inspector |
+| `editingSlotId` | global | le move en édition — pilote trajectoires offline, macros, inspector |
+
+**Les incohérences systémiques** :
+
+1. La multi-sélection est **otage du mode manipulate** — pourtant la
+   sélection est un concept de *désignation*, pas de manipulation. On
+   devrait pouvoir multi-sélectionner en mode neutre (marquee) puis
+   agir — la sélection précède l'action, c'est l'ordre console
+   (on sélectionne les channels, PUIS on tourne le encodeur).
+2. Objet et zone s'excluent mutuellement au tap — mais rien ne dit
+   pourquoi une sélection ne pourrait pas être **mixte** (2 objets +
+   1 zone), chaque type répondant aux opérations qui le concernent.
+   L'inspector à récence sait déjà arbitrer un type à la fois.
+3. `editingSlotId` n'est pas une sélection de la scène mais commande
+   la moitié des interactions (trajectoire offline, handle, macros) —
+   c'est en réalité le **focus d'édition**, un concept orthogonal qui
+   mérite d'être nommé et visible comme tel.
+
+**La cible — un modèle de sélection unifié** :
+
+```
+Selection = { objects: Set<obj>, zones: Set<zoneId> }
+Focus     = editingSlotId (orthogonal, inchangé)
+```
+
+- La sélection est **transverse** — elle existe dans tous les modes,
+  survit aux changements de mode (elle n'est purgée que par action
+  explicite : clic à vide, Esc, ou nouvelle sélection exclusive).
+- Tap = sélection exclusive (remplace) — Shift+tap = toggle — marquee
+  = ajout/exclusif selon modifier, **dans tous les modes** (sauf draw,
+  dont le clic appartient au studio spline).
+- L'inspector à récence ne change pas : il affiche le type du dernier
+  geste — la sélection mixte n'affecte pas l'inspection unitaire.
+- Les opérations de masse (drag, release) s'appliquent à tous les
+  membres qui la supportent — une zone dans la sélection suit le drag
+  comme les objets (elle a un centre, donc une position).
+
+## 4. Les modes — critique et cible
+
+**Pourquoi les modes existent** — un seul conflit : le drag-gauche.
+Caméra (orbite) ou manipulation (objet) ? Le mode tranche en
+désactivant OrbitControls. Tout le reste de la complexité des modes
+découle de ce unique partage.
+
+**Le coût actuel** : quatre modes × gestes différents = l'orbite n'est
+pas au même endroit selon le mode (drag-gauche en neutre, middle/alt
+en manipulate) — la caméra, geste le plus fréquent du viewer, est la
+moins stable des interactions. Le marquee n'existe qu'en manipulate.
+Le clic à vide désélectionne en manipulate mais orbite en neutre.
+
+**Trois candidats** :
+
+**(a) Statu quo** — modes explicites, palette. Le conflit est résolu
+par le mode. Coût : les incohérences listées.
+
+**(b) Modeless complet** — la caméra n'est *jamais* sur le drag-gauche
+(orbite = middle ou right-drag partout, comme la majorité des DCC 3D) :
+le drag-gauche devient universellement disponible pour la manipulation
+directe — sur objet = drag, à vide = marquee, partout, tout le temps.
+Les modes meurent sauf draw (studio modal par nature) et assign
+(geste momentané, pourrait être un modifier). Coût : réapprentissage
+pour les habitués de l'orbite-gauche ; risque de drag accidentel
+d'objets en live (une source accrochée par erreur en plein spectacle —
+mais c'est déjà possible en manipulate, et l'undo n'existe pas pour
+les positions).
+
+**(c) Hybride — manipulation directe + garde live** : modeless à
+l'atelier (précision, itération), gestes verrouillés en jeu (pas de
+drag d'objet au clic-gauche simple — le throw et la position passent
+par des gestes engagés : drag confirmé, ou mode manipulate conservé
+uniquement sur cette surface).
+
+**Proposition : (c)** — l'intention de la surface décide, conformément
+à la section 2. L'atelier devient modeless : les interactions y sont
+dense et itératives, le mode manipulate n'y est qu'une friction (on y
+vit en permanence — un mode qu'on ne quitte jamais n'est pas un mode,
+c'est l'état normal). Le jeu reste en gestes engagés : la scène live
+ne se perturbe pas par accident.
+
+**Conséquence immédiate quel que soit le choix** : même si le statu
+quo survivait, l'orbite caméra doit être **unifiée** — middle-drag +
+molette partout, dans tous les modes, sans exception. C'est non
+négociable pour l'intuitivité : la navigation dans l'espace est
+infrastructurelle, comme le scroll dans une page.
+
+## 5. Le langage gestuel unifié — les verbes
+
+Six verbes, une sémantique stable quel que soit l'objet :
+
+| Verbe | Geste canonique | objet | zone | trajectoire | caméra |
+|---|---|---|---|---|---|
+| **désigner** | tap | sélectionne | sélectionne | — (via son move) | — |
+| **saisir** | drag | déplace | déplace (centre) | déplace (handle) | orbite/pan |
+| **transformer** | molette sur cible | — | resize | scale (handle) | zoom |
+| **tourner** | Shift+drag | — | — | yaw (handle) | — |
+| **relâcher** | Ctrl+clic / menu | release position | release held | release held | — |
+| **interroger** | tap droit | menu contextuel | menu contextuel | (menu move ?) | — |
+
+**Discipline des modificateurs** — une famille de sens par modificateur,
+valable dans tout le produit :
+
+- **Shift = accumulation** — multi-sélection (toggle), multi-drag.
+  ⚠️ *Violation actuelle* : Shift+drag handle = rotation. La rotation
+  devrait migrer (proposition : Shift reste accumulation, la rotation
+  du handle passe par un drag sur un anneau/poignée dédiée du handle,
+  ou par modifier Alt-gr — à trancher).
+- **Ctrl = retrait** — release, suppression, soustraction à la sélection.
+- **Alt = caméra** — partout, toujours (déjà vrai en manipulate).
+
+## 6. Feedback et affordance — le système qui manque
+
+Le hover feedback existe (`hoveredEntity` → emissive/objets, opacité
+zones) — c'est la fondation. Ce qui manque pour que l'ensemble soit
+intuitif :
+
+1. **Le curseur comme grammaire** — le curseur doit annoncer le verbe :
+   `default` à vide, `pointer` sur sélectionnable, `grab`/`grabbing`
+   sur draggable, `crosshair` en draw. Aujourd'hui rien ne distingue
+   une cible saisissable d'un décor avant le survol emissive.
+2. **La sélection doit se voir dans la scène** — les objets sélectionnés
+   ont un état visuel propre (emissive fort/halo), distinct du hover
+   (léger) et du focus d'édition (couleur du slot). Aujourd'hui la
+   sélection n'est visible que dans l'inspector — la scène, surface
+   principale, ne la montre pas.
+3. **Le handle annonce son état** — gelé/inerte (rien ne joue, pas de
+   slot édité) il doit être visuellement *absent ou désactivé*, pas
+   présent et muet. Actif, il montre ses degrés de liberté (déplacement
+   plan, rotation, scale) — les poignées dédiées si Q-rotation bascule.
+4. **Le marquee prévisualise** — les entités capturées s'illuminent
+   *pendant* le drag, pas seulement au relâchement (feedback continu,
+   convention DCC).
+5. **« Dire pourquoi c'est grisé »** — le draw désactivé sans node
+   drawable le fait déjà (tooltip). Généraliser : tout geste impossible
+   a une raison visible.
+
+## 7. La matrice cible consolidée
+
+Hypothèse (c) — hybride par surface. ✱ = changement vs actuel.
+
+### Atelier (modeless, manipulation directe)
+
+| Geste | Effet cible |
+|---|---|
+| tap | sélection exclusive (objet/zone — mixte possible) |
+| Shift+tap | toggle dans la sélection ✱ (sorti du mode manipulate) |
+| drag sur entité | déplacement de la sélection si membre, sinon de l'entité ✱ |
+| drag à vide | marquee — objets + zones ✱ |
+| drag middle / Alt+drag | orbite caméra — partout, stable ✱ |
+| drag droit | pan caméra ✱ |
+| tap droit | menu contextuel (seuil tap/drag existant) |
+| molette | zoom — sauf sur cible transformable (zone/handle) |
+| drag handle | trajectoire du slot édité — live OU offline ✱ (Q1 résolu) |
+| Ctrl+clic | release |
+| Esc | désélection d'abord, panic ensuite — ordre explicite ✱ |
+
+### Jeu (radar + 3D PerformView — gestes engagés)
+
+| Geste | Effet cible |
+|---|---|
+| tap | sélection |
+| drag rapide sur objet (fling) | throw — inchangé |
+| drag maintenu sur objet | position manuelle — geste engagé ✱ |
+| drag à vide radar | marquee ✱ (case libre découverte par l'audit) |
+| long-press / tap droit | menu contextuel (release en premier) |
+
+### Conduite
+
+Lecture d'abord — les gestes live du jeu y fonctionnent, la densité
+d'interaction reste basse par construction.
+
+## 8. Les chantiers d'implémentation ordonnés
+
+Chaque chantier est indépendant et committable — ordre par valeur/risque :
+
+1. **VI1 — Caméra unifiée** : orbite middle/Alt + pan right-drag +
+   zoom molette, dans TOUS les modes, les trois surfaces. Sans risque,
+   gain immédiat — c'est l'infrastructure de navigation.
+2. **VI2 — Handle union live ∪ offline** (Q1) : centroïde et ligne
+   depuis les samples offline quand le slot édité est stoppé —
+   l'incohérence fondatrice, correctif petit et localisé.
+3. **VI3 — Sélection visible** : état visuel de sélection dans la scène
+   (emissive/halo distinct du hover) + curseurs-verbes. Le feedback
+   avant la grammaire — chaque changement suivant devient auto-évident.
+4. **VI4 — Sélection unifiée transverse** : le modèle `{objects, zones}`
+   sorti du mode manipulate, marquee tous modes (sauf draw), sélection
+   mixte, purge explicite. **Le chantier structural** — toucher la
+   sélection touche tout, d'où l'importance de VI3 d'abord.
+5. **VI5 — Marquee radar + drag position engagé** — jeu surface.
+6. **VI6 — Atelier modeless** — la bascule finale, quand VI1-VI4 ont
+   stabilisé la grammaire. La palette se réduit à Select/Draw/Assign.
+7. **VI7 — Rotation du handle** — résoudre la violation Shift :
+   poignée dédiée ou modifier distinct. Après VI2 (le handle a alors
+   une sémantique d'affichage complète).
+
+**Questions restées ouvertes pour l'owner** :
+
+- (c) hybride par surface — validé implicitement ? ou modeless total (b) ?
+- Shift+handle rotation : quelle destination pour le geste rotation —
+  poignée dédiée du handle (visible, découvrable) ou modifier ?
+- Sélection mixte objets+zones : la cible unifiée la permet — faut-il
+  encore l'exclusion mutuelle au tap simple (confort) avec mixité
+  seulement par Shift/marquee ?
