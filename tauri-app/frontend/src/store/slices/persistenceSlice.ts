@@ -768,6 +768,9 @@ export const createPersistenceSlice: StateCreator<PersistenceStore, [], [], Pers
                 objectIndex: Number(objIdx),
                 channel,
                 value,
+                // Chemin machine : le replay ne tient PAS — toucher = tenir
+                // est réservé au geste opérateur (chantier CONSOLE).
+                hold: false,
               });
             }
           }

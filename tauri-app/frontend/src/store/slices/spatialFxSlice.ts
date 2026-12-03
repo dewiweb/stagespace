@@ -315,6 +315,9 @@ export interface SpatialFxSlice {
   setEditingZoneId: (id: string | null) => void;
   modulations: ChannelModulation[];
   objectChannels: Record<number, SpatialChannels>;
+  /// Paires (objet, canal) *tenues* — le programmer console pour les
+  /// channels (décision owner) : badges du panneau, strip de release.
+  heldChannels: Array<[number, string]>;
   /// Effets déclarés dans le graph global (nodes Zone/Velocity) — read-only,
   /// gérés via l'éditeur de graphe, pas les commandes manuelles.
   /// Lissage cinématique — miroir du backend pour persistance dans le show file
@@ -343,6 +346,7 @@ export interface SpatialFxSlice {
   releaseZone: (id: string) => Promise<void>;
   releaseModulation: (id: string) => Promise<void>;
   releaseAllHeld: () => Promise<void>;
+  releaseChannel: (objectIndex: number, channel: string) => Promise<void>;
   clearZones: () => Promise<void>;
   addModulation: (params: ModulationParams) => Promise<string | null>;
   removeModulation: (id: string) => Promise<void>;
@@ -416,9 +420,10 @@ export const createSpatialFxSlice: StateCreator<SpatialFxSlice, [], [], SpatialF
   modulations: [],
   objectChannels: {},
   kinematicSmoothing: 0.5,
+  heldChannels: [],
 
   refreshSpatialFx: async () => {
-    const [zones, modulations, objectChannels] = await Promise.all([
+    const [zones, modulations, objectChannels, heldChannels] = await Promise.all([
       invoke<Zone[]>('list_zones').catch((e) => {
         console.error('Failed to list zones:', e);
         return [] as Zone[];
@@ -431,11 +436,16 @@ export const createSpatialFxSlice: StateCreator<SpatialFxSlice, [], [], SpatialF
         console.error('Failed to list spatial channels:', e);
         return {} as Record<number, SpatialChannels>;
       }),
+      invoke<Array<[number, string]>>('list_held_channels').catch((e) => {
+        console.error('Failed to list held channels:', e);
+        return [] as Array<[number, string]>;
+      }),
     ]);
     set({
       zones,
       modulations,
       objectChannels,
+      heldChannels,
     });
   },
 
@@ -492,6 +502,11 @@ export const createSpatialFxSlice: StateCreator<SpatialFxSlice, [], [], SpatialF
 
   releaseAllHeld: async () => {
     await invoke('release_all_held');
+    await get().refreshSpatialFx();
+  },
+
+  releaseChannel: async (objectIndex, channel) => {
+    await invoke('release_channel', { objectIndex, channel });
     await get().refreshSpatialFx();
   },
 

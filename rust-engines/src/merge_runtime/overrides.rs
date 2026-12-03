@@ -162,6 +162,82 @@ impl MergeRuntime {
                 channels.remove(&obj_index);
             }
         }
+        drop(channels);
+        // L'entité détruite emporte sa marque tenue (comme remove_zone).
+        let mut held = self.held_channels.write().unwrap_or_else(|e| e.into_inner());
+        match channel {
+            Some(ch) => {
+                held.remove(&(obj_index, ch));
+            }
+            None => {
+                held.retain(|(o, _)| *o != obj_index);
+            }
+        }
+    }
+
+    /// Marque une paire (objet, canal) comme TENUE — touch = hold, décidé
+    /// par la couche IPC opérateur (chantier CONSOLE, décision owner :
+    /// épingler un canal est le même geste que sculpter une zone).
+    pub fn mark_channel_held(&self, obj_index: usize, channel: crate::osc_sender::SpatialChannel) {
+        self.held_channels
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert((obj_index, channel));
+    }
+
+    /// Clés des paires tenues — dominance au recall + exposition wire.
+    pub fn held_channel_keys(&self) -> Vec<(usize, crate::osc_sender::SpatialChannel)> {
+        self.held_channels
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .copied()
+            .collect()
+    }
+
+    /// Une paire est-elle tenue ?
+    pub fn is_channel_held(&self, obj_index: usize, channel: crate::osc_sender::SpatialChannel) -> bool {
+        self.held_channels
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(&(obj_index, channel))
+    }
+
+    /// Libère une paire tenue — release explicite, seul chemin de sortie
+    /// de l'état tenu hors capture/panic (comme zones/modulations).
+    pub fn release_channel(&self, obj_index: usize, channel: crate::osc_sender::SpatialChannel) -> bool {
+        self.held_channels
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&(obj_index, channel))
+    }
+
+    /// Clear sélectif pour le recall de cue : efface les canaux non tenus
+    /// (remplacés par le snapshot) mais préserve les paires tenues — le
+    /// programmer domine la playback (même modèle que les zones).
+    pub fn clear_object_channels_keep_held(&self) {
+        let held: std::collections::HashSet<_> = self
+            .held_channels
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let mut channels = self
+            .object_channels
+            .write()
+            .unwrap_or_else(|e| e.into_inner());
+        let keys: Vec<usize> = channels.keys().copied().collect();
+        for obj in keys {
+            if let Some(entry) = channels.get_mut(&obj) {
+                for ch in entry.channels() {
+                    if !held.contains(&(obj, ch)) {
+                        entry.clear(ch);
+                    }
+                }
+                if entry.is_empty() {
+                    channels.remove(&obj);
+                }
+            }
+        }
     }
 
     /// Efface tous les canaux spatiaux de tous les objets
@@ -249,6 +325,11 @@ impl MergeRuntime {
 
     pub fn clear_all_object_channels(&self) {
         self.object_channels
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+
+        self.held_channels
             .write()
             .unwrap_or_else(|e| e.into_inner())
             .clear();
@@ -597,6 +678,11 @@ impl MergeRuntime {
                 m.held = false;
             }
             *guard = Arc::new(mods);
+        }        {
+            self.held_channels
+                .write()
+                .unwrap_or_else(|e| e.into_inner())
+                .clear();
         }
     }
 

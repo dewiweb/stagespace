@@ -222,8 +222,31 @@ pub(crate) fn store_cue_inner(
         !tracking || request.track_indices.is_empty() || request.track_indices.contains(&idx)
     };
     let held_only = request.held_only.unwrap_or(false);
-    let object_channels = if (filter_by_scope && !scope.channels) || held_only {
+    let object_channels = if filter_by_scope && !scope.channels {
         None
+    } else if held_only {
+        // Store lecture B : les canaux ont leur sémantique tenue (sidecar
+        // merge) — seules les paires tenues entrent dans la capture.
+        let held_keys: std::collections::HashSet<_> = lock_or_recover(&sh.merge_runtime)
+            .held_channel_keys()
+            .into_iter()
+            .collect();
+        let mut filtered: std::collections::HashMap<
+            usize,
+            stagespace_engines::SpatialChannels,
+        > = std::collections::HashMap::new();
+        for (idx, chs) in object_channels {
+            let mut entry = stagespace_engines::SpatialChannels::default();
+            for (ch, v) in chs.iter() {
+                if held_keys.contains(&(idx, ch)) {
+                    entry.set(ch, v);
+                }
+            }
+            if !entry.is_empty() && scoped(idx) {
+                filtered.insert(idx, entry);
+            }
+        }
+        Some(filtered)
     } else {
         Some(
             object_channels
@@ -798,14 +821,22 @@ pub(crate) fn recall_cue_inner(
                     Vec::new()
                 };
             if !tracking {
-                merge_rt.clear_all_object_channels();
+                merge_rt.clear_object_channels_keep_held();
             }
+            // Dominance console — même sémantique que zones/modulations :
+            // une paire (objet, canal) *tenue* n'est jamais écrasée par la
+            // version cue — le programmer domine jusqu'au release explicite.
+            let held_keys: std::collections::HashSet<_> =
+                merge_rt.held_channel_keys().into_iter().collect();
             if !tracking || scope.channels {
                 for (idx, chs) in channels {
                     if parked.contains(idx) {
                         continue;
                     }
                     for (ch, v) in chs.iter() {
+                        if held_keys.contains(&(*idx, ch)) {
+                            continue;
+                        }
                         merge_rt.set_object_channel(*idx, ch, v);
                     }
                 }

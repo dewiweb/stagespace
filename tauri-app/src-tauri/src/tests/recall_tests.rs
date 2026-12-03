@@ -1124,8 +1124,10 @@ mod recall_tests {
     #[test]
     fn test_store_held_only_captures_programmer_only() {
         // CO5 lecture B — Store = le programmer : zones tenues uniquement,
-        // positions manuelles (touchées par nature), PAS les catégories
-        // sans sémantique tenue (channels exclues). Les flags sont strips.
+        // positions manuelles (touchées par nature). Depuis la décision owner
+        // (chantier CONSOLE) les channels ONT une sémantique tenue — celui
+        // du test est écrit par le runtime direct (machine), donc non tenu
+        // et exclu. Les flags sont strips.
         let sh = make_shared();
         add_test_zone(&sh, true);
         add_test_zone(&sh, false);
@@ -1146,12 +1148,93 @@ mod recall_tests {
         );
         assert!(
             cue.object_channels.is_none(),
-            "channels — pas de sémantique tenue, exclus du Store"
+            "channel écrit SANS tenue (machine) — pas dans le programmer, exclu du Store"
         );
         assert_eq!(
             cue.manual_positions.len(),
             1,
             "positions manuelles — touchées par nature, incluses"
+        );
+    }
+
+    #[test]
+    fn test_store_held_only_includes_held_channels() {
+        // Décision owner — les object channels rejoignent le programmer :
+        // une paire (objet, canal) TENUE entre dans le Store, filtrée par
+        // paire — les canaux non tenus du MÊME objet restent dehors.
+        let sh = make_shared();
+        {
+            let mr = sh.merge_runtime.lock().unwrap();
+            // gain tenu + spread libre sur le même objet — le filtrage est
+            // par paire, pas par objet.
+            mr.set_object_channel(0, SpatialChannel::Gain, 0.5);
+            mr.set_object_channel(0, SpatialChannel::Spread, 0.8);
+            mr.mark_channel_held(0, SpatialChannel::Gain);
+        }
+        let mut req = make_store_request();
+        req.held_only = Some(true);
+        let cue = crate::commands::cue_commands::store_cue_inner(req, sh.clone()).expect("capture");
+        let channels = cue
+            .object_channels
+            .as_ref()
+            .expect("channels tenus capturés");
+        let entry = channels.get(&0).expect("objet 0 capturé");
+        assert_eq!(entry.gain, Some(0.5), "gain tenu — capturé");
+        assert_eq!(entry.spread, None, "spread libre — filtré par paire");
+    }
+
+    #[test]
+    fn test_recall_does_not_overwrite_held_channel() {
+        // Dominance console — même sémantique que zones/modulations : une
+        // paire tenue n'est jamais écrasée par la version cue.
+        let sh = make_shared();
+        {
+            let mr = sh.merge_runtime.lock().unwrap();
+            mr.set_object_channel(0, SpatialChannel::Gain, 0.9);
+            mr.mark_channel_held(0, SpatialChannel::Gain);
+        }
+        let mut cue = make_cue();
+        let mut channels = std::collections::HashMap::new();
+        let mut entry = stagespace_engines::SpatialChannels::default();
+        entry.set(SpatialChannel::Gain, 0.1);
+        channels.insert(0usize, entry);
+        cue.object_channels = Some(channels);
+        recall_cue_inner(cue, sh.clone()).expect("recall");
+        let mr = sh.merge_runtime.lock().unwrap();
+        let live = mr.object_channels();
+        assert_eq!(
+            live.get(&0).and_then(|c| c.gain),
+            Some(0.9),
+            "la paire tenue domine la playback — 0.9 conservé, pas 0.1 du cue"
+        );
+    }
+
+    #[test]
+    fn test_release_channel_exits_programmer() {
+        // Release explicite — seul chemin de sortie : la paire redevient
+        // vulnérable (et le recall suivant l'écrase).
+        let sh = make_shared();
+        {
+            let mr = sh.merge_runtime.lock().unwrap();
+            mr.set_object_channel(0, SpatialChannel::Gain, 0.9);
+            mr.mark_channel_held(0, SpatialChannel::Gain);
+            assert!(mr.is_channel_held(0, SpatialChannel::Gain));
+            assert!(mr.release_channel(0, SpatialChannel::Gain));
+            assert!(!mr.is_channel_held(0, SpatialChannel::Gain));
+        }
+        let mut cue = make_cue();
+        let mut channels = std::collections::HashMap::new();
+        let mut entry = stagespace_engines::SpatialChannels::default();
+        entry.set(SpatialChannel::Gain, 0.1);
+        channels.insert(0usize, entry);
+        cue.object_channels = Some(channels);
+        recall_cue_inner(cue, sh.clone()).expect("recall");
+        let mr = sh.merge_runtime.lock().unwrap();
+        let live = mr.object_channels();
+        assert_eq!(
+            live.get(&0).and_then(|c| c.gain),
+            Some(0.1),
+            "après release la partition reprend ses droits"
         );
     }
 

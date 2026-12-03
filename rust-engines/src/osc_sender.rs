@@ -47,6 +47,15 @@ impl SpatialChannels {
             && oe(self.lfe, other.lfe, eps)
     }
 
+    /// Les canaux définis (Some) — itération pour filtrage par paire.
+    pub fn channels(&self) -> Vec<SpatialChannel> {
+        SpatialChannel::ALL
+            .iter()
+            .copied()
+            .filter(|ch| self.get(*ch).is_some())
+            .collect()
+    }
+
     /// Retourne true si aucun canal n'est défini
     pub fn is_empty(&self) -> bool {
         self.gain.is_none()
@@ -142,7 +151,7 @@ impl SpatialChannels {
 }
 
 /// Identifiant d'un canal spatial étendu
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, TS)]
 #[ts(export)]
 pub enum SpatialChannel {
     Gain,
@@ -152,6 +161,19 @@ pub enum SpatialChannel {
     Yaw,
     Aperture,
     Lfe,
+}
+
+impl SpatialChannel {
+    /// Tous les canaux — itération exhaustive (filtrage par paire, dominance).
+    pub const ALL: [SpatialChannel; 7] = [
+        SpatialChannel::Gain,
+        SpatialChannel::Spread,
+        SpatialChannel::Distance,
+        SpatialChannel::Presence,
+        SpatialChannel::Yaw,
+        SpatialChannel::Aperture,
+        SpatialChannel::Lfe,
+    ];
 }
 
 impl FromStr for SpatialChannel {

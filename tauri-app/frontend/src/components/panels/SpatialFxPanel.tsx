@@ -81,6 +81,8 @@ export default function SpatialFxPanel() {
   const releaseZone = useGraphStore((s) => s.releaseZone);
   const releaseModulation = useGraphStore((s) => s.releaseModulation);
   const releaseAllHeld = useGraphStore((s) => s.releaseAllHeld);
+  const heldChannels = useGraphStore((s) => s.heldChannels);
+  const releaseChannel = useGraphStore((s) => s.releaseChannel);
   const clearSpatialChannel = useGraphStore((s) => s.clearSpatialChannel);
   const clearAllSpatialChannels = useGraphStore((s) => s.clearAllSpatialChannels);
   const editingZoneId = useGraphStore((s) => s.editingZoneId);
@@ -199,7 +201,13 @@ export default function SpatialFxPanel() {
     }
   };
 
-  const heldCount = zones.filter((z) => z.held).length + modulations.filter((m) => m.held).length;
+  const heldCount =
+    zones.filter((z) => z.held).length +
+    modulations.filter((m) => m.held).length +
+    heldChannels.length;
+  // Lookup « obj:channel » (lowercase — l'enum wire est Capitalized) —
+  // badges des rows et chips du programmer.
+  const heldChannelKeys = new Set(heldChannels.map(([o, c]) => `${o}:${c.toLowerCase()}`));
 
   const channelEntries = Object.entries(objectChannels);
 
@@ -260,6 +268,16 @@ export default function SpatialFxPanel() {
                 title={`Release kinematic rule « ${m.name || m.id} »`}
               >
                 {m.name || m.id} ×
+              </button>
+            ))}
+            {heldChannels.map(([obj, ch]) => (
+              <button
+                key={`${obj}:${ch}`}
+                onClick={() => releaseChannel(obj, ch).catch((e) => toast.error(`Release failed: ${e}`))}
+                className="text-[10px] px-1.5 py-0.5 rounded bg-stagespace-warning/15 text-stagespace-warning border border-stagespace-warning/40 hover:bg-stagespace-warning/30 transition-colors"
+                title={`Release channel ${ch.toLowerCase()} on track ${objIndexLabel(obj, manualOscIds)}`}
+              >
+                trk {objIndexLabel(obj, manualOscIds)} {ch.toLowerCase()} ×
               </button>
             ))}
           </div>
@@ -414,24 +432,26 @@ export default function SpatialFxPanel() {
         count={channelEntries.length}
         onClear={() => clearAllSpatialChannels().catch((e) => toast.error(`Spatial FX failed: ${e}`))}
       >
-        <div className="space-y-1.5 mb-2">
-          <div className="flex gap-1.5">
-            <input type="text" value={cObject} onChange={(e) => setCObject(e.target.value)} placeholder="track" className={`${inputCls} font-mono`} />
-            <select value={cChannel} onChange={(e) => setCChannel(e.target.value as SpatialChannelName)} className={selectCls}>
-              {SPATIAL_CHANNELS.map((c) => (
-                <option key={c} value={c}>
-                  {c.toLowerCase()}{sentLabel(c)}
-                </option>
-              ))}
-            </select>
-            <input type="text" value={cValue} onChange={(e) => setCValue(e.target.value)} placeholder="value" className={`${inputCls} font-mono`} />
-          </div>
+        {/* Création compacte en une ligne — la clé-valeur n'est pas une
+            naissance d'entité (décision owner) : le sélecteur track+canal+
+            valeur inline, les entrées en dessous. Toucher = tenir. */}
+        <div className="flex gap-1 mb-2 items-center">
+          <input type="text" value={cObject} onChange={(e) => setCObject(e.target.value)} placeholder="track" className={`${inputCls} font-mono w-14 shrink-0`} />
+          <select value={cChannel} onChange={(e) => setCChannel(e.target.value as SpatialChannelName)} className={`${selectCls} flex-1 min-w-0`}>
+            {SPATIAL_CHANNELS.map((c) => (
+              <option key={c} value={c}>
+                {c.toLowerCase()}{sentLabel(c)}
+              </option>
+            ))}
+          </select>
+          <input type="text" value={cValue} onChange={(e) => setCValue(e.target.value)} placeholder="value" className={`${inputCls} font-mono w-16 shrink-0`} />
           <button
             onClick={handleSetChannel}
             disabled={isNaN(parseInt(cObject, 10)) || isNaN(parseFloat(cValue))}
-            className="w-full py-1.5 bg-stagespace-accent hover:opacity-90 text-gray-950 text-xs rounded font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            className="shrink-0 px-2 py-1 bg-stagespace-accent hover:opacity-90 text-gray-950 text-xs rounded font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            title="Pin the channel — touch = hold: the pair joins the programmer"
           >
-            Set Channel
+            Set
           </button>
         </div>
         {/* Readback live — canaux effectifs calculés par le merge
@@ -470,7 +490,17 @@ export default function SpatialFxPanel() {
               >
                 <div className="flex justify-between items-start">
                   <div className="flex-1 min-w-0">
-                    <div className="text-white text-xs font-mono">track {objIndexLabel(parseInt(obj, 10), manualOscIds)}</div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-white text-xs font-mono">track {objIndexLabel(parseInt(obj, 10), manualOscIds)}</span>
+                      {(() => {
+                        const n = SPATIAL_CHANNELS.filter((c) => heldChannelKeys.has(`${obj}:${c.toLowerCase()}`)).length;
+                        return n > 0 ? (
+                          <span className="text-[9px] px-1 rounded bg-stagespace-warning/20 text-stagespace-warning border border-stagespace-warning/40" title={`${n} held channel(s) — in the programmer`}>
+                            {n} held
+                          </span>
+                        ) : null;
+                      })()}
+                    </div>
                     <div className="text-gray-500 text-xs font-mono truncate">{describeChannels(channels)}</div>
                   </div>
                   <button

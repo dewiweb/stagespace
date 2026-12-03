@@ -18,11 +18,18 @@ pub async fn set_spatial_channel(
     object_index: usize,
     channel: String,
     value: f64,
+    hold: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<(), IpcError> {
     let ch = SpatialChannel::from_str(&channel).map_err(IpcError::validation)?;
     let merge_rt = lock_or_recover(&state.merge_runtime);
     merge_rt.set_object_channel(object_index, ch, require_finite("value", value)?);
+    // Toucher = tenir, modèle console (décision owner — chantier CONSOLE) :
+    // tout write opérateur tient la paire. Les chemins machine (replay au
+    // load de show) passent `hold: false` explicitement.
+    if hold.unwrap_or(true) {
+        merge_rt.mark_channel_held(object_index, ch);
+    }
     Ok(())
 }
 
@@ -420,7 +427,37 @@ pub async fn release_modulation(id: String, state: State<'_, AppState>) -> Resul
     }
 }
 
-/// Libère tout le programmer — zones et modulations tenues. Le « Clear »
+/// Libère une paire (objet, canal) *tenue* — même sémantique que
+/// `release_zone` : la valeur n'est pas détruite, elle redevient vulnérable
+/// au prochain recall.
+#[tauri::command]
+pub async fn release_channel(
+    object_index: usize,
+    channel: String,
+    state: State<'_, AppState>,
+) -> Result<(), IpcError> {
+    let ch = SpatialChannel::from_str(&channel).map_err(IpcError::validation)?;
+    let merge_rt = lock_or_recover(&state.merge_runtime);
+    if merge_rt.release_channel(object_index, ch) {
+        Ok(())
+    } else {
+        Err(IpcError::not_found(format!(
+            "No held channel {channel} on object {object_index}"
+        )))
+    }
+}
+
+/// Liste les paires (objet, canal) tenues — exposition wire du programmer
+/// pour l'UI (badges held du panneau FX, strip de release).
+#[tauri::command]
+pub async fn list_held_channels(
+    state: State<'_, AppState>,
+) -> Result<Vec<(usize, SpatialChannel)>, IpcError> {
+    let merge_rt = lock_or_recover(&state.merge_runtime);
+    Ok(merge_rt.held_channel_keys())
+}
+
+/// Libère tout le programmer — zones, modulations et canaux tenus. Le « Clear »
 /// global de la console : relâche tout sans rien détruire.
 #[tauri::command]
 pub async fn release_all_held(state: State<'_, AppState>) -> Result<(), IpcError> {

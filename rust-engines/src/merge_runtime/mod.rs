@@ -180,6 +180,10 @@ pub struct MergeRuntime {
     /// yaw, aperture, lfe) — object_index → SpatialChannels.
     /// Type figé par `OscInTargets` (osc_receiver).
     object_channels: Arc<RwLock<HashMap<usize, SpatialChannels>>>,
+    /// Sidecar du programmer (chantier CONSOLE — décision owner) : les
+    /// paires (objet, canal) TENUES. `object_channels` reste la donnée
+    /// pure du merge (hot path inchangé) — l'état tenu vit à côté.
+    held_channels: Arc<RwLock<std::collections::HashSet<(usize, crate::osc_sender::SpatialChannel)>>>,
     /// Objets « parkés » — les recalls de cues (Full et Tracking) n'écrivent
     /// jamais leurs canaux : la reprise manuelle d'un opérateur a priorité
     /// sur la mémoire enregistrée (sémantique Park des consoles).
@@ -361,6 +365,7 @@ impl MergeRuntime {
             track_positions: Arc::new(RwLock::new(Arc::new(HashMap::new()))),
             manual_positions: Arc::new(RwLock::new(HashMap::new())),
             object_channels: Arc::new(RwLock::new(HashMap::new())),
+            held_channels: Arc::new(RwLock::new(std::collections::HashSet::new())),
             parked_objects: Arc::new(RwLock::new(HashSet::new())),
             park_frozen: Arc::new(RwLock::new(HashSet::new())),
             move_end_modes: Arc::new(RwLock::new(HashMap::new())),
