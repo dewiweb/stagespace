@@ -1,9 +1,10 @@
 import { useRef, useState, useCallback, useEffect, MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { useCameraGestures } from './useCameraGestures';
 import { useGraphStore } from '../store/useGraphStore';
 import { fromThree, toThree } from '../utils/coords';
-import { deleteCp, insertCpAtU, nearestU, type DrawView, type Vec3 } from '../utils/splineCore';
+import { insertCpAtU, nearestU, type DrawView, type Vec3 } from '../utils/splineCore';
 import {
   writeSplineClipboard, readSplineClipboard,
   serializeSplineClipboard, parseSplineClipboard,
@@ -75,6 +76,10 @@ export function useDrawMode({ cameraRef, containerRef, controlsRef, cursorReadou
   const marqueeActiveRef = useRef(false);
   const marqueeDivRef = useRef<HTMLDivElement | null>(null);
   const savedCamRef = useRef<SavedCam | null>(null);
+
+  // Gestes caméra unifiés (VI1) — fin du mode-tennis : orbiter/pan/zoom
+  // sans quitter le draw. La caméra est infrastructurelle, jamais verrouillée.
+  const camGestures = useCameraGestures({ cameraRef, controlsRef, containerRef });
 
   const drawMode = useGraphStore((s) => s.drawMode);
   const drawView = useGraphStore((s) => s.drawView);
@@ -221,13 +226,21 @@ export function useDrawMode({ cameraRef, containerRef, controlsRef, cursorReadou
       if (!drawMode) return;
       const st = useGraphStore.getState();
 
-      if (st.splineTool === 'edit' && e.button === 2) {
-        // Clic-droit sur un CP = suppression.
-        const idx = cpIndexAt(e.clientX, e.clientY);
-        if (idx !== null) st.setControlPoints(deleteCp(st.controlPoints, idx));
-        return;
+      // Caméra d'abord (VI1) — orbite middle/alt-left capturée ici ; le
+      // right-drag arme le pan (pending — un clic droit immobile ne bouge
+      // rien). La suppression des CPs est au clavier (Delete) : le geste
+      // clic-droit redevient disponible pour la navigation caméra, fin de
+      // l'inversion destructeur-silencieux vs menu partout ailleurs (revue §5bis).
+      // Orbite en vue fixée (top/front/side) = sortie vers 'free' —
+      // convention CAD : pan/zoom restent dans la vue, la rotation la quitte.
+      // savedCam est purgé : la continuité prime (pas de saut vers la pose
+      // pré-snap), le label de vue reflète la réalité.
+      if ((e.button === 1 || (e.button === 0 && e.altKey)) && st.drawView !== 'free') {
+        savedCamRef.current = null;
+        st.setDrawView('free');
       }
-      if (e.button !== 0) return; // autres boutons : release/gestes transverses
+      if (camGestures.tryStart(e)) return;
+      if (e.button !== 0) return; // autres boutons : caméra/gestes transverses
 
       const world = screenToWorld(e.clientX, e.clientY);
       if (!world) return;
@@ -286,6 +299,8 @@ export function useDrawMode({ cameraRef, containerRef, controlsRef, cursorReadou
   const handleDrawMove = useCallback(
     (e: React.PointerEvent) => {
       if (!drawMode) return;
+      // Caméra en cours (VI1) — orbite/pan possèdent le geste.
+      if (camGestures.move(e)) return;
       updateCursorReadout(e.clientX, e.clientY);
       const st = useGraphStore.getState();
 
@@ -363,6 +378,7 @@ export function useDrawMode({ cameraRef, containerRef, controlsRef, cursorReadou
     (e: React.PointerEvent) => {
       if (!drawMode) return;
       const st = useGraphStore.getState();
+      camGestures.end(e);
       try {
         (e.target as HTMLElement).releasePointerCapture(e.pointerId);
       } catch {
@@ -442,11 +458,25 @@ export function useDrawMode({ cameraRef, containerRef, controlsRef, cursorReadou
   useEffect(() => {
     if (!drawMode) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey)) return;
       const el = e.target as HTMLElement | null;
       if (el?.closest('input, textarea, select, [contenteditable]')) return;
       const st = useGraphStore.getState();
       if (st.splineTool !== 'edit') return;
+      // Delete/Backspace = suppression des CPs sélectionnés — le delete
+      // migre au clavier (revue §5bis/VI6) : standard éditeurs vectoriels,
+      // opère sur la sélection (cohérent avec le modèle), et libère le
+      // clic-droit pour le pan caméra + un futur menu.
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        const sel = st.cpSelection;
+        if (sel.size === 0) return;
+        e.preventDefault();
+        st.pushCpSnapshot();
+        const remaining = st.controlPoints.filter((_, i) => !sel.has(i));
+        st.setControlPoints(remaining);
+        st.setCpSelection(new Set());
+        return;
+      }
+      if (!(e.ctrlKey || e.metaKey)) return;
       const key = e.key.toLowerCase();
       if (key === 'c') {
         const sel = st.cpSelection;

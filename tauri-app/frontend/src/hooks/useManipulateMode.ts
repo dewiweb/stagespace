@@ -8,7 +8,7 @@ import { throttleTrailingKeyed } from '../utils/throttle';
 import { fromThree, toThree } from '../utils/coords';
 import { zoneToParams, zoneToParamsResized } from '../store/slices/spatialFxSlice';
 import { doClearPosition } from '../utils/liveActions';
-import { dollyCamera } from '../utils/three';
+import { useCameraGestures } from './useCameraGestures';
 
 interface UseManipulateModeParams {
   cameraRef: MutableRefObject<THREE.PerspectiveCamera | null>;
@@ -54,10 +54,6 @@ export function useManipulateMode({
   // relâche sans drag, c'est la désélection classique (convention CAD).
   const marqueeRef = useRef<{ x0: number; y0: number; active: boolean; pending: boolean }>({ x0: 0, y0: 0, active: false, pending: false });
   const marqueeDivRef = useRef<HTMLDivElement | null>(null);
-  // Orbite caméra en manipulate — middle-drag ou alt+left-drag (les
-  // OrbitControls sont désactivés dans les modes interactifs : sans ça
-  // la caméra était inmanœuvrable pendant la manipulation).
-  const orbitRef = useRef<{ x: number; y: number; active: boolean }>({ x: 0, y: 0, active: false });
   // Dernier point d'intersection du drag — baseline du delta appliqué
   // uniformément à tous les membres (multi-drag = même déplacement).
   const dragDeltaRef = useRef<{ x: number; y: number; z: number } | null>(null);
@@ -92,21 +88,24 @@ export function useManipulateMode({
     }, 33),
   );
 
+  // Gestes caméra unifiés (VI1) — orbite middle/alt, pan right-drag,
+  // zoom en dernier ressort de la molette. La caméra est infrastructurelle :
+  // manœuvrable sans quitter le mode.
+  const camGestures = useCameraGestures({
+    cameraRef,
+    controlsRef: controlsRef as MutableRefObject<OrbitControls | null>,
+    containerRef,
+  });
+
   // Manipulate handlers — drag objects or handle
   const handleManipulateDown = useCallback(
     (e: React.PointerEvent) => {
       if (!manipulateMode) return;
-      // Orbite caméra : middle-drag ou alt+left-drag — décision A+B, les
-      // OrbitControls étant désactivés en mode interactif. Le right-drag
-      // reste au release menu (conflit de geste documenté dans
-      // docs/design/trajectory-visibility.md).
-      if (e.button === 1 || (e.button === 0 && e.altKey)) {
-        orbitRef.current = { x: e.clientX, y: e.clientY, active: true };
-        (e.target as HTMLElement).setPointerCapture(e.pointerId);
-        e.preventDefault();
-        return;
-      }
-      if (e.button !== 0) return; // clic droit = release (handler conteneur), pas drag
+      // Caméra d'abord (VI1) — orbite middle/alt-left capturée par le hook
+      // partagé ; le right-drag y arme le pan (pending — le tap droit reste
+      // au menu contextuel du conteneur).
+      if (camGestures.tryStart(e)) return;
+      if (e.button !== 0) return; // clic droit = release/menu (handler conteneur), pas drag
       const camera = cameraRef.current;
       const container = containerRef.current;
       if (!camera || !container) return;
@@ -212,33 +211,14 @@ export function useManipulateMode({
         (e.target as HTMLElement).setPointerCapture(e.pointerId);
       }
     },
-    [manipulateMode, cameraRef, containerRef, handleRef, objectsRef, zoneIdAt],
+    [manipulateMode, cameraRef, containerRef, handleRef, objectsRef, zoneIdAt, camGestures],
   );
 
   const handleManipulateMove = useCallback(
     (e: React.PointerEvent) => {
       if (!manipulateMode) return;
-      // Orbite sphérique autour du target OrbitControls — même cinématique
-      // qu'une orbite classique (theta horizontal, phi vertical clampé).
-      if (orbitRef.current.active) {
-        const camera = cameraRef.current;
-        const target = controlsRef?.current?.target;
-        if (camera && target) {
-          const dx = e.clientX - orbitRef.current.x;
-          const dy = e.clientY - orbitRef.current.y;
-          orbitRef.current.x = e.clientX;
-          orbitRef.current.y = e.clientY;
-          const offset = camera.position.clone().sub(target);
-          const sph = new THREE.Spherical().setFromVector3(offset);
-          sph.theta -= dx * 0.006;
-          sph.phi = Math.max(0.05, Math.min(Math.PI - 0.05, sph.phi - dy * 0.006));
-          offset.setFromSpherical(sph);
-          camera.position.copy(target).add(offset);
-          camera.lookAt(target);
-          controlsRef?.current?.update();
-        }
-        return;
-      }
+      // Caméra (VI1) — orbite/pan en cours : la caméra possède le geste.
+      if (camGestures.move(e)) return;
       // Marquee — activation au-delà de 6px puis suivi du rectangle.
       if (marqueeRef.current.pending || marqueeRef.current.active) {
         const container = containerRef.current;
@@ -415,12 +395,12 @@ export function useManipulateMode({
         }
       }
     },
-    [manipulateMode, draggingObject, draggingHandle, macros, setMacros, cameraRef, containerRef, handleRef, objectsRef],
+    [manipulateMode, draggingObject, draggingHandle, macros, setMacros, cameraRef, containerRef, handleRef, objectsRef, camGestures],
   );
 
   const handleManipulateUp = useCallback(
     (e: React.PointerEvent) => {
-      orbitRef.current.active = false;
+      camGestures.end(e);
       // Clôture du marquee : sélection des objets dont la projection écran
       // tombe dans le rectangle (sans test d'occlusion — convention DCC,
       // simple à comprendre). Clic à vide sans drag = désélection
@@ -525,7 +505,7 @@ export function useManipulateMode({
               return;
             }
           }
-          dollyCamera(controlsRef?.current ?? null, e.deltaY < 0 ? 0.92 : 1.08);
+          camGestures.wheel(e);
           return;
         }
       }
@@ -537,7 +517,7 @@ export function useManipulateMode({
       // Aussi mettre à jour les macros legacy
       setMacros({ ...useGraphStore.getState().macros, scale: newScale });
     },
-    [manipulateMode, cameraRef, controlsRef, containerRef, handleRef, setMacros, zoneIdAt],
+    [manipulateMode, cameraRef, controlsRef, containerRef, handleRef, setMacros, zoneIdAt, camGestures],
   );
 
   return {

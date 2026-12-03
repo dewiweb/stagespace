@@ -26,6 +26,7 @@ import { useRenderLoop } from '../../hooks/useRenderLoop';
 import { useScenePicking } from '../../hooks/useScenePicking';
 import { useSceneGestures } from '../../hooks/useSceneGestures';
 import { SceneInteractionLayers } from './SceneInteractionLayers';
+import { CompassGizmo } from './CompassGizmo';
 import ContextMenu from '../ui/ContextMenu';
 import { buildViewMenuItems } from '../../utils/viewMenuItems';
 import { buildZoneMenuItems } from '../../utils/zoneMenuItems';
@@ -372,6 +373,9 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
       <ZoneVisualization sceneRef={sceneRef} />
       {/* Interaction layer — canvas draw + overlays des modes
           (exclusifs par le slice) : manipulate, assign, place-zone, edit-zone */}
+      {/* Compas de navigation (VI1) — orientation permanente + snap ortho
+          + orbite au drag. Infrastructurel : présent dans tous les modes. */}
+      <CompassGizmo cameraRef={cameraRef} controlsRef={controlsRef} />
       <SceneInteractionLayers
         drawMode={drawMode}
         assignMode={assignMode}
