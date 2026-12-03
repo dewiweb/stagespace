@@ -6,6 +6,7 @@ import { useGraphStore } from '../store/useGraphStore';
 import { useMoveEditorStore } from '../store/useMoveEditorStore';
 import { throttleTrailingKeyed } from '../utils/throttle';
 import { fromThree, toThree } from '../utils/coords';
+import { getOfflineCentroid } from '../utils/offlineCentroid';
 import { zoneToParams, zoneToParamsResized } from '../store/slices/spatialFxSlice';
 import { doClearPosition } from '../utils/liveActions';
 import { useCameraGestures } from './useCameraGestures';
@@ -62,6 +63,9 @@ export function useManipulateMode({
   // move↔rotate en cours de drag est possible.
   const dragStartPosRef = useRef<{ x: number; y: number } | null>(null);
   const dragStartYawRef = useRef(0);
+  // Baseline monde du drag offline du handle (VI2) — incrémental, posée
+  // au premier move, nulle au down/up. Coords three x/z (= backend x/y).
+  const handleDragBaseRef = useRef<{ x: number; z: number } | null>(null);
 
   const movements = useGraphStore((s) => s.movements);
   const macros = useGraphStore((s) => s.macros);
@@ -125,6 +129,7 @@ export function useManipulateMode({
           setDraggingHandle(true);
           dragStartPosRef.current = { x: e.clientX, y: e.clientY };
           dragStartYawRef.current = animStoreRef.current.current.yaw;
+          handleDragBaseRef.current = null;
           (e.target as HTMLElement).setPointerCapture(e.pointerId);
           return;
         }
@@ -364,6 +369,29 @@ export function useManipulateMode({
             offset_x: newShiftX,
             offset_y: newShiftY,
           });
+        } else {
+          // VI2 — offline : rien ne joue, pas de positions live à lire.
+          // Drag incrémental : le centroïde suit exactement le curseur,
+          // shift += delta d'intersection. Robuste à la latence du
+          // re-sampling (une forme absolue sur centroïde samplé y
+          // accumulerait une erreur — le centroïde affiché inclut déjà
+          // le shift). Baseline posée au premier move, nulle au up.
+          const oc = getOfflineCentroid();
+          if (oc) {
+            if (handleDragBaseRef.current === null) {
+              handleDragBaseRef.current = { x: intersection.x, z: intersection.z };
+              return;
+            }
+            const dx = intersection.x - handleDragBaseRef.current.x;
+            const dz = intersection.z - handleDragBaseRef.current.z;
+            handleDragBaseRef.current = { x: intersection.x, z: intersection.z };
+            if (dx === 0 && dz === 0) return;
+            const cur = animStoreRef.current.current;
+            animStoreRef.current.updateCurrent({
+              offset_x: cur.offset_x + dx,
+              offset_y: cur.offset_y + dz,
+            });
+          }
         }
       } else if (draggingObject !== null) {
         // Multi-drag : le même delta (dx, dz) est appliqué à tous les
@@ -454,6 +482,7 @@ export function useManipulateMode({
       draggingSetRef.current = new Set();
       dragDeltaRef.current = null;
       dragStartPosRef.current = null;
+      handleDragBaseRef.current = null;
       try {
         (e.target as HTMLElement).releasePointerCapture(e.pointerId);
       } catch {

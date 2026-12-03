@@ -7,6 +7,7 @@ import { toThree } from '../../utils/coords';
 import { trackHue } from '../../utils/trackColor';
 import { prepareGraphForSave } from '../nodeParamSchema';
 import { computeTrackIndices } from '../../store/slices/moveSlotsTypes';
+import { setOfflineCentroid } from '../../utils/offlineCentroid';
 
 
 interface TrajectoryVisualizationProps {
@@ -90,6 +91,7 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
     // (le sampling coûte des resim aux engines à état — zéro appel ici).
     if (!showTrajectories || !(isPlaying || hasMovements || stoppedEditingSlot?.graphJson)) {
       clearLines();
+      setOfflineCentroid(null);
       return;
     }
 
@@ -185,7 +187,24 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
                 const duration = Number((durationNode as { data?: { params?: { duration?: number } } } | undefined)?.data?.params?.duration ?? 4.0);
                 const paths = await invoke<Array<{ track_index: number; points: Array<[number, number, number, number]> }>>(
                   'sample_compiled_trajectories',
-                  { graphJson: graphData, trackIndices, nSamples, duration },
+                  {
+                    graphJson: graphData,
+                    trackIndices,
+                    nSamples,
+                    duration,
+                    // VI2 — le transform move-scope de l'éditeur est appliqué
+                    // aux samples : la trajectoire offline affichée reflète
+                    // offset/yaw/scale, paramétrable sans rig ni playback.
+                    moveTransform: {
+                      scale: currentAnim.scale,
+                      yaw: currentAnim.yaw,
+                      pitch: currentAnim.pitch,
+                      roll: currentAnim.roll,
+                      offsetX: currentAnim.offset_x,
+                      offsetY: currentAnim.offset_y,
+                      offsetZ: currentAnim.offset_z,
+                    },
+                  },
                 );
                 for (const path of paths) {
                   if (cancelled) return;
@@ -204,9 +223,23 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
                   scene.add(line);
                   pathLinesRef.current.push(line);
                 }
+                // VI2 — centroïde offline du move stoppé édité : le handle
+                // s'y positionne quand rien ne joue (il était gelé à sa
+                // dernière position live). Moyenne de tous les points de
+                // toutes les tracks — samples déjà transformés, backend coords.
+                let sx = 0, sy = 0, sz = 0, cnt = 0;
+                for (const path of paths) {
+                  for (const s of path.points) {
+                    sx += s[1]; sy += s[2]; sz += s[3]; cnt++;
+                  }
+                }
+                setOfflineCentroid(cnt > 0 ? { x: sx / cnt, y: sy / cnt, z: sz / cnt } : null);
               } catch {
                 // compilation impossible (graphe invalide en cours d'édition) — silencieux
               }
+            } else {
+              // Pas de slot stoppé édité — pas de référence offline du handle.
+              setOfflineCentroid(null);
             }
             // Pas de movement actif ni de slot stoppé édité → rien à tracer.
           } finally {

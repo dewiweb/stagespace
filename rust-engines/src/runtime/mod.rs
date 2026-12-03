@@ -1319,7 +1319,7 @@ fn pace_frame_clock(frame_count: &mut u64, frame_duration: Duration, start: Inst
 /// Le depth/track_depths n'est PAS appliqué ici — il relève du post-process
 /// global du MergeRuntime.
 #[allow(clippy::too_many_arguments)]
-fn move_transform(
+pub fn move_transform(
     raw: nalgebra::Vector3<f64>,
     origin: nalgebra::Vector3<f64>,
     scale: f64,

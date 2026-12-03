@@ -148,6 +148,38 @@ pub async fn sample_movement_trajectory(
     .map_err(|e| IpcError::internal(format!("Sampling task failed: {e}")))
 }
 
+/// Transform du move pour le sampling offline — miroir des macros
+/// move-scope (scale/yaw/pitch/roll/offset) éditées dans l'inspector.
+/// Passé par le frontend depuis l'état courant de l'éditeur : la
+/// trajectoire offline affichée inclut le transform, sinon paramétrer
+/// le déplacement d'un move stoppé serait aveugle (VI2).
+#[derive(serde::Deserialize, Clone, Copy, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct OfflineMoveTransform {
+    pub scale: f64,
+    pub yaw: f64,
+    pub pitch: f64,
+    pub roll: f64,
+    pub offset_x: f64,
+    pub offset_y: f64,
+    pub offset_z: f64,
+}
+
+impl OfflineMoveTransform {
+    /// scale=0 est la valeur par défaut serde — mais le neutre du scale
+    /// multiplicatif est 1. Le frontend envoie toujours le vrai scale ;
+    /// l'absence du param signifie « pas de transform ».
+    fn is_absent(&self) -> bool {
+        self.scale == 0.0
+            && self.yaw == 0.0
+            && self.pitch == 0.0
+            && self.roll == 0.0
+            && self.offset_x == 0.0
+            && self.offset_y == 0.0
+            && self.offset_z == 0.0
+    }
+}
+
 /// Échantillonne les trajectoires d'un graphe de move SANS movement actif —
 /// compile le graphe transitoirement, sample, jette. Pour la visualisation
 /// d'un move STOPPED en cours d'édition (handover 2c) : la forme est une
@@ -155,12 +187,16 @@ pub async fn sample_movement_trajectory(
 /// Le graphe reçu est celui de l'ÉDITEUR (édition en cours), pas la version
 /// persistée du slot — le réglage se voit en direct. Contexte minimal : pas
 /// de slots de modulation, pas de positions tenues, pas d'état live partagé.
+/// `move_transform` (VI2) : le transform move-scope est appliqué aux samples
+/// raw AVANT le post-process — même composition que le worker live
+/// (`move_transform` canonique), origin=0 (le post-process place les tracks).
 #[tauri::command]
 pub async fn sample_compiled_trajectories(
     graph_json: stagespace_engines::GraphJson,
     track_indices: Vec<usize>,
     n_samples: usize,
     duration: f64,
+    move_transform: Option<OfflineMoveTransform>,
     state: State<'_, AppState>,
 ) -> Result<Vec<SampledPath>, IpcError> {
     if track_indices.is_empty() {
@@ -173,18 +209,57 @@ pub async fn sample_compiled_trajectories(
             .map_err(|e| IpcError::validation(format!("Move graph parse: {e}")))?
     };
     let sample_fn = crate::graph::compilation::compile_graph_live(
-        &move_graph, &sh, None, None, None, None, None,
+        &move_graph,
+        &sh,
+        None,
+        None,
+        None,
+        None,
+        None,
     )
     .map_err(IpcError::validation)?;
     let post_process = lock_or_recover(&state.merge_runtime).sample_post_processor();
     let n = sample_count(n_samples, track_indices.len())?;
     let dur = sample_duration(duration)?;
     tauri::async_runtime::spawn_blocking(move || {
+        // Transform move-scope — miroir exact du worker live : scale et
+        // rotation autour du centre (0 local), puis translation du shift.
+        // radius_scale/height_offset sont global-only, fade=1 (pas
+        // d'enveloppe hors playback), origin=0 (ancre live inexistante).
+        let xform = move_transform.filter(|t| !t.is_absent()).map(|t| {
+            let rot = stagespace_engines::spatial_transform::euler_rotation(
+                t.pitch.to_radians(),
+                t.yaw.to_radians(),
+                t.roll.to_radians(),
+            );
+            let shift = nalgebra::Vector3::new(t.offset_x, t.offset_y, t.offset_z);
+            (rot, shift, t.scale)
+        });
         let sampler = stagespace_engines::TrajectorySampler::offline(sample_fn);
         let all = sampler.sample_all(track_indices.len(), n, dur);
         let mut out = Vec::with_capacity(track_indices.len());
         for (local, &track_index) in track_indices.iter().enumerate() {
-            let points = post_process(all[local].clone(), track_index);
+            let raw = all[local].clone();
+            let local_points = if let Some((rot, shift, scale)) = xform {
+                raw.into_iter()
+                    .map(|(t, x, y, z)| {
+                        let pos = stagespace_engines::move_transform(
+                            nalgebra::Vector3::new(x, y, z),
+                            nalgebra::Vector3::zeros(),
+                            scale,
+                            shift,
+                            rot.as_ref(),
+                            1.0,
+                            0.0,
+                            1.0,
+                        );
+                        (t, pos.x, pos.y, pos.z)
+                    })
+                    .collect()
+            } else {
+                raw
+            };
+            let points = post_process(local_points, track_index);
             if points.len() >= 2 {
                 out.push(SampledPath {
                     track_index,

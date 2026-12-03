@@ -6,6 +6,7 @@ import { useGraphStore } from '../store/useGraphStore';
 import type { HolProject } from '../store/useGraphStore';
 import { strongestZoneInfluence, zoneInfluence, zoneAppliesTo, restDisplayPositions } from '../utils/zoneMath';
 import { toThree, fromThree } from '../utils/coords';
+import { getOfflineCentroid } from '../utils/offlineCentroid';
 import { sampleSpline } from '../utils/splineCore';
 import { VIZ } from '../utils/uiColors';
 
@@ -718,6 +719,27 @@ export function useRenderLoop({
         let pos: Array<{ index: number; x: number; y: number; z: number }> = [];
         if (mvts.length > 0) {
           pos = mvPosMap['global'] ?? [];
+        }
+        // VI2 — offline : rien ne joue, le handle se positionne sur le
+        // centroïde des samples du move stoppé édité (il était gelé à sa
+        // dernière position live — un mensonge spatial). La ligne
+        // companion, elle, connecte des positions live d'objets : sans
+        // live elle n'a aucun sens — masquée (la trajectoire offline est
+        // déjà dessinée par TrajectoryVisualization).
+        if (pos.length === 0) {
+          const oc = getOfflineCentroid();
+          trajectoryLineRef.current.visible = false;
+          if (oc) {
+            handleRef.current.position.set(oc.x, oc.z, oc.y);
+            handleRef.current.visible = true;
+          } else {
+            // Ni live ni référence offline — un handle affiché serait
+            // gelé sur une position sans signification : masqué.
+            handleRef.current.visible = false;
+          }
+        } else {
+          trajectoryLineRef.current.visible = true;
+          handleRef.current.visible = true;
         }
         if (pos.length > 0) {
           // Les positions sont déjà transformées par le backend — pas de macros frontend
