@@ -896,3 +896,125 @@ et découvrable**. La rotation n'a alors plus besoin du Shift — la
 violation disparaît par construction, pas par patch. Rattachement :
 VI7 réécrit — « le handle devient un gizmo TransformControls » —
 après VI2 (sa sémantique de données d'abord, sa forme ensuite).
+
+---
+
+# PARTIE 6 — Le compromis CAD/live existe déjà : c'est la console (2026-12-03)
+
+La tension traversait toute la revue : philosophie CAD/Blender (modes,
+marquee, précision, délibération) contre interactions live (immédiateté,
+gestes directs, pardon). Posée ainsi, elle est insoluble — choisir un
+camp perd l'autre. Mais elle est mal posée : **le compromis est déjà
+trouvé, il est dans le métier** — la console de mixage EST la machine
+qui réconcilie précision et jeu depuis cinquante ans. Stagespace en
+porte déjà la doctrine (programmer, toucher = tenir, release). Il reste
+à traduire ses principes dans le viewer.
+
+## 1. Ce que la console fait — les principes du compromis
+
+**Noun-verb, mais le noun est léger.** On sélectionne les channels,
+puis on tourne l'encodeur — l'ordre CAD. Mais la sélection est d'un
+geste, visible en permanence (boutons lumineux), jamais enfermée dans
+un mode. La puissance de la sélection-multiple existe (groupes, VCA)
+sans jamais être exigée : un seul doigt suffit au cas simple.
+
+**Les encodeurs agissent maintenant, sans confirmation.** Zéro dialogue,
+zéro mode d'édition — l'action est immédiate. La précision ne vient pas
+de la structure mais du geste : l'encodeur est fin par nature, le tour
+lent dose, le tour vite va vite. *Le geste porte lui-même son niveau
+d'engagement.*
+
+**La réversibilité par continuité, pas par undo.** Rarement d'undo sur
+une console : le fader EST son propre undo — toute valeur continue se
+re-dose. Le danger n'est jamais l'action, c'est la *discontinuité* (le
+saut, le silence, le clip). C'est pourquoi les fades existent partout
+dans stagespace — la doctrine est déjà là.
+
+**Les modes sont superficiels et lumineux.** Flip, layers — ils existent,
+mais ils sont visibles (boutons allumés), instantanément réversibles,
+et ne cachent rien : l'état du mode est écrit sur la surface elle-même.
+
+**Le feedback précède la conséquence.** Le PFL écoute avant d'ouvrir ;
+le scribble-strip montre ce qu'on va toucher. On explore sans engager —
+l'instrument laisse regarder le geste avant de le conclure.
+
+## 2. La traduction dans le viewer — cinq principes
+
+**P1 — Sélection toujours visible, jamais captive.** Le noun-verb reste
+(c'est l'ordre console, déjà acté) mais la sélection sort des modes :
+transverse, visible dans la scène (VI3), révocable d'un geste. Le
+marquee et la multi-sélection sont la rangée de boutons-sélect de la
+console — puissance disponible, jamais exigée.
+
+**P2 — Le geste porte son niveau d'engagement — c'est le gradient qui
+remplace la confirmation.** C'est déjà la grammaire du radar : tap =
+léger (désigner), drag = engagé (déplacer), fling = commis (lancer). Le
+compromis n'est pas un partage entre deux philosophies, c'est un
+*continuum* — le même geste, prolongé, change de nature. CAD et live
+ne sont pas deux extrémités qu'on équilibre : ce sont les deux bouts
+d'un seul axe d'engagement, et chaque geste le parcourt. Le drag
+confirmé du jeu (seuil avant prise) n'est pas une friction CAD —
+c'est le même seuil que le press-and-hold des pads, déjà acté dans le
+produit (bump ≥350ms).
+
+**P3 — La précision se superpose au geste direct, en cours de geste.**
+Pas « mode précision OU manipulation directe » : le drag est direct,
+et les contraintes s'y ajoutent *pendant* — touches d'axe en cours de
+drag (convention Blender), snap temporaire, scrub fin ensuite dans
+l'inspector. Le geste de base reste live-compatible ; la précision CAD
+est un étage sur la même fondation, jamais un couloir à emprunter à
+la place.
+
+**P4 — La réversibilité par continuité est déjà la doctrine — l'étendre
+au viewer.** Une position draggée se re-dragge ; une position manuelle
+se release ; une origine reposée se repose. Le seul vrai danger spatial
+est la discontinuité — le saut qu'un performer entendrait. D'où : les
+gestes du viewer qui peuvent produire des sauts en live sont ceux qui
+méritent engagement (P2), pas confirmation.
+
+**P5 — Le feedback précède la conséquence, partout.** Le marquee montre
+ses capturés *pendant* le drag ; le throw du radar montre déjà sa
+flèche avant le lâcher ; le drag de zone montre son centre en direct.
+Généraliser : tout geste engagé prévisualise sa conséquence tant qu'il
+n'est pas conclu — c'est le PFL du viewer. C'est aussi ce qui rend le
+compromis jouable : on peut explorer sans engager, donc l'engagement
+peut rester léger sans devenir dangereux.
+
+## 3. Ce que le compromis tranche dans la revue
+
+**Les modes repensés par P2** — la vraie faute du mode manipulate n'est
+pas d'exister : c'est d'être *binaire* (dedans/dehors) alors que la
+console est graduelle. Le gradient d'engagement le rend largement
+inutile : si le tap désigne et le drag engage, le mode n'a plus de
+conflit à arbitrer — le drag-gauche n'est jamais caméra (P-infrastructure)
+et le seuil de prise fait le reste. Le modeless de l'atelier n'est plus
+une philosophie contre une autre : c'est la console appliquée. (Le draw
+reste un mode — mais lumineux : toolbar visible, curseur, commit Done —
+déjà conforme au principe des modes superficiels.)
+
+**Les gestes engagés du jeu reconfirmés** — P2 les fonde : le seuil
+n'est pas une protection contre l'utilisateur, c'est la grammaire de
+l'intention — comme le hold-bump des pads. Une seule logique dans tout
+le produit.
+
+**Le gizmo et les layers validés par P5/P1** — le gizmo TransformControls
+est la précision-en-cours-de-geste incarnée (P3) ; les layers-verrous
+sont la rangée de sélect de la console : ce qui est déverrouillé est
+ce qui répond — visible, non-modal, toujours révocable d'un geste.
+
+**Le critère d'acceptation final** — toute interaction proposée au
+viewer doit passer trois questions : (1) son niveau d'engagement est-il
+dans le continuum tap→drag→fling, ou exige-t-il une rupture (dialogue,
+mode caché, confirmation) ? (2) sa conséquence est-elle prévisualisée
+avant conclusion ? (3) est-elle réversible par continuité ? Si trois
+oui — l'interaction est dans le compromis, qu'elle vienne du monde CAD
+ou du monde live.
+
+## 4. En une phrase
+
+Le viewer n'est ni un atelier CAD adapté au live, ni une surface live
+limitée par prudence : c'est **la console du plateau** — un instrument
+dont chaque geste parcourt un continuum d'engagement, où la sélection
+est lumineuse, la précision superposée, la conséquence prévisualisée,
+et la réversibilité continue. CAD et live n'y sont pas compromis :
+ils y sont le même geste à deux intensités.
