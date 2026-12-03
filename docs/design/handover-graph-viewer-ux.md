@@ -38,24 +38,40 @@ l'arbre de travail NON COMMITÉE au moment de l'écriture de ce document :
 
 ## 2. Questions graph editor (régressions suspectées — à investiguer)
 
-a. **Modulateur par menu contextuel** — pendant un moment il était
-   possible d'ajouter un modulateur à un paramètre numérique d'un move
-   par clic droit sur l'input du paramètre. Ça n'a plus l'air possible.
-   → Retrouver quand/comment ce chemin a disparu (git log sur le
-   composant de paramètre / NodeInspector), décider restauration.
+a. **Modulateur par menu contextuel** — ✅ **RÉSOLU** (commit `4574832`,
+   validation live dev-bridge). La feature n'était **pas cassée** : elle
+   exige un move en cours d'édition (`editingSlotId`) depuis sa naissance
+   (`0748d40`), mais quand le prérequis manquait, le clic-droit tombait
+   silencieusement sur le menu node — zéro feedback, d'où l'impression de
+   disparition. Piège aggravé par le toggle de sélection : cliquer la row
+   auto-sélectionnée au chargement la désélectionne. Désormais le menu
+   reste visible sur tout param modulable, item grisé + explication
+   (« Select a move in the Moves table first ») quand aucun move n'est
+   édité — doctrine « dire pourquoi c'est grisé ». 3 tests de régression
+   (`CustomNodeModulate.test.tsx`) — le chemin n'avait aucune couverture.
 
-b. **Highlight du node sélectionné** — avant, le cadre du node
-   sélectionné était highlighté ; ce n'est plus le cas.
-   → Probable régression CSS/styling dans le composant node du graph
-   editor — investiguer et restaurer.
+b. **Highlight du node sélectionné** — ✅ **RÉSOLU** (même commit).
+   `CustomNode` ignorait la prop `selected` de xyflow — qui ne style que
+   les types de nodes par défaut. FrameNode la gérait déjà, d'où
+   l'inconsistance. Désormais `border-stagespace-accent` + halo quand
+   sélectionné. Vérifié en live + 2 tests.
 
 ## 3. Questions viewer 3D (vérifier aussi le radar 2D)
 
-c. **Trajectoires visibles seulement en play** — le toggle « traj »
-   n'affiche la trajectoire que quand le move sélectionné est en play.
-   Mieux : l'afficher aussi quand le move est STOPPED, pour paramétrer
-   la trajectoire sans devoir jouer. → changer la condition d'affichage
-   (selected && (playing || stopped)) — vérifier le coût rendu.
+c. **Trajectoires visibles seulement en play** — ✅ **RÉSOLU** (commit
+   `aa91f52`, validation e2e live dev-bridge). Le sampling est une
+   re-simulation offline du graphe compilé — fonction pure pour les
+   engines géométriques — le movement actif n'était qu'un conteneur de
+   commodité. Backend : `sample_compiled_trajectories` compile le graphe
+   transitoirement (`compile_graph_live` + `TrajectorySampler::offline`)
+   et jette, sans spawner de movement. Frontend : le slot édité sans
+   movement actif est samplé avec le graphe de l'éditeur ; le refresh à
+   l'édition passe par l'identité du slot (auto-save immutable), pas par
+   `graphCompileVersion` (réservé aux moves en jeu). Validé en live :
+   trajectoire visible move stoppé + agrandissement du cercle en direct
+   pendant l'édition de radius. Coût rendu : inchangé — le mécanisme
+   debounce/inFlight existant est réutilisé, une seule resim par edit
+   stabilisé. Reste : couverture de tests à ajouter.
 
 d. **Sélection multiple par drag** — le geste naturel (clic gauche sur
    une zone vide + drag = rectangle de sélection) est-il implémenté ?
