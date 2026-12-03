@@ -576,3 +576,120 @@ Chaque chantier est indépendant et committable — ordre par valeur/risque :
 - Sélection mixte objets+zones : la cible unifiée la permet — faut-il
   encore l'exclusion mutuelle au tap simple (confort) avec mixité
   seulement par Shift/marquee ?
+
+---
+
+# PARTIE 3 — Le viewer dans l'économie de l'app (2026-12-03)
+
+Le contexte général, posé par l'owner : la revue des gestes n'a de sens
+que si l'on comprend d'abord **ce que le viewer EST pour le produit**.
+Cette partie fonde les deux précédentes — elle aurait dû les précéder.
+
+## 1. Le produit est silencieux — le viewer est le seul canal sensoriel
+
+Stagespace ne produit **aucun son**. Sa sortie est des messages OSC vers
+un renderer en aval (Holophonix, SPAT…) — la spatialisation réelle a
+lieu hors de la machine, hors de la pièce parfois. L'opérateur qui
+prépare un show à l'hôtel, en répétition sans système, ou même en live
+dos à la scène, n'a **aucun retour auditif** de ce qu'il fait.
+
+Le viewer n'est donc pas une visualisation — il est une **substitution
+sensorielle** : le seul organe par lequel l'opérateur perçoit ce que le
+système produit. C'est déjà la doctrine readback actée dans le produit
+(« l'effet réel des réglages, visible sans écouter le rendu » — les
+canaux effectifs calculés par le merge) ; la revue l'étend : **toute la
+vérité spatiale doit être visible**, pas seulement les positions.
+
+Conséquences directes pour la priorité des chantiers :
+
+- Ce qui affecte l'espace et reste invisible est une **dette sensorielle**
+  — ex : l'influence d'une zone se lit aujourd'hui dans un drawer
+  textuel (readback canaux), pas *dans l'espace* où elle agit. La
+  trajectoire offline (2c) a réparé un trou de cette dette ; il en
+  reste (influence de zones, orientation des sources, portée des
+  émetteurs…).
+- La manipulation directe n'est pas un confort : c'est la complétude
+  de l'instrument. Si je ne peux pas saisir ce que je vois, l'instrument
+  est à moitié muet — d'où la doctrine visibilité = manipulabilité,
+  qui n'est plus esthétique mais **fonctionnelle**.
+
+## 2. La continuité spatiale — pourquoi Scene3D ne démonte jamais
+
+Décision architecturale trouvée dans App.tsx : la scène reste montée en
+permanence, même position, jamais réinitialisée — traverser les surfaces
+ne la reconstruit pas. Ce n'est pas une optimisation : c'est la
+**mémoire spatiale de l'opérateur** qui est protégée. Repérer une source
+par son mouvement, reconnaître une forme — ces repères sont sensorimoteurs,
+ils meurent si la scène se réinitialise.
+
+Tout ce qui préserve cette continuité est systémiquement important :
+les fantômes de repos (viewerRestGhosts), les positions idle affichées,
+l'orientation unifiée top/radar (`viewerTopOrientation` partagé — la
+même scène a le même nord partout), le dimming plutôt que le masquage
+(décision 41db55d — l'awareness collision survit au focus).
+
+## 3. Une scène, plusieurs regards — la topologie des instances
+
+Le viewer n'est pas un composant mais une **famille** :
+
+| Instance | Surface | Regard |
+|---|---|---|
+| Scene3D | atelier (+ jeu) | complet — manipulation, volume |
+| Radar2D | jeu | tactique — overhead, gestes directs |
+| CueAuditionRadar | cues/conduite | audition — ce que la cue contient |
+| viewers conduite | conduite | suivi — où en est la scène |
+
+**Une seule scène, plusieurs regards** — c'est le même plateau sous
+tous les angles, jamais des mondes parallèles. D'où des exigences que
+l'audit initial n'avait pas vues :
+
+- **La grammaire appartient à la scène, pas au composant** — un geste
+  qui déplace une source dans le 3D doit faire la même chose au radar
+  (à la dimension près). L'audit du radar (tap select / fling throw)
+  et celui du 3D ne sont pas deux grammaires à harmoniser par
+  compromis : ce sont deux projections d'une seule.
+- **La sélection est partagée entre les regards** — sélectionner une
+  source au radar doit la montrer sélectionnée dans le 3D (et c'est
+  déjà vrai, le store étant global — le point est de le *protéger*
+  comme invariant dans les chantiers à venir).
+- L'audition (cue radar) est un regard **non-manipulable assumé** —
+  le premier cas où la doctrine « visibilité = manipulabilité » a sa
+  réponse négative légitime : « non manipulable, parce que ceci est
+  le contenu figé d'une cue, pas la scène live ». La doctrine tient —
+  à condition que ce soit dit visuellement.
+
+## 4. Deux moments, un instrument — designer et operator
+
+La même personne vit deux moments avec le produit :
+
+- **la préparation** (designer) — offline, sans rig, souvent sans
+  renderer : le viewer EST l'instrument, totalement. La complétude de
+  la manipulation y est critique — tout ce qui ne s'y fait pas exige
+  le rig qui n'est pas là. C'est le moment de l'atelier modeless (VI6).
+- **le spectacle** (operator) — live, attention partagée, le réel
+  domine le virtuel : le viewer redevient un regard parmi d'autres,
+  priorité à l'awareness (où sont les sources, que va-t-il se passer)
+  sur la manipulation. Les gestes engagés du jeu protègent l'essentiel.
+
+Les chantiers de la revue servent les deux moments différemment — ce
+qui explique des tensions apparentes : la manipulation directe universelle
+(atelier) et les gestes engagés (jeu) ne sont pas un compromis mou,
+c'est la même grammaire à deux densités, parce que le même instrument
+sert deux intensités d'attention.
+
+## 5. Ce que ça change à la lecture des chantiers
+
+- **VI1 caméra unifiée** — naviguer dans l'espace, c'est orienter son
+  regard sur l'instrument : aussi fondamental que d'en tourner la
+  tête. Jamais verrouillable. *Inchangé, priorité confirmée.*
+- **VI2 handle offline** — paramétrer sans rig suppose que l'objet
+  trajectoire existe complètement hors du live : visible, saisissable,
+  mutable. C'est la complétude du moment designer. *Inchangé.*
+- **VI3 sélection visible** — dans un instrument silencieux, le feedback
+  visuel n'est pas un polissage : c'est la moitié du canal sensoriel.
+  *Priorité renforcée par cette partie.*
+- **Nouvelle direction à étudier** — la dette sensorielle au-delà des
+  positions : rendre visible dans l'espace ce qui s'y passe (influence
+  des zones en action, readback spatial du merge). Hors scope des
+  chantiers d'interaction, mais la revue doit le nommer : c'est la
+  suite logique de la doctrine readback.
