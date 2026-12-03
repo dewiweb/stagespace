@@ -290,10 +290,13 @@ Cue fields (`Cue`): `mode` (Full|Tracking), `scope` (8 category flags),
   in PATH). `--dest-dir` resolves relative to CWD — run from `docs/book/`:
   `(cd docs/book && ../../.scratch/mdbook-bin/mdbook.exe build --dest-dir ../../target/docs-book)`.
   The canonical recipe is `scripts/build-docs.sh` (expects mdbook in PATH).
-- **dev_bridge**: do NOT recompile — newer builds crash with
-  STATUS_ENTRYPOINT_NOT_FOUND. Use the existing binary
-  `tauri-app/src-tauri/target/debug/deps/dev_bridge-0555e6d1cd90251c.exe`
-  (serves the frontend dist at http://127.0.0.1:4173, IPC bridge `POST /invoke`).
+- **Windows test binaries** (RESOLVED 2026-12-03): test/libtest binaries used to
+  crash at load with STATUS_ENTRYPOINT_NOT_FOUND — tauri-build links the comctl32
+  v6 manifest only into bins (tauri#13419); fixed in `src-tauri/build.rs` via
+  `embed_resource::compile_for_everything` + `windows-app-manifest.{xml,rc}`.
+  Backend tests DO run on this machine (`cargo test --lib` — 148 tests).
+  Remove the workaround when tauri-build > 2.6.3 ships upstream PR #16320.
+  Recompiling `dev_bridge` is safe again (it's a tests/ binary, also covered).
 - **Frontend dist**: the bridge serves `tauri-app/frontend/dist` from disk —
   rebuild (`npm run build`) after any frontend change or captures show a stale UI.
 - **Screenshot captures**: `node scripts/capture-screenshots.mjs [regex]` from
