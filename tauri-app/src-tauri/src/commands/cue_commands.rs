@@ -231,10 +231,8 @@ pub(crate) fn store_cue_inner(
             .held_channel_keys()
             .into_iter()
             .collect();
-        let mut filtered: std::collections::HashMap<
-            usize,
-            stagespace_engines::SpatialChannels,
-        > = std::collections::HashMap::new();
+        let mut filtered: std::collections::HashMap<usize, stagespace_engines::SpatialChannels> =
+            std::collections::HashMap::new();
         for (idx, chs) in object_channels {
             let mut entry = stagespace_engines::SpatialChannels::default();
             for (ch, v) in chs.iter() {
@@ -246,7 +244,15 @@ pub(crate) fn store_cue_inner(
                 filtered.insert(idx, entry);
             }
         }
-        Some(filtered)
+        // Aucune paire tenue → None (et non Some vide) : au recall, None
+        // signifie « ne pas toucher aux canaux » — une map vide entrerait
+        // dans la branche Some et pourrait altérer des canaux live que la
+        // cue n'a jamais capturés.
+        if filtered.is_empty() {
+            None
+        } else {
+            Some(filtered)
+        }
     } else {
         Some(
             object_channels
