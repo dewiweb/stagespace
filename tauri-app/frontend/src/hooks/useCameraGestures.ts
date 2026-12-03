@@ -41,7 +41,11 @@ export function useCameraGestures({ cameraRef, controlsRef, containerRef }: UseC
       // Orbite : middle-drag ou Alt+left-drag — immédiat, pas de conflit.
       if (e.button === 1 || (e.button === 0 && e.altKey)) {
         gestureRef.current = { kind: 'orbit', x: e.clientX, y: e.clientY, pending: false };
-        (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+        try {
+          (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+        } catch {
+          // pointeur inactif (synthétique ou déjà relâché) — pas bloquant
+        }
         e.preventDefault();
         return true;
       }
@@ -71,7 +75,11 @@ export function useCameraGestures({ cameraRef, controlsRef, containerRef }: UseC
         g.pending = false;
         g.x = e.clientX;
         g.y = e.clientY;
-        (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+        try {
+          (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+        } catch {
+          // pointeur inactif — pas bloquant
+        }
         return true;
       }
 

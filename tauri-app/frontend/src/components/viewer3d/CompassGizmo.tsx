@@ -135,7 +135,11 @@ export const CompassGizmo: React.FC<CompassGizmoProps> = ({ cameraRef, controlsR
       if (snapTarget) break;
     }
     dragRef.current = { x: e.clientX, y: e.clientY, moved: false, snapTarget };
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      // pointeur inactif — pas bloquant
+    }
     e.stopPropagation();
   };
 

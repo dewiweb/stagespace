@@ -205,6 +205,23 @@ export function useRenderLoop({
     const grid = new THREE.GridHelper(20, 20, VIZ.env.gridMajor, VIZ.env.gridMinor);
     scene.add(grid);
     const axes = new THREE.AxesHelper(3);
+    // Le monde est permuté (backend z-up → three y-up) : les couleurs
+    // stock de l'AxesHelper (Y vert, Z bleu) ne correspondent plus aux
+    // axes métier. Recoloration en sémantique backend (= Blender, =
+    // compas) : up (three Y = backend Z) en bleu, depth (three Z =
+    // backend Y) en vert. Buffer colors : 2 vertices par axe, ordre X,Y,Z.
+    const axisColors = axes.geometry.getAttribute('color');
+    const swapPairs: Array<[number, number, [number, number, number, number, number, number]]> = [
+      // [verts 2,3] = axe Y (up backend) → bleu ; [verts 4,5] = axe Z
+      // (depth backend) → vert — mêmes gradients que le stock, permutés.
+      [2, 3, [0, 0, 1, 0, 0.6, 1]],
+      [4, 5, [0, 1, 0, 0.6, 1, 0]],
+    ];
+    for (const [v0, v1, cols] of swapPairs) {
+      axisColors.setXYZ(v0, cols[0], cols[1], cols[2]);
+      axisColors.setXYZ(v1, cols[3], cols[4], cols[5]);
+    }
+    axisColors.needsUpdate = true;
     scene.add(axes);
 
     // Plan de travail du draw mode — grille translucide, pure visu :

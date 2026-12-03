@@ -1214,3 +1214,45 @@ Chaque chantier : tests unitaires de la logique pure, validation live
 bridge systématique (doctrine éprouvée — le live a attrapé 4 bugs cette
 semaine), entrée au journal. CI verte à chaque commit (fmt+clippy —
 la leçon est retenue).
+
+---
+
+## Journal d'implémentation
+
+### VI1 — caméra unifiée + compas — LIVRÉ (branche `viewer-interactions-vi1`)
+
+**Implémenté** :
+- `useCameraGestures` — hook partagé : orbite middle/alt+drag, pan right-drag
+  (seuil 6px pour préserver le tap-droit menu), zoom molette. Cinématique
+  sphérique unique pour tout le viewer.
+- `useManipulateMode` — pan right-drag ajouté (était absent), orbite déléguée
+  au hook, `orbitRef` interne purgé.
+- `useDrawMode` — navigation complète en draw : fin du mode-tennis. La
+  suppression de CP migre du clic droit (désormais pan) vers le clavier.
+  Orbiter depuis une vue ortho la quitte vers 'free' (convention CAD) ;
+  pan/zoom conservent la vue.
+- `CompassGizmo` — overlay coin supérieur droit : projection live des axes
+  backend (X/Y/Z métier), +Y upstage ringé (le nord du plateau), tap embout
+  = snap ortho (signe ± selon l'embout, up-vector adapté aux vues verticales),
+  drag = orbite. Rendu SVG muté en rAF, zéro re-render React.
+- Sonde e2e `window.__live.viewer` (caméra/controls) pour la validation
+  browser — installée seulement si `__live` existe (dev/bridge).
+- Durcissement `setPointerCapture` en try/catch (pointeurs inactifs).
+
+**Validation live bridge** — 7/7 PASS (synthèse pointer events + sonde) :
+| Test | Résultat |
+|------|----------|
+| T1 orbite middle-drag en manipulate | pos Δ8.15, target Δ0 — PASS |
+| T2 pan right-drag en manipulate | target Δ3.24 suit le curseur — PASS |
+| T3 tap droit immobile | target Δ0 — pas de pan sous le seuil — PASS |
+| T4 orbite en draw mode | pos Δ8.83 — LA fin du mode-tennis — PASS |
+| T5 drag compas | orbite — PASS |
+| T6 tap embout axe | snap ortho, ratio vertical 0.97 — PASS |
+| T7 orbite depuis vue ortho | drawView → 'free' — PASS |
+
+745/745 tests frontend verts, tsc propre, build propre.
+
+**Suivi / polish identifié** : le hint bas de viewer (« orbit: drag · zoom:
+scroll ») est celui du mode neutre — en manipulate/draw les gestes étant
+middle/alt+drag et right-drag, un hint mode-aware serait plus juste (petit
+chantier cosmétique, à rattacher à VI3 curseurs/feedback).

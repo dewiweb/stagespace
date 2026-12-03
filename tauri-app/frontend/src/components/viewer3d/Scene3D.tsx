@@ -238,6 +238,32 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
     return () => clearTimeout(id);
   }, [sceneReady]);
 
+  // Sonde e2e (dev-bridge) — expose caméra/controls pour la validation
+  // browser des gestes caméra (positions avant/après drag). La présence
+  // de __live est la condition (DEV ou bridge 127.0.0.1, cf. main.tsx).
+  useEffect(() => {
+    if (!sceneReady) return;
+    // __live arrive par import dynamique (main.tsx) — possiblement APRÈS
+    // ce mount : retry jusqu'à son installation (dev/bridge uniquement).
+    const w = window as unknown as { __live?: Record<string, unknown> };
+    const install = () => {
+      if (!w.__live) return false;
+      w.__live.viewer = {
+        getCamera: () => cameraRef.current,
+        getControls: () => controlsRef.current,
+      };
+      return true;
+    };
+    if (install()) return;
+    const id = setInterval(() => {
+      if (install()) clearInterval(id);
+    }, 300);
+    return () => {
+      clearInterval(id);
+      if (w.__live) delete w.__live.viewer;
+    };
+  }, [sceneReady, cameraRef, controlsRef]);
+
   // Render loop (scène + animate 60fps) → useRenderLoop hook ci-dessus
   // Handle resize → fusionné dans le ResizeObserver ci-dessus
   // .hol tracks markers + labels → useHolMarkers hook
