@@ -48,6 +48,16 @@ export function useManipulateMode({
   // Ensemble draggé — 1 objet ou toute la manipSelection. Lu par le render
   // loop pour garder les membres visibles pendant le drag.
   const draggingSetRef = useRef<Set<number>>(new Set());
+  // Rectangle de sélection (marquee) — drag à vide en manipulate
+  // (docs/design/trajectory-visibility.md, décision A+B). 'pending' =
+  // pointer down à vide mais pas encore de mouvement : si le clic se
+  // relâche sans drag, c'est la désélection classique (convention CAD).
+  const marqueeRef = useRef<{ x0: number; y0: number; active: boolean; pending: boolean }>({ x0: 0, y0: 0, active: false, pending: false });
+  const marqueeDivRef = useRef<HTMLDivElement | null>(null);
+  // Orbite caméra en manipulate — middle-drag ou alt+left-drag (les
+  // OrbitControls sont désactivés dans les modes interactifs : sans ça
+  // la caméra était inmanœuvrable pendant la manipulation).
+  const orbitRef = useRef<{ x: number; y: number; active: boolean }>({ x: 0, y: 0, active: false });
   // Dernier point d'intersection du drag — baseline du delta appliqué
   // uniformément à tous les membres (multi-drag = même déplacement).
   const dragDeltaRef = useRef<{ x: number; y: number; z: number } | null>(null);
@@ -86,6 +96,16 @@ export function useManipulateMode({
   const handleManipulateDown = useCallback(
     (e: React.PointerEvent) => {
       if (!manipulateMode) return;
+      // Orbite caméra : middle-drag ou alt+left-drag — décision A+B, les
+      // OrbitControls étant désactivés en mode interactif. Le right-drag
+      // reste au release menu (conflit de geste documenté dans
+      // docs/design/trajectory-visibility.md).
+      if (e.button === 1 || (e.button === 0 && e.altKey)) {
+        orbitRef.current = { x: e.clientX, y: e.clientY, active: true };
+        (e.target as HTMLElement).setPointerCapture(e.pointerId);
+        e.preventDefault();
+        return;
+      }
       if (e.button !== 0) return; // clic droit = release (handler conteneur), pas drag
       const camera = cameraRef.current;
       const container = containerRef.current;
@@ -183,13 +203,13 @@ export function useManipulateMode({
         setDraggingObject(idx);
         (e.target as HTMLElement).setPointerCapture(e.pointerId);
       } else if (!e.shiftKey) {
-        // Clic à vide (ni objet ni handle ni zone) = désélection —
-        // convention CAD, valable pour les deux types d'entités.
-        // Shift maintenu : la sélection survit pour enchaîner les ajouts.
-        const s = useGraphStore.getState();
-        if (s.manipSelection.size > 0) s.setManipSelection(new Set());
-        s.setSelectedObjIndex(null);
-        s.setSelectedZoneId(null);
+        // Pointerdown à vide (ni objet ni handle ni zone) — arme le
+        // marquee. La désélection n'est PAS immédiate : elle n'a lieu
+        // qu'au relâchement sans drag (clic à vide = désélection,
+        // convention CAD préservée) ; au-delà de 6px le rectangle de
+        // sélection prend le relais.
+        marqueeRef.current = { x0: e.clientX, y0: e.clientY, active: false, pending: true };
+        (e.target as HTMLElement).setPointerCapture(e.pointerId);
       }
     },
     [manipulateMode, cameraRef, containerRef, handleRef, objectsRef, zoneIdAt],
@@ -198,6 +218,54 @@ export function useManipulateMode({
   const handleManipulateMove = useCallback(
     (e: React.PointerEvent) => {
       if (!manipulateMode) return;
+      // Orbite sphérique autour du target OrbitControls — même cinématique
+      // qu'une orbite classique (theta horizontal, phi vertical clampé).
+      if (orbitRef.current.active) {
+        const camera = cameraRef.current;
+        const target = controlsRef?.current?.target;
+        if (camera && target) {
+          const dx = e.clientX - orbitRef.current.x;
+          const dy = e.clientY - orbitRef.current.y;
+          orbitRef.current.x = e.clientX;
+          orbitRef.current.y = e.clientY;
+          const offset = camera.position.clone().sub(target);
+          const sph = new THREE.Spherical().setFromVector3(offset);
+          sph.theta -= dx * 0.006;
+          sph.phi = Math.max(0.05, Math.min(Math.PI - 0.05, sph.phi - dy * 0.006));
+          offset.setFromSpherical(sph);
+          camera.position.copy(target).add(offset);
+          camera.lookAt(target);
+          controlsRef?.current?.update();
+        }
+        return;
+      }
+      // Marquee — activation au-delà de 6px puis suivi du rectangle.
+      if (marqueeRef.current.pending || marqueeRef.current.active) {
+        const container = containerRef.current;
+        if (!container) return;
+        const m = marqueeRef.current;
+        if (m.pending) {
+          if (Math.hypot(e.clientX - m.x0, e.clientY - m.y0) < 6) return;
+          m.pending = false;
+          m.active = true;
+        }
+        const rect = container.getBoundingClientRect();
+        let div = marqueeDivRef.current;
+        if (!div) {
+          div = document.createElement('div');
+          div.style.cssText = 'position:absolute;pointer-events:none;border:1px solid var(--color-stagespace-accent,#3b82f6);background:rgba(59,130,246,0.12);z-index:30;display:none';
+          container.appendChild(div);
+          marqueeDivRef.current = div;
+        }
+        const x0 = m.x0 - rect.left, y0 = m.y0 - rect.top;
+        const x1 = e.clientX - rect.left, y1 = e.clientY - rect.top;
+        div.style.display = 'block';
+        div.style.left = `${Math.min(x0, x1)}px`;
+        div.style.top = `${Math.min(y0, y1)}px`;
+        div.style.width = `${Math.abs(x1 - x0)}px`;
+        div.style.height = `${Math.abs(y1 - y0)}px`;
+        return;
+      }
       if (draggingObject === null && !draggingHandle && draggingZoneRef.current === null) return;
 
       const camera = cameraRef.current;
@@ -352,6 +420,53 @@ export function useManipulateMode({
 
   const handleManipulateUp = useCallback(
     (e: React.PointerEvent) => {
+      orbitRef.current.active = false;
+      // Clôture du marquee : sélection des objets dont la projection écran
+      // tombe dans le rectangle (sans test d'occlusion — convention DCC,
+      // simple à comprendre). Clic à vide sans drag = désélection
+      // classique. Les zones restent hors-scope : leur sélection est
+      // unitaire (selectedZoneId), pas de multi-sélection de zones à ce
+      // stade.
+      const m = marqueeRef.current;
+      if (m.pending || m.active) {
+        marqueeRef.current = { x0: 0, y0: 0, active: false, pending: false };
+        if (marqueeDivRef.current) marqueeDivRef.current.style.display = 'none';
+        const s = useGraphStore.getState();
+        if (m.active) {
+          const camera = cameraRef.current;
+          const container = containerRef.current;
+          if (camera && container) {
+            const rect = container.getBoundingClientRect();
+            const minX = Math.min(m.x0, e.clientX), maxX = Math.max(m.x0, e.clientX);
+            const minY = Math.min(m.y0, e.clientY), maxY = Math.max(m.y0, e.clientY);
+            const inside = new Set<number>();
+            const visibleObjs = objectsRef.current.filter((o) => o.visible);
+            for (const obj of visibleObjs) {
+              const p = obj.position.clone().project(camera);
+              if (p.z < -1 || p.z > 1) continue;
+              const sx = rect.left + ((p.x + 1) / 2) * rect.width;
+              const sy = rect.top + ((1 - p.y) / 2) * rect.height;
+              if (sx >= minX && sx <= maxX && sy >= minY && sy <= maxY) {
+                inside.add(objectsRef.current.indexOf(obj));
+              }
+            }
+            s.setManipSelection(inside);
+            if (inside.size === 1) s.setSelectedObjIndex([...inside][0]);
+          }
+        } else {
+          // Clic à vide = désélection — convention CAD, valable pour les
+          // deux types d'entités.
+          if (s.manipSelection.size > 0) s.setManipSelection(new Set());
+          s.setSelectedObjIndex(null);
+          s.setSelectedZoneId(null);
+        }
+        try {
+          (e.target as HTMLElement).releasePointerCapture(e.pointerId);
+        } catch {
+          // capture déjà relâchée — pas bloquant
+        }
+        return;
+      }
       // Si on relâche un objet draggé, garder l'override (ne pas effacer)
       setDraggingObject(null);
       setDraggingHandle(false);

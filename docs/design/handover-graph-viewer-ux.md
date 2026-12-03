@@ -73,14 +73,14 @@ c. **Trajectoires visibles seulement en play** — ✅ **RÉSOLU** (commit
    debounce/inFlight existant est réutilisé, une seule resim par edit
    stabilisé. Reste : couverture de tests à ajouter.
 
-d. **Sélection multiple par drag** — le geste naturel (clic gauche sur
-   une zone vide + drag = rectangle de sélection) est-il implémenté ?
-   Problème de design à résoudre : comment le viewer sait-il CE qu'il
-   doit sélectionner (zones, tracks/objets, trajectoires) ?
-   Pistes à évaluer :
-   - sélection contextuelle selon le mode/outil actif du viewer
-     (comme Blender : le mode détermine la cible) ;
-   - sélection unifiée : le rectangle capture tout ce qui est
-     sélectionnable, la récence Inspector tranche l'affichage ;
-   - modificateur (shift/alt) par type de cible.
-   → trancher avec l'owner, puis implémenter.
+d. **Sélection multiple par drag** — ✅ **RÉSOLU** (validation live à
+   faire). Le système d'outils Blender-shallow existait déjà
+   (ViewerToolPalette : Select/Manipulate/Assign/Draw, exclusifs) — 2d
+   se réduisait au trou dans la grammaire : le drag-à-vide en
+   Manipulate. Décisions owner : modèle outil actif (pas de
+   modificateurs), orbite middle-drag + alt+left-drag (A+B), le
+   right-drag reste au release menu. Le rectangle capture les objets
+   projetés dedans, sans test d'occlusion (convention DCC) ; clic à
+   vide sans drag = désélection préservée. Hors-scope assumé : pas de
+   multi-sélection de zones (leur sélection est unitaire). Radar 2D :
+   même pattern à suivre, pas encore implémenté.
