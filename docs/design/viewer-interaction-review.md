@@ -1256,3 +1256,36 @@ la leçon est retenue).
 scroll ») est celui du mode neutre — en manipulate/draw les gestes étant
 middle/alt+drag et right-drag, un hint mode-aware serait plus juste (petit
 chantier cosmétique, à rattacher à VI3 curseurs/feedback).
+
+### VI2 — handle offline vivant — IMPLÉMENTÉ, validation live EN COURS (branche `viewer-interactions-vi1`)
+
+**Implémenté et vérifié statique** (commit `cd1c9fa`) :
+- Backend : `sample_compiled_trajectories` accepte `moveTransform` —
+  scale/yaw/pitch/roll/offset appliqués aux samples raw avant post-process,
+  miroir exact du worker live (`move_transform` canonique exposé, origin=0,
+  fade=1). La trajectoire d'un move stoppé reflète désormais le transform.
+- Frontend : TrajectoryVisualization passe le transform de l'éditeur et
+  compute le centroïde offline (`utils/offlineCentroid.ts` — module mutable).
+- Render loop : sans positions live, handle positionné sur le centroïde
+  offline ; sans référence → masqué (plus de mensonge spatial gelé) ;
+  ligne companion masquée offline.
+- Drag offline incrémental : `shift += delta` — PAS de forme absolue sur
+  centroïde samplé (latence de re-sampling → erreur cumulative, analysé).
+- 745/745 tests verts, tsc + clippy + fmt propres des deux crates.
+
+**RESTE À FAIRE à la reprise — validation live bridge du scénario VI2** :
+1. Rebuild bridge terminé ? (`cargo test --test dev_bridge --no-run` était
+   en cours — vérifier, relancer : `--ignored --nocapture`, bind 127.0.0.1:4173)
+2. Scénario : créer un slot via « + Move » + template (circle), NE PAS le
+   jouer. Activer manipulate mode. Vérifier :
+   - le handle apparaît au centroïde de la trajectoire offline (visible,
+     pas gelé) — avant VI2 il était invisible/inerte dans ce cas
+   - drag du handle → `useMoveEditorStore.current.offset_x/y` bouge et la
+     trajectoire affichée se déplace après re-sample (~200ms debounce)
+   - shift+drag → yaw → la trajectoire tourne visuellement
+   - molette sur handle → scale → idem
+   - jouer le move → le handle repasse en mode live sans saut aberrant
+     (transition centroïde offline→live, risque identifié dans le plan)
+3. Si la création de slot par UI est laborieuse : `window.__TAURI_INTERNALS__
+   .invoke` est disponible dans le bridge — pilotage IPC direct possible.
+4. Puis journal + push, et enchaîner sur UC1 « définir comme origine » ou VI3.
