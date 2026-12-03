@@ -822,3 +822,77 @@ spatiale. Hors scope interactions, rangé dans la dette sensorielle.
 4. **Ils temporent l'ambition du live-tactile** : la console étant
    primaire en live, les gestes engagés du jeu restent la bonne
    réponse — pas besoin d'y surinvestir.
+
+---
+
+# PARTIE 5 — Layers et gizmos (2026-12-03, propositions owner)
+
+Deux concepts apportés par l'owner, analysés contre la revue. Les deux
+sont adoptés — l'un résout une question restée ouverte, l'autre renforce
+l'ancrage spatial.
+
+## 1. Layers par type de contenu — le verrou répond à la question de sélection
+
+**Constat** : un système de layers embryonnaire existe sans le nom —
+les toggles de visibilité (traj/idle/zones/ghosts/dim, prefs persistées).
+Ils couvrent la dimension *visible* mais pas la dimension **verrouillable**
+(non-sélectionnable) — et c'est elle qui compte pour les interactions.
+
+**La question qu'ils résolvent** : « comment le viewer sait ce qu'il doit
+sélectionner » (handover 2d) restait ouverte — capture-tout, récence ou
+modifiers étaient des réponses compliquées. La réponse canonique
+(CAD/Illustrator) est meilleure : **le marquee et le tap capturent ce qui
+est sélectionnable — le verrou de layer décide**. Zones verrouillées →
+le marquee les ignore, le tap les traverse. C'est explicite (l'état est
+affiché, pas mémorisé), non-modal (pas d'exclusivité), et ça scale :
+chaque nouveau type de contenu (HP, grille, repères) entre dans le même
+cadre.
+
+**Forme retenue** — PAS de panneau layers façon Photoshop (overkill pour
+4-5 types, hiérarchie/réordering sans objet). Extension des ViewToggles
+existants : chaque toggle de visibilité gagne un état verrou (œil /
+cadenas — convention éditeurs). Types : objets / trajectoires / zones /
+marqueurs lieu / idle-ghosts.
+
+**Doctrine appliquée** : tenter de saisir une entité verrouillée le dit
+(« zones verrouillées » au survol/tap) — jamais silencieusement inerte.
+Et la visibilité reste indépendante du verrou : une zone cachée est
+évidemment insélectionnable, une zone visible-verrouillée est consultable
+mais pas saisissable.
+
+**Impact sur la matrice** : la sélection unifiée (VI4) gagne sa règle
+de ciblage — « ce que le marquee capture » = types déverrouillés. La
+sélection mixte devient naturelle : elle arrive quand plusieurs types
+sont déverrouillés, impossible quand l'opérateur a restreint.
+
+## 2. Gizmo de navigation — le compas du plateau
+
+**Le besoin double** : les vues ortho (top/front/side, avec orientation
+upstage/downstage) existent mais sont cachées dans les options du draw —
+indiscoverables. Et la navigation caméra est purement musculaire : rien
+ne montre en permanence où l'on regarde.
+
+**La proposition** : viewcube/compas en coin du viewer (convention
+Blender/Maya/Fusion) — clic = snap ortho de la face visée, drag =
+orbite libre. Mais la version stagespace a une valeur que les DCC n'ont
+pas : **l'orientation métier**. Upstage/downstage n'est pas +Y abstrait,
+c'est le sens réel du spectacle — le compas affiche le « nord du plateau »
+(le réglage viewerTopOrientation existe déjà pour le définir). Ancrage
+spatial permanent, directement au service de la continuité spatiale
+(partie 3) — dans un instrument silencieux, savoir où est la scène en
+un coup d'œil est de l'awareness de base.
+
+**Rattachement** : VI1 (caméra unifiée) — le compas fait partie de
+l'infrastructure de navigation au même titre que l'orbite unifiée.
+
+## 3. Gizmo de manipulation — la destination naturelle du handle
+
+Le handle actuel est un octaèdre nu : drag = translate, Shift+drag =
+rotation (violation du Shift-accumulation), molette = scale — trois
+verbes sur un seul corps invisible. La convention établie (TransformControls
+de three.js, présent en stock) : flèches de translation, anneaux de
+rotation, cube de scale — **chaque degré de liberté a sa poignée visible
+et découvrable**. La rotation n'a alors plus besoin du Shift — la
+violation disparaît par construction, pas par patch. Rattachement :
+VI7 réécrit — « le handle devient un gizmo TransformControls » —
+après VI2 (sa sémantique de données d'abord, sa forme ensuite).
