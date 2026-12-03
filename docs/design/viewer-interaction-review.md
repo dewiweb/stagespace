@@ -398,6 +398,91 @@ valable dans tout le produit :
 - **Ctrl = retrait** — release, suppression, soustraction à la sélection.
 - **Alt = caméra** — partout, toujours (déjà vrai en manipulate).
 
+
+## 5bis. Le mode draw — inventaire sérieux (ajout 2026-12-03)
+
+Le draw avait été écarté de la première passe (« grammaire interne ») —
+erreur corrigée : c'est le mode le plus riche du produit, et il s'avère
+être à la fois **la meilleure validation du modèle cible** et **le
+pire contre-exemple de la doctrine caméra**.
+
+### Sa grammaire complète (useDrawMode.ts)
+
+Trois sous-outils (`splineTool`) — une machine à états interne :
+
+| Outil | Geste | Effet |
+|---|---|---|
+| **freehand** | drag | stroke brut collecté → au relâchement, fit en CPs → bascule auto en `edit` |
+| **place** | clic | ajout d'un CP au point visé sur la feuille |
+| **edit** | drag CP | déplace la SÉLECTION de CPs (delta ancre 1:1) |
+| edit | Shift+clic CP | toggle dans la sélection |
+| edit | clic CP membre sans bouger | collapse la sélection à ce seul CP |
+| edit | Shift+drag CP | **contrainte d'axe** (verticale selon la vue) |
+| edit | drag à vide | marquee CPs — Shift au départ = union |
+| edit | clic à vide | désélection |
+| edit | double-clic | insertion d'un CP sur la courbe (nearest-u) |
+| edit | clic-droit CP | **suppression directe — sans menu** |
+| edit | Ctrl+C/V | copie/colle de CPs (clipboard système compris) |
+| tout | Done | commit explicite dans le node — frontière nette |
+
+Plus : undo snapshots (`cpHistory`), vues ortho verrouillées
+(top/front/side — snap caméra, rotation verrouillée, pan/zoom conservés,
+orientation partagée avec le radar), readout curseur monde en status bar.
+
+### Ce que le draw fait BIEN — la preuve interne du modèle cible
+
+La sélection de CPs suit **exactement** le modèle unifié proposé en
+section 3 pour la scène : sélection first-class transverse à l'outil,
+drag d'un membre = drag de l'ensemble, collapse sur membre immobile,
+marquee avec union-au-shift, désélection au clic à vide. Conventions
+éditeurs vectoriels, appliquées proprement. **Le modèle cible n'est pas
+une théorie — il tourne déjà dans le produit, à l'intérieur du draw.**
+La revue n'invente rien : elle généralise ce qui y fait ses preuves.
+
+### Ce que le draw fait MAL — trois violations systémiques
+
+**1. La caméra y est MORTE — la violation la plus grave du produit.**
+`useInteractionModes` désactive intégralement OrbitControls en draw, et
+le draw n'implémente aucune navigation propre : ni orbite, ni pan, ni
+zoom. Conséquence vécue : on dessine une forme, impossible de orbiter
+pour la vérifier en volume — il faut **sortir du mode, orbiter, revenir
+dans le mode** (mode-tennis). Les vues ortho atténuent sans résoudre :
+elles imposent des angles canoniques, pas la libre inspection. C'est le
+contre-exemple fondateur de la doctrine « la caméra est
+infrastructurelle » — VI1 (caméra unifiée tous modes) le répare
+directement.
+
+**2. Le clic-droit y a la sémantique inverse de la scène.** Dans la
+scène : tap droit = menu contextuel (interroger). Dans le draw-edit :
+clic droit sur CP = **suppression immédiate, sans confirmation ni
+menu**. Un destructeur silencieux sur le même geste qui partout ailleurs
+ouvre un menu — exactement le genre d'inversion qui crée des erreurs
+en conditions réelles. Cible : le clic droit partout = interroger ;
+delete CP passe dans le menu (ou Suppr clavier, déjà standard).
+
+**3. Ses constantes ne parlent pas avec celles de la scène.** Dead-zone
+marquee 4px vs 6px dans la scène ; hit CP 24px vs proximité objet 40px.
+Deux mesures du même geste humain — à unifier dans un module partagé
+(`interactionConstants.ts`), sinon chaque surface aura sa propre idée
+de ce qu'est « un clic ».
+
+**4. Le Shift y porte deux familles de sens.** Toggle/union = la famille
+accumulation (cohérent avec la discipline proposée) — mais Shift+drag =
+**contrainte d'axe**, une autre famille. Dans la scène Shift+drag handle
+= rotation : troisième famille. La discipline « Shift = accumulation »
+renvoie contrainte et rotation à leurs propres solutions (la contrainte
+d'axe a une convention établie : touches X/Y/Z pendant le drag, modèle
+Blender — cohérent avec le design system déjà adopté).
+
+### Conséquence pour la matrice cible
+
+Le draw **reste un mode** — c'est même le seul dont la nature modale
+est légitime (édition bornée avec commit explicite, modèle Blender
+edit-mode). Mais il doit être **traversable par la caméra** : orbite/
+pan/zoom actifs en permanence, le dessin n'étant premier que sur le
+geste clic-gauche. Le mode-tennis disparaît ; l'ortho reste disponible
+comme commodité, plus comme contournement.
+
 ## 6. Feedback et affordance — le système qui manque
 
 Le hover feedback existe (`hoveredEntity` → emissive/objets, opacité
