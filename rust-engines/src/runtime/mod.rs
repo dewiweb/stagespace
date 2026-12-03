@@ -523,6 +523,20 @@ pub struct TrajectorySampler {
 }
 
 impl TrajectorySampler {
+    /// Sampler offline — enrobe une PositionFn compilée transitoirement,
+    /// sans Runtime ni movement actif. Pour la visualisation d'un move
+    /// STOPPED : la forme de la trajectoire est une fonction pure du
+    /// graphe pour les engines géométriques, inutile de jouer le move.
+    /// Macros neutres + origine zéro (le réglage live ne s'applique qu'en
+    /// jeu — ici on montre la forme intrinsèque).
+    pub fn offline(position_fn: PositionFn) -> Self {
+        Self {
+            position_fn: Arc::new(Mutex::new(position_fn)),
+            macros: Arc::new(MacroState::new()),
+            origin: Arc::new(Mutex::new(nalgebra::Vector3::zeros())),
+        }
+    }
+
     /// Même sémantique que l'ancien `Runtime::sample_trajectory`.
     pub fn sample(
         &self,

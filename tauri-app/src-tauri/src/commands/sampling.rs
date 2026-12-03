@@ -148,6 +148,56 @@ pub async fn sample_movement_trajectory(
     .map_err(|e| IpcError::internal(format!("Sampling task failed: {e}")))
 }
 
+/// Échantillonne les trajectoires d'un graphe de move SANS movement actif —
+/// compile le graphe transitoirement, sample, jette. Pour la visualisation
+/// d'un move STOPPED en cours d'édition (handover 2c) : la forme est une
+/// fonction pure du graphe pour les engines géométriques, inutile de jouer.
+/// Le graphe reçu est celui de l'ÉDITEUR (édition en cours), pas la version
+/// persistée du slot — le réglage se voit en direct. Contexte minimal : pas
+/// de slots de modulation, pas de positions tenues, pas d'état live partagé.
+#[tauri::command]
+pub async fn sample_compiled_trajectories(
+    graph_json: stagespace_engines::GraphJson,
+    track_indices: Vec<usize>,
+    n_samples: usize,
+    duration: f64,
+    state: State<'_, AppState>,
+) -> Result<Vec<SampledPath>, IpcError> {
+    if track_indices.is_empty() {
+        return Ok(Vec::new());
+    }
+    let sh = crate::commands::state::Shared::from_state(&state);
+    let move_graph = {
+        let audio_state = lock_or_recover(&sh.audio_state);
+        crate::graph::parser::build_graph_from_json(&graph_json, &audio_state)
+            .map_err(|e| IpcError::validation(format!("Move graph parse: {e}")))?
+    };
+    let sample_fn = crate::graph::compilation::compile_graph_live(
+        &move_graph, &sh, None, None, None, None, None,
+    )
+    .map_err(IpcError::validation)?;
+    let post_process = lock_or_recover(&state.merge_runtime).sample_post_processor();
+    let n = sample_count(n_samples, track_indices.len())?;
+    let dur = sample_duration(duration)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let sampler = stagespace_engines::TrajectorySampler::offline(sample_fn);
+        let all = sampler.sample_all(track_indices.len(), n, dur);
+        let mut out = Vec::with_capacity(track_indices.len());
+        for (local, &track_index) in track_indices.iter().enumerate() {
+            let points = post_process(all[local].clone(), track_index);
+            if points.len() >= 2 {
+                out.push(SampledPath {
+                    track_index,
+                    points,
+                });
+            }
+        }
+        out
+    })
+    .await
+    .map_err(|e| IpcError::internal(format!("Sampling task failed: {e}")))
+}
+
 const MAX_SAMPLE_POINTS: usize = 131_072;
 
 fn sample_count(requested: usize, tracks: usize) -> Result<usize, IpcError> {

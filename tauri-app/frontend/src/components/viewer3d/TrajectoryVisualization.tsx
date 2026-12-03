@@ -5,6 +5,8 @@ import { useGraphStore } from '../../store/useGraphStore';
 import { useMoveEditorStore } from '../../store/useMoveEditorStore';
 import { toThree } from '../../utils/coords';
 import { trackHue } from '../../utils/trackColor';
+import { prepareGraphForSave } from '../nodeParamSchema';
+import { computeTrackIndices } from '../../store/slices/moveSlotsTypes';
 
 
 interface TrajectoryVisualizationProps {
@@ -54,6 +56,14 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
     [movements, selectedMovementId, editingSlotId],
   );
 
+  // Slot en édition SANS movement actif — la trajectoire doit rester
+  // visible quand le move est stoppé (handover 2c) : la forme est une
+  // fonction pure du graphe, le sampling offline compile transitoirement.
+  const stoppedEditingSlot = useMemo(() => {
+    if (!editingSlotId || selectedMovementId) return null;
+    return moveSlots.find((s) => s.id === editingSlotId) ?? null;
+  }, [editingSlotId, selectedMovementId, moveSlots]);
+
   const macrosKey = `${macros.speed},${macros.scale},${macros.shiftX},${macros.shiftY},${macros.shiftZ},${macros.yaw},${macros.pitch},${macros.roll},${macros.radius_scale},${macros.height_offset}`;
   const movementIdsKey = movementsToShow.map((m) => m.id).join(',');
   // animKey capture tous les params qui affectent la forme du path (live ou non)
@@ -81,7 +91,7 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
     };
     // Pref View menu : trajectoires masquées → purge + aucun sampling
     // (le sampling coûte des resim aux engines à état — zéro appel ici).
-    if (!showTrajectories || !(isPlaying || hasMovements)) {
+    if (!showTrajectories || !(isPlaying || hasMovements || stoppedEditingSlot?.graphJson)) {
       clearLines();
       return;
     }
@@ -165,9 +175,54 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
             }
             return;
           }
-          // Pas de movement actif → rien à tracer (l'ancienne branche
-          // "graph-main" legacy a été retirée : les workers graph-main/
-          // graph-preview n'existent plus, la commande était morte).
+          // Move stoppé en édition → sampling offline du graphe compilé
+          // transitoirement (backend compile + sample + jette, aucun
+          // movement runtime). Le graphe envoyé est celui de l'éditeur.
+          if (stoppedEditingSlot?.graphJson && !cancelled) {
+            if (inFlightRef.current) {
+              dirtyRef.current = true;
+              return;
+            }
+            inFlightRef.current = true;
+            try {
+              const { holProject, manualOscIds } = useGraphStore.getState();
+              const trackIndices = computeTrackIndices(stoppedEditingSlot.trackIds, holProject, manualOscIds);
+              const graphData = prepareGraphForSave(stoppedEditingSlot.graphJson.nodes, stoppedEditingSlot.graphJson.edges);
+              const durationNode = stoppedEditingSlot.graphJson.nodes.find((n) => (n as { data?: { type?: string } }).data?.type === 'Duration');
+              const duration = Number((durationNode as { data?: { params?: { duration?: number } } } | undefined)?.data?.params?.duration ?? 4.0);
+              const paths = await invoke<Array<{ track_index: number; points: Array<[number, number, number, number]> }>>(
+                'sample_compiled_trajectories',
+                { graphJson: graphData, trackIndices, nSamples, duration },
+              );
+              for (const path of paths) {
+                if (cancelled) return;
+                if (path.points.length < 2) continue;
+                const points = path.points.map((s) => {
+                  const [tx, ty, tz] = toThree(s[1], s[2], s[3]);
+                  return new THREE.Vector3(tx, ty, tz);
+                });
+                const geo = new THREE.BufferGeometry().setFromPoints(points);
+                const hue = trackHue(path.track_index, nObjs);
+                const mat = new THREE.LineBasicMaterial({
+                  color: new THREE.Color().setHSL(hue, 0.7, 0.5),
+                  transparent: true, opacity: 0.35,
+                });
+                const line = new THREE.Line(geo, mat);
+                scene.add(line);
+                pathLinesRef.current.push(line);
+              }
+            } catch {
+              // compilation impossible (graphe invalide en cours d'édition) — silencieux
+            } finally {
+              inFlightRef.current = false;
+              if (dirtyRef.current && !cancelled) {
+                dirtyRef.current = false;
+                fetchTrajectory();
+              }
+            }
+          }
+          // Pas de movement actif ni de slot stoppé édité → rien à tracer
+          // (l'ancienne branche "graph-main" legacy a été retirée).
         } catch {
           // invoke peut échouer si pas de runtime — silencieux
         }
@@ -187,7 +242,7 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
         cancelRef.current = null;
       }
     };
-  }, [showTrajectories, isPlaying, hasMovements, movementIdsKey, animKey, graphCompileVersion, nObjects, macrosKey, movementsToShow, sceneReady, sceneRef, objectsRef]);
+  }, [showTrajectories, isPlaying, hasMovements, movementIdsKey, animKey, graphCompileVersion, nObjects, macrosKey, movementsToShow, stoppedEditingSlot, sceneReady, sceneRef, objectsRef]);
 
   // Cleanup à l'unmount — removeFromParent détache du parent réel (le ref
   // scene peut avoir été réassigné entre-temps).
