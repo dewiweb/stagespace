@@ -1018,3 +1018,199 @@ dont chaque geste parcourt un continuum d'engagement, où la sélection
 est lumineuse, la précision superposée, la conséquence prévisualisée,
 et la réversibilité continue. CAD et live n'y sont pas compromis :
 ils y sont le même geste à deux intensités.
+
+---
+
+# PARTIE 7 — Le plan d'implémentation complet (2026-12-03)
+
+Sept chantiers ordonnés. Chaque entrée : scope exact, fichiers touchés,
+dépendances, risques, validation. Ordre construit sur une règle :
+l'infrastructure avant la grammaire, le feedback avant la structure,
+chaque chantier committable et validable séparément. Tailles : S (< 1
+session), M (1 session), L (multi-sessions).
+
+## VI1 — Caméra unifiée + compas de navigation · M
+
+**Scope** : la caméra devient infrastructurelle — manœuvrable dans tous
+les modes, trois surfaces.
+
+1. **Orbite universelle** : middle-drag ou Alt+left-drag dans TOUS les
+   modes (y compris draw — fin du mode-tennis). En mode neutre, le
+   drag-gauche OrbitControls historique reste (habitude, pas de conflit
+   puisque pas de manipulation dans ce mode).
+2. **Pan** : right-drag partout — le tap-droit reste au menu contextuel
+   (seuil tap/drag 6px/500ms existant les distingue). Comble le pan
+   absent en manipulate.
+3. **Zoom** : molette partout — sauf au-dessus des cibles transformables
+   (handle/zone — layering déjà existant en manipulate, à généraliser).
+4. **Compas** : widget en coin du viewer — axes + marqueur upstage (le
+   « nord du plateau », réglage viewerTopOrientation existant). Clic sur
+   une face = snap ortho (réutilise la logique de vue fixée de
+   useDrawMode — qui sort du draw pour devenir transverse), drag = orbite.
+
+**Fichiers** : `useInteractionModes.ts` (cœur — ne plus désactiver
+intégralement OrbitControls), `useManipulateMode.ts` (pan right-drag),
+`useDrawMode.ts` (navigation en draw — la réparation majeure),
+`Scene3D.tsx`, nouveau `CompassGizmo.tsx`, extraction de la logique de
+vue fixée vers un module transverse.
+
+**Risques** : conflits de gestes résiduels (right-drag pan vs tap droit
+menu — le seuil existant est éprouvé) ; le draw freehand en vue non-ortho
+(dessiner en perspective — déjà possible aujourd'hui, pas de régression).
+
+**Validation** : bridge — orbiter/pan/zoom dans chaque mode sans le
+quitter ; draw : dessiner, orbiter en cours de mode, continuer à éditer.
+Tests unitaires : logique de seuil tap/drag si extraite.
+
+## VI2 — Handle union live ∪ offline · S/M
+
+**Scope** : le handle suit la même union que la visibilité (décision
+trajectory-visibility) — centroïde et ligne depuis les positions live
+si le move joue, depuis les samples offline du graphe édité sinon.
+L'écriture est déjà contexte-agnostique (`animStore.updateCurrent`) —
+seule la lecture change. Le drag d'une trajectoire offline réécrit les
+macros du slot édité, visibles en direct sur le tracé offline : la
+boucle paramétrage-sans-jouer complète.
+
+**Fichiers** : `useRenderLoop.ts` (positionnement du handle),
+`useManipulateMode.ts` (gate `count > 0` — remplacé par l'union),
+réutilisation de la source de sampling offline de
+`TrajectoryVisualization.tsx` (ne pas dupliquer le calcul).
+
+**Risques** : divergence des deux sources de centroïde pendant la
+transition live↔offline (le handle saute quand le move démarre) —
+à lisser ou accepter (le changement de contexte est visible par ailleurs).
+
+**Validation** : bridge — slot stoppé sélectionné, manipulate, drag
+handle → la trajectoire offline se déplace en direct ; jouer le slot →
+continuité. C'est l'incohérence fondatrice, sa réparation se prouve en
+30 secondes de manipulation.
+
+## UC1 — « Définir comme origine » · S
+
+**Scope** : entrée dans le menu contextuel de l'objet (qui existe déjà —
+Release/Park/Copy/Paste) : écrit la position courante comme `trackpos`
+de la track. Le geste « arranger le plateau » devient visuel — trou de
+workflow use-case-prouvé (GRID, chaque venue). Conversion obj→track par
+la mapping courante (discipline namespace déjà partout).
+
+**Fichiers** : composant du menu contextuel scene, `liveActions.ts` ou
+utilitaire dédié — IPC `set_track_position` existe.
+
+**Validation** : drag un objet, « définir comme origine », panic →
+l'objet revient à la nouvelle origine. Cas nominal GRID : soundcheck,
+arranger 16 tracks, panic de vérification.
+
+## VI3 — Sélection visible + curseurs-verbes · M
+
+**Scope** : dans un instrument silencieux, le feedback est la moitié du
+canal sensoriel.
+
+1. **État visuel de sélection** dans la scène — emissive/halo distinct
+   du hover (léger) et du focus d'édition (couleur slot). Objets ET
+   zones (opacité/teinte — ZoneVisualization a déjà le canal).
+2. **Curseurs-verbes** : `default` à vide, `pointer` sur sélectionnable,
+   `grab`/`grabbing` sur draggable, `crosshair` en draw. Le curseur
+   annonce le verbe avant le geste — affordance zéro-apprentissage.
+3. **Multi-sélection visible** — les membres de manipSelection marqués
+   ensemble (prépare VI4 : la sélection devient visible avant de devenir
+   structurelle — chaque changement suivant est auto-évident).
+
+**Fichiers** : `useRenderLoop.ts` (matériaux objets — le canal emissive
+hover existe, y ajouter la sélection), `ZoneVisualization.tsx`, curseur
+du conteneur Scene3D (selon hoveredEntity — le store existe déjà).
+
+**Validation** : bridge — tap un objet, l'état de sélection est visible
+sans regarder l'inspector ; curseurs distincts selon le survol.
+
+## VI4 — Sélection unifiée + layers-verrous · L
+
+**Scope** — le chantier structural, en trois sous-étapes committables :
+
+**VI4a — Constantes unifiées** : module `interactionConstants.ts` —
+dead-zone tap/drag (6px), seuils de hit (proximité objet 40px, CP 24px —
+justifier ou unifier), timing tap (500ms). Un seul endroit mesure le
+geste humain. S — trivial, pré-requis.
+
+**VI4b — Layers-verrous** : extension des ViewToggles existants — chaque
+toggle de visibilité (objets/trajectoires/zones/marqueurs/idle) gagne un
+état verrou (œil/cadenas). Types déverrouillés = ce que le tap et le
+marquee peuvent capturer. « Dire pourquoi » : tenter de saisir une
+entité verrouillée l'affiche. M — pas de panneau layers, juste l'état.
+
+**VI4c — Sélection transverse unifiée** : le modèle `{objects, zones}`
+remplace les quatre concepts parallèles pour la désignation (le focus
+d'édition `editingSlotId` reste orthogonal). Sélection transverse aux
+modes, purge explicite seulement. Marquee dans tous les modes sauf draw
+(qui garde son marquee CP interne — cible différente, pas de conflit).
+Sélection mixte possible — chaque type répond aux opérations qui le
+concernent ; l'inspector à récence ne change pas. La manipulation de
+masse (drag groupé) inclut les zones sélectionnées (elles ont un centre).
+L — cœur du chantier.
+
+**Fichiers** : slice de sélection (nouveau ou extension
+interactionModesSlice), `useSceneGestures.ts`, `useManipulateMode.ts`,
+`ViewToggles.tsx`, `useRenderLoop.ts` (visualisation), le radar (sa
+sélection est la même — store global).
+
+**Risques** : c'est le chantier qui touche tout — d'où VI3 avant (le
+feedback rend chaque régression visible immédiatement) et VI4a/b/c en
+commits séparés. Le point le plus délicat : la purge-à-la-sortie-du-mode
+de manipSelection disparaît — les boucles qui en dépendent doivent être
+relues.
+
+**Validation** : bridge — multi-sélectionner objets+zones au marquee en
+mode neutre, drag groupé, verrouiller zones → le marquee les ignore,
+feedback visible à chaque étape.
+
+## VI5 — Radar : marquee + drag engagé · S
+
+**Scope** : la case libre découverte par l'audit — drag à vide au radar
+= marquee (le throw exige de saisir un objet : zéro conflit). Drag
+maintenu sur objet = position manuelle (seuil d'engagement, distinct
+du fling-rapide par la vitesse — le gradient tap/drag/fling de la
+partie 6). Sélection synchronisée au store global (elle l'est déjà).
+
+**Validation** : radar — marquee multi-objets, drag lent vs fling.
+
+## VI6 — Cohérence clic-droit · S
+
+**Scope** : le clic-droit CP du draw (suppression directe) migre —
+delete au clavier (Suppr/Backspace, standard éditeurs) ou dans un menu
+contextuel CP ; le tap-droit redevient « interroger » partout. Aligner
+aussi : right-drag pan (VI1) cohabite par le seuil tap/drag.
+
+## VI7 — Handle TransformControls · M
+
+**Scope** : l'octaèdre nu devient un vrai gizmo — flèches translate,
+anneaux rotate, cube scale (TransformControls de three.js, en stock).
+La rotation quitte Shift (violation partie 2) — chaque degré de liberté
+a sa poignée visible et découvrable. Après VI2 : la sémantique de
+données d'abord, la forme ensuite.
+
+## Hors scope acté
+
+- **Dette sensorielle** (UC2 santé tracking, UC4 park spatial, influence
+  de zones, UC6 couverture du lieu) — chantier séparé, suite de la
+  doctrine readback.
+- **UC3 lisibilité par rôle** — couleurs/groupes de patch : chantier
+  métier à part entière (le rôle vit dans le .hol).
+
+## L'ordre et ses raisons
+
+```
+VI1 caméra+compas ──┐ infrastructure — tout le reste s'y appuie
+VI2 handle offline  │ indépendant de VI1, peut suivre immédiatement
+UC1 origines        │ trivial, valeur métier maximale
+VI3 sélection visible ─┐ feedback avant structure
+VI4a constantes     │  VI4b layers-verrous │   sélection — structurel, en commits séparés
+VI4c unifiée        │  /
+VI5 radar           │ surface jeu — après la grammaire stabilisée
+VI6 clic-droit      │ cohérence — petit, casse-partout
+VI7 gizmo handle    └ la forme après la sémantique
+```
+
+Chaque chantier : tests unitaires de la logique pure, validation live
+bridge systématique (doctrine éprouvée — le live a attrapé 4 bugs cette
+semaine), entrée au journal. CI verte à chaque commit (fmt+clippy —
+la leçon est retenue).
