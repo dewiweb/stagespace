@@ -10,7 +10,10 @@ import { GestureSpine, SpineTarget, SpineEffect } from '../utils/gestureSpine';
 import { orbitCamera, panCamera } from '../utils/cameraControl';
 import { dollyCamera } from '../utils/three';
 import { toast } from '../utils/toast-helpers';
-import { applyFormationShiftDelta } from '../utils/formationDrag';
+import { applyFormationShiftDelta, applyFormationRotationDelta, applyFormationScaleFactor } from '../utils/formationDrag';
+import { centroid, rotateAroundCentroid, scaleAroundCentroid, Pos3 } from '../utils/constellationTransform';
+import { toThree } from '../utils/coords';
+import { zoneToParams } from '../store/slices/spatialFxSlice';
 
 interface UseInputSpineParams {
   cameraRef: MutableRefObject<THREE.PerspectiveCamera | null>;
@@ -38,7 +41,16 @@ type ActiveDrag =
   | { kind: 'pan' }
   // Marquee — x0/y0 = origine du press (coords client, fournies par
   // l'effet begin-marquee) ; le coin opposé suit le pointeur.
-  | { kind: 'marquee'; x0: number; y0: number };
+  | { kind: 'marquee'; x0: number; y0: number }
+  // Verbes à étendue (tranche 4c) — formation = macros move-transform du
+  // slot (pivot centre de trajectoire, gratuit) ; constellation = positions
+  // manuelles écrites en absolu depuis la baseline figée au début du geste
+  // (jamais de dérive incrémentale), pivot = centroïde figé avec elle.
+  | { kind: 'rotate-formation'; slotId: string }
+  | { kind: 'scale-formation'; slotId: string }
+  | { kind: 'rotate-constellation'; members: number[]; baseline: Pos3[]; center: Pos3; cumAngleDeg: number }
+  | { kind: 'scale-constellation'; members: number[]; baseline: Pos3[]; center: Pos3; cumFactor: number }
+  | { kind: 'zone'; zoneId: string };
 
 /// Provenances non manipulables (arrêté owner — reboot partie 3) :
 /// park survit à tout, freeze est une stase, psn est physiquement
@@ -83,6 +95,9 @@ export function useInputSpine({
   // Rectangle marquee — div impérative (repris de useManipulateMode :
   // pas de re-render React pour du suivi de pointeur).
   const marqueeDivRef = useRef<HTMLDivElement | null>(null);
+  // Throttle du drag zone — un invoke par pointermove saturerait l'IPC
+  // (même discipline 30Hz que le drag d'objets, reprise de l'existant).
+  const lastZonePushRef = useRef(0);
 
   // Drag 3D : un invoke par pointermove saturerait l'IPC — throttle trailing
   // ~33ms, keyed par objectIndex (repris tel quel de useManipulateMode).
@@ -152,6 +167,46 @@ export function useInputSpine({
       activeDragRef.current = { kind: 'pan' };
     } else if (eff.type === 'begin-marquee') {
       activeDragRef.current = { kind: 'marquee', x0: eff.x, y0: eff.y };
+    } else if (eff.type === 'begin-rotate' || eff.type === 'begin-scale') {
+      const st = useGraphStore.getState();
+      if (eff.objectIndex === null) {
+        // Formation — via les macros du slot désigné (même capture que le
+        // drag handle : le noun est figé au début du geste).
+        const slotId = st.editingSlotId;
+        if (!slotId) return;
+        activeDragRef.current = eff.type === 'begin-rotate'
+          ? { kind: 'rotate-formation', slotId }
+          : { kind: 'scale-formation', slotId };
+      } else {
+        // Constellation — la multi-sélection entière (l'objet saisi en est
+        // membre par construction de inMultiSelection). Baseline figée :
+        // position manuelle si elle existe, sinon position émise live,
+        // sinon position du mesh (conversion three → backend). Écrire en
+        // absolu depuis cette baseline à chaque delta — pas de dérive.
+        const members = [...st.manipSelection];
+        const baseline: Pos3[] = [];
+        const kept: number[] = [];
+        for (const i of members) {
+          const manual = st.manualPositions?.[i];
+          const emitted = st.emittedPositions?.[i];
+          if (manual) { baseline.push([...manual] as Pos3); }
+          else if (emitted) { baseline.push([...emitted] as Pos3); }
+          else {
+            const mesh = objectsRef.current[i];
+            if (!mesh) continue;
+            baseline.push(fromThree(mesh.position.x, mesh.position.y, mesh.position.z));
+          }
+          kept.push(i);
+        }
+        if (kept.length < 2) return;
+        const center = centroid(baseline);
+        activeDragRef.current = eff.type === 'begin-rotate'
+          ? { kind: 'rotate-constellation', members: kept, baseline, center, cumAngleDeg: 0 }
+          : { kind: 'scale-constellation', members: kept, baseline, center, cumFactor: 1 };
+      }
+    } else if (eff.type === 'begin-zone-drag') {
+      activeDragRef.current = { kind: 'zone', zoneId: eff.id };
+      lastZonePushRef.current = 0;
     }
   }, []);
 
@@ -306,6 +361,68 @@ export function useInputSpine({
     applyFormationShiftDelta(drag.slotId, dX, dDepth);
   }, []);
 
+  /// Verbes à étendue — application du delta écran (tranche 4c).
+  /// Mapping linéaire assumé (pas d'angulation autour du pivot projeté) :
+  /// rotation = horizontal, 0.5°/px — signe validé au ressenti live ;
+  /// échelle = vertical, exponentielle (drag vers le haut = grandir),
+  /// multiplicative donc naturellement cumulative.
+  const moveExtentVerb = useCallback((eff: { dx: number; dy: number }, drag: ActiveDrag) => {
+    if (drag.kind === 'rotate-formation') {
+      applyFormationRotationDelta(drag.slotId, eff.dx * 0.5);
+    } else if (drag.kind === 'scale-formation') {
+      applyFormationScaleFactor(drag.slotId, Math.exp(-eff.dy * 0.005));
+    } else if (drag.kind === 'rotate-constellation' || drag.kind === 'scale-constellation') {
+      const d = drag;
+      if (d.kind === 'rotate-constellation') d.cumAngleDeg += eff.dx * 0.5;
+      else d.cumFactor = Math.max(0.05, Math.min(20, d.cumFactor * Math.exp(-eff.dy * 0.005)));
+      const positions = d.kind === 'rotate-constellation'
+        ? rotateAroundCentroid(d.baseline, d.center, d.cumAngleDeg)
+        : scaleAroundCentroid(d.baseline, d.center, d.cumFactor);
+      const store = useGraphStore.getState();
+      d.members.forEach((objIdx, k) => {
+        store.setManualPosition(objIdx, positions[k]);
+        pushManualPositionThrottled.current(objIdx, positions[k]);
+      });
+    }
+  }, []);
+
+  /// Drag zone — géométrie reprise de useManipulateMode : plan face
+  /// caméra passant par le centre de la zone (le plan horizontal
+  /// dégénérait en vues Front/Side), throttle 30Hz. Ctrl/Alt+drag zone
+  /// sont des cases vides (rotation/resize souris gelés — arrêté owner).
+  const moveZoneDrag = useCallback((e: { clientX: number; clientY: number }, zoneId: string) => {
+    const now = performance.now();
+    if (now - lastZonePushRef.current < 33) return;
+    const camera = cameraRef.current;
+    const container = containerRef.current;
+    if (!camera || !container) return;
+    const s = useGraphStore.getState();
+    const zone = s.zones.find((z) => z.id === zoneId);
+    if (!zone) return;
+    const cz = zone.shape.shape === 'sphere'
+      ? zone.shape.center
+      : zone.shape.shape === 'box'
+        ? [(zone.shape.min[0] + zone.shape.max[0]) / 2, (zone.shape.min[1] + zone.shape.max[1]) / 2, (zone.shape.min[2] + zone.shape.max[2]) / 2] as [number, number, number]
+        : [0, 0, 0] as [number, number, number];
+    const rect = container.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((e.clientX - rect.left) / rect.width) * 2 - 1,
+      -((e.clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(ndc, camera);
+    const [tx, ty, tz] = toThree(cz[0], cz[1], cz[2]);
+    const camDir = new THREE.Vector3();
+    camera.getWorldDirection(camDir);
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camDir, new THREE.Vector3(tx, ty, tz));
+    const pt = new THREE.Vector3();
+    if (!raycaster.ray.intersectPlane(plane, pt)) return;
+    lastZonePushRef.current = now;
+    const [bx, by, bz] = fromThree(pt.x, pt.y, pt.z);
+    s.updateZone(zone.id, zoneToParams(zone, [bx, by, bz]))
+      .catch((err) => console.error('zone drag update failed:', err));
+  }, []);
+
   const handleSpineDown = useCallback((e: React.PointerEvent) => {
     if (e.button !== 0 || !neutral()) return;
     const r = raycastAt(e);
@@ -322,8 +439,14 @@ export function useInputSpine({
     } else {
       const objIdx = pickObjectIndexAt(e, { proximityPx: 40 });
       if (objIdx !== null) {
-        const prov = useGraphStore.getState().objectStates[objIdx];
-        target = { kind: 'object', index: objIdx, locked: LOCKED_PROVENANCES.has(prov) };
+        const st = useGraphStore.getState();
+        const prov = st.objectStates[objIdx];
+        target = {
+          kind: 'object',
+          index: objIdx,
+          locked: LOCKED_PROVENANCES.has(prov),
+          inMultiSelection: st.manipSelection.size > 1 && st.manipSelection.has(objIdx),
+        };
       } else {
         const zid = r ? zoneIdAt(r) : null;
         target = zid ? { kind: 'zone', id: zid } : { kind: 'void' };
@@ -368,10 +491,17 @@ export function useInputSpine({
           panCamera(camera, target, eff.dx, eff.dy, h);
         } else if (drag.kind === 'marquee') {
           updateMarqueeDiv(drag.x0, drag.y0, e.clientX, e.clientY);
+        } else if (drag.kind === 'zone') {
+          moveZoneDrag(e, drag.zoneId);
+        } else {
+          // Verbes à étendue — rotate/scale formation ou constellation :
+          // le delta écran suffit, pas de raycast (arrêté : le yaw est
+          // indépendant de la caméra, prévisible).
+          moveExtentVerb(eff, drag);
         }
       }
     }
-  }, [beginDrag, moveObjectDrag, moveHandleDrag, updateMarqueeDiv]);
+  }, [beginDrag, moveObjectDrag, moveHandleDrag, updateMarqueeDiv, moveZoneDrag, moveExtentVerb]);
 
   const finishGesture = useCallback((x: number, y: number, time: number, cancelled: boolean) => {
     const spine = spineRef.current;

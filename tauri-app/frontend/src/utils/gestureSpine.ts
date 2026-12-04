@@ -17,9 +17,15 @@
  * - drag vide          → pan caméra                 (ctrl)
  * - drag vide          → marquee UNION              (shift) — tranche 3
  * - drag handle        → translation de la formation désignée — tranche 4b
- * - drag zone          → mort (transitoire — tranche 4 migrera le drag zone)
- * - ctrl/shift/alt + drag objet → mort (case vide assumée — sécurité gratuite :
- *                        un ctrl+tap-release qui dérape ne fait rien)
+ * - ctrl+drag          → rotation yaw du noun à étendue — tranche 4c
+ * - alt+drag           → échelle du noun à étendue — tranche 4c
+ * - drag zone          → translation du centre — tranche 4c (les zones
+ *                        partagent la grammaire des objets, arrêté owner)
+ * - ctrl/alt+drag sur objet SEUL → mort (case vide assumée — pas de pivot
+ *                        naturel pour un point ; la rotation/échelle sont
+ *                        gouvernées par l'étendue du noun)
+ * - shift+drag sur contenu → mort (case vide — sécurité gratuite :
+ *                        un shift+tap qui dérape ne fait rien)
  *
  * Règles de classification :
  * - tap = relâchement sans avoir franchi le seuil mort (TAP_SLOP_PX),
@@ -37,7 +43,10 @@ export type SpineTarget =
   // locked = provenance non-manipulable (park/freeze/psn — arrêté owner) :
   // le drag est refusé en le disant, les taps (sélection/release) restent
   // — désigner n'est pas manipuler.
-  | { kind: 'object'; index: number; locked?: boolean }
+  // inMultiSelection — résolu par le hook au press : l'objet est membre
+  // d'une multi-sélection. Seule cette étendue donne un pivot aux verbes
+  // rotation/échelle (arrêté owner — un point seul n'a pas de pivot).
+  | { kind: 'object'; index: number; locked?: boolean; inMultiSelection?: boolean }
   | { kind: 'zone'; id: string }
   // Instrument du noun formation désigné — aucun verbe ne le vise lui-même
   // (pas de tap-sélection), mais son drag manipule la formation.
@@ -53,6 +62,13 @@ export type SpineEffect =
   // car les drag-delta sont relatifs — le hook trace le rectangle de
   // x0,y0 vers la position courante du pointeur.
   | { type: 'begin-marquee'; x: number; y: number }
+  // Verbes à étendue (tranche 4c — arrêté owner option A) : ctrl+drag =
+  // rotation yaw, alt+drag = échelle. objectIndex null = la formation
+  // (via le handle — écriture macros) ; objectIndex présent = la
+  // constellation de la multi-sélection (écriture positions manuelles).
+  | { type: 'begin-rotate'; objectIndex: number | null }
+  | { type: 'begin-scale'; objectIndex: number | null }
+  | { type: 'begin-zone-drag'; id: string }
   | { type: 'drag-delta'; dx: number; dy: number }
   | { type: 'end-drag' }
   | { type: 'select-object-exclusive'; index: number }
@@ -66,7 +82,7 @@ export type SpineEffect =
   // silencieusement inerte).
   | { type: 'refused-object-drag'; index: number };
 
-type DragKind = 'object' | 'handle' | 'orbit' | 'pan' | 'marquee';
+type DragKind = 'object' | 'handle' | 'orbit' | 'pan' | 'marquee' | 'rotate' | 'scale' | 'zone';
 
 interface PendingGesture {
   x0: number;
@@ -174,13 +190,38 @@ export class GestureSpine {
   }
 
   private resolveDragKind(g: PendingGesture): { kind: DragKind; objectIndex: number | null; effect: SpineEffect } | null {
+    // Verbes à étendue (tranche 4c) — ctrl = rotation yaw, alt = échelle,
+    // un seul modificateur à la fois (les combinaisons restent des cases
+    // vides). Polymorphes : même geste sur handle (formation) ou objet
+    // membre d'une multi-sélection (constellation). Un objet SEUL n'a
+    // pas de pivot naturel — case vide assumée (arrêté owner).
+    if (g.ctrl && !g.shift && !g.alt) {
+      if (g.target.kind === 'handle') {
+        return { kind: 'rotate', objectIndex: null, effect: { type: 'begin-rotate', objectIndex: null } };
+      }
+      if (g.target.kind === 'object' && g.target.inMultiSelection) {
+        return { kind: 'rotate', objectIndex: g.target.index, effect: { type: 'begin-rotate', objectIndex: g.target.index } };
+      }
+    }
+    if (g.alt && !g.ctrl && !g.shift) {
+      if (g.target.kind === 'handle') {
+        return { kind: 'scale', objectIndex: null, effect: { type: 'begin-scale', objectIndex: null } };
+      }
+      if (g.target.kind === 'object' && g.target.inMultiSelection) {
+        return { kind: 'scale', objectIndex: g.target.index, effect: { type: 'begin-scale', objectIndex: g.target.index } };
+      }
+    }
     if (g.target.kind === 'handle' && !g.ctrl && !g.shift && !g.alt) {
       // Drag handle = translation de la formation entière (division du
       // travail arrêtée : extraction individuelle sur objet, formation
-      // entière sur handle). Ctrl/Alt sont réservés aux verbes à étendue
-      // de la tranche 4c — en 4b ils restent des cases vides, jamais des
-      // translations accidentelles.
+      // entière sur handle).
       return { kind: 'handle', objectIndex: null, effect: { type: 'begin-handle-drag' } };
+    }
+    if (g.target.kind === 'zone' && !g.ctrl && !g.shift && !g.alt) {
+      // Les zones partagent la grammaire des objets (arrêté owner) :
+      // press+drag = déplacer. Resize/rotation à la souris = question
+      // gelée (l'Inspector numérique couvre le besoin).
+      return { kind: 'zone', objectIndex: null, effect: { type: 'begin-zone-drag', id: g.target.id } };
     }
     if (g.target.kind === 'object' && !g.ctrl && !g.shift && !g.alt) {
       if (g.target.locked) {
@@ -205,8 +246,10 @@ export class GestureSpine {
     if (g.target.kind === 'void' && !g.ctrl && !g.shift && !g.alt) {
       return { kind: 'orbit', objectIndex: null, effect: { type: 'begin-orbit' } };
     }
-    // Cases vides assumées : ctrl/shift/alt+drag sur objet ou handle,
-    // ctrl+shift+drag vide (combinaison sans verbe), drag zone (tranche 4).
+    // Cases vides assumées : ctrl/alt+drag sur objet HORS multi-sélection
+    // (pas de pivot pour un point seul), shift+drag sur contenu,
+    // combinaisons de modificateurs, ctrl/alt+drag sur zone (resize/rotation
+    // souris gelés — arrêté owner partie 3).
     return null;
   }
 
