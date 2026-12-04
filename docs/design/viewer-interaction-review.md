@@ -1312,3 +1312,13 @@ incrémental — la version live échappe au piège par writes absolus.
 **Observation notée** : en live avec UNE seule track, le centroïde =
 la position de l'objet — le handle suit l'objet sur sa boucle
 (comportement live préexistant, hors scope VI2).
+
+### UC1 — « définir comme origine » — DÉJÀ LIVRÉ, chaîne validée
+
+Découverte en cours d'implémentation : l'entrée « Set origin here » du
+menu contextuel objet existait déjà (commit `bb721d2` — U11, chaîne
+`doSetTrackPosition` → `set_track_position`). La revue la proposait
+sans savoir qu'elle avait atterri. Chaîne IPC validée en bridge :
+write trackpos → relecture exacte. Le trou métier GRID est comblé —
+reste hors scope de cette revue le geste de placement multiple
+(pose capture existe déjà par ailleurs).
