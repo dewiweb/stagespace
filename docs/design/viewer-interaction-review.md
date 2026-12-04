@@ -1519,3 +1519,56 @@ titre — les probes numériques ne voient pas les états visuels) :
    membres de manipSelection ont maintenant leur anneau (plus fin, même
    teinte, famille visuelle). Sans ça le marquee radar capturait dans
    l'invisible — violation VI3 trouvée par l'analyse d'écran.
+
+
+---
+
+## ÉTAT D'AVANCEMENT — point de sync (branche `viewer-interactions-vi1`, 22+ commits)
+
+### Livré et validé
+
+| Chantier | État | Validation |
+|----------|------|-----------|
+| **VI1** caméra unifiée + compas | ✅ | 7/7 tests bridge + correctifs terrain (z-order compas en modes, couleurs d'axes sémantiques) |
+| **VI1b** planes de translation du compas | ✅ | modèle Blender — 3 planes ancrées à l'origine, colorées par l'axe exclu, highlight au survol, contrainte exacte (dérive verticale nulle) |
+| **VI2** handle offline vivant | ✅ | 5/5 dont bug stale-zustand trouvé par la validation live |
+| **UC1** définir comme origine | ✅ | existait (bb721d2) — chaîne IPC re-validée |
+| **VI3** sélection visible + curseurs | ✅ | curseurs-verbes, sélection zone (cran ×3.7), hints mode-aware |
+| **VI4a** constantes unifiées | ✅ | `interactionConstants.ts` — 8 sites migrés, dead-zone unifiée 6px |
+| **VI4c ph1** sélection transverse | ✅ | survie aux modes, purge explicite seule, convergence tap neutre/radar — 3 tests store |
+| **VI4c ph2** cinématique unifiée + marquee neutre | ✅ | OrbitControls neutralisé partout, orbite middle/alt, marquee capture 36 objets validé visuellement |
+| **VI4c ph3a** zones dans la sélection | ✅ | zoneSelection transverse, clic convergé, marquee capture zones, rendu visible |
+| **VI5** marquee radar | ✅ | capture 35 objets validée + rendu multi-sélection radar corrigé (trouvé par analyse d'écran) |
+| **VI6** cohérence clic-droit | ✅ | clos par VI1 (delete CP au clavier) |
+
+### Reste à faire — dans l'ordre arrêté
+
+1. **VI7 — TransformControls du handle** · M — l'octaèdre nu devient un
+   vrai gizmo (flèches translate, anneaux rotate, cube scale — stock
+   three.js). La rotation quitte Shift+drag : chaque degré de liberté
+   sa poignée visible. Attention : mapping avec la sémantique macros
+   live/offline de VI2 (offsets/yaw/scale du move).
+2. **VI8 — projection ortho/perspective** · M — vraies vues ortho pour
+   les snaps top/front/side (constat utilisateur : la parallaxe
+   perspective révèle la 3e coordonnée lors d'une translation depuis
+   une vue fixée). Zoom `camera.zoom`, toggle global, swap transparent
+   pour le cameraRef partagé.
+3. **VI4b — layers-verrous** · M — toggles de visibilité + état verrou ;
+   le verrou décide ce que tap/marquee capturent. Adossé à la sélection
+   transverse désormais existante.
+4. **VI4c ph3b** — capture zones dans le marquee manipulate, drag
+   groupé incluant les zones (elles ont un centre), migration des 16
+   fichiers readers vers le modèle unifié {objects, zones}.
+5. **VI5b** — drag maintenu sur objet au radar = position manuelle
+   (différé par prudence live — à faire si l'usage le demande).
+
+### Leçons de méthode intégrées
+
+- **Validation = probes numériques + screenshots des états** — l'analyse
+  visuelle a trouvé deux bugs invisibles aux probes (sélection radar
+  non rendue, inversion couleurs d'axes VI1).
+- **Re-naviguer après rebuild** — un test sur JS périmé a masqué un
+  succès (pan compas).
+- **Surface importe** — le bridge ouvre sur JEU où Scene3D est cachée ;
+  valider dans la surface pertinente.
+- **Le bridge sert dist** — rebuild frontend obligatoire avant validation.
