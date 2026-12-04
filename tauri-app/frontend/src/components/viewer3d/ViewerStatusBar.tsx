@@ -71,10 +71,12 @@ export const ViewerStatusBar: React.FC<ViewerStatusBarProps> = ({ cursorReadoutR
   const perfActive = debugPerfVisible && (debugPerf.mvts > 0 || debugPerf.renderFps > 0);
 
   // Hint contextuel — les gestes du mode actif, ou l'aide orbit au neutre.
+  // La caméra unifiée (VI1) est rappelée dans les modes où OrbitControls
+  // est désactivé : middle/alt+drag = orbite, right-drag = pan.
   let hint = 'orbit: drag · zoom: scroll';
-  if (drawMode) hint = drawToolHint(splineTool, drawView);
-  else if (manipulateMode) hint = 'drag objects or zones = move · wheel over zone = resize · Shift+click = multi-select · handle = move all (Esc)';
-  else if (assignMode) hint = 'click objects to toggle their track for this move (Esc)';
+  if (drawMode) hint = `${drawToolHint(splineTool, drawView)} · orbit: alt/middle-drag · pan: right-drag`;
+  else if (manipulateMode) hint = 'drag objects/zones = move · wheel over zone = resize · handle = move all · orbit: alt/middle-drag · pan: right-drag (Esc)';
+  else if (assignMode) hint = 'click objects to toggle their track for this move · orbit: alt/middle-drag (Esc)';
 
   return (
     <div className="flex-shrink-0 flex items-center gap-2.5 px-1.5 py-0.5 bg-gray-900/95 border-t border-gray-700/60 min-h-[24px]">

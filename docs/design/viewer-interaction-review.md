@@ -1333,18 +1333,18 @@ scène (emissive `VIZ.obj.selected`, parité radar, subordonnée au hover)
 en manipulate, pointer en neutre, move sur zone. Consomme la détection
 hover existante dans le bloc pointermove de Scene3D.
 
-**RESTE à la reprise** :
-- **Sélection de zone invisible dans la scène** — `selectedZoneId` n'a
-  aucun rendu 3D (pas de highlight du volume). Les volumes de zones ne
-  sont pas dans useRenderLoop — trouver où ils sont dessinés (probablement
-  un composant/hook dédié à identifier) et y ajouter l'état sélectionné
-  distinct du hover.
-- **Curseur du handle** — non couvert (la détection hover objets/zones ne
-  raycast pas l'octaèdre) — grab/grabbing y serait le plus utile.
-- **Validation browser du curseur incomplète** — la logique est simple
-  et tsc-vérifiée, mais le hover synthétique n'a pas été confirmé en
-  bridge (projection objet capricieuse — valider à la main ou avec une
-  position connue).
-- **Hint bas du viewer mode-aware** (orbit: drag · zoom: scroll est le
-  hint neutre — en manipulate/draw les gestes sont middle/alt+drag et
-  right-drag pan) — petit polish à joindre ici.
+**Suite — deux pièces livrées** :
+- **Sélection de zone visible** — `ZoneVisualization.tsx` : cran sélection
+  (×3.7) entre édition (×4.5) et survol (×3) dans la hiérarchie d'opacité.
+  Miroir du pattern hover éprouvé ; validation visuelle à la main rapide
+  recommandée (créer une zone, la sélectionner).
+- **Hint mode-aware** — `ViewerStatusBar` : la caméra unifiée VI1 est
+  rappelée dans les hints manipulate/draw/assign (orbit alt/middle-drag,
+  pan right-drag).
+
+**RESTE** :
+- **Curseur du handle** — non couvert (la détection hover ne raycast pas
+  l'octaèdre) — grab/grabbing y serait le plus utile.
+- **Validation browser du curseur incomplète** — logique tsc-vérifiée
+  consommant hoveredEntity (machinerie éprouvée), mais le hover
+  synthétique n'a pas été confirmé en bridge — valider à la main.
