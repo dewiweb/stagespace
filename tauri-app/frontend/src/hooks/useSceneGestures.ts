@@ -3,7 +3,9 @@ import { useCallback, useRef } from 'react';import { useGraphStore } from '../st
 import { doClearPosition } from '../utils/liveActions';
 import { useCameraGestures } from './useCameraGestures';
 import type { MutableRefObject } from 'react';
-import type * as THREE from 'three';
+import * as THREE from 'three';
+import { toThree } from '../utils/coords';
+import { zoneCenter } from '../utils/zoneMenuItems';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 interface UseSceneGesturesParams {
@@ -149,13 +151,30 @@ export function useSceneGestures({ pickObjectIndexAt, raycastAt, zoneIdAt, onObj
                 const sy = rect.top + ((1 - p.y) / 2) * rect.height;
                 if (sx >= minX && sx <= maxX && sy >= minY && sy <= maxY) inside.add(i);
               });
+              // Zones — capture par projection du centre (sphere center,
+              // box midpoint) : même convention sans occlusion (VI4c ph3).
+              const insideZones = new Set<string>();
+              for (const z of s.zones) {
+                const c = zoneCenter(z);
+                if (!c) continue;
+                const [tx, ty, tz] = toThree(c[0], c[1], c[2]);
+                const p = new THREE.Vector3(tx, ty, tz).project(camera);
+                if (p.z < -1 || p.z > 1) continue;
+                const sx = rect.left + ((p.x + 1) / 2) * rect.width;
+                const sy = rect.top + ((1 - p.y) / 2) * rect.height;
+                if (sx >= minX && sx <= maxX && sy >= minY && sy <= maxY) insideZones.add(z.id);
+              }
               // Shift = union avec l'existant (modèle draw CP), sinon remplacement.
               if (e.shiftKey) {
                 const union = new Set(s.manipSelection);
                 inside.forEach((i) => union.add(i));
                 s.setManipSelection(union);
+                const zunion = new Set(s.zoneSelection);
+                insideZones.forEach((z) => zunion.add(z));
+                s.setZoneSelection(zunion);
               } else {
                 s.setManipSelection(inside);
+                s.setZoneSelection(insideZones);
               }
               if (inside.size === 1) s.setSelectedObjIndex([...inside][0]);
             }
@@ -197,13 +216,22 @@ export function useSceneGestures({ pickObjectIndexAt, raycastAt, zoneIdAt, onObj
           }
         } else if (raycastAt && zoneIdAt) {
           // Pas d'objet sous le clic — une zone peut être visée : elle
-          // devient la sélection, exactement comme un objet le serait.
+          // rejoint la sélection transverse (VI4c ph3), même grammaire
+          // que les objets : clic = remplacer, shift = toggle.
           const r = raycastAt(e);
           const zid = r ? zoneIdAt(r) : null;
           s.setSelectedZoneId(zid);
-          if (!zid && !e.shiftKey) s.setManipSelection(new Set());
+          if (zid) {
+            if (e.shiftKey) s.toggleZoneSelection(zid);
+            else s.setZoneSelection(new Set([zid]));
+          } else if (!e.shiftKey) {
+            // Clic à vide = purge explicite des DEUX types (convention CAD).
+            s.setManipSelection(new Set());
+            s.setZoneSelection(new Set());
+          }
         } else if (!e.shiftKey) {
           s.setManipSelection(new Set());
+          s.setZoneSelection(new Set());
         }
       }
     },

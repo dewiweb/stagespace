@@ -43,6 +43,14 @@ export interface HolProjectSlice {
   manipSelection: Set<number>;
   toggleManipSelection: (i: number) => void;
   setManipSelection: (sel: Set<number>) => void;
+  /// Zones dans la sélection transverse (VI4c phase 3) — même grammaire
+  /// que les objets : clic = remplacer, shift = toggle, purge au clic à
+  /// vide. `selectedZoneId` reste la récence inspector, parallèle à
+  /// `selectedObjIndex`. Le regroupement {objects, zones} en un seul
+  /// modèle est la migration documentée — les readers nombreux.
+  zoneSelection: Set<string>;
+  toggleZoneSelection: (id: string) => void;
+  setZoneSelection: (sel: Set<string>) => void;
   resetManualPositions: (nObjects: number) => void;
 }
 
@@ -180,6 +188,15 @@ export const createHolProjectSlice: StateCreator<HolProjectStore, [], [], HolPro
       return { manipSelection: next };
     }),
   setManipSelection: (sel) => set({ manipSelection: sel }),
+  zoneSelection: new Set<string>(),
+  toggleZoneSelection: (id) =>
+    set((s) => {
+      const next = new Set(s.zoneSelection);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return { zoneSelection: next };
+    }),
+  setZoneSelection: (sel) => set({ zoneSelection: sel }),
   setManualPosition: (index, pos) =>
     set((s) => ({ manualPositions: { ...s.manualPositions, [index]: pos } })),
   setManualPositions: (positions) => set({ manualPositions: positions }),

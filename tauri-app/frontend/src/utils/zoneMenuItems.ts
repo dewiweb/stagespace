@@ -10,7 +10,7 @@ import { zoneToParams } from '../store/slices/spatialFxSlice';
 import { toast } from './toast-helpers';
 import type { Zone } from '../store/slices/spatialFxSlice';
 
-function zoneCenter(z: Zone): [number, number, number] {
+export function zoneCenter(z: Zone): [number, number, number] {
   if (z.shape.shape === 'sphere') return z.shape.center;
   if (z.shape.shape === 'box') {
     return [

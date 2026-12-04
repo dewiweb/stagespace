@@ -154,6 +154,7 @@ export const ZoneVisualization: React.FC<ZoneVisualizationProps> = ({ sceneRef }
   const hoveredEntity = useGraphStore((s) => s.hoveredEntity);
   const editingZoneId = useGraphStore((s) => s.editingZoneId);
   const selectedZoneId = useGraphStore((s) => s.selectedZoneId);
+  const zoneSelection = useGraphStore((s) => s.zoneSelection);
   useEffect(() => {
     const group = groupRef.current;
     if (!group) return;
@@ -165,12 +166,14 @@ export const ZoneVisualization: React.FC<ZoneVisualizationProps> = ({ sceneRef }
       // Édition > sélection > survol > base — même hiérarchie que
       // l'emissive objets (VI3 : la sélection de zone était invisible
       // dans la scène — seuls l'édition et le hover avaient un rendu).
+      // Membre de la sélection transverse OU récence — même cran (VI4c ph3).
+      const inSelection = zoneSelection.has(m.userData.zoneId as string) || m.userData.zoneId === selectedZoneId;
       if (m.userData.zoneId === editingZoneId) mat.opacity = Math.min(base * 4.5, 0.95);
-      else if (m.userData.zoneId === selectedZoneId) mat.opacity = Math.min(base * 3.7, 0.9);
+      else if (inSelection) mat.opacity = Math.min(base * 3.7, 0.9);
       else if (m.userData.zoneId === hoveredId) mat.opacity = Math.min(base * 3, 0.85);
       else mat.opacity = base;
     });
-  }, [hoveredEntity, editingZoneId, selectedZoneId, zonesKey]);
+  }, [hoveredEntity, editingZoneId, selectedZoneId, zoneSelection, zonesKey]);
 
   // Cleanup à l'unmount — removeFromParent détache du parent réel (le ref
   // scene peut avoir été réassigné entre-temps).

@@ -1468,3 +1468,20 @@ coin au centre, comme le gizmo de Blender) + **highlight au survol**
 (fill-opacity 0.22 → 0.55, affordance avant le geste). Validé bridge :
 ancrage exact au centre, hover PASS, translation 0.81 conjointe, dérive
 verticale nulle sur XY — contrainte plan exacte.
+
+### VI4c — phase 3a : les zones rejoignent la sélection transverse
+
+- **`zoneSelection: Set<string>`** — transverse, même grammaire que
+  manipSelection (clic = remplacer, shift = toggle, purge au clic à
+  vide sur les DEUX types). `selectedZoneId` reste la récence inspector.
+  Pragmatique : set parallèle plutôt que renommage {objects,zones} —
+  la migration des 16 fichiers readers reste la phase documentée.
+- **Clic zone convergé** dans useSceneGestures.
+- **Marquee neutre capture les zones** — projection du centre (sphere
+  center / box midpoint, `zoneCenter` exporté de zoneMenuItems).
+- **Rendu** — ZoneVisualization : membre de zoneSelection = même cran
+  d'opacité que la récence (×3.7) — la sélection transverse est visible.
+
+**RESTE phase 3b** : capture zones dans le marquee manipulate, drag
+groupé incluant les zones sélectionnées (elles ont un centre — spec),
+migration des readers vers le modèle unifié.
