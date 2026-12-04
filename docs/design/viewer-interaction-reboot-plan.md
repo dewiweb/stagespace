@@ -165,7 +165,7 @@ ré-échantillonnée, pas interpolée en arrière).
 
 | Tranche | État | Notes |
 |---|---|---|
-| 1 — épine | planifiée | — |
+| 1 — épine | **câblage validé — attend validation owner live** | machine 20/20 tests ; bridge : tap-select exclusif, shift+tap accumulation, ctrl+tap release sans sélection, invariant tap-vide, drag objet écrit les positions manuelles, drag-vide orbite/pan/zoom sans toucher la sélection, gestes morts confirmés morts |
 | 2 — refus-dit | planifiée | — |
 | 3 — marquee | planifiée | — |
 | 4 — verbes à étendue | planifiée | — |

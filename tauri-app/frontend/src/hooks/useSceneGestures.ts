@@ -1,6 +1,5 @@
 import { useCallback, useRef } from 'react';
 import { useGraphStore } from '../store/useGraphStore';
-import { doClearPosition } from '../utils/liveActions';
 
 interface UseSceneGesturesParams {
   /// De useScenePicking — pick objet (raycast + fallback proximité).
@@ -22,67 +21,35 @@ interface UseSceneGesturesParams {
 }
 
 /**
- * Gestes transverses du viewer 3D — au niveau conteneur, dans TOUS les modes :
- * - clic-gauche SANS drag = sélection de l'objet le plus proche (tap-select,
- *   parité radar — hors modes interactifs qui gèrent leur propre clic)
- * - Ctrl+clic-gauche = release instantané de la position manuelle
+ * Gestes transverses du viewer 3D — au niveau conteneur :
  * - clic-droit SANS drag = menu contextuel de l'objet (Release en 1er item)
- * Le clic se distingue du drag par déplacement <6px et durée <500ms
- * (OrbitControls pan/rotate utilisent le drag — le contexte natif est
- * supprimé globalement dans App.tsx).
+ * Le tap gauche (sélection / Ctrl+release / tap-à-vide) a migré dans
+ * l'épine d'input (useInputSpine — reboot tranche 1) qui possède tout
+ * l'input du neutre ; les modes interactifs gèrent leurs propres clics.
+ * Le clic-droit se distingue du drag par déplacement <6px et durée <500ms
+ * (le contexte natif est supprimé globalement dans App.tsx).
  */
 export function useSceneGestures({ pickObjectIndexAt, raycastAt, zoneIdAt, onObjectContextMenu, onZoneContextMenu }: UseSceneGesturesParams) {
-  const leftDownRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const rightDownRef = useRef<{ x: number; y: number; t: number } | null>(null);
 
   const handleScenePointerDown = useCallback((e: React.PointerEvent) => {
-    if (e.button === 0) leftDownRef.current = { x: e.clientX, y: e.clientY, t: Date.now() };
     if (e.button === 2) rightDownRef.current = { x: e.clientX, y: e.clientY, t: Date.now() };
   }, []);
 
   const handleScenePointerUp = useCallback(
     (e: React.PointerEvent) => {
-      if (e.button === 2) {
-        const d = rightDownRef.current;
-        rightDownRef.current = null;
-        if (!d) return;
-        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || Date.now() - d.t > 500) return;
-        const idx = pickObjectIndexAt(e, { proximityPx: 40 });
-        if (idx !== null) {
-          onObjectContextMenu?.(idx, e.clientX, e.clientY);
-        } else if (raycastAt && zoneIdAt) {
-          const r = raycastAt(e);
-          const zid = r ? zoneIdAt(r) : null;
-          if (zid) onZoneContextMenu?.(zid, e.clientX, e.clientY);
-        }
-        return;
-      }
-      if (e.button === 0) {
-        const d = leftDownRef.current;
-        leftDownRef.current = null;
-        // Clic-gauche sans drag SÉLECTIONNE — seulement hors modes
-        // interactifs (manipulate drag/assign/draw gèrent leur propre clic).
-        if (!d) return;
-        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || Date.now() - d.t > 500) return;
-        const s = useGraphStore.getState();
-        if (s.manipulateMode || s.assignMode || s.drawMode) return;
-        const idx = pickObjectIndexAt(e, { proximityPx: 40 });
-        // Ctrl+clic = release instantané (parité radar — le clic-droit
-        // ouvre désormais le menu, le release y est le 1er item).
-        if (e.ctrlKey) {
-          if (idx !== null) doClearPosition(idx);
-          return;
-        }
-        s.setSelectedObjIndex(idx);
-        if (idx !== null) {
-          s.setSelectedZoneId(null);
-        } else if (raycastAt && zoneIdAt) {
-          // Pas d'objet sous le clic — une zone peut être visée : elle
-          // devient la sélection, exactement comme un objet le serait.
-          const r = raycastAt(e);
-          const zid = r ? zoneIdAt(r) : null;
-          s.setSelectedZoneId(zid);
-        }
+      if (e.button !== 2) return;
+      const d = rightDownRef.current;
+      rightDownRef.current = null;
+      if (!d) return;
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || Date.now() - d.t > 500) return;
+      const idx = pickObjectIndexAt(e, { proximityPx: 40 });
+      if (idx !== null) {
+        onObjectContextMenu?.(idx, e.clientX, e.clientY);
+      } else if (raycastAt && zoneIdAt) {
+        const r = raycastAt(e);
+        const zid = r ? zoneIdAt(r) : null;
+        if (zid) onZoneContextMenu?.(zid, e.clientX, e.clientY);
       }
     },
     [pickObjectIndexAt, raycastAt, zoneIdAt, onObjectContextMenu, onZoneContextMenu],

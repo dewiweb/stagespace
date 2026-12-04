@@ -25,6 +25,7 @@ import { useManipulateMode } from '../../hooks/useManipulateMode';
 import { useRenderLoop } from '../../hooks/useRenderLoop';
 import { useScenePicking } from '../../hooks/useScenePicking';
 import { useSceneGestures } from '../../hooks/useSceneGestures';
+import { useInputSpine } from '../../hooks/useInputSpine';
 import { SceneInteractionLayers } from './SceneInteractionLayers';
 import ContextMenu from '../ui/ContextMenu';
 import { buildViewMenuItems } from '../../utils/viewMenuItems';
@@ -148,6 +149,22 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
     manipulateMode,
     zoneIdAt,
   });
+
+  // ── Épine d'input du neutre (reboot tranche 1) — possède TOUT l'input
+  // quand aucun mode n'est armé : arbitrage par cible (contenu/vide),
+  // caméra manuelle. draggingSetRef est partagé avec useManipulateMode —
+  // mutuelle exclusion des contextes, jamais de conflit d'écriture.
+  const { handleSpineDown, handleSpineMove, handleSpineUp, handleSpineCancel, handleSpineWheel } =
+    useInputSpine({
+      cameraRef,
+      controlsRef,
+      containerRef,
+      objectsRef,
+      pickObjectIndexAt,
+      raycastAt,
+      zoneIdAt,
+      draggingSetRef,
+    });
 
   // ── Gestes extraits — pick/raycast, zones, gestes transverses ──
   // useScenePicking : NDC→raycast + pick objet proximité + zone index + zoom
@@ -287,9 +304,23 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
             setViewMenu({ x: e.clientX, y: e.clientY, world });
           }
         }}
-        onPointerDown={handleScenePointerDown}
-        onPointerUp={handleScenePointerUp}
+        onPointerDown={(e) => {
+          handleScenePointerDown(e);
+          // Menu contextuel ouvert — le press ne doit pas devenir un
+          // geste : le clic qui ferme le menu est absorbé (convention).
+          // Sans ce gate, les events du menu (portal React — ils bullent
+          // dans l'arbre React même rendus hors du canvas) sélectionneraient
+          // ou dragueraient ce qui se trouve derrière le menu.
+          if (!objMenu && !zoneMenu && !viewMenu) handleSpineDown(e);
+        }}
+        onPointerUp={(e) => {
+          handleScenePointerUp(e);
+          handleSpineUp(e);
+        }}
+        onPointerCancel={handleSpineCancel}
+        onWheel={handleSpineWheel}
         onPointerMove={(e) => {
+          handleSpineMove(e);
           // Hover-highlight — feedback pré-sélection : l'entité détectée
           // sous le pointeur (objet d'abord, zone sinon) est surlignée.
           // Throttle ~60ms : le raycast à chaque move serait du gaspillage.

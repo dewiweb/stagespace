@@ -1,0 +1,164 @@
+import { describe, it, expect } from 'vitest';
+import { GestureSpine, TAP_SLOP_PX, TAP_MAX_MS } from '../gestureSpine';
+
+const OBJ = { kind: 'object', index: 3 } as const;
+const ZONE = { kind: 'zone', id: 'z1' } as const;
+const VOID = { kind: 'void' } as const;
+const NONE = { ctrl: false, shift: false };
+
+function types(effects: { type: string }[]) {
+  return effects.map((e) => e.type);
+}
+
+describe('GestureSpine — taps (relâchement sous le seuil)', () => {
+  it('tap objet plain → sélection exclusive', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, OBJ, NONE, 0);
+    expect(types(s.release(102, 101, 200))).toEqual(['select-object-exclusive']);
+  });
+
+  it('tap objet shift → toggle accumulation', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, OBJ, { ctrl: false, shift: true }, 0);
+    expect(types(s.release(100, 100, 200))).toEqual(['toggle-object-selection']);
+  });
+
+  it('tap objet ctrl → release de la position manuelle', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, OBJ, { ctrl: true, shift: false }, 0);
+    expect(types(s.release(100, 100, 200))).toEqual(['release-object-position']);
+  });
+
+  it('tap vide → désélection — invariant quel que soit le modificateur', () => {
+    for (const mods of [NONE, { ctrl: true, shift: false }, { ctrl: false, shift: true }, { ctrl: true, shift: true }]) {
+      const s = new GestureSpine();
+      s.press(100, 100, VOID, mods, 0);
+      expect(types(s.release(100, 100, 200))).toEqual(['deselect-all']);
+    }
+  });
+
+  it('tap zone → sélection de la zone', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, ZONE, NONE, 0);
+    expect(types(s.release(100, 100, 200))).toEqual(['select-zone']);
+  });
+
+  it('mouvement sous le seuil reste un tap', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, OBJ, NONE, 0);
+    s.move(100 + TAP_SLOP_PX - 1, 100);
+    expect(types(s.release(100 + TAP_SLOP_PX - 1, 100, 200))).toEqual(['select-object-exclusive']);
+  });
+
+  it('pression longue relâchée n est pas un tap (durée max)', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, OBJ, NONE, 0);
+    expect(types(s.release(100, 100, TAP_MAX_MS + 1))).toEqual([]);
+  });
+});
+
+describe('GestureSpine — drags (franchissement du seuil)', () => {
+  it('drag objet plain → begin-object-drag, deltas, end-drag — zéro effet sélection', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, OBJ, NONE, 0);
+    const begin = s.move(100 + TAP_SLOP_PX, 100);
+    expect(begin).toEqual([{ type: 'begin-object-drag', index: 3 }]);
+    expect(types(s.move(120, 100))).toEqual(['drag-delta']);
+    expect(types(s.release(120, 100, 300))).toEqual(['end-drag']);
+  });
+
+  it('drag-delta porte les deltas écran incrémentaux', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, VOID, NONE, 0);
+    s.move(110, 100); // begin orbit (10 > slop)
+    expect(s.move(125, 108)).toEqual([{ type: 'drag-delta', dx: 15, dy: 8 }]);
+    expect(s.move(120, 108)).toEqual([{ type: 'drag-delta', dx: -5, dy: 0 }]);
+  });
+
+  it('drag vide plain → orbite', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, VOID, NONE, 0);
+    expect(s.move(120, 100)).toEqual([{ type: 'begin-orbit' }]);
+  });
+
+  it('drag vide ctrl → pan', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, VOID, { ctrl: true, shift: false }, 0);
+    expect(s.move(120, 100)).toEqual([{ type: 'begin-pan' }]);
+  });
+
+  it('ctrl lâché en cours de drag ne re-arbitre pas — le pan reste pan', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, VOID, { ctrl: true, shift: false }, 0);
+    s.move(120, 100); // pan commence
+    // (ctrl lâché ici — la machine ne lit pas les modificateurs en vol)
+    expect(types(s.move(130, 100))).toEqual(['drag-delta']);
+    expect(types(s.release(130, 100, 300))).toEqual(['end-drag']);
+  });
+});
+
+describe('GestureSpine — cases vides assumées (gestes morts)', () => {
+  it('ctrl+drag sur objet → mort : un ctrl+tap-release qui dérape ne fait rien', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, OBJ, { ctrl: true, shift: false }, 0);
+    expect(s.move(150, 100)).toEqual([]);
+    expect(s.move(180, 100)).toEqual([]);
+    expect(s.release(180, 100, 300)).toEqual([]);
+  });
+
+  it('shift+drag sur objet → mort', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, OBJ, { ctrl: false, shift: true }, 0);
+    expect(s.move(150, 100)).toEqual([]);
+    expect(s.release(150, 100, 300)).toEqual([]);
+  });
+
+  it('shift+drag vide → mort (réservé au marquee — tranche 3)', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, VOID, { ctrl: false, shift: true }, 0);
+    expect(s.move(150, 100)).toEqual([]);
+    expect(s.release(150, 100, 300)).toEqual([]);
+  });
+
+  it('drag zone → mort (transitoire — migration tranche 4)', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, ZONE, NONE, 0);
+    expect(s.move(150, 100)).toEqual([]);
+    expect(s.release(150, 100, 300)).toEqual([]);
+  });
+});
+
+describe('GestureSpine — robustesse', () => {
+  it('cancel pendant un pending → aucun effet, jamais de tap', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, OBJ, NONE, 0);
+    expect(s.cancel()).toEqual([]);
+    // Le geste est consommé — un release tardif ne produit rien
+    expect(s.release(100, 100, 100)).toEqual([]);
+  });
+
+  it('cancel pendant un drag → end-drag seul', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, OBJ, NONE, 0);
+    s.move(150, 100);
+    expect(types(s.cancel())).toEqual(['end-drag']);
+  });
+
+  it('press ignoré pendant un geste en cours', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, OBJ, NONE, 0);
+    expect(s.press(200, 200, VOID, NONE, 10)).toEqual([]);
+    // Le premier geste est toujours le vivant
+    expect(types(s.release(100, 100, 200))).toEqual(['select-object-exclusive']);
+  });
+
+  it('séquence complète : deux gestes successifs indépendants', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, OBJ, NONE, 0);
+    s.release(100, 100, 100);
+    s.press(300, 300, VOID, NONE, 200);
+    expect(s.move(320, 300)).toEqual([{ type: 'begin-orbit' }]);
+    expect(types(s.release(320, 300, 400))).toEqual(['end-drag']);
+    expect(s.phase).toBe('idle');
+  });
+});
