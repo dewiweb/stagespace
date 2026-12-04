@@ -1627,3 +1627,16 @@ pas le diagnostic.
   swap-on-ready de TrajectoryVisualization (orthogonalement correct) +
   décision « trajectoire nominale sans track ».
 - Ne pas merger la branche. La re-conception part de main.
+
+
+### Précision owner (même session) — garder les modes
+
+« Rien ne me va. Il faut GARDER les modes — revenir à l'état antérieur et
+relancer la réflexion. » Le système de modes Select/Manipulate/Assign/Draw
+est confirmé comme socle — il existait AVANT la branche (ViewerToolPalette)
+et ne fait donc pas partie de ce qui est rejeté. Ce qui est rejeté : tout
+ce que la branche a empilé PAR-DESSUS (gizmo TransformControls, marquee,
+compas VI1, layers, curseurs-verbes…). L'état antérieur = **main actuel**
+(2a/2b/2c/2d validés inclus) — la branche n'ayant jamais été mergée, il n'y
+a rien à défaire, seulement à ne pas merger. La réflexion UX/UI des viewers
+repart de là, en gardant les modes comme acquis et en questionnant le reste.
