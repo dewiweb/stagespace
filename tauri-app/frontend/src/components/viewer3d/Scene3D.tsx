@@ -161,11 +161,15 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
   const [zoneMenu, setZoneMenu] = useState<{ x: number; y: number; zoneId: string } | null>(null);
   const zoneMenuAt = React.useRef(0);
   const [viewMenu, setViewMenu] = React.useState<{ x: number; y: number; world: [number, number, number] | null } | null>(null);
-  const { handleScenePointerDown, handleScenePointerUp, handleAssignDown } =
+  const { handleScenePointerDown, handleScenePointerUp, handleScenePointerMove, handleAssignDown } =
     useSceneGestures({
       pickObjectIndexAt,
       raycastAt,
       zoneIdAt,
+      cameraRef,
+      controlsRef,
+      containerRef,
+      objectsRef,
       // Clic-droit tap sur un objet → menu (Release/Park/Copy/Paste) —
       // instantané reste Ctrl+clic, géré dans le hook.
       onObjectContextMenu: (obj, x, y) => { objMenuAt.current = Date.now(); setObjMenu({ x, y, obj }); },
@@ -318,6 +322,9 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
         onPointerDown={handleScenePointerDown}
         onPointerUp={handleScenePointerUp}
         onPointerMove={(e) => {
+          // Caméra + marquee neutre d'abord (VI4c) — la caméra possède le
+          // geste si orbite/pan en cours, le marquee suit son rectangle.
+          handleScenePointerMove(e);
           // Hover-highlight — feedback pré-sélection : l'entité détectée
           // sous le pointeur (objet d'abord, zone sinon) est surlignée.
           // Throttle ~60ms : le raycast à chaque move serait du gaspillage.

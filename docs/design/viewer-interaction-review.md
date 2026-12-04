@@ -1380,3 +1380,33 @@ de 4 à 6px — un seul geste humain, un seul seuil. 8 sites migrés.
   zones multi-sélectionnables, drag groupé incluant les zones.
 - Migration des readers restants vers le modèle unifié (16 fichiers
   identifiés — selectedObjIndex/manipSelection/selectedZoneId).
+
+### VI4c — phase 2 LIVRÉE : cinématique unifiée partout + marquee neutre
+
+**Décision de design (utilisateur)** : « le plus cohérent et UX/UI
+friendly » → la doctrine VI1 complétée. La caméra est infrastructurelle,
+elle ne possède pas le bouton primaire — modèle Blender, référence
+explicite de la revue.
+
+**Livré** :
+- **OrbitControls neutralisé** (`mouseButtons` null) — une seule voie
+  cinématique dans toute l'app via useCameraGestures : orbite
+  middle/alt+drag, pan right-drag, zoom molette natif. Le left-drag est
+  libéré pour la désignation, en neutre aussi.
+- **Marquee en mode neutre** — porté dans useSceneGestures (la couche
+  transverse) : armé au down à vide, capture sans occlusion à la clôture,
+  shift = union (modèle draw CP). Purge explicite au clic à vide.
+- Hint neutre mis à jour : « drag: select · orbit: alt/middle-drag ·
+  pan: right-drag · zoom: scroll ».
+
+**Validation bridge** :
+- orbite middle-drag en neutre : PASS (azimuth 0.644 → 0.068)
+- marquee : s'arme et dessine son rectangle (div observé)
+- capture : NON VALIDÉE — environnemental, pas logique : dans l'état
+  dégradé du bridge (positions ne flowent plus après les validations
+  VI2/UC1), même le marquee ÉPROUVÉ du manipulate capture zéro (test
+  de contrôle). La logique est un port direct du code validé. À valider
+  à la main : show chargé, objets visibles, marquee en neutre.
+
+**RESTE phase 3** : zones dans la sélection unifiée (multi-select +
+drag groupé), migration des readers restants (16 fichiers).

@@ -1,6 +1,10 @@
 import { DRAG_THRESHOLD_PX, OBJ_PROXIMITY_PX } from '../utils/interactionConstants';
 import { useCallback, useRef } from 'react';import { useGraphStore } from '../store/useGraphStore';
 import { doClearPosition } from '../utils/liveActions';
+import { useCameraGestures } from './useCameraGestures';
+import type { MutableRefObject } from 'react';
+import type * as THREE from 'three';
+import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 interface UseSceneGesturesParams {
   /// De useScenePicking — pick objet (raycast + fallback proximité).
@@ -8,6 +12,11 @@ interface UseSceneGesturesParams {
     e: { clientX: number; clientY: number },
     opts?: { proximityPx?: number },
   ) => number | null;
+  /// Refs scène — caméra unifiée + marquee en mode neutre (VI4c phase 2).
+  cameraRef: MutableRefObject<THREE.PerspectiveCamera | null>;
+  controlsRef: MutableRefObject<OrbitControls | null>;
+  containerRef: MutableRefObject<HTMLDivElement | null>;
+  objectsRef: MutableRefObject<THREE.Object3D[]>;
   /// De useScenePicking — raycaster NDC + id de zone au point : le
   /// tap-select unifié résout objet d'abord, zone sinon.
   raycastAt?: (e: { clientX: number; clientY: number }) => import('three').Raycaster | null;
@@ -31,18 +40,76 @@ interface UseSceneGesturesParams {
  * (OrbitControls pan/rotate utilisent le drag — le contexte natif est
  * supprimé globalement dans App.tsx).
  */
-export function useSceneGestures({ pickObjectIndexAt, raycastAt, zoneIdAt, onObjectContextMenu, onZoneContextMenu }: UseSceneGesturesParams) {
+export function useSceneGestures({ pickObjectIndexAt, raycastAt, zoneIdAt, onObjectContextMenu, onZoneContextMenu, cameraRef, controlsRef, containerRef, objectsRef }: UseSceneGesturesParams) {
   const leftDownRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const rightDownRef = useRef<{ x: number; y: number; t: number } | null>(null);
+  // Marquee neutre (VI4c) — même machine qu'en manipulate : pending au
+  // down à vide, active au-delà du seuil, capture à la clôture.
+  const marqueeRef = useRef<{ x0: number; y0: number; active: boolean; pending: boolean }>({ x0: 0, y0: 0, active: false, pending: false });
+  const marqueeDivRef = useRef<HTMLDivElement | null>(null);
+  const camGestures = useCameraGestures({ cameraRef, controlsRef, containerRef });
+
+  const neutralActive = () => {
+    const s = useGraphStore.getState();
+    return !s.manipulateMode && !s.drawMode && !s.assignMode;
+  };
 
   const handleScenePointerDown = useCallback((e: React.PointerEvent) => {
-    if (e.button === 0) leftDownRef.current = { x: e.clientX, y: e.clientY, t: Date.now() };
+    // Caméra d'abord (VI1/VI4c) — en mode neutre aussi : orbite middle/alt,
+    // pan right-drag. Si la caméra possède le geste, rien d'autre ne s'arme.
+    if (neutralActive() && camGestures.tryStart(e)) return;
+    if (e.button === 0) {
+      leftDownRef.current = { x: e.clientX, y: e.clientY, t: Date.now() };
+      // Marquee — armé seulement à vide (pas d'objet sous le down) et hors
+      // alt (orbite). La désignation est le verbe primaire du bouton gauche.
+      if (neutralActive() && !e.altKey) {
+        const idx = pickObjectIndexAt(e, { proximityPx: OBJ_PROXIMITY_PX });
+        if (idx === null) {
+          marqueeRef.current = { x0: e.clientX, y0: e.clientY, active: false, pending: true };
+          try {
+            (e.target as HTMLElement).setPointerCapture(e.pointerId);
+          } catch {
+            // pointeur inactif — pas bloquant
+          }
+        }
+      }
+    }
     if (e.button === 2) rightDownRef.current = { x: e.clientX, y: e.clientY, t: Date.now() };
-  }, []);
+  }, [camGestures, pickObjectIndexAt]);
+
+  // Suivi — caméra en priorité, puis rectangle du marquee.
+  const handleScenePointerMove = useCallback((e: React.PointerEvent) => {
+    if (neutralActive() && camGestures.move(e)) return;
+    const m = marqueeRef.current;
+    if (!m.pending && !m.active) return;
+    const container = containerRef.current;
+    if (!container) return;
+    if (m.pending) {
+      if (Math.hypot(e.clientX - m.x0, e.clientY - m.y0) < DRAG_THRESHOLD_PX) return;
+      m.pending = false;
+      m.active = true;
+    }
+    const rect = container.getBoundingClientRect();
+    let div = marqueeDivRef.current;
+    if (!div) {
+      div = document.createElement('div');
+      div.style.cssText = 'position:absolute;pointer-events:none;border:1px solid var(--color-stagespace-accent,#3b82f6);background:rgba(59,130,246,0.12);z-index:30;display:none';
+      container.appendChild(div);
+      marqueeDivRef.current = div;
+    }
+    const x0 = m.x0 - rect.left, y0 = m.y0 - rect.top;
+    const x1 = e.clientX - rect.left, y1 = e.clientY - rect.top;
+    div.style.display = 'block';
+    div.style.left = `${Math.min(x0, x1)}px`;
+    div.style.top = `${Math.min(y0, y1)}px`;
+    div.style.width = `${Math.abs(x1 - x0)}px`;
+    div.style.height = `${Math.abs(y1 - y0)}px`;
+  }, [camGestures, containerRef]);
 
   const handleScenePointerUp = useCallback(
     (e: React.PointerEvent) => {
       if (e.button === 2) {
+        if (neutralActive()) camGestures.end(e);
         const d = rightDownRef.current;
         rightDownRef.current = null;
         if (!d) return;
@@ -58,6 +125,48 @@ export function useSceneGestures({ pickObjectIndexAt, raycastAt, zoneIdAt, onObj
         return;
       }
       if (e.button === 0) {
+        if (neutralActive()) camGestures.end(e);
+        // Clôture du marquee — capture sans occlusion (convention DCC,
+        // portée du manipulate) ; clic à vide sans drag = purge explicite.
+        const m = marqueeRef.current;
+        if (m.pending || m.active) {
+          marqueeRef.current = { x0: 0, y0: 0, active: false, pending: false };
+          if (marqueeDivRef.current) marqueeDivRef.current.style.display = 'none';
+          const s = useGraphStore.getState();
+          if (m.active) {
+            const camera = cameraRef.current;
+            const container = containerRef.current;
+            if (camera && container) {
+              const rect = container.getBoundingClientRect();
+              const minX = Math.min(m.x0, e.clientX), maxX = Math.max(m.x0, e.clientX);
+              const minY = Math.min(m.y0, e.clientY), maxY = Math.max(m.y0, e.clientY);
+              const inside = new Set<number>();
+              objectsRef.current.forEach((obj, i) => {
+                if (!obj.visible) return;
+                const p = obj.position.clone().project(camera);
+                if (p.z < -1 || p.z > 1) return;
+                const sx = rect.left + ((p.x + 1) / 2) * rect.width;
+                const sy = rect.top + ((1 - p.y) / 2) * rect.height;
+                if (sx >= minX && sx <= maxX && sy >= minY && sy <= maxY) inside.add(i);
+              });
+              // Shift = union avec l'existant (modèle draw CP), sinon remplacement.
+              if (e.shiftKey) {
+                const union = new Set(s.manipSelection);
+                inside.forEach((i) => union.add(i));
+                s.setManipSelection(union);
+              } else {
+                s.setManipSelection(inside);
+              }
+              if (inside.size === 1) s.setSelectedObjIndex([...inside][0]);
+            }
+          }
+          try {
+            (e.target as HTMLElement).releasePointerCapture(e.pointerId);
+          } catch {
+            // capture déjà relâchée — pas bloquant
+          }
+          return;
+        }
         const d = leftDownRef.current;
         leftDownRef.current = null;
         // Clic-gauche sans drag SÉLECTIONNE — seulement hors modes
@@ -98,7 +207,7 @@ export function useSceneGestures({ pickObjectIndexAt, raycastAt, zoneIdAt, onObj
         }
       }
     },
-    [pickObjectIndexAt, raycastAt, zoneIdAt, onObjectContextMenu, onZoneContextMenu],
+    [pickObjectIndexAt, raycastAt, zoneIdAt, onObjectContextMenu, onZoneContextMenu, camGestures, cameraRef, containerRef, objectsRef],
   );
 
   // Assign — clic sur un objet = toggle de sa track via la même source de
@@ -116,5 +225,5 @@ export function useSceneGestures({ pickObjectIndexAt, raycastAt, zoneIdAt, onObj
     [pickObjectIndexAt],
   );
 
-  return { handleScenePointerDown, handleScenePointerUp, handleAssignDown };
+  return { handleScenePointerDown, handleScenePointerUp, handleScenePointerMove, handleAssignDown };
 }

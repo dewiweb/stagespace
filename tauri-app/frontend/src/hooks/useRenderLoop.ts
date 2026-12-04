@@ -240,6 +240,12 @@ export function useRenderLoop({
 
     // OrbitControls
     const controls = new OrbitControls(camera, renderer.domElement);
+    // VI4c — cinématique unifiée : les boutons sont neutralisés, la caméra
+    // est conduite partout par useCameraGestures (orbite middle/alt+drag,
+    // pan right-drag). Le left-drag est libéré pour la désignation —
+    // la caméra est infrastructurelle, elle ne possède pas le bouton
+    // primaire. La molette reste native (zoom + damping).
+    controls.mouseButtons = { LEFT: null, MIDDLE: null, RIGHT: null } as unknown as typeof controls.mouseButtons;
     controls.enableDamping = true;
     controls.dampingFactor = 0.1;
     controls.minDistance = 2;
