@@ -15,15 +15,17 @@ export function applyFormationShiftDelta(
   slotId: string,
   dx: number,
   dDepth: number,
-): { shiftX: number; shiftY: number } | null {
-  if (!Number.isFinite(dx) || !Number.isFinite(dDepth)) return null;
+  dHeight = 0,
+): { shiftX: number; shiftY: number; shiftZ: number } | null {
+  if (!Number.isFinite(dx) || !Number.isFinite(dDepth) || !Number.isFinite(dHeight)) return null;
   const gs = useGraphStore.getState();
   const slot = gs.moveSlots.find((s) => s.id === slotId);
   if (!slot) return null;
 
   const shiftX = slot.macros.shiftX + dx;
   const shiftY = slot.macros.shiftY + dDepth;
-  gs.setSlotMacros(slotId, { shiftX, shiftY });
+  const shiftZ = slot.macros.shiftZ + dHeight;
+  gs.setSlotMacros(slotId, { shiftX, shiftY, shiftZ });
 
   if (gs.editingSlotId === slotId) {
     const me = useMoveEditorStore.getState();
@@ -31,9 +33,10 @@ export function applyFormationShiftDelta(
       ...me.current,
       offset_x: shiftX,
       offset_y: shiftY,
+      offset_z: shiftZ,
     });
   }
-  return { shiftX, shiftY };
+  return { shiftX, shiftY, shiftZ };
 }
 
 /**

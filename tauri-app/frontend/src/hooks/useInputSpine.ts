@@ -340,9 +340,8 @@ export function useInputSpine({
     }
   }, []);
 
-  /// Drag handle — translation de la formation entière. Géométrie reprise
-  /// de l'ancien manipulate : plan horizontal à la hauteur courante du
-  /// handle (shiftZ n'est pas éditée par ce geste). Contrairement à
+  /// Drag handle — translation de la formation entière, plan face caméra
+  /// (hauteur comprise depuis la correction front/side). Contrairement à
   /// l'ancienne formule absolue, le delta est incrémental : reprendre le
   /// handle après un premier drag ne ramène pas la formation à l'origine.
   const moveHandleDrag = useCallback((e: { clientX: number; clientY: number }, drag: { slotId: string }) => {
@@ -358,7 +357,13 @@ export function useInputSpine({
     const raycaster = new THREE.Raycaster();
     raycaster.setFromCamera(ndc, camera);
 
-    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -handle.position.y);
+    // Plan FACE CAMÉRA passant par le handle — même géométrie que le
+    // drag objet (cohérence de grammaire). Le plan horizontal hérité du
+    // manipulate projetait le vertical en profondeur en vue front/side
+    // (inversion vécue) et interdisait l'édition de la hauteur.
+    const camDirH = new THREE.Vector3();
+    camera.getWorldDirection(camDirH);
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camDirH, handle.position);
     const intersection = new THREE.Vector3();
     if (!raycaster.ray.intersectPlane(plane, intersection)) return;
 
@@ -371,8 +376,10 @@ export function useInputSpine({
     const dz = intersection.z - dragBaselineRef.current.z;
     dragBaselineRef.current = { x: intersection.x, y: intersection.y, z: intersection.z };
     if (dx === 0 && dy === 0 && dz === 0) return;
-    const [dX, dDepth] = fromThree(dx, dy, dz);
-    applyFormationShiftDelta(drag.slotId, dX, dDepth);
+    // fromThree rend [x, depth, height] — la hauteur est éditée par le
+    // geste depuis le passage au plan face caméra (vue front/side).
+    const [dX, dDepth, dHeight] = fromThree(dx, dy, dz);
+    applyFormationShiftDelta(drag.slotId, dX, dDepth, dHeight);
     // La trajectoire suit le geste EN DIRECT — translation pure, la
     // forme est invariante : appliquer le même delta aux lignes de la
     // formation saisie coûte trois additions par frame, là où le
