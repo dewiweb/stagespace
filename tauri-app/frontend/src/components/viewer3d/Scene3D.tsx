@@ -159,6 +159,7 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
       zoneIdAt,
       draggingSetRef,
       trajectoryLinesRef,
+      offlineCentroidRef,
     });
 
   // ── Gestes extraits — pick/raycast, zones, gestes transverses ──

@@ -36,6 +36,10 @@ interface UseInputSpineParams {
   /// ne change pas pendant une translation, aucun resampling n'est
   /// nécessaire à 60fps — la trajectoire suit le geste en direct.
   trajectoryLinesRef: MutableRefObject<THREE.Line[]>;
+  /// Centroïde offline partagé — même correction que les lignes : il
+  /// n'est recomputé qu'au sampling, donc pendant le drag le handle
+  /// resterait à la position d'avant-geste. Il suit le même delta.
+  offlineCentroidRef: MutableRefObject<import('../utils/formationVisual').OfflineFormationCentroid>;
 }
 
 type ActiveDrag =
@@ -93,6 +97,7 @@ export function useInputSpine({
   zoneIdAt,
   draggingSetRef,
   trajectoryLinesRef,
+  offlineCentroidRef,
 }: UseInputSpineParams) {
   const spineRef = useRef<GestureSpine | null>(null);
   if (!spineRef.current) spineRef.current = new GestureSpine();
@@ -381,7 +386,14 @@ export function useInputSpine({
       line.position.y += dy;
       line.position.z += dz;
     }
-  }, [trajectoryLinesRef]);
+    // Le centroïde offline suit le même delta — sinon le handle reste
+    // à la position d'avant-geste pendant que la formation s'en va :
+    // c'est lui qu'on tient, il doit rester sous le pointeur.
+    const cent = offlineCentroidRef.current;
+    if (cent.slotId === drag.slotId && cent.position) {
+      cent.position = [cent.position[0] + dx, cent.position[1] + dy, cent.position[2] + dz];
+    }
+  }, [trajectoryLinesRef, offlineCentroidRef]);
 
   /// Verbes à étendue — application du delta écran (tranche 4c).
   /// Mapping linéaire assumé (pas d'angulation autour du pivot projeté) :
