@@ -438,3 +438,22 @@ Tests d'intégration (writer à cible mouvante 1 m/s, sampling 60 ms) :
 **Validation owner à faire** : le ressenti du 1 s en conditions réelles
 (release bouton / Ctrl+tap) — trop long = objet en roue libre, trop court
 = on sent le rappel. Le bridge doit être reconstruit (changement Rust).
+### Backend — vérification swap-on-ready — fix IMPLÉMENTÉ (absent avant)
+
+L'archéologie a tranché : le fix n'existait pas. La passe de sampling
+purgeait les lignes AVANT l'invoke async — pendant un drag de handle
+continu, les trajectoires clignotaient et ne revenaient qu'après le
+geste (limite honnête du journal 4b, maintenant levée). Swap-on-ready :
+construction locale puis purge de l'ancienne génération uniquement
+quand la nouvelle est complète. 806/806 tests. **Validation owner** :
+drag continu du handle — le chemin suit en léger retard au lieu de
+clignoter.
+
+### Bilan des chantiers backend du plan
+
+| Chantier | État |
+|---|---|
+| fade-poursuite | ✅ livré + validé live (la glisse frame par frame) |
+| handle offline (VI2) | ✅ corrigé en 4b — validation owner du ressenti |
+| swap-on-ready | ✅ implémenté — validation owner du non-clignotement |
+| trajectoire nominale sans tracks | ⬜ dernier chantier ouvert |
