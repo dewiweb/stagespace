@@ -22,7 +22,6 @@ import { useObjects3D } from '../../hooks/useObjects3D';
 import { useManipulateHandle } from '../../hooks/useManipulateHandle';
 import { useInteractionModes } from '../../hooks/useInteractionModes';
 import { useDrawMode } from '../../hooks/useDrawMode';
-import { useManipulateMode } from '../../hooks/useManipulateMode';
 import { useRenderLoop } from '../../hooks/useRenderLoop';
 import { useScenePicking } from '../../hooks/useScenePicking';
 import { useSceneGestures } from '../../hooks/useSceneGestures';
@@ -73,7 +72,6 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
 
   // Modes d'interaction — slice du store (le handler Esc global peut les
   // annuler avant le panic ; mutual exclusion gérée par le slice)
-  const manipulateMode = useGraphStore((s) => s.manipulateMode);
   const assignMode = useGraphStore((s) => s.assignMode);
 
   // Multi-movement state — movements et movementPositions sont lus via getState()
@@ -121,11 +119,11 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
   const { holMarkersRef } = useHolMarkers({ sceneRef, cameraRef, holProject });
   usePoseGhosts({ sceneRef });
   const { objectsRef } = useObjects3D({ sceneRef, nObjects, sceneReady });
-  const { handleRef, trajectoryLineRef } = useManipulateHandle({ sceneRef, manipulateMode, formationDesignated });
+  const { handleRef, trajectoryLineRef } = useManipulateHandle({ sceneRef, formationDesignated });
   // Centroïde offline du slot stoppé — TrajectoryVisualization l'écrit au
   // sampling, useRenderLoop le lit à 60fps sans re-render React.
   const offlineCentroidRef = useRef(emptyOfflineFormationCentroid());
-  useInteractionModes({ controlsRef, rendererRef, drawMode, manipulateMode, assignMode });
+  useInteractionModes({ controlsRef, rendererRef, drawMode, assignMode });
 
   // Plan de travail du draw mode — grille de visu créée par useRenderLoop.
   const workPlaneRef = useRef<THREE.Group | null>(null);
@@ -137,28 +135,15 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
     useDrawMode({ cameraRef, containerRef, controlsRef, cursorReadoutRef });
   const { handleZoomWheel, raycastAt, pickObjectIndexAt, zoneIdAt } =
     useScenePicking({ cameraRef, controlsRef, containerRef, sceneRef, objectsRef });
-  const {
-    draggingObject,
-    draggingHandle,
-    draggingSetRef,
-    handleManipulateDown,
-    handleManipulateMove,
-    handleManipulateUp,
-    handleManipulateWheel,
-  } = useManipulateMode({
-    cameraRef,
-    controlsRef,
-    containerRef,
-    objectsRef,
-    handleRef,
-    manipulateMode,
-    zoneIdAt,
-  });
+  // Membres du drag en cours — lu par le render loop pour garder les
+  // membres visibles pendant le drag. Possédé ici, écrit par l'épine
+  // (useInputSpine — seul contexte de drag depuis la tranche 5).
+  const draggingSetRef = useRef<Set<number>>(new Set());
 
-  // ── Épine d'input du neutre (reboot tranche 1) — possède TOUT l'input
-  // quand aucun mode n'est armé : arbitrage par cible (contenu/vide),
-  // caméra manuelle. draggingSetRef est partagé avec useManipulateMode —
-  // mutuelle exclusion des contextes, jamais de conflit d'écriture.
+  // ── Épine d'input du neutre (reboot) — possède TOUT l'input quand
+  // aucun mode n'est armé : arbitrage par cible (contenu/vide), caméra
+  // manuelle, verbes à étendue. Le neutre est l'état de manipulation
+  // depuis la tranche 5 — manipulate comme mode n'existe plus.
   const { handleSpineDown, handleSpineMove, handleSpineUp, handleSpineCancel, handleSpineWheel } =
     useInputSpine({
       cameraRef,
@@ -268,7 +253,6 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
   // TrajectoryVisualization → composant séparé (voir <TrajectoryVisualization /> ci-dessous)
   // Toggle OrbitControls + pointer events → useInteractionModes hook
   // Build trajectory handle + line → useManipulateHandle hook
-  // Manipulate handlers → useManipulateMode hook
   // Draw handlers → useDrawMode hook
 
   return (
@@ -331,13 +315,13 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
           // Hover-highlight — feedback pré-sélection : l'entité détectée
           // sous le pointeur (objet d'abord, zone sinon) est surlignée.
           // Throttle ~60ms : le raycast à chaque move serait du gaspillage.
-          // Actif hors modes interactifs + en manipulate (ciblage du drag)
-          // — en draw/assign/place le geste a sa propre grammaire.
+          // Actif hors modes interactifs — en draw/assign le geste a
+          // sa propre grammaire.
           const now = performance.now();
           if (now - lastHoverRef.current > 60) {
             lastHoverRef.current = now;
             const st = useGraphStore.getState();
-            const hoverActive = (!st.drawMode && !st.assignMode) || st.manipulateMode;
+            const hoverActive = !st.drawMode && !st.assignMode;
             if (hoverActive) {
               const objIdx = pickObjectIndexAt(e, { proximityPx: 40 });
               if (objIdx !== null) {
@@ -428,13 +412,10 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
       {/* Zones d'effets spatiaux — volumes translucides (sphere/box + falloff) */}
       <ZoneVisualization sceneRef={sceneRef} />
       {/* Interaction layer — canvas draw + overlays des modes
-          (exclusifs par le slice) : manipulate, assign, place-zone, edit-zone */}
+          (exclusifs par le slice) : assign, draw */}
       <SceneInteractionLayers
         drawMode={drawMode}
         assignMode={assignMode}
-        manipulateMode={manipulateMode}
-        draggingHandle={draggingHandle}
-        draggingObject={draggingObject}
         drawCanvasRef={drawCanvasRef}
         marqueeDivRef={marqueeDivRef}
         handleDrawStart={handleDrawStart}
@@ -444,10 +425,6 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
         handleZoomWheel={handleZoomWheel}
         raycastAt={raycastAt}
         handleAssignDown={handleAssignDown}
-        handleManipulateDown={handleManipulateDown}
-        handleManipulateMove={handleManipulateMove}
-        handleManipulateUp={handleManipulateUp}
-        handleManipulateWheel={handleManipulateWheel}
       />
       {/* Menu clic-droit sur un objet — Release/Park/Copy/Paste position.
           Positions/état lus à l'ouverture via getState(). */}
@@ -488,8 +465,8 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
           header="View"
           onClose={() => setViewMenu(null)}
           items={[
-            // Création en scène — le geste naturel du manipulate mode
-            // complété : on crée une zone là où on regarde, sphère r=2
+            // Création en scène — le geste naturel du neutre :
+            // on crée une zone là où on regarde, sphère r=2
             // aux défauts du panneau, puis sélection + ouverture de
             // l'édition pour raffiner (canaux, falloff, nom) — la boucle
             // de raffinement démarre immédiatement.
@@ -524,7 +501,7 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
       {/* État vide — aucun move actif, aucun slot en édition : le canvas
           communique la prochaine action au lieu d'afficher une plaine vide.
           pointer-events-none : l'orbit reste utilisable. */}
-      {movements.length === 0 && editingSlotId === null && !manipulateMode && !drawMode && (
+      {movements.length === 0 && editingSlotId === null && !drawMode && (
         <div className="absolute inset-0 z-overlay flex items-center justify-center pointer-events-none">
           <div className="text-center bg-gray-900/70 backdrop-blur rounded-xl px-6 py-4 border border-gray-700/40">
             <div className="text-gray-300 text-xs font-medium">No move running</div>

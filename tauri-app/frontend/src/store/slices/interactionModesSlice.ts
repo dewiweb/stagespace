@@ -18,8 +18,11 @@ const persistViewerPrefs = (get: () => InteractionModesSlice) =>
     ori: get().viewerTopOrientation,
   });
 
-/// Modes d'interaction du 3D — manipuler (drag objets/handle), dessiner,
-/// assigner (clic objet → toggleTrackSelection). L'assign 3D avait été
+/// Modes d'interaction du 3D — dessiner, assigner (clic objet →
+/// toggleTrackSelection). Manipulate est supprimé (reboot tranche 5) :
+/// l'épine d'interaction du neutre possède désormais tous ses verbes —
+/// drag objets/handle/zones, rotation et échelle à étendue. La palette
+/// se réduit à Select / Assign / Draw. L'assign 3D avait été
 /// retiré pour bugs de sync — il est revenu en passant par la même source
 /// de vérité que la TrackGrid (`toggleTrackSelection`), pas un chemin
 /// parallèle : la sélection ne peut plus diverger.
@@ -27,8 +30,6 @@ const persistViewerPrefs = (get: () => InteractionModesSlice) =>
 /// Vivant dans le store (et non en state local Scene3D) pour que le handler
 /// clavier global puisse les annuler via Esc AVANT de tomber sur le panic.
 export interface InteractionModesSlice {
-  manipulateMode: boolean;
-  setManipulateMode: (v: boolean) => void;
   assignMode: boolean;
   setAssignMode: (v: boolean) => void;
   /// Entité détectée sous le pointeur — feedback pré-sélection : ce qui
@@ -38,8 +39,8 @@ export interface InteractionModesSlice {
   /// objets) et ZoneVisualization (opacité).
   hoveredEntity: { kind: 'object'; index: number } | { kind: 'zone'; id: string } | null;
   setHoveredEntity: (h: { kind: 'object'; index: number } | { kind: 'zone'; id: string } | null) => void;
-  /// Annule draw/manipulate/assign. Retourne true si un mode
-  /// était actif (Esc consommé — ne doit PAS déclencher le panic).
+  /// Annule draw/assign. Retourne true si un mode était actif
+  /// (Esc consommé — ne doit PAS déclencher le panic).
   cancelInteractionModes: () => boolean;
   /// Préférences visualiseurs (persistées localStorage) —
   /// dimUnfocused : un slot sélectionné en édition estompe les objets
@@ -86,8 +87,9 @@ type Store = InteractionModesSlice & {
   drawView: 'free' | 'top' | 'front' | 'side';
   // Cible finalize du brouillon — purge avec lui (drawModeSlice).
   loadedSplineNodeId: string | null;
-  // Multi-sélection manipulate — purge à la sortie du mode comme le
-  // brouillon spline (sinon une sélection stale survivrait).
+  // Sélection transverse (reboot) — plus de purge de sortie de mode :
+  // l'invariant est le tap à vide. Type conservé pour l'exclusion
+  // mutuelle des modes restants.
   manipSelection: Set<number>;
 };
 
@@ -103,22 +105,18 @@ const CLEAR_SPLINE_DRAFT = {
 };
 
 export const createInteractionModesSlice: StateCreator<Store, [], [], InteractionModesSlice> = (set, get) => ({
-  manipulateMode: false,
   // Chaque setter purge TOUS les autres modes — sinon deux modes armés
   // empilent leurs overlays : celui peint au-dessus capture les events et
-  // l'autre reste "actif" (banner) mais mort. zoneEdit l'avait, pas les
-  // autres (bug : zoneEdit + manipulate coexistaient).
-  setManipulateMode: (v) =>
-    set(v ? { manipulateMode: true, drawMode: false, assignMode: false, ...CLEAR_SPLINE_DRAFT } : { manipulateMode: false, manipSelection: new Set() }),
+  // l'autre reste "actif" (banner) mais mort.
   assignMode: false,
   setAssignMode: (v) =>
-    set(v ? { assignMode: true, drawMode: false, manipulateMode: false, ...CLEAR_SPLINE_DRAFT } : { assignMode: false }),
+    set(v ? { assignMode: true, drawMode: false, ...CLEAR_SPLINE_DRAFT } : { assignMode: false }),
   hoveredEntity: null,
   setHoveredEntity: (h) => set({ hoveredEntity: h }),
   cancelInteractionModes: () => {
-    const { drawMode, manipulateMode, assignMode } = get();
-    if (!drawMode && !manipulateMode && !assignMode) return false;
-    set({ drawMode: false, manipulateMode: false, assignMode: false, manipSelection: new Set(), ...CLEAR_SPLINE_DRAFT });
+    const { drawMode, assignMode } = get();
+    if (!drawMode && !assignMode) return false;
+    set({ drawMode: false, assignMode: false, ...CLEAR_SPLINE_DRAFT });
     return true;
   },
   viewerDimUnfocused: viewerPrefs.dim ?? true,

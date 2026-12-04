@@ -38,7 +38,7 @@ export function useLiveShortcuts() {
       // ── Escape : chaîne de priorité explicite ──
       // 1. Un modal/picker est ouvert → Esc le ferme (jamais panic)
       // 2. Dans un champ texte → blur (le prochain Esc paniquera)
-      // 3. Un mode d'édition est actif (draw/manipulate/assign) → annule le mode
+      // 3. Un mode d'édition est actif (draw/assign) → annule le mode
       // 4. Sinon → PANIC, inconditionnel (ni bouton ni React Flow ne bloquent)
       if (e.key === 'Escape') {
         if (e.defaultPrevented || e.repeat) return;

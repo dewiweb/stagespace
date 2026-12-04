@@ -26,9 +26,9 @@ interface UseInputSpineParams {
   pickObjectIndexAt: (e: { clientX: number; clientY: number }, opts?: { proximityPx?: number }) => number | null;
   raycastAt: (e: { clientX: number; clientY: number }) => THREE.Raycaster | null;
   zoneIdAt: (r: THREE.Raycaster) => string | null;
-  /// Ref partagé avec useManipulateMode — le render loop l'y lit pour
-  /// garder les membres visibles pendant le drag. Mutuelle exclusion des
-  /// contextes ⇒ jamais de conflit d'écriture.
+  /// Ref possédé par Scene3D — le render loop l'y lit pour garder les
+  /// membres visibles pendant le drag. L'épine est le seul contexte de
+  /// drag depuis la tranche 5 — un seul écrivain.
   draggingSetRef: MutableRefObject<Set<number>>;
 }
 
@@ -65,10 +65,12 @@ export const lockReason = (prov: string | undefined): string | null =>
 /**
  * useInputSpine — l'épine d'input du neutre (reboot tranche 1).
  *
- * Possède TOUT l'input du neutre : picking au press, arbitrage par cible
+ * Possède TOUT l'input du neutre (qui est désormais l'état par défaut —
+ * manipulate supprimé en tranche 5, seuls draw/assign restent des modes) :
+ * picking au press, arbitrage par cible
  * via la machine pure GestureSpine, dispatch contenu/caméra. Active
- * seulement quand aucun mode n'est armé (draw/assign/manipulate gardent
- * leurs overlays — coexistence transitoire bornée, voir le plan).
+ * seulement quand aucun mode n'est armé (draw/assign gardent leurs
+ * overlays).
  *
  * Règles duales de la machine : le hook ne re-arbitre jamais — il
  * interprète les effets décidés par la machine, et l'identité du geste
@@ -109,7 +111,7 @@ export function useInputSpine({
 
   const neutral = () => {
     const st = useGraphStore.getState();
-    return !st.drawMode && !st.assignMode && !st.manipulateMode;
+    return !st.drawMode && !st.assignMode;
   };
 
   const applySelectionEffect = useCallback((eff: SpineEffect) => {

@@ -61,7 +61,6 @@ export const ViewerStatusBar: React.FC<ViewerStatusBarProps> = ({ cursorReadoutR
   const selectedObjIndex = useGraphStore((s) => s.selectedObjIndex);
   const emittedPositions = useGraphStore((s) => s.emittedPositions);
   const drawMode = useGraphStore((s) => s.drawMode);
-  const manipulateMode = useGraphStore((s) => s.manipulateMode);
   const assignMode = useGraphStore((s) => s.assignMode);
   const splineTool = useGraphStore((s) => s.splineTool);
   const drawView = useGraphStore((s) => s.drawView);
@@ -70,10 +69,10 @@ export const ViewerStatusBar: React.FC<ViewerStatusBarProps> = ({ cursorReadoutR
   const debugPerfVisible = useMoveEditorStore((s) => s.debugPerfVisible);
   const perfActive = debugPerfVisible && (debugPerf.mvts > 0 || debugPerf.renderFps > 0);
 
-  // Hint contextuel — les gestes du mode actif, ou l'aide orbit au neutre.
-  let hint = 'orbit: drag · zoom: scroll';
+  // Hint contextuel — la grammaire du neutre est celle de l'épine
+  // (reboot) : un geste = un verbe, l'arbitrage se lit à la cible.
+  let hint = 'drag object/zone = move · empty drag = orbit · shift+drag = select · ctrl+drag = rotate · alt+drag = scale · ctrl+tap = release';
   if (drawMode) hint = drawToolHint(splineTool, drawView);
-  else if (manipulateMode) hint = 'drag objects or zones = move · wheel over zone = resize · Shift+click = multi-select · handle = move all (Esc)';
   else if (assignMode) hint = 'click objects to toggle their track for this move (Esc)';
 
   return (

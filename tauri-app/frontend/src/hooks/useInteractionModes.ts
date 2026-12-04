@@ -6,12 +6,11 @@ interface UseInteractionModesParams {
   controlsRef: MutableRefObject<OrbitControls | null>;
   rendererRef: MutableRefObject<THREE.WebGLRenderer | null>;
   drawMode: boolean;
-  manipulateMode: boolean;
   assignMode: boolean;
 }
 
 /**
- * Gère les pointer events du canvas WebGL selon le mode (draw/manipulate).
+ * Gère les pointer events du canvas WebGL selon le mode (draw/assign).
  *
  * OrbitControls est définitivement hors input (reboot tranche 1) : le
  * neutre est possédé par l'épine (useInputSpine — arbitrage par cible)
@@ -27,10 +26,9 @@ export function useInteractionModes({
   controlsRef,
   rendererRef,
   drawMode,
-  manipulateMode,
   assignMode,
 }: UseInteractionModesParams) {
-  const interactMode = drawMode || manipulateMode || assignMode;
+  const interactMode = drawMode || assignMode;
   if (controlsRef.current) {
     controlsRef.current.enabled = false;
   }

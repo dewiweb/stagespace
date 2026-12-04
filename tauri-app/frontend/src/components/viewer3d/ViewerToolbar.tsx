@@ -23,14 +23,13 @@ interface ViewerToolbarProps {
  *   servent de vues d'inspection ortho (snap caméra + rotation verrouillée,
  *   pan/zoom libres) ; en draw elles choisissent la feuille de travail.
  * - draw       : sélecteur/reload DrawSpline + Done/Cancel (DrawMenuBar)
- * - manipulate : popover macros + LIVE + clear overrides
+ * - neutre (hors draw) : popover macros + LIVE + clear overrides
  *
  * Les hints contextuels vivent dans la status bar (bas), les outils
  * dans la palette (gauche).
  */
 export const ViewerToolbar: React.FC<ViewerToolbarProps> = ({ isPlaying }) => {
   const drawMode = useGraphStore((s) => s.drawMode);
-  const manipulateMode = useGraphStore((s) => s.manipulateMode);
   const drawView = useGraphStore((s) => s.drawView);
   const setDrawView = useGraphStore((s) => s.setDrawView);
   const movements = useGraphStore((s) => s.movements);
@@ -70,7 +69,7 @@ export const ViewerToolbar: React.FC<ViewerToolbarProps> = ({ isPlaying }) => {
         </div>
         <span className={tbSep} />
         {drawMode && <DrawMenuBar />}
-        {manipulateMode && (
+        {!drawMode && (
           <>
             <button
               onClick={toggleMacros}
@@ -96,19 +95,9 @@ export const ViewerToolbar: React.FC<ViewerToolbarProps> = ({ isPlaying }) => {
             )}
           </>
         )}
-        {!drawMode && !manipulateMode && (
-          <>
-            <span
-              className="text-gray-500 text-[10px] font-mono tracking-wider select-none cursor-default opacity-70"
-              title="Read-only 3D preview — pick Select/Manipulate/Draw in the tools to interact with objects"
-            >
-              · 3D PREVIEW
-            </span>
-            <span className="flex-1" />
-          </>
-        )}
+        {!drawMode && <span className="flex-1" />}
       </div>
-      {manipulateMode && macrosOpen && (
+      {!drawMode && macrosOpen && (
         <>
           {/* Backdrop — clic dehors = fermer, sans capter le scroll/pan */}
           <div className="fixed inset-0 z-[55]" onPointerDown={() => setMacrosOpen(false)} />

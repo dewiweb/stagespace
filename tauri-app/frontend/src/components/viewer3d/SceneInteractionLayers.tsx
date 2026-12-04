@@ -2,15 +2,11 @@ import React, { MutableRefObject } from 'react';
 import * as THREE from 'three';
 
 /// Props du bundle interaction — handlers produits par les hooks
-/// (useScenePicking / useZoneGestures / useSceneGestures / useDrawMode /
-/// useManipulateMode). Le composant ne connaît rien de la scène : il câble
+/// (useScenePicking / useZoneGestures / useSceneGestures / useDrawMode). Le composant ne connaît rien de la scène : il câble
 /// les overlays plein-écran des modes interactifs + le canvas draw.
 export interface SceneInteractionLayersProps {
   drawMode: boolean;
   assignMode: boolean;
-  manipulateMode: boolean;
-  draggingHandle: boolean;
-  draggingObject: number | null;
   drawCanvasRef: MutableRefObject<HTMLCanvasElement | null>;
   // Rectangle marquee de la sélection CPs — muté direct par useDrawMode.
   marqueeDivRef: MutableRefObject<HTMLDivElement | null>;
@@ -21,10 +17,6 @@ export interface SceneInteractionLayersProps {
   handleZoomWheel: (e: React.WheelEvent) => void;
   raycastAt: (e: { clientX: number; clientY: number }) => THREE.Raycaster | null;
   handleAssignDown: (e: React.PointerEvent) => void;
-  handleManipulateDown: (e: React.PointerEvent) => void;
-  handleManipulateMove: (e: React.PointerEvent) => void;
-  handleManipulateUp: (e: React.PointerEvent) => void;
-  handleManipulateWheel: (e: React.WheelEvent) => void;
 }
 
 /**
@@ -63,17 +55,6 @@ export const SceneInteractionLayers: React.FC<SceneInteractionLayersProps> = (p)
         style={{ cursor: 'pointer' }}
         onPointerDown={p.handleAssignDown}
         onWheel={p.handleZoomWheel}
-      />
-    )}
-    {p.manipulateMode && (
-      <div
-        className="absolute inset-0 z-overlay"
-        style={{ cursor: p.draggingHandle || p.draggingObject !== null ? 'grabbing' : 'grab' }}
-        onPointerDown={p.handleManipulateDown}
-        onPointerMove={p.handleManipulateMove}
-        onPointerUp={p.handleManipulateUp}
-        onPointerCancel={p.handleManipulateUp}
-        onWheel={p.handleManipulateWheel}
       />
     )}
   </>

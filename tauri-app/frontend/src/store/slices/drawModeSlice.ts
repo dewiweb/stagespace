@@ -82,17 +82,16 @@ type DrawModeStore = DrawModeSlice & {
   editingSlotId: string | null;
   moveSlots: MoveSlot[];
   // Champs interaction (interactionModesSlice) — setDrawMode les purge.
-  manipulateMode: boolean;
   assignMode: boolean;
 };
 
 export const createDrawModeSlice: StateCreator<DrawModeStore, [], [], DrawModeSlice> = (set, get) => ({
   // Draw mode — setter exclusif : entrer en draw purge les autres modes
-  // d'interaction (sinon une couche assign/manipulate couvre le canvas draw).
+  // d'interaction (sinon une couche assign couvre le canvas draw).
   drawMode: false,
   setDrawMode: (enabled) => {
     set(enabled
-      ? { drawMode: true, manipulateMode: false, assignMode: false }
+      ? { drawMode: true, assignMode: false }
       // Quitter le mode abandonne le brouillon — Done a déjà persisté,
       // Cancel/Esc jettent les CPs (sinon ils ressurgissent à la ré-entrée).
       : { drawMode: false, drawnPoints: [], controlPoints: [], cpHistory: [], splineClosed: false, splineTool: 'freehand' as SplineTool, loadedSplineNodeId: null, cpSelection: new Set<number>() });
