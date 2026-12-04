@@ -302,3 +302,35 @@ Constats de la fouille (session tranches 1-3) — points d'ancrage réels :
 - **picking trajectoire** : raycaster.params.Line.threshold pour les
   lignes three.js — priorité de recouvrement actée : objet d'abord,
   trajectoire ensuite, vide après.
+
+## Journal — cartographie tranche 4c/5 (reprise)
+
+**Constat bloquant pour la tranche 5** : le préalable « plus rien ne
+dépend de manipulate » n'est PAS rempli — la tranche 4c n'existe pas.
+`useManipulateMode.ts` (511 lignes) possède encore :
+
+1. **Zone drag** — translation du centre sur plan face caméra à hauteur
+   de zone, throttle 30Hz, `updateZone` (même géométrie que l'ancien
+   zoneEditMode).
+2. **Zone scroll-resize** — molette au-dessus d'une zone = resize
+   (deltaY < 0 = agrandir).
+3. **Scroll-scale legacy du handle** — conservé « jusqu'à 4c »
+   (journal 4b, coexistence transitoire).
+
+Déjà migré dans l'épine (4a/4b) : drag objets, handle translation
+formation (`applyFormationShiftDelta` + centroïde union VI2 corrigé),
+shift+drag rotation legacy retiré. La machine a déjà la cible
+`{ kind: 'zone' }` (tap-select unitaire) — le drag zone n'y est pas.
+
+**Tranche 4c à faire** : migrer zone drag + zone scroll-resize +
+handle scroll-scale dans l'épine (verbs à étendue du plan tranche 4 :
+ctrl+drag rotation, alt+drag échelle — à vérifier si déjà couverts par
+les verbes à étendue livrés ou si c'est ça 4c). Analyse d'erreur requise
+avant implémentation (méthodologie). Ensuite seulement la tranche 5
+(suppression manipulate) est débloquée.
+
+**Validation propriétaire en attente** (seul juge final, méthodologie) :
+T2 refus-dit et T4 rotation/échelle formation + drag handle — mécanique
+testée (781/781 tests) mais ressenti live non validé. Validé en live
+par ailleurs : tap sélectionne, drag-vide orbite, tap-vide désélectionne,
+drag-objet déplace, marquee shift+drag (29 objets capturés).
