@@ -1493,7 +1493,7 @@ Drag à vide au radar = marquee multi-objets dans la sélection transverse
 de saisir un objet). Coords viewBox directes — pas de projection caméra,
 pas d'occlusion en 2D. Shift = union, tap à vide préservé (menu de vue
 différé au relâchement sans drag, même pattern pending que le 3D).
-Validation live à faire à la main (jeu surface, objets en mouvement).
+**Validé bridge** : marquee radar capture 35 objets live (3 moves en jeu), du premier coup.
 
 **RESTE VI5b** : drag maintenu sur objet = position manuelle (seuil
 d'engagement distinct du fling par la vitesse — le gradient tap/drag/
