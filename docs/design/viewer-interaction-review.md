@@ -1426,3 +1426,15 @@ manquait la translation. Deux corrections :
   verbe/bouton que la scène. Validé : caméra et target déplacés de 1.156
   ensemble. Leçon de validation : re-naviguer après rebuild — un test
   sur JS périmé avait masqué le succès.
+
+### Compas — planes de translation à la Blender (validé)
+
+Retour utilisateur : le right-drag pan du gizmo était bloqué par le menu
+contextuel — remplacé par le modèle Blender canonique : **trois planes
+visibles** dans le compas (XY plateau, XZ, YZ), chacune colorée par
+l'axe exclu. Left-drag sur une plane = translation contrainte à ce plan.
+Itération terrain : planes **ancrées à l'origine** du gizmo (premier
+coin au centre, comme le gizmo de Blender) + **highlight au survol**
+(fill-opacity 0.22 → 0.55, affordance avant le geste). Validé bridge :
+ancrage exact au centre, hover PASS, translation 0.81 conjointe, dérive
+verticale nulle sur XY — contrainte plan exacte.

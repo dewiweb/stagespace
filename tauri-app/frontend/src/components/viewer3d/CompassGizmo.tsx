@@ -28,6 +28,16 @@ const CENTER = SIZE / 2;
 const RADIUS = 30; // longueur des axes projetés
 const DOT_HIT = 9; // hit d'un embout d'axe (px écran du widget)
 
+/// Planes de translation — logique Blender : chaque plane est spannée par
+/// deux axes et colorée par l'axe exclu (sa normale). XY = le plateau
+/// (x right, y depth) — le plan de translation le plus naturel du métier.
+/// Left-drag sur une plane = translation caméra contrainte à ce plan.
+const PLANES: Array<{ id: string; axes: [string, string]; normal: string }> = [
+  { id: 'xy', axes: ['x', 'y'], normal: 'z' },
+  { id: 'xz', axes: ['x', 'z'], normal: 'y' },
+  { id: 'yz', axes: ['y', 'z'], normal: 'x' },
+];
+
 /**
  * Compas de navigation — chantier VI1 (revue viewer interactions).
  * Coin supérieur droit du viewer : la orientation de la caméra en un
@@ -44,7 +54,11 @@ export const CompassGizmo: React.FC<CompassGizmoProps> = ({ cameraRef, controlsR
   const elsRef = useRef<Record<string, { line: SVGLineElement | null; pos: SVGCircleElement | null; neg: SVGCircleElement | null; posText: SVGTextElement | null }>>({});
   // Vue courante des embouts (pour hit-test) — coords widget.
   const screenPosRef = useRef<Record<string, { x: number; y: number }>>({});
-  const dragRef = useRef<{ x: number; y: number; moved: boolean; snapTarget: { axis: string; sign: number } | null; pan?: boolean } | null>(null);
+  const dragRef = useRef<{ x: number; y: number; moved: boolean; snapTarget: { axis: string; sign: number } | null; plane?: string } | null>(null);
+  // Polygones écran des planes + positions pour hit-test — mutés dans la
+  // boucle rAF comme les axes.
+  const planeElsRef = useRef<Record<string, SVGPolygonElement | null>>({});
+  const planeScreenRef = useRef<Record<string, Array<{ x: number; y: number }>>>({});
 
   // Boucle de sync — projette les axes monde dans l'espace caméra.
   useEffect(() => {
@@ -86,6 +100,31 @@ export const CompassGizmo: React.FC<CompassGizmoProps> = ({ cameraRef, controlsR
           els.posText.setAttribute('opacity', v.z > 0 ? '0.9' : '0.3');
         }
       }
+      // Planes de translation — parallélogramme dans le coin entre les
+      // deux axes positifs (modèle Blender), coloré par l'axe exclu.
+      for (const p of PLANES) {
+        const [u, v] = p.axes;
+        const pu = screenPosRef.current[`${u}+`];
+        const pv = screenPosRef.current[`${v}+`];
+        const el = planeElsRef.current[p.id];
+        if (!pu || !pv || !el) continue;
+        // directions écran unitaires depuis le centre
+        const du = { x: pu.x - CENTER, y: pu.y - CENTER };
+        const dv = { x: pv.x - CENTER, y: pv.y - CENTER };
+        const lu = Math.hypot(du.x, du.y) || 1;
+        const lv = Math.hypot(dv.x, dv.y) || 1;
+        // Quad ancré à l'origine du gizmo (modèle Blender) — le premier
+        // coin est le centre, la plane s'étend dans le coin des deux axes.
+        const f = 0.55; // extension le long de chaque axe
+        const corners = [
+          { x: CENTER, y: CENTER },
+          { x: CENTER + (du.x / lu) * RADIUS * f, y: CENTER + (du.y / lu) * RADIUS * f },
+          { x: CENTER + (du.x / lu) * RADIUS * f + (dv.x / lv) * RADIUS * f, y: CENTER + (du.y / lu) * RADIUS * f + (dv.y / lv) * RADIUS * f },
+          { x: CENTER + (dv.x / lv) * RADIUS * f, y: CENTER + (dv.y / lv) * RADIUS * f },
+        ];
+        planeScreenRef.current[p.id] = corners;
+        el.setAttribute('points', corners.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' '));
+      }
     };
     raf = requestAnimationFrame(sync);
     return () => cancelAnimationFrame(raf);
@@ -118,6 +157,34 @@ export const CompassGizmo: React.FC<CompassGizmoProps> = ({ cameraRef, controlsR
     controls.update();
   };
 
+  /// Plane sous un point widget (coords locales) — point-in-polygon
+  /// convexe, null si aucune. Partagé par le hit-test du drag et le
+  /// highlight au survol.
+  const planeAt = (x: number, y: number): string | null => {
+    for (const p of PLANES) {
+      const poly = planeScreenRef.current[p.id];
+      if (!poly || poly.length !== 4) continue;
+      let inside = false;
+      for (let i = 0, j = 3; i < 4; j = i++) {
+        if ((poly[i].y > y) !== (poly[j].y > y) && x < ((poly[j].x - poly[i].x) * (y - poly[i].y)) / (poly[j].y - poly[i].y) + poly[i].x) inside = !inside;
+      }
+      if (inside) return p.id;
+    }
+    return null;
+  };
+
+  /// Highlight de la plane survolée — affordance avant le geste : la
+  /// plane annonce qu'elle est saisissable (feedback précède conséquence).
+  const highlightPlane = (id: string | null) => {
+    for (const p of PLANES) {
+      const el = planeElsRef.current[p.id];
+      if (!el) continue;
+      const on = p.id === id;
+      el.setAttribute('fill-opacity', on ? '0.55' : '0.22');
+      el.setAttribute('stroke-opacity', on ? '1' : '0.5');
+    }
+  };
+
   const onPointerDown = (e: React.PointerEvent) => {
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const x = e.clientX - rect.left;
@@ -134,7 +201,10 @@ export const CompassGizmo: React.FC<CompassGizmoProps> = ({ cameraRef, controlsR
       }
       if (snapTarget) break;
     }
-    dragRef.current = { x: e.clientX, y: e.clientY, moved: false, snapTarget, pan: e.button === 2 };
+    // Hit-test des planes de translation AVANT le drag générique —
+    // left-drag sur une plane = translation contrainte (modèle Blender).
+    const planeTarget = snapTarget ? null : planeAt(x, y);
+    dragRef.current = { x: e.clientX, y: e.clientY, moved: false, snapTarget, plane: planeTarget ?? undefined };
     try {
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     } catch {
@@ -145,7 +215,13 @@ export const CompassGizmo: React.FC<CompassGizmoProps> = ({ cameraRef, controlsR
 
   const onPointerMove = (e: React.PointerEvent) => {
     const d = dragRef.current;
-    if (!d) return;
+    if (!d) {
+      // Survol hors drag — la plane sous le curseur se highlight
+      // (affordance : elle annonce qu'elle est saisissable).
+      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      highlightPlane(planeAt(e.clientX - rect.left, e.clientY - rect.top));
+      return;
+    }
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
     if (!d.moved && Math.hypot(dx, dy) < 5) return;
@@ -156,15 +232,26 @@ export const CompassGizmo: React.FC<CompassGizmoProps> = ({ cameraRef, controlsR
     const controls = controlsRef.current;
     if (!camera || !controls) return;
     const target = controls.target;
-    if ((d as { pan?: boolean }).pan) {
-      // Right-drag = translation (pan) — même verbe, même bouton que la
-      // scène : caméra ET target glissent ensemble dans le plan écran,
-      // amplitude proportionnelle à la distance (cohérence d'échelle).
+    if (d.plane) {
+      // Translation contrainte au plan (Blender) — caméra ET target
+      // glissent ensemble le long des deux axes du plan. Le mouvement
+      // écran est projeté sur la direction écran de chaque axe : le
+      // curseur reste cohérent avec le déplacement monde perçu.
+      const plane = PLANES.find((p) => p.id === d.plane);
+      if (!plane) return;
       const dist = camera.position.distanceTo(target);
-      const scale = dist * 0.0016;
-      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0);
-      const up = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1);
-      const delta = right.multiplyScalar(-dx * scale).add(up.multiplyScalar(dy * scale));
+      const scale = dist * 0.0012;
+      const delta = new THREE.Vector3();
+      for (const axisId of plane.axes) {
+        const a = AXES.find((x) => x.id === axisId);
+        const sp = screenPosRef.current[`${axisId}+`];
+        if (!a || !sp) continue;
+        const dirX = sp.x - CENTER, dirY = sp.y - CENTER;
+        const len = Math.hypot(dirX, dirY) || 1;
+        // composante du mouvement écran le long de cet axe
+        const comp = (dx * (dirX / len) + dy * (dirY / len)) * scale;
+        delta.add(a.dir.clone().multiplyScalar(comp));
+      }
       camera.position.add(delta);
       target.add(delta);
       controls.update();
@@ -202,15 +289,35 @@ export const CompassGizmo: React.FC<CompassGizmoProps> = ({ cameraRef, controlsR
     <div
       className="absolute top-2 right-2 z-overlay select-none"
       style={{ cursor: 'grab', touchAction: 'none' }}
-      title="Compass — drag to orbit, right-drag to pan, click an axis tip to snap (ringed green = upstage)"
+      title="Compass — drag to orbit, drag a colored plane to translate along it, click an axis tip to snap (ringed green = upstage)"
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
+      onPointerLeave={() => highlightPlane(null)}
       onContextMenu={(e) => e.preventDefault()}
     >
     <svg ref={svgRef} width={SIZE} height={SIZE}>
       <circle cx={CENTER} cy={CENTER} r={CENTER - 2} fill="rgba(10,12,16,0.55)" stroke="rgba(255,255,255,0.12)" strokeWidth="1" />
+      {/* Planes de translation (Blender) — colorées par l'axe exclu,
+          géométrie mutée dans la boucle rAF. Sous les axes. */}
+      {PLANES.map((p) => {
+        const normalAxis = AXES.find((a) => a.id === p.normal);
+        return (
+          <polygon
+            key={p.id}
+            ref={(el) => {
+              planeElsRef.current[p.id] = el;
+            }}
+            points=""
+            fill={normalAxis?.color ?? '#888'}
+            fillOpacity="0.22"
+            stroke={normalAxis?.color ?? '#888'}
+            strokeOpacity="0.5"
+            strokeWidth="0.8"
+          />
+        );
+      })}
       {AXES.map((a) => (
         <g key={a.id}>
           <line
