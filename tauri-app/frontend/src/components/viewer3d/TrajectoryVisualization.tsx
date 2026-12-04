@@ -198,7 +198,13 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
               offlineCentroidRef.current = { slotId: stoppedEditingSlot.id, position: null };
               try {
                 const { holProject, manualOscIds } = useGraphStore.getState();
-                const trackIndices = computeTrackIndices(stoppedEditingSlot.trackIds, holProject, manualOscIds);
+                const assigned = computeTrackIndices(stoppedEditingSlot.trackIds, holProject, manualOscIds);
+                // Trajectoire nominale (décision owner — reboot backend) :
+                // un move SANS track assignée a quand même une forme — un
+                // objet de référence virtuel la porte, sinon l'opérateur
+                // édite sa trajectoire à l'aveugle avant même d'assigner.
+                const nominal = assigned.length === 0;
+                const trackIndices = nominal ? [0] : assigned;
                 const graphData = prepareGraphForSave(stoppedEditingSlot.graphJson.nodes, stoppedEditingSlot.graphJson.edges);
                 const durationNode = stoppedEditingSlot.graphJson.nodes.find((n) => (n as { data?: { type?: string } }).data?.type === 'Duration');
                 const duration = Number((durationNode as { data?: { params?: { duration?: number } } } | undefined)?.data?.params?.duration ?? 4.0);
@@ -240,12 +246,21 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
                   }
                   if (showTrajectories) {
                     const geo = new THREE.BufferGeometry().setFromPoints(points);
-                    const hue = trackHue(path.track_index, nObjs);
-                    const mat = new THREE.LineBasicMaterial({
-                      color: new THREE.Color().setHSL(hue, 0.7, 0.5),
-                      transparent: true, opacity: 0.55,
-                    });
+                    // La nominale n'appartient à aucune track — blanc
+                    // désaturé en pointillés : visiblement une référence,
+                    // pas le corps d'un objet réel.
+                    const mat = nominal
+                      ? new THREE.LineDashedMaterial({
+                          color: new THREE.Color('#aaaaaa'),
+                          transparent: true, opacity: 0.55,
+                          dashSize: 0.15, gapSize: 0.1,
+                        })
+                      : new THREE.LineBasicMaterial({
+                          color: new THREE.Color().setHSL(trackHue(path.track_index, nObjs), 0.7, 0.5),
+                          transparent: true, opacity: 0.55,
+                        });
                     const line = new THREE.Line(geo, mat);
+                    if (nominal) line.computeLineDistances();
                     nextLines.push(line);
                   }
                 }
