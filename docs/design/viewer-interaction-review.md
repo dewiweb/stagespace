@@ -1257,7 +1257,7 @@ scroll ») est celui du mode neutre — en manipulate/draw les gestes étant
 middle/alt+drag et right-drag, un hint mode-aware serait plus juste (petit
 chantier cosmétique, à rattacher à VI3 curseurs/feedback).
 
-### VI2 — handle offline vivant — IMPLÉMENTÉ, validation live EN COURS (branche `viewer-interactions-vi1`)
+### VI2 — handle offline vivant — LIVRÉ, validé live (branche `viewer-interactions-vi1`)
 
 **Implémenté et vérifié statique** (commit `cd1c9fa`) :
 - Backend : `sample_compiled_trajectories` accepte `moveTransform` —
@@ -1289,3 +1289,26 @@ chantier cosmétique, à rattacher à VI3 curseurs/feedback).
 3. Si la création de slot par UI est laborieuse : `window.__TAURI_INTERNALS__
    .invoke` est disponible dans le bridge — pilotage IPC direct possible.
 4. Puis journal + push, et enchaîner sur UC1 « définir comme origine » ou VI3.
+
+**VALIDATION LIVE BRIDGE — 5/5 PASS** (2026-12-04) :
+| Test | Résultat |
+|------|----------|
+| V1 handle visible offline au centroïde | (0.02, 0, 0) — avant : invisible/inerte — PASS |
+| V2 drag handle → offsets | magnitude 1.46 pour ~100px — PASS |
+| V3 shift+drag → yaw | 45.0° exact (90px × 0.5°/px) — PASS |
+| V4 transition offline→live au play | handle vivant, x/z continus — PASS |
+| V5 stop → retour centroïde offline | (1.18, −0.01, −0.87) = offsets exactement — PASS |
+
+**Bug trouvé PAR la validation** (et fixé) : le drag incrémental lisait
+`animStoreRef.current` — un snapshot zustand du dernier render React.
+Dans un drag, les move events se succèdent sans render intermédiaire :
+chaque write repartait de la base stale au lieu d'accumuler — seul le
+delta du dernier event survivait (~1/10 du geste, mesuré 0.19 au lieu
+de 1.6). Fix : lecture fraîche `useMoveEditorStore.getState()` dans la
+branche incrémentale. Leçon : le pattern ref-sur-getState() est sûr
+pour les actions (stables) pas pour les valeurs dans un calcul
+incrémental — la version live échappe au piège par writes absolus.
+
+**Observation notée** : en live avec UNE seule track, le centroïde =
+la position de l'objet — le handle suit l'objet sur sa boucle
+(comportement live préexistant, hors scope VI2).

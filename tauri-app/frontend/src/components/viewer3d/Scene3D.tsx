@@ -251,6 +251,7 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
       w.__live.viewer = {
         getCamera: () => cameraRef.current,
         getControls: () => controlsRef.current,
+        getHandle: () => handleRef.current,
       };
       return true;
     };

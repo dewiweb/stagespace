@@ -386,8 +386,13 @@ export function useManipulateMode({
             const dz = intersection.z - handleDragBaseRef.current.z;
             handleDragBaseRef.current = { x: intersection.x, z: intersection.z };
             if (dx === 0 && dz === 0) return;
-            const cur = animStoreRef.current.current;
-            animStoreRef.current.updateCurrent({
+            // Lecture FRAÎCHE du store — pas animStoreRef.current (snapshot
+            // du dernier render React) : dans un drag, les move events se
+            // succèdent sans render intermédiaire et une base stale ferait
+            // écraser chaque write au lieu d'accumuler (mesuré en validation :
+            // seul le delta du dernier event survivait, ~1/10 du geste).
+            const cur = useMoveEditorStore.getState().current;
+            useMoveEditorStore.getState().updateCurrent({
               offset_x: cur.offset_x + dx,
               offset_y: cur.offset_y + dz,
             });
