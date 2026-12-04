@@ -456,4 +456,12 @@ clignoter.
 | fade-poursuite | ✅ livré + validé live (la glisse frame par frame) |
 | handle offline (VI2) | ✅ corrigé en 4b — validation owner du ressenti |
 | swap-on-ready | ✅ implémenté — validation owner du non-clignotement |
-| trajectoire nominale sans tracks | ⬜ dernier chantier ouvert |
+| trajectoire nominale sans tracks | ✅ livré — validation owner (pointillés gris, move sans assignation) |
+
+### Backend — trajectoire nominale — LIVRÉE
+
+Objet de référence virtuel (track 0) au sampling offline quand le move
+n'a aucune track assignée — la forme existe avant l'assignation. Rendu
+en pointillés blanc désaturé pour la distinguer des corps réels. Les 4
+chantiers backend du plan sont maintenant tous livrés — reste la
+validation owner de chacun au ressenti.
