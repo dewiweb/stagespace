@@ -1322,3 +1322,29 @@ sans savoir qu'elle avait atterri. Chaîne IPC validée en bridge :
 write trackpos → relecture exacte. Le trou métier GRID est comblé —
 reste hors scope de cette revue le geste de placement multiple
 (pose capture existe déjà par ailleurs).
+
+### VI3 — sélection visible + curseurs — PARTIEL (branche `viewer-interactions-vi1`)
+
+**Constat d'inventaire** : la sélection objet était déjà visible dans la
+scène (emissive `VIZ.obj.selected`, parité radar, subordonnée au hover)
+— le trou était ailleurs.
+
+**Livré** : curseurs-verbes — grabbing pendant un drag, grab sur objet
+en manipulate, pointer en neutre, move sur zone. Consomme la détection
+hover existante dans le bloc pointermove de Scene3D.
+
+**RESTE à la reprise** :
+- **Sélection de zone invisible dans la scène** — `selectedZoneId` n'a
+  aucun rendu 3D (pas de highlight du volume). Les volumes de zones ne
+  sont pas dans useRenderLoop — trouver où ils sont dessinés (probablement
+  un composant/hook dédié à identifier) et y ajouter l'état sélectionné
+  distinct du hover.
+- **Curseur du handle** — non couvert (la détection hover objets/zones ne
+  raycast pas l'octaèdre) — grab/grabbing y serait le plus utile.
+- **Validation browser du curseur incomplète** — la logique est simple
+  et tsc-vérifiée, mais le hover synthétique n'a pas été confirmé en
+  bridge (projection objet capricieuse — valider à la main ou avec une
+  position connue).
+- **Hint bas du viewer mode-aware** (orbit: drag · zoom: scroll est le
+  hint neutre — en manipulate/draw les gestes sont middle/alt+drag et
+  right-drag pan) — petit polish à joindre ici.

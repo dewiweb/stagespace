@@ -337,8 +337,23 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
                 const zid = r ? zoneIdAt(r) : null;
                 st.setHoveredEntity(zid ? { kind: 'zone', id: zid } : null);
               }
+              // Curseurs-verbes (VI3) — le curseur annonce ce que le geste
+              // ferait : saisir en manipulate, désigner en neutre, déplacer
+              // une zone. En drag : grabbing ferme la main. Le feedback
+              // précède la conséquence — doctrine du compromis console.
+              if (containerRef.current) {
+                containerRef.current.style.cursor =
+                  draggingHandle || draggingObject !== null
+                    ? 'grabbing'
+                    : st.hoveredEntity?.kind === 'object'
+                      ? st.manipulateMode ? 'grab' : 'pointer'
+                      : st.hoveredEntity?.kind === 'zone'
+                        ? 'move'
+                        : '';
+              }
             } else if (st.hoveredEntity !== null) {
               st.setHoveredEntity(null);
+              if (containerRef.current) containerRef.current.style.cursor = '';
             }
           }
           // Readout floor-plane hors draw mode (en draw, le handler du
