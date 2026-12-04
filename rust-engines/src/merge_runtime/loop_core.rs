@@ -33,6 +33,7 @@ impl MergeRuntime {
         let post_process_fn_arc = self.post_process_fn.clone();
         let track_positions_arc = self.track_positions.clone();
         let manual_positions_arc = self.manual_positions.clone();
+        let release_fades_arc = self.release_fades.clone();
         let move_end_modes_arc = self.move_end_modes.clone();
         let last_out_positions_arc = self.last_out_positions.clone();
         let last_effective_channels_arc = self.last_effective_channels.clone();
@@ -548,7 +549,7 @@ impl MergeRuntime {
                         .unwrap_or_else(|e| e.into_inner())
                 )
                 .clone();
-                let manual_positions = timed_lock!(
+                let mut manual_positions = timed_lock!(
                     lock_wait_ns,
                     lock_sites,
                     lock_profiling,
@@ -558,6 +559,72 @@ impl MergeRuntime {
                         .unwrap_or_else(|e| e.into_inner())
                 )
                 .clone();
+
+                // Fade-poursuite (arrêté owner — reboot viewer) : au release
+                // d'un override sur objet animé, l'objet rejoint le mouvement
+                // par interpolation vers sa position LIVE réévaluée chaque
+                // frame — le « nageur rejoint le courant », jamais de snap.
+                // Injecté dans la copie frame-locale uniquement : le fade est
+                // une transition, pas un override — la vérité backend lue par
+                // le frontend ne le voit jamais. Une position manuelle réelle
+                // (re-saisie, park, throw pendant le fade) prime le fade.
+                let mut fades_done: Vec<usize> = Vec::new();
+                {
+                    let fades = timed_lock!(
+                        lock_wait_ns,
+                        lock_sites,
+                        lock_profiling,
+                        "release_fades.read",
+                        release_fades_arc.read().unwrap_or_else(|e| e.into_inner())
+                    );
+                    if !fades.is_empty() {
+                        for (obj_idx, fade) in fades.iter() {
+                            if manual_positions.contains_key(obj_idx) {
+                                continue;
+                            }
+                            let p = (fade.t0.elapsed().as_secs_f64()
+                                / crate::merge_runtime::RELEASE_FADE_SECS)
+                                .min(1.0);
+                            let target = full_merged
+                                .iter()
+                                .find(|(i, _)| i == obj_idx)
+                                .map(|(_, pos)| *pos);
+                            match target {
+                                Some(tp) if p < 1.0 => {
+                                    // smoothstep — vélocité nulle aux deux
+                                    // bords : ni à-coup au départ ni arrivée
+                                    // en force dans le flux.
+                                    let ease = p * p * (3.0 - 2.0 * p);
+                                    manual_positions.insert(
+                                        *obj_idx,
+                                        [
+                                            fade.start[0] + (tp.x - fade.start[0]) * ease,
+                                            fade.start[1] + (tp.y - fade.start[1]) * ease,
+                                            fade.start[2] + (tp.z - fade.start[2]) * ease,
+                                        ],
+                                    );
+                                }
+                                // Convergé (p = 1 → exactement la cible live,
+                                // la reprise du move est continue) ou cible
+                                // morte (move arrêté mi-fade — les sémantiques
+                                // normales reprennent : revert/hold).
+                                _ => fades_done.push(*obj_idx),
+                            }
+                        }
+                    }
+                }
+                if !fades_done.is_empty() {
+                    let mut fades = timed_lock!(
+                        lock_wait_ns,
+                        lock_sites,
+                        lock_profiling,
+                        "release_fades.write",
+                        release_fades_arc.write().unwrap_or_else(|e| e.into_inner())
+                    );
+                    for obj_idx in fades_done {
+                        fades.remove(&obj_idx);
+                    }
+                }
 
                 // Objets en manual_positions hors merge (aucun move ne les
                 // couvre) : reprise opérateur / PSN / tape / throw doivent

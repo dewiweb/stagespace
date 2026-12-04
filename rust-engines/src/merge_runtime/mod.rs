@@ -126,6 +126,19 @@ type TapeFrame = (f64, HashMap<usize, [f64; 3]>);
 /// État du replay tape : (départ, frames, index courant).
 type TapePlayState = (Instant, Vec<TapeFrame>, usize);
 
+/// État d'un fade de release — position de départ figée au clear,
+/// cible mouvante réévaluée par frame (le « nageur rejoint le courant »).
+#[derive(Clone, Copy, Debug)]
+pub struct ReleaseFade {
+    pub start: [f64; 3],
+    pub t0: std::time::Instant,
+}
+
+/// Durée du fade-poursuite — curseur unique, arrêté à 1 s : assez long
+/// pour lire la reprise du flux, assez court pour ne pas sentir un
+/// objet « en roue libre ». Tuning owner possible, pas exposé au wire.
+pub const RELEASE_FADE_SECS: f64 = 1.0;
+
 pub struct MergeRuntime {
     thread: Option<std::thread::JoinHandle<()>>,
     running: Arc<AtomicBool>,
@@ -211,6 +224,13 @@ pub struct MergeRuntime {
     /// (end_mode=Hold) — distingue "tenu par la mémoire" de "reprise
     /// opérateur" dans la source-de-contrôle.
     held_objects: Arc<RwLock<HashSet<usize>>>,
+    /// Fades de release en cours (arrêté owner — reboot viewer) : au
+    /// release d'un override sur objet animé, l'objet rejoint le
+    /// mouvement par interpolation vers la position LIVE réévaluée
+    /// chaque frame — jamais de snap. État transitoire de transition,
+    /// PAS un override : n'apparaît ni dans manual_positions (la vérité
+    /// backend lue par le frontend) ni dans la source-de-contrôle.
+    release_fades: Arc<RwLock<HashMap<usize, ReleaseFade>>>,
     /// Objets pilotés par flux PSN — posés par set_psn_config, lus pour
     /// la source-de-contrôle (PSN > manuel dans la priorité).
     psn_objects: Arc<RwLock<HashSet<usize>>>,
@@ -374,6 +394,7 @@ impl MergeRuntime {
             last_effective_channels: Arc::new(RwLock::new(HashMap::new())),
             last_canonical_positions: Arc::new(RwLock::new(HashMap::new())),
             held_objects: Arc::new(RwLock::new(HashSet::new())),
+            release_fades: Arc::new(RwLock::new(HashMap::new())),
             psn_objects: Arc::new(RwLock::new(HashSet::new())),
             venue_map: Arc::new(RwLock::new(None)),
             perceptual: Arc::new(RwLock::new(PerceptualMetrics::default())),

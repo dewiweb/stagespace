@@ -405,3 +405,36 @@ drag-objet déplace, marquee shift+drag (29 objets capturés).
   affordances migrées. Reste la validation owner au ressenti — en
   particulier le signe de rotation (0.5°/px horizontal) et le mapping
   vertical de l'échelle, jamais encore éprouvés à la main.
+### Backend — fade-poursuite — LIVRÉ (tests 52/52 merge_runtime)
+
+Chantier de sémantique backend du reboot (spec doc part. 3) : au release
+d'un override sur objet animé, l'objet rejoignait le mouvement **en snap**
+— discontinuité de position instantanée (P4 violé : le danger n'est
+jamais l'action, c'est la discontinuité).
+
+Implémentation (`merge_runtime`) :
+- `release_fades` — état transitoire de transition, PAS un override :
+  invisible de la vérité backend `manual_positions` (le frontend ne le
+  voit jamais comme reprise), injecté dans la copie frame-locale seule
+- seed au `clear_manual_position` **uniquement si un move actif couvre
+  l'objet** — sur objet idle pas de cible mouvante, comportement inchangé
+- interpolation vers la position LIVE réévaluée chaque frame (le nageur
+  rejoint le courant), easing smoothstep — vélocité nulle aux deux bords
+- convergence exacte : à p=1 l'objet coïncide avec la cible live, la
+  reprise du mouvement est continue
+- durée `RELEASE_FADE_SECS = 1.0` — curseur unique, tuning owner possible
+- annulations : re-saisie (`set_manual_position`) tue le fade
+  instantanément ; une position manuelle réelle prime le fade à chaque
+  frame (park/throw/regrab couverts structurellement) ; clear-all/panic
+  = instantané, pas de fade (sémantique d'urgence préservée) ; cible
+  morte mi-fade (move arrêté) → sémantiques normales (revert/hold)
+
+Tests d'intégration (writer à cible mouvante 1 m/s, sampling 60 ms) :
+- continuité prouvée — jump max borné là où le snap ferait ~3 m/frame
+- départ doux : à +100 ms l'objet est encore près de la position relâchée
+- convergence vers la cible qui a continué d'avancer pendant le fade
+- pas de seed sans move couvrant · re-saisie annule le fade
+
+**Validation owner à faire** : le ressenti du 1 s en conditions réelles
+(release bouton / Ctrl+tap) — trop long = objet en roue libre, trop court
+= on sent le rappel. Le bridge doit être reconstruit (changement Rust).

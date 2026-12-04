@@ -50,6 +50,14 @@ impl MergeRuntime {
             .write()
             .unwrap_or_else(|e| e.into_inner())
             .insert(obj_index, pos);
+        // Une reprise fraîche annule le fade de release éventuel — le
+        // fade n'est qu'une transition vers la liberté, la re-saisie
+        // reprend la main instantanément (sinon la frame d'après le
+        // fade écraserait la position que l'opérateur vient de poser).
+        self.release_fades
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&obj_index);
         // Une reprise manuelle fraîche remplace un hold éventuel — le
         // manuel n'est plus « seedé par le park » : unpark ne doit pas
         // effacer une position que l'opérateur a posée en connaissance.
@@ -83,12 +91,43 @@ impl MergeRuntime {
             .clone()
     }
 
-    /// Efface la position manuelle pour un objet
+    /// Efface la position manuelle pour un objet — fade-poursuite si
+    /// l'objet est animé (arrêté owner, reboot viewer) : au lieu du snap
+    /// vers la position du move, l'objet rejoint le flux par interpolation
+    /// vers la cible live réévaluée chaque frame. Le seed ne se pose QUE
+    /// si un move couvre l'objet — sur objet idle il n'y a pas de cible
+    /// mouvante, le release garde son comportement (revert aux origines).
     pub fn clear_manual_position(&self, obj_index: usize) {
-        self.manual_positions
+        let released = self
+            .manual_positions
             .write()
             .unwrap_or_else(|e| e.into_inner())
             .remove(&obj_index);
+        if let Some(pos) = released {
+            let animated = self
+                .active_moves
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .values()
+                .any(|st| st.is_active && !st.is_preview && st.track_indices.contains(&obj_index));
+            if animated {
+                self.release_fades
+                    .write()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(
+                        obj_index,
+                        ReleaseFade {
+                            start: pos,
+                            t0: std::time::Instant::now(),
+                        },
+                    );
+            } else {
+                self.release_fades
+                    .write()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .remove(&obj_index);
+            }
+        }
         self.held_objects
             .write()
             .unwrap_or_else(|e| e.into_inner())
@@ -106,6 +145,12 @@ impl MergeRuntime {
     /// park : un clear-all/clear-overrides ne libère pas un park (sémantique
     /// console : le park survit à l'arm et aux overrides globaux).
     pub fn clear_all_manual_positions(&self) {
+        // Reset global = instantané (panic/clear-overrides exigent
+        // l'immédiateté) — les fades de release n'ont pas lieu d'être.
+        self.release_fades
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
         let park = self
             .park_frozen
             .read()

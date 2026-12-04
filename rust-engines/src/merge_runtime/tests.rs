@@ -1775,3 +1775,176 @@ fn test_effective_channels_computed_when_disarmed() {
     );
     rt.stop();
 }
+
+#[test]
+fn test_release_fade_poursuit_cible_mouvante() {
+    // Fade-poursuite (arrêté owner — reboot viewer) : au release d'un
+    // override sur objet animé, l'objet rejoint le mouvement SANS snap —
+    // interpolation vers la position live réévaluée chaque frame.
+    let sender = OscSender::new(OscProfile::GenericCartesian, "127.0.0.1".to_string(), 7000);
+    let mut rt = MergeRuntime::new("127.0.0.1".to_string(), 7000, sender, 60.0).unwrap();
+    let captured = Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
+    rt.set_sink(Box::new(CaptureSink(captured.clone())));
+    rt.set_osc_ids(vec![1]); // obj_index 0 → osc_id 1
+
+    // Writer à cible MOUVANTE : x = 1 m/s — la poursuite doit rejoindre
+    // une cible qui continue d'avancer pendant le fade.
+    let b = Arc::new(PositionBuffer::new());
+    rt.register_move(
+        "m1".to_string(),
+        b.clone(),
+        vec![1],
+        vec![0],
+        false,
+        crate::EndMode::default(),
+    );
+    let stop_writer = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let sw = stop_writer.clone();
+    let b2 = b.clone();
+    let writer = std::thread::spawn(move || {
+        let t0 = std::time::Instant::now();
+        while !sw.load(std::sync::atomic::Ordering::Relaxed) {
+            let x = t0.elapsed().as_secs_f64() * 1.0;
+            b2.write(vec![(0usize, nalgebra::Vector3::new(x, 0.0, 0.0))]);
+            std::thread::sleep(std::time::Duration::from_millis(4));
+        }
+    });
+
+    rt.start().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    // L'objet suit le move : emitted.x ≈ 0.4 à cet instant.
+    let pre = captured
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&1)
+        .copied();
+    assert!(pre.is_some(), "le move doit émettre avant tout override");
+
+    // Override manuel loin de la trajectoire.
+    rt.set_manual_position(0, [3.0, 2.0, 0.0]);
+    std::thread::sleep(std::time::Duration::from_millis(120));
+    let overridden = captured
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&1)
+        .copied()
+        .unwrap();
+    assert!(
+        (overridden.x - 3.0).abs() < 0.05 && (overridden.y - 2.0).abs() < 0.05,
+        "l'override domine l'automation : {overridden:?}"
+    );
+
+    // RELEASE — le snap instantané ferait ~3 m en une frame.
+    rt.clear_manual_position(0);
+    let t_clear = std::time::Instant::now();
+
+    // Continuité : échantillonnage pendant le fade, delta borné entre
+    // échantillons (60 ms) — un snap franchirait plusieurs mètres d'un coup.
+    let mut prev = overridden;
+    let mut max_jump = 0.0f64;
+    let mut at_100ms = None;
+    while t_clear.elapsed().as_secs_f64() < 1.05 {
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        let cur = captured
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&1)
+            .copied()
+            .unwrap();
+        let jump = (cur - prev).norm();
+        max_jump = max_jump.max(jump);
+        let elapsed = t_clear.elapsed().as_secs_f64();
+        if at_100ms.is_none() && elapsed >= 0.1 {
+            at_100ms = Some(cur);
+        }
+        prev = cur;
+    }
+    assert!(
+        max_jump < 0.6,
+        "discontinuité pendant le fade — jump max {max_jump:.2} m (un snap ferait ~3 m)"
+    );
+    // À +100 ms l'objet est encore proche de la position relâchée
+    // (smoothstep : ease(0.1) ≈ 0.03 — le départ est doux).
+    let early = at_100ms.unwrap();
+    let dist_start = (early - nalgebra::Vector3::new(3.0, 2.0, 0.0)).norm();
+    assert!(
+        dist_start < 0.6,
+        "l'objet a quitté la position relâchée trop vite ({dist_start:.2} m à +100ms) — snap ?"
+    );
+
+    // Convergence : après la fin du fade, l'émission épouse la cible live
+    // (poursuite — la cible a continué d'avancer pendant le fade).
+    std::thread::sleep(std::time::Duration::from_millis(350));
+    let end = captured
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&1)
+        .copied()
+        .unwrap();
+    // Le writer tourne depuis ~2 s au total → x_live ≈ t. L'émission doit
+    // être dans la fenêtre de poursuite : ni collée à [3,2,0] ni en retard
+    // d'une frame entière de fade.
+    assert!(
+        end.x > 1.2 && (end.y).abs() < 0.15,
+        "pas de convergence vers la cible mouvante : {end:?}"
+    );
+
+    stop_writer.store(true, std::sync::atomic::Ordering::Relaxed);
+    rt.stop();
+    writer.join().unwrap();
+}
+
+#[test]
+fn test_release_sans_move_ne_fade_pas() {
+    // Release sur objet NON animé : pas de cible mouvante — le fade n'a
+    // pas lieu d'être, la sémantique existante est préservée.
+    let sender = OscSender::new(OscProfile::GenericCartesian, "127.0.0.1".to_string(), 7000);
+    let rt = MergeRuntime::new("127.0.0.1".to_string(), 7000, sender, 60.0).unwrap();
+    rt.set_manual_position(2, [1.0, 1.0, 1.0]);
+    rt.clear_manual_position(2);
+    assert!(
+        rt.release_fades
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_empty(),
+        "aucun fade ne doit seeder sans move couvrant l'objet"
+    );
+}
+
+#[test]
+fn test_regrab_pendant_fade_annule_le_fade() {
+    // Re-saisie pendant le fade : la reprise opérateur reprend la main
+    // instantanément — le fade ne doit pas écraser la position posée.
+    let sender = OscSender::new(OscProfile::GenericCartesian, "127.0.0.1".to_string(), 7000);
+    let mut rt = MergeRuntime::new("127.0.0.1".to_string(), 7000, sender, 60.0).unwrap();
+    rt.set_osc_ids(vec![1]);
+    let b = Arc::new(PositionBuffer::new());
+    rt.register_move(
+        "m1".to_string(),
+        b.clone(),
+        vec![1],
+        vec![0],
+        false,
+        crate::EndMode::default(),
+    );
+    b.write(vec![(0usize, nalgebra::Vector3::new(0.0, 0.0, 0.0))]);
+    rt.set_manual_position(0, [2.0, 0.0, 0.0]);
+    rt.clear_manual_position(0);
+    assert_eq!(
+        rt.release_fades
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .len(),
+        1,
+        "le fade doit seeder au release d'un objet animé"
+    );
+    rt.set_manual_position(0, [4.0, 0.0, 0.0]);
+    assert!(
+        rt.release_fades
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_empty(),
+        "la re-saisie doit annuler le fade"
+    );
+    rt.stop();
+}
