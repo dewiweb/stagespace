@@ -22,6 +22,7 @@ import { useManipulateHandle } from '../../hooks/useManipulateHandle';
 import { useInteractionModes } from '../../hooks/useInteractionModes';
 import { useDrawMode } from '../../hooks/useDrawMode';
 import { useManipulateMode } from '../../hooks/useManipulateMode';
+import { useTransformGizmo } from '../../hooks/useTransformGizmo';
 import { useRenderLoop } from '../../hooks/useRenderLoop';
 import { useScenePicking } from '../../hooks/useScenePicking';
 import { useSceneGestures } from '../../hooks/useSceneGestures';
@@ -120,6 +121,10 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
   usePoseGhosts({ sceneRef });
   const { objectsRef } = useObjects3D({ sceneRef, nObjects, sceneReady });
   const { handleRef, trajectoryLineRef } = useManipulateHandle({ sceneRef, manipulateMode });
+  // VI7 — le gizmo TransformControls s'attache au handle (flèches/anneaux/
+  // cube). tcRef est partagé avec useManipulateMode pour arbitrage des
+  // gestes (un drag de gizmo ne doit ni armer le marquee ni saisir un objet).
+  const { tcRef } = useTransformGizmo({ sceneRef, cameraRef, containerRef, handleRef, manipulateMode });
   useInteractionModes({ controlsRef, rendererRef, drawMode, manipulateMode, assignMode });
 
   // Plan de travail du draw mode — grille de visu créée par useRenderLoop.
@@ -134,7 +139,6 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
     useScenePicking({ cameraRef, controlsRef, containerRef, sceneRef, objectsRef });
   const {
     draggingObject,
-    draggingHandle,
     draggingSetRef,
     handleManipulateDown,
     handleManipulateMove,
@@ -148,6 +152,7 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
     handleRef,
     manipulateMode,
     zoneIdAt,
+    tcRef,
   });
 
   // ── Gestes extraits — pick/raycast, zones, gestes transverses ──
@@ -350,7 +355,7 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
               // précède la conséquence — doctrine du compromis console.
               if (containerRef.current) {
                 containerRef.current.style.cursor =
-                  draggingHandle || draggingObject !== null
+                  draggingObject !== null
                     ? 'grabbing'
                     : st.hoveredEntity?.kind === 'object'
                       ? st.manipulateMode ? 'grab' : 'pointer'
@@ -426,7 +431,6 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
         drawMode={drawMode}
         assignMode={assignMode}
         manipulateMode={manipulateMode}
-        draggingHandle={draggingHandle}
         draggingObject={draggingObject}
         drawCanvasRef={drawCanvasRef}
         marqueeDivRef={marqueeDivRef}

@@ -9,7 +9,6 @@ export interface SceneInteractionLayersProps {
   drawMode: boolean;
   assignMode: boolean;
   manipulateMode: boolean;
-  draggingHandle: boolean;
   draggingObject: number | null;
   drawCanvasRef: MutableRefObject<HTMLCanvasElement | null>;
   // Rectangle marquee de la sélection CPs — muté direct par useDrawMode.
@@ -68,7 +67,7 @@ export const SceneInteractionLayers: React.FC<SceneInteractionLayersProps> = (p)
     {p.manipulateMode && (
       <div
         className="absolute inset-0 z-overlay"
-        style={{ cursor: p.draggingHandle || p.draggingObject !== null ? 'grabbing' : 'grab' }}
+        style={{ cursor: p.draggingObject !== null ? 'grabbing' : 'grab' }}
         onPointerDown={p.handleManipulateDown}
         onPointerMove={p.handleManipulateMove}
         onPointerUp={p.handleManipulateUp}

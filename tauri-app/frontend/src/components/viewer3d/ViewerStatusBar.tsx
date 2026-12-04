@@ -75,7 +75,7 @@ export const ViewerStatusBar: React.FC<ViewerStatusBarProps> = ({ cursorReadoutR
   // est désactivé : middle/alt+drag = orbite, right-drag = pan.
   let hint = 'drag: select · orbit: alt/middle-drag · pan: right-drag · zoom: scroll';
   if (drawMode) hint = `${drawToolHint(splineTool, drawView)} · orbit: alt/middle-drag · pan: right-drag`;
-  else if (manipulateMode) hint = 'drag objects/zones = move · wheel over zone = resize · handle = move all · orbit: alt/middle-drag · pan: right-drag (Esc)';
+  else if (manipulateMode) hint = 'drag objects/zones = move · gizmo = move/rotate/scale move (W/E/R) · wheel over zone = resize · orbit: alt/middle-drag · pan: right-drag (Esc)';
   else if (assignMode) hint = 'click objects to toggle their track for this move · orbit: alt/middle-drag (Esc)';
 
   return (

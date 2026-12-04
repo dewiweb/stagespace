@@ -1540,26 +1540,22 @@ titre — les probes numériques ne voient pas les états visuels) :
 | **VI4c ph3a** zones dans la sélection | ✅ | zoneSelection transverse, clic convergé, marquee capture zones, rendu visible |
 | **VI5** marquee radar | ✅ | capture 35 objets validée + rendu multi-sélection radar corrigé (trouvé par analyse d'écran) |
 | **VI6** cohérence clic-droit | ✅ | clos par VI1 (delete CP au clavier) |
+| **VI7** gizmo TransformControls | ✅ | validé live : translate→shiftX exact (0.83), rotate→yaw 38.5°, scale 1→0.69, switch W/E/R, marquee non armé pendant drag gizmo, macros visibles dans Move Transform |
 
 ### Reste à faire — dans l'ordre arrêté
 
-1. **VI7 — TransformControls du handle** · M — l'octaèdre nu devient un
-   vrai gizmo (flèches translate, anneaux rotate, cube scale — stock
-   three.js). La rotation quitte Shift+drag : chaque degré de liberté
-   sa poignée visible. Attention : mapping avec la sémantique macros
-   live/offline de VI2 (offsets/yaw/scale du move).
-2. **VI8 — projection ortho/perspective** · M — vraies vues ortho pour
+1. **VI8 — projection ortho/perspective** · M — vraies vues ortho pour
    les snaps top/front/side (constat utilisateur : la parallaxe
    perspective révèle la 3e coordonnée lors d'une translation depuis
    une vue fixée). Zoom `camera.zoom`, toggle global, swap transparent
    pour le cameraRef partagé.
-3. **VI4b — layers-verrous** · M — toggles de visibilité + état verrou ;
+2. **VI4b — layers-verrous** · M — toggles de visibilité + état verrou ;
    le verrou décide ce que tap/marquee capturent. Adossé à la sélection
    transverse désormais existante.
-4. **VI4c ph3b** — capture zones dans le marquee manipulate, drag
+3. **VI4c ph3b** — capture zones dans le marquee manipulate, drag
    groupé incluant les zones (elles ont un centre), migration des 16
    fichiers readers vers le modèle unifié {objects, zones}.
-5. **VI5b** — drag maintenu sur objet au radar = position manuelle
+4. **VI5b** — drag maintenu sur objet au radar = position manuelle
    (différé par prudence live — à faire si l'usage le demande).
 
 ### Leçons de méthode intégrées
@@ -1572,3 +1568,16 @@ titre — les probes numériques ne voient pas les états visuels) :
 - **Surface importe** — le bridge ouvre sur JEU où Scene3D est cachée ;
   valider dans la surface pertinente.
 - **Le bridge sert dist** — rebuild frontend obligatoire avant validation.
+- **Module map cache les échecs** — si `import()` dynamique échoue une
+  fois (race au démarrage du bridge), le navigateur cache l'échec pour
+  la session : tout ré-import de la même URL rejette même après
+  rétablissement. Contournement validation : cache-buster `?cb=`. Le
+  `void import('./dev/e2eHooks')` de main.tsx n'a pas de retry — un
+  échec transitoire = hooks absents pour toute la session.
+- **Événements synthétiques ≠ vrais pointeurs** — trois pièges
+  successifs ont masqué un feature qui marchait : `setPointerCapture`
+  throw pour les pointerId synthétiques (aborte onPointerDown de
+  TransformControls), `pointermove` exige `button: -1` (spec — le
+  drag-move de TC early-return sinon), `pointerType` vide filtre le
+  hover. Instrumenter avec les valeurs conformes spec, sinon on
+  débugge son instrumentation, pas le produit.

@@ -6,10 +6,10 @@ import { useGraphStore } from '../store/useGraphStore';
 import { useMoveEditorStore } from '../store/useMoveEditorStore';
 import { throttleTrailingKeyed } from '../utils/throttle';
 import { fromThree, toThree } from '../utils/coords';
-import { getOfflineCentroid } from '../utils/offlineCentroid';
 import { zoneToParams, zoneToParamsResized } from '../store/slices/spatialFxSlice';
 import { doClearPosition } from '../utils/liveActions';
 import { useCameraGestures } from './useCameraGestures';
+import type { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 
 interface UseManipulateModeParams {
   cameraRef: MutableRefObject<THREE.PerspectiveCamera | null>;
@@ -22,11 +22,18 @@ interface UseManipulateModeParams {
   /// citoyennes du manipulate-mode au même titre que les objets (drag
   /// centre, scroll resize) — fin du zoneEditMode orphelin.
   zoneIdAt?: (r: THREE.Raycaster) => string | null;
+  /// VI7 — le gizmo TransformControls : quand il est survolé/draggé,
+  /// toute la grammaire manipulate (objets, marquee) s'efface derrière
+  /// lui — ses listeners natifs courent avant les handlers React.
+  tcRef?: MutableRefObject<TransformControls | null>;
 }
 
 /**
- * Gère le mode manipulation : drag des objets 3D et du handle,
- * rotation (shift+drag), scale (scroll sur le handle).
+ * Gère le mode manipulation : drag des objets 3D et des zones,
+ * marquee de sélection à vide, orbite middle/alt.
+ * La transform de la trajectoire (translate/rotate/scale) appartient
+ * au gizmo TransformControls depuis VI7 — fin du drag-handle à trois
+ * verbes invisibles et de la rotation Shift+drag.
  * (L'assignation de tracks se fait dans la TrackGrid — mode assign retiré.)
  */
 export function useManipulateMode({
@@ -37,6 +44,7 @@ export function useManipulateMode({
   handleRef,
   manipulateMode,
   zoneIdAt,
+  tcRef,
 }: UseManipulateModeParams) {
   const [draggingObject, setDraggingObject] = useState<number | null>(null);
   const draggingObjectRef = useRef<number | null>(null);
@@ -45,7 +53,6 @@ export function useManipulateMode({
   // saturerait l'IPC.
   const draggingZoneRef = useRef<string | null>(null);
   const lastZonePushRef = useRef(0);
-  const [draggingHandle, setDraggingHandle] = useState(false);
   // Ensemble draggé — 1 objet ou toute la manipSelection. Lu par le render
   // loop pour garder les membres visibles pendant le drag.
   const draggingSetRef = useRef<Set<number>>(new Set());
@@ -60,12 +67,7 @@ export function useManipulateMode({
   const dragDeltaRef = useRef<{ x: number; y: number; z: number } | null>(null);
   // Position/yaw au down — baseline du shift+drag (rotate). Le shift est
   // lu en live dans handleManipulateMove (e.shiftKey) : basculer
-  // move↔rotate en cours de drag est possible.
   const dragStartPosRef = useRef<{ x: number; y: number } | null>(null);
-  const dragStartYawRef = useRef(0);
-  // Baseline monde du drag offline du handle (VI2) — incrémental, posée
-  // au premier move, nulle au down/up. Coords three x/z (= backend x/y).
-  const handleDragBaseRef = useRef<{ x: number; z: number } | null>(null);
 
   const movements = useGraphStore((s) => s.movements);
   const macros = useGraphStore((s) => s.macros);
@@ -110,6 +112,10 @@ export function useManipulateMode({
       // au menu contextuel du conteneur).
       if (camGestures.tryStart(e)) return;
       if (e.button !== 0) return; // clic droit = release/menu (handler conteneur), pas drag
+      // VI7 — le gizmo prime : ses listeners natifs (sur le container) ont
+      // déjà traité ce pointerdown ; s'il a saisi une poignée, aucun geste
+      // manipulate ne doit s'armer (ni objet, ni zone, ni marquee).
+      if (tcRef?.current?.dragging || tcRef?.current?.axis) return;
       const camera = cameraRef.current;
       const container = containerRef.current;
       if (!camera || !container) return;
@@ -121,19 +127,6 @@ export function useManipulateMode({
       );
       const raycaster = new THREE.Raycaster();
       raycaster.setFromCamera(ndc, camera);
-
-      // Check handle first
-      if (handleRef.current) {
-        const hits = raycaster.intersectObject(handleRef.current);
-        if (hits.length > 0) {
-          setDraggingHandle(true);
-          dragStartPosRef.current = { x: e.clientX, y: e.clientY };
-          dragStartYawRef.current = animStoreRef.current.current.yaw;
-          handleDragBaseRef.current = null;
-          (e.target as HTMLElement).setPointerCapture(e.pointerId);
-          return;
-        }
-      }
 
       // Check objects — recursive:true pour traverser les enfants (labels CSS2DObject)
       // IMPORTANT: Raycaster ne teste PAS le flag `visible` — sans ce filtre,
@@ -251,7 +244,7 @@ export function useManipulateMode({
         div.style.height = `${Math.abs(y1 - y0)}px`;
         return;
       }
-      if (draggingObject === null && !draggingHandle && draggingZoneRef.current === null) return;
+      if (draggingObject === null && draggingZoneRef.current === null) return;
 
       const camera = cameraRef.current;
       const container = containerRef.current;
@@ -297,108 +290,24 @@ export function useManipulateMode({
         return;
       }
 
-      // Plan de projection du drag — le handle reste sur le plan horizontal
-      // (shift vertical inexistant dans les macros, shiftZ=0) ; les objets
-      // utilisent le plan face caméra passant par leur position — le plan
-      // horizontal dégénère en vues Front/Side (caméra horizontale → rayon
-      // quasi parallèle, mouvement écran projeté en profondeur) et la hauteur
-      // d'un objet est une coordonnée éditable à part entière.
-      let plane: THREE.Plane;
-      if (draggingHandle) {
-        const currentY = handleRef.current?.position.y ?? 0;
-        plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -currentY);
-      } else {
-        const objPos = draggingObject !== null
-          ? objectsRef.current?.[draggingObject]?.position ?? new THREE.Vector3()
-          : new THREE.Vector3();
-        const camDir = new THREE.Vector3();
-        camera.getWorldDirection(camDir);
-        plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camDir, objPos);
-      }
+      // Plan de projection du drag — les objets utilisent le plan face
+      // caméra passant par leur position — le plan horizontal dégénère en
+      // vues Front/Side (caméra horizontale → rayon quasi parallèle,
+      // mouvement écran projeté en profondeur) et la hauteur d'un objet
+      // est une coordonnée éditable à part entière.
+      // (La transform de la trajectoire — translate/rotate/scale — est au
+      // gizmo TransformControls depuis VI7 ; le drag-handle qui projetait
+      // sur plan horizontal est retiré.)
+      const objPos = draggingObject !== null
+        ? objectsRef.current?.[draggingObject]?.position ?? new THREE.Vector3()
+        : new THREE.Vector3();
+      const camDir = new THREE.Vector3();
+      camera.getWorldDirection(camDir);
+      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camDir, objPos);
       const intersection = new THREE.Vector3();
       if (!raycaster.ray.intersectPlane(plane, intersection)) return;
 
-      if (draggingHandle) {
-        // Shift+drag = rotation (yaw) — shift lu en live : basculer
-        // move↔rotate en cours de drag sans relâcher.
-        if (e.shiftKey && dragStartPosRef.current) {
-          const dx = e.clientX - dragStartPosRef.current.x;
-          // 1 pixel = 0.5° de rotation
-          const newYaw = dragStartYawRef.current + dx * 0.5;
-          // Clamp à -180..180
-          const clampedYaw = Math.max(-180, Math.min(180, newYaw));
-          // Mettre à jour l'animation store (nouveau système)
-          animStoreRef.current.updateCurrent({ yaw: clampedYaw });
-          // Aussi mettre à jour les macros legacy pour compat
-          setMacros({ ...macros, yaw: clampedYaw });
-          return;
-        }
-
-        // Normal drag = move the whole trajectory (offset)
-        // Utilise les positions du backend (global-positions) — pas de recalcul
-        const mvts = movementsRef.current;
-        const mvPosMap = useGraphStore.getState().movementPositions;
-        let cx = 0, cy = 0, count = 0;
-
-        if (mvts.length > 0) {
-          // Multi-movement: utiliser les positions mergées du backend
-          // Les positions du backend sont en coords Z-up (x, y=depth, z=up)
-          // intersection est en coords Three.js Y-up (x, y=up, z=depth)
-          // Pour le centroid, on utilise x et z (depth) du backend
-          const globalPos = mvPosMap['global'];
-          if (globalPos) {
-            for (const p of globalPos) { cx += p.x; cy += p.y; count++; }
-            if (count > 0) { cx /= count; cy /= count; }
-          }
-        }
-
-        if (count > 0) {
-          // intersection.x = Three.js x = backend x
-          // intersection.z = Three.js z (depth) = backend y
-          const newShiftX = intersection.x - cx;
-          const newShiftY = intersection.z - cy;
-          // Mettre à jour les macros legacy
-          setMacros({
-            ...macros,
-            shiftX: newShiftX,
-            shiftY: newShiftY,
-            shiftZ: 0,
-          });
-          // Mettre à jour l'animation store (nouveau système)
-          animStoreRef.current.updateCurrent({
-            offset_x: newShiftX,
-            offset_y: newShiftY,
-          });
-        } else {
-          // VI2 — offline : rien ne joue, pas de positions live à lire.
-          // Drag incrémental : le centroïde suit exactement le curseur,
-          // shift += delta d'intersection. Robuste à la latence du
-          // re-sampling (une forme absolue sur centroïde samplé y
-          // accumulerait une erreur — le centroïde affiché inclut déjà
-          // le shift). Baseline posée au premier move, nulle au up.
-          const oc = getOfflineCentroid();
-          if (oc) {
-            if (handleDragBaseRef.current === null) {
-              handleDragBaseRef.current = { x: intersection.x, z: intersection.z };
-              return;
-            }
-            const dx = intersection.x - handleDragBaseRef.current.x;
-            const dz = intersection.z - handleDragBaseRef.current.z;
-            handleDragBaseRef.current = { x: intersection.x, z: intersection.z };
-            if (dx === 0 && dz === 0) return;
-            // Lecture FRAÎCHE du store — pas animStoreRef.current (snapshot
-            // du dernier render React) : dans un drag, les move events se
-            // succèdent sans render intermédiaire et une base stale ferait
-            // écraser chaque write au lieu d'accumuler (mesuré en validation :
-            // seul le delta du dernier event survivait, ~1/10 du geste).
-            const cur = useMoveEditorStore.getState().current;
-            useMoveEditorStore.getState().updateCurrent({
-              offset_x: cur.offset_x + dx,
-              offset_y: cur.offset_y + dz,
-            });
-          }
-        }
-      } else if (draggingObject !== null) {
+      if (draggingObject !== null) {
         // Multi-drag : le même delta (dx, dz) est appliqué à tous les
         // membres de l'ensemble — les positions relatives sont préservées.
         // Baseline posée au premier move → pas de saut à l'accroche.
@@ -428,7 +337,7 @@ export function useManipulateMode({
         }
       }
     },
-    [manipulateMode, draggingObject, draggingHandle, macros, setMacros, cameraRef, containerRef, handleRef, objectsRef, camGestures],
+    [manipulateMode, draggingObject, macros, setMacros, cameraRef, containerRef, handleRef, objectsRef, camGestures],
   );
 
   const handleManipulateUp = useCallback(
@@ -482,12 +391,10 @@ export function useManipulateMode({
       }
       // Si on relâche un objet draggé, garder l'override (ne pas effacer)
       setDraggingObject(null);
-      setDraggingHandle(false);
       draggingZoneRef.current = null;
       draggingSetRef.current = new Set();
       dragDeltaRef.current = null;
       dragStartPosRef.current = null;
-      handleDragBaseRef.current = null;
       try {
         (e.target as HTMLElement).releasePointerCapture(e.pointerId);
       } catch {
@@ -557,8 +464,6 @@ export function useManipulateMode({
   return {
     draggingObject,
     setDraggingObject,
-    draggingHandle,
-    setDraggingHandle,
     draggingObjectRef,
     draggingSetRef,
     handleManipulateDown,

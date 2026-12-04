@@ -7,6 +7,7 @@ import type { HolProject } from '../store/useGraphStore';
 import { strongestZoneInfluence, zoneInfluence, zoneAppliesTo, restDisplayPositions } from '../utils/zoneMath';
 import { toThree, fromThree } from '../utils/coords';
 import { getOfflineCentroid } from '../utils/offlineCentroid';
+import { getGizmoDragging } from '../utils/gizmoState';
 import { sampleSpline } from '../utils/splineCore';
 import { VIZ } from '../utils/uiColors';
 
@@ -720,7 +721,10 @@ export function useRenderLoop({
       });
 
       // Mise à jour du handle + trajectory line en manipulate mode
-      if (handleRef.current && trajectoryLineRef.current) {
+      // VI7 — pendant le drag du gizmo, le handle est muté par
+      // TransformControls : le repositionnement data-driven le
+      // combattrait à chaque frame. Gelé — il reprend au relâchement.
+      if (handleRef.current && trajectoryLineRef.current && !getGizmoDragging()) {
         // Utiliser uniquement les positions du backend (global-positions) — pas de recalcul
         let pos: Array<{ index: number; x: number; y: number; z: number }> = [];
         if (mvts.length > 0) {
