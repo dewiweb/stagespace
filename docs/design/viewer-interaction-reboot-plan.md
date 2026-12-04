@@ -334,3 +334,29 @@ T2 refus-dit et T4 rotation/échelle formation + drag handle — mécanique
 testée (781/781 tests) mais ressenti live non validé. Validé en live
 par ailleurs : tap sélectionne, drag-vide orbite, tap-vide désélectionne,
 drag-objet déplace, marquee shift+drag (29 objets capturés).
+
+## Journal — tranche 4c livrée (verbes à étendue + drag zone)
+
+- machine : ctrl+drag = rotation yaw, alt+drag = échelle — polymorphes
+  formation/constellation. objet seul = case vide (pas de pivot).
+  drag zone = translation (grammaire partagée). resize/rotation zone
+  à la souris = question gelée, non migrée — mourra avec manipulate.
+  inMultiSelection résolu au press. 41/41 tests machine.
+- écriture formation : helpers rotation/échelle — slot source de vérité,
+  clamp échelle [0.1, 4] comme l'Inspector. Constellation : baseline
+  figée, écriture absolue — pas de dérive. Capture en positions
+  manuelles (sémantique arrêtée).
+- validation live numérique exacte : rotation constellation 37.5°
+  uniforme (8 membres, spread 0), échelle constellation ×1.284 =
+  exp(50px×0.005) au millième, rotation formation Δyaw +37.5° exact,
+  échelle formation ×1.221 exact. Visuel : le cercle vertical pivote
+  comme une porte, handle visible sous désignation.
+- mapping retenu (à juger au ressenti owner) : rotation = horizontal
+  0.5°/px, échelle = vertical exponentiel 0.005/px (haut = grandir).
+  PAS d'angulation autour du pivot projeté — linéaire simple, le
+  signe de la rotation reste à confirmer au ressenti.
+- NON validé live : drag zone (création de zone indisponible dans le
+  bridge headless — validation owner requise), alt+drag sur objet
+  hors-multi = mort (couvert machine).
+- molette : zoom uniforme déjà en place dans l'épine — le scroll-scale
+  legacy et le resize-zone-au-scroll meurent avec manipulate (tranche 5).
