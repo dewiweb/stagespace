@@ -1,0 +1,173 @@
+# Viewer interaction reboot — plan d'implémentation
+
+Plan de travail vivant, compagnon de `viewer-interaction-reboot.md`
+(le design arrêté). Chaque tranche y sera journalée au fil de
+l'avancement. La méthodologie : `.devin/rules/ux-ui-methodologie.md`.
+
+## La méthodologie arrêtée — quatre principes
+
+1. **L'unité atomique est la tranche verticale cohérente** — chaque
+   commit laisse le viewer dans un état auto-cohérent. Jamais de
+   grammaire à moitié migrée *au sein d'un même contexte* (la
+   coexistence transitoire spine-neutre / vieux-manipulate est
+   assumée et bornée — voir ci-dessous).
+2. **L'épine d'abord** — l'arbitrage par cible est le seul morceau
+   qui doit remplacer l'ancien routage d'un coup ; tout le reste est
+   additif par-dessus.
+3. **Trois couches de validation honnêtes** — tests unitaires (la
+   logique), événements synthétiques + bridge (le câblage),
+   validation owner live (le ressenti — seul juge final). Jamais de
+   « ça marche » sur les deux premières seules.
+4. **Analyse d'erreur avant chaque tranche** — « quels slips cette
+   mécanique permet-elle une fois branchée sur le réel ? »
+
+## L'architecture réelle sur main — le diagnostic de départ
+
+Le routage d'entrée actuel est **mode-routé** et binaire :
+
+- `interactionModesSlice` — manipulate/assign/draw en exclusion
+  mutuelle ; aucun mode actif = « neutre ».
+- `useInteractionModes` — un interrupteur tout-ou-rien : mode actif →
+  `OrbitControls.enabled = false` + canvas en `pointer-events: none`
+  (l'overlay du mode capture tout) ; neutre → OrbitControls possède
+  TOUT l'input. **Le neutre n'a aucune interaction contenu** — ni
+  sélection, ni manipulation.
+- `useManipulateMode` (555 lignes) — drag objets/handle/zones,
+  marquee sur drag-à-vide, Shift+drag rotation, molette scale sur
+  handle, orbite caméra par middle/alt — tout y est mélangé.
+- `useScenePicking` — helpers raycast partagés (NDC→raycaster,
+  pick avec fallback proximité, zoneIdAt) — réutilisables tels quels.
+
+Le nouvel ordre est **cible-routé** : chaque pointer event est arbitré
+par ce qu'il vise, dans tous les contextes. C'est exactement ce que
+l'interrupteur binaire ne peut pas faire — d'où :
+
+## Décision d'architecture — la caméra réimplémentée dans l'épine
+
+`OrbitControls` est une porte binaire (activé il mange tout, désactivé
+rien) — incompatible avec l'arbitrage par cible geste par geste. Les
+hacks d'acheminement d'événements (mutation de `mouseButtons` en
+capture-phase, resynthèse d'événements) sont fragiles et illisibles.
+Les maths caméra sont petites et déjà à moitié présentes
+(`dollyCamera` dans `utils/three`) : orbite sphérique autour de
+`controls.target`, pan dans le plan écran, zoom en dolly.
+
+**Décision : l'épine possède l'input entièrement** — picking au press,
+arbitrage cible, dispatch contenu/caméra. OrbitControls est retiré du
+neutre (la caméra manuelle le remplace). Risque assumé : perte du
+damping (inertie) — le ressenti caméra est précisément ce que la
+validation owner de la tranche 1 doit juger ; un damping maison est
+ajoutable après coup.
+
+Draw mode reste modal (studio spline — légitime) : l'épine ne s'y
+substitue pas, mais le neutre/assign passent par elle.
+
+## La coexistence transitoire, assumée et bornée
+
+Pendant la migration : neutre = nouvelle grammaire (épine) ;
+manipulate = vieille grammaire (marquee, zones, handle, rotation).
+C'est une incohérence *entre contextes*, bornée dans le temps, et
+strictement meilleure que l'existant (où le neutre est vide). Chaque
+tranche transfère une capacité de manipulate vers l'épine ; la tranche
+5 supprime le mode. Règle : **jamais deux arbitres pour le même
+contexte** — l'épine ne partage le neutre avec rien.
+
+## Les tranches
+
+### Tranche 1 — l'épine + le noyau irréductible
+
+Scope : machine d'arbitrage par cible + les gestes du noyau dans le
+neutre : tap-objet sélectionne · Shift+tap toggle · tap-vide
+désélectionne · drag-objet déplace (membre = groupe) · drag-vide
+orbite · molette zoom. Explicitement PAS : marquee, pan, rotation,
+échelle, zones, handle, refus-dit, press-and-hold.
+
+Fichiers : nouveau `hooks/useInputSpine.ts` (wiring React) +
+`utils/gestureSpine.ts` (machine à états pure — testable) +
+`utils/cameraControl.ts` (orbite/pan/zoom manuels) +
+`utils/__tests__/gestureSpine.test.ts` ; modifié `Scene3D.tsx` /
+`SceneInteractionLayers.tsx` (wiring neutre), retrait OrbitControls du
+neutre.
+
+Tests : machine pure — transitions press/move/up × cible
+(objet/vide) × seuil mort ; tap vs drag distingués ; groupe-membre.
+Couverture des slips identifiés ci-dessous.
+
+Analyse d'erreur préalable : (a) capture inverse — drag-vide devenu
+drag-objet par accident de picking : le fallback proximité existant
+doit être borné petit, sinon le vide n'existe plus ; (b) objets en
+mouvement visés à la position d'affichage — viser une sphère qui
+bouge : même réponse que l'existant (proximité bornée) ; (c) seuil
+mort trop grand = taps perdus, trop petit = drags fantômes — la
+constante existe déjà dans l'existant, la reprendre.
+
+Gate : tests verts + build + bridge — puis validation owner live du
+ressenti (caméra manuelle ! picking ! drag direct). **C'est le moment
+décisif du projet** : si l'arbitrage par cible tient au ressenti, le
+design est confirmé ; sinon on l'apprend avant d'avoir rien construit
+dessus.
+
+### Tranche 2 — le refus-dit
+
+Curseur interdit au survol de park/freeze/psn + message transitoire à
+la tentative + provenance lue dans objectStates. Petit, éprouve le
+canal de feedback. Analyse d'erreur : le survol ne doit pas flicker
+sur objets en mouvement rapide — throttle existant du hoveredEntity.
+
+### Tranche 3 — marquee Shift+drag + algèbre de sélection complète
+
+Marquee union depuis vide, accumulation Shift, capture selon les
+règles arrêtées. Migration du rectangle existant hors de manipulate.
+Analyse d'erreur : Shift lâché en cours de drag — le geste né sous
+Shift reste marquee jusqu'au bout (l'identité du geste est figée au
+seuil, pas re-arbitrée en vol).
+
+### Tranche 4 — verbes à étendue + migration handle/zones
+
+Ctrl+drag rotation (yaw, pivot centroïde/centre-trajectoire),
+Alt+drag échelle, sur constellations d'objets et handle ; migration
+du drag handle et du drag zone dans l'épine. Maths : rotation/échelle
+de constellation = écriture coordonnée de positions manuelles ;
+handle = macros move-transform existantes. Analyse d'erreur :
+rotation live d'une formation audible — le feedback visuel en temps
+réel est la protection (P5), pas de snap.
+
+### Tranche 5 — palette réduite
+
+Suppression de manipulate (plus rien n'en dépend), nettoyage
+`interactionModesSlice`, overlays, wiring. Suppression nette de code —
+la tranche la plus satisfaisante.
+
+### Tranche 6 — press-and-hold en Jeu
+
+Armement ~300 ms du drag-objet sur la surface Jeu uniquement, feedback
+de prise immédiat (P5). Surface lue dans le store. Analyse d'erreur :
+press-and-hold + drag très rapide — le mouvement pendant la fenêtre
+d'armement ne doit pas sauter au curseur à l'armement (l'objet suit à
+partir de l'armement, sans rattrapage brutal : la position est
+ré-échantillonnée, pas interpolée en arrière).
+
+### Backend — chantiers indépendants (ordre libre)
+
+- **fade-poursuite** : release d'override sur objet animé → fade vers
+  la position live du mouvement, réévaluée par frame. Rust,
+  merge/runtime — spécification dans le reboot doc partie 3.
+- **handle offline (VI2)** : centroïde échantillonné offline quand le
+  move est stoppé-édité — bugfix toujours pertinent.
+- **trajectoire nominale sans tracks** : sampler un objet de référence
+  virtuel quand le move n'a aucune track assignée (décision owner
+  ancienne, non implémentée).
+- **vérification swap-on-ready** : statut du fix de visibilité des
+  trajectoires pendant drag — à vérifier dans l'historique puis en
+  live.
+
+## Journal des tranches
+
+| Tranche | État | Notes |
+|---|---|---|
+| 1 — épine | planifiée | — |
+| 2 — refus-dit | planifiée | — |
+| 3 — marquee | planifiée | — |
+| 4 — verbes à étendue | planifiée | — |
+| 5 — palette | planifiée | — |
+| 6 — press-and-hold | planifiée | — |
