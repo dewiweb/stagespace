@@ -1402,11 +1402,12 @@ explicite de la revue.
 **Validation bridge** :
 - orbite middle-drag en neutre : PASS (azimuth 0.644 → 0.068)
 - marquee : s'arme et dessine son rectangle (div observé)
-- capture : NON VALIDÉE — environnemental, pas logique : dans l'état
-  dégradé du bridge (positions ne flowent plus après les validations
-  VI2/UC1), même le marquee ÉPROUVÉ du manipulate capture zéro (test
-  de contrôle). La logique est un port direct du code validé. À valider
-  à la main : show chargé, objets visibles, marquee en neutre.
+- capture : **PASS — 36 objets capturés** au marquee en neutre,
+  highlight de sélection visible sur capture d'écran. Leçon de méthode :
+  les échecs initiaux venaient de la surface — le bridge ouvre sur JEU
+  où Scene3D est montée mais cachée ; les événements synthétiques
+  tombaient sur un canvas invisible (rect sans rapport avec la scène).
+  Validation correcte = surface ATELIER + screenshots systématiques.
 
 **RESTE phase 3** : zones dans la sélection unifiée (multi-select +
 drag groupé), migration des readers restants (16 fichiers).
