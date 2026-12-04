@@ -138,6 +138,35 @@ Suppression de manipulate (plus rien n'en dépend), nettoyage
 `interactionModesSlice`, overlays, wiring. Suppression nette de code —
 la tranche la plus satisfaisante.
 
+### Tranche 6 — press-and-hold en Jeu — LIVRÉE (6936f52)
+
+Machine : `holdMs` au press (300 en Jeu, 0 ailleurs — surface lue dans
+`useMoveEditorStore`). Les mouvements avant échéance sont absorbés ; à
+l'armement la baseline se pose sur la position courante — jamais de
+rattrapage brutal. Un geste absorbé relâché dans la fenêtre s'évapore
+sans conséquence (ni drag ni tap). Presser longtemps puis bouger peu
+arme d'emblée. Caméra/marquee/sélection jamais protégés. Feedback de
+prise immédiat (P5) : `pressHoldObject` store + emissive drag — la
+désignation précède la conséquence.
+
+Validation live (browser intégré, timing réel) :
+- drag rapide Jeu (~130ms) → absorbé, position intacte, pas de tap ✓
+- pression 400ms + drag → armé, l'objet suit ✓
+- tap Jeu → sélectionne ✓ · drag rapide atelier (~190ms) → immédiat ✓
+- feedback visuel présent mais subtil — calibration owner à faire
+  (emissive #446688, probablement trop faible pour le rôle : une prise
+  accidentelle doit SAUTER AUX YEUX)
+
+Écarts de harnais découverts (méthode) : les handlers sont React —
+les événements synthétiques doivent être dispatchés sur le CANVAS
+(dispatch sur window ne les atteint pas) ; le premier move après un
+begin ne pose que la baseline (pas de déplacement) — un drag de test
+exige ≥3 moves ; `setManualPosition` store est local-only (balayé à la
+réconciliation ~2s) — le seeding passe par `__TAURI_INTERNALS__.invoke`.
+
+**Reste validation owner** : ressenti des 300ms en conditions réelles
+(objets en mouvement), force du feedback visuel.
+
 ### Tranche 6 — press-and-hold en Jeu
 
 Armement ~300 ms du drag-objet sur la surface Jeu uniquement, feedback
