@@ -60,6 +60,7 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
   const [initKey, setInitKey] = useState(0);
 
   const isPlaying = useGraphStore((s) => s.movements.length > 0);
+  const formationDesignated = useGraphStore((s) => s.editingSlotId != null);
   const macros = useGraphStore((s) => s.macros);
   const nodes = useGraphStore((s) => s.nodes);
   const holProject = useGraphStore((s) => s.holProject);
@@ -119,7 +120,7 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
   const { holMarkersRef } = useHolMarkers({ sceneRef, cameraRef, holProject });
   usePoseGhosts({ sceneRef });
   const { objectsRef } = useObjects3D({ sceneRef, nObjects, sceneReady });
-  const { handleRef, trajectoryLineRef } = useManipulateHandle({ sceneRef, manipulateMode });
+  const { handleRef, trajectoryLineRef } = useManipulateHandle({ sceneRef, manipulateMode, formationDesignated });
   useInteractionModes({ controlsRef, rendererRef, drawMode, manipulateMode, assignMode });
 
   // Plan de travail du draw mode — grille de visu créée par useRenderLoop.

@@ -4,13 +4,18 @@ import * as THREE from 'three';
 interface UseManipulateHandleParams {
   sceneRef: MutableRefObject<THREE.Scene | null>;
   manipulateMode: boolean;
+  /// Formation désignée (editingSlotId != null) — reboot tranche 4a :
+  /// le handle est le corps manipulable du noun formation désigné, PAS
+  /// une fixture du mode manipulate (frontière-noun, arrêté owner).
+  formationDesignated: boolean;
 }
 
 /**
- * Crée le handle (octahedron) + trajectory line quand manipulateMode est actif.
- * La position du handle est mise à jour dans le render loop de Scene3D.
+ * Crée le handle (octahedron) + trajectory line quand une formation est
+ * désignée (editingSlotId) ou en manipulateMode (transitoire — tranche 5
+ * supprimera le mode). Position mise à jour dans le render loop.
  */
-export function useManipulateHandle({ sceneRef, manipulateMode }: UseManipulateHandleParams) {
+export function useManipulateHandle({ sceneRef, manipulateMode, formationDesignated }: UseManipulateHandleParams) {
   const handleRef = useRef<THREE.Mesh | null>(null);
   const trajectoryLineRef = useRef<THREE.Line | null>(null);
 
@@ -41,7 +46,8 @@ export function useManipulateHandle({ sceneRef, manipulateMode }: UseManipulateH
       trajectoryLineRef.current = null;
     }
 
-    if (!manipulateMode) return;
+    const active = manipulateMode || formationDesignated;
+    if (!active) return;
 
     // Handle = octahedron (position mise à jour dans le render loop)
     const handleGeo = new THREE.OctahedronGeometry(0.2, 0);
@@ -73,7 +79,7 @@ export function useManipulateHandle({ sceneRef, manipulateMode }: UseManipulateH
       cancelled = true;
       cancelAnimationFrame(raf);
     };
-  }, [manipulateMode, sceneRef]);
+  }, [manipulateMode, formationDesignated, sceneRef]);
 
   return { handleRef, trajectoryLineRef };
 }
