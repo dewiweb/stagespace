@@ -1348,3 +1348,12 @@ hover existante dans le bloc pointermove de Scene3D.
 - **Validation browser du curseur incomplète** — logique tsc-vérifiée
   consommant hoveredEntity (machinerie éprouvée), mais le hover
   synthétique n'a pas été confirmé en bridge — valider à la main.
+
+### VI4a — constantes unifiées — LIVRÉ (branche `viewer-interactions-vi1`)
+
+`utils/interactionConstants.ts` — chaque seuil du viewer y vit désormais
+nommé et justifié : `OBJ_PROXIMITY_PX` (40, cibles grosses éparses),
+`CP_HIT_PX` (24, cibles petites denses — la distinction est légitime mais
+doit être explicite), `DRAG_THRESHOLD_PX` (6, un seul seuil click-vs-drag).
+Changement comportemental assumé : la dead-zone marquee du draw passe
+de 4 à 6px — un seul geste humain, un seul seuil. 8 sites migrés.

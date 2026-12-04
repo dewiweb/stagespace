@@ -1,5 +1,5 @@
-import { useRef, useState, useCallback, MutableRefObject } from 'react';
-import * as THREE from 'three';
+import { DRAG_THRESHOLD_PX } from '../utils/interactionConstants';
+import { useRef, useState, useCallback, MutableRefObject } from 'react';import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { safeInvoke as invoke } from '../utils/tauri';
 import { useGraphStore } from '../store/useGraphStore';
@@ -230,7 +230,7 @@ export function useManipulateMode({
         if (!container) return;
         const m = marqueeRef.current;
         if (m.pending) {
-          if (Math.hypot(e.clientX - m.x0, e.clientY - m.y0) < 6) return;
+          if (Math.hypot(e.clientX - m.x0, e.clientY - m.y0) < DRAG_THRESHOLD_PX) return;
           m.pending = false;
           m.active = true;
         }

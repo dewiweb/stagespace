@@ -1,5 +1,5 @@
-import { useCallback, useRef } from 'react';
-import { useGraphStore } from '../store/useGraphStore';
+import { DRAG_THRESHOLD_PX, OBJ_PROXIMITY_PX } from '../utils/interactionConstants';
+import { useCallback, useRef } from 'react';import { useGraphStore } from '../store/useGraphStore';
 import { doClearPosition } from '../utils/liveActions';
 
 interface UseSceneGesturesParams {
@@ -46,8 +46,8 @@ export function useSceneGestures({ pickObjectIndexAt, raycastAt, zoneIdAt, onObj
         const d = rightDownRef.current;
         rightDownRef.current = null;
         if (!d) return;
-        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || Date.now() - d.t > 500) return;
-        const idx = pickObjectIndexAt(e, { proximityPx: 40 });
+        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > DRAG_THRESHOLD_PX || Date.now() - d.t > 500) return;
+        const idx = pickObjectIndexAt(e, { proximityPx: OBJ_PROXIMITY_PX });
         if (idx !== null) {
           onObjectContextMenu?.(idx, e.clientX, e.clientY);
         } else if (raycastAt && zoneIdAt) {
@@ -63,10 +63,10 @@ export function useSceneGestures({ pickObjectIndexAt, raycastAt, zoneIdAt, onObj
         // Clic-gauche sans drag SÉLECTIONNE — seulement hors modes
         // interactifs (manipulate drag/assign/draw gèrent leur propre clic).
         if (!d) return;
-        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || Date.now() - d.t > 500) return;
+        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > DRAG_THRESHOLD_PX || Date.now() - d.t > 500) return;
         const s = useGraphStore.getState();
         if (s.manipulateMode || s.assignMode || s.drawMode) return;
-        const idx = pickObjectIndexAt(e, { proximityPx: 40 });
+        const idx = pickObjectIndexAt(e, { proximityPx: OBJ_PROXIMITY_PX });
         // Ctrl+clic = release instantané (parité radar — le clic-droit
         // ouvre désormais le menu, le release y est le 1er item).
         if (e.ctrlKey) {
@@ -94,7 +94,7 @@ export function useSceneGestures({ pickObjectIndexAt, raycastAt, zoneIdAt, onObj
   const handleAssignDown = useCallback(
     (e: React.PointerEvent) => {
       if (e.button !== 0) return; // clic droit = release, pas assign
-      const idx = pickObjectIndexAt(e, { proximityPx: 40 });
+      const idx = pickObjectIndexAt(e, { proximityPx: OBJ_PROXIMITY_PX });
       if (idx === null) return;
       const s = useGraphStore.getState();
       const trackId = s.holProject?.tracks[idx]?.id ?? s.manualOscIds[idx] ?? idx + 1;

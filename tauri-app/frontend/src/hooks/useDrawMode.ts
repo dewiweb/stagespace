@@ -1,4 +1,5 @@
 import { useRef, useState, useCallback, useEffect, MutableRefObject } from 'react';
+import { CP_HIT_PX as SHARED_CP_HIT_PX, DRAG_THRESHOLD_PX } from '../utils/interactionConstants';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { useCameraGestures } from './useCameraGestures';
@@ -20,11 +21,11 @@ interface UseDrawModeParams {
 }
 
 /** Seuil de hit CP en pixels — cohérent avec la proximité objet (~40px). */
-const CP_HIT_PX = 24;
+const CP_HIT_PX = SHARED_CP_HIT_PX;
 
 /** Dead-zone du marquee (px) — distingue clic à vide (désélection) du
  * drag à vide (rectangle de sélection). */
-const MARQUEE_PX = 4;
+const MARQUEE_PX = DRAG_THRESHOLD_PX;
 
 /** Plan de dessin Three.js par vue — la feuille passe par l'origine :
  * la 3e coordonnée s'ajuste depuis les vues d'élévation, pas via un

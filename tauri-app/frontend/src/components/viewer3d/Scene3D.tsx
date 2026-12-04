@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import * as THREE from 'three';
+import { OBJ_PROXIMITY_PX } from '../../utils/interactionConstants';
+import React, { useEffect, useRef, useState } from 'react';import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { useGraphStore } from '../../store/useGraphStore';
@@ -329,7 +329,7 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
             const st = useGraphStore.getState();
             const hoverActive = (!st.drawMode && !st.assignMode) || st.manipulateMode;
             if (hoverActive) {
-              const objIdx = pickObjectIndexAt(e, { proximityPx: 40 });
+              const objIdx = pickObjectIndexAt(e, { proximityPx: OBJ_PROXIMITY_PX });
               if (objIdx !== null) {
                 st.setHoveredEntity({ kind: 'object', index: objIdx });
               } else {

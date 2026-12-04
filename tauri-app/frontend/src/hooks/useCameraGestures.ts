@@ -1,5 +1,5 @@
-import { useRef, useCallback, useMemo, MutableRefObject } from 'react';
-import * as THREE from 'three';
+import { DRAG_THRESHOLD_PX } from '../utils/interactionConstants';
+import { useRef, useCallback, useMemo, MutableRefObject } from 'react';import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { dollyCamera } from '../utils/three';
 
@@ -71,7 +71,7 @@ export function useCameraGestures({ cameraRef, controlsRef, containerRef }: UseC
 
       if (g.pending) {
         // Seuil tap/drag — en dessous, c'est peut-être un clic (menu).
-        if (Math.hypot(e.clientX - g.x, e.clientY - g.y) < 6) return true;
+        if (Math.hypot(e.clientX - g.x, e.clientY - g.y) < DRAG_THRESHOLD_PX) return true;
         g.pending = false;
         g.x = e.clientX;
         g.y = e.clientY;
