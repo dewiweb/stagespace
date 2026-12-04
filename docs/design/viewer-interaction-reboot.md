@@ -283,3 +283,181 @@ confirmé par le code : la tenue est transverse aux types) · CPs
 - La sécurité live par surface — la manipulation directe en un temps
   est actée, mais la protection contre l'accident audible en Jeu n'est
   pas tranchée (seuil, surface, ou rien)
+
+# PARTIE 3 — Résolution des questions ouvertes (session 2, fin)
+
+Toutes les questions ouvertes de la partie 2 sont résolues ou gelées.
+Chaque arrêté porte sa justification (méthodologie — voir
+`.devin/rules/ux-ui-methodologie.md`) pour qu'une session future lise
+le *pourquoi vérifiable*, pas seulement le *quoi*.
+
+## Provenance × verbes — la matrice résolue
+
+Fait de code déterminant : dans le merge, **la position manuelle
+gagne** sur le mouvement (`canonical.extend(manual)` après
+`full_merged` — `loop_core.rs`). Et PSN, tape et throw écrivent dans
+le même canal `manual_positions` — ce qui double la justification du
+refus psn : non seulement la doctrine, mais physiquement le tracker
+réécrit 50 fois par seconde là où le drag écrirait.
+
+| Provenance | Drag | Sémantique |
+|---|---|---|
+| idle | ✅ | arrange la scène |
+| manual | ✅ | redéfinition continue |
+| move | ✅ | **extraction** — l'override opérateur domine l'automation ; le mouvement continue en dessous ; release = retour au mouvement |
+| hold | ✅ | consomme la mémoire — les held *sont* des manual_positions marquées, cas trivial |
+| park | ⛔ | refusé en le disant — park survit à tout, le drag n'est pas une exception |
+| freeze | ⛔ | refusé en le disant |
+| psn | ⛔ | refusé en le disant — physiquement impossible de toute façon |
+
+Division du travail révélée (déjà réelle, maintenant nommée) :
+**drag objet = extraction individuelle** (l'opérateur domine
+l'automation objet par objet), **drag handle = formation entière**
+(le mouvement reste maître des objets). Hiérarchie console pure.
+
+## Le refus se dit — feedback des non-manipulables
+
+Arrêté owner : park, freeze, psn non manipulables, *en le disant*
+(doctrine point 5 : ce qui est impossible est dit, jamais
+silencieusement inerte). Le comment :
+
+- **curseur interdit au survol** — gouffre d'exécution ponté : on sait
+  avant de presser (la couleur de provenance rend déjà l'état visible)
+- **message transitoire si tentative** — « object parked — unpark
+  d'abord » — jamais l'inertie silencieuse
+- **chemin délibéré** : le menu clic-droit offre release/unpark —
+  libérer puis manipuler, deux temps assumés pour un acte exceptionnel
+
+## Le fade-poursuite — retour au mouvement sans couture
+
+Arrêté owner : au release d'un override sur objet animé, l'objet
+rejoint le mouvement par un **fade vers une cible mouvante** — la
+position live du mouvement, réévaluée chaque frame pendant le fade.
+Pas de discontinuité ni au début ni à la fin : l'objet rejoint le flux
+comme un nageur rejoint le courant (P4 — le danger n'est jamais
+l'action, c'est la discontinuité). Complexité reconnue et assumée :
+interpolation vers une cible elle-même animée. Chantier de sémantique
+backend, pas de grammaire de gestes.
+
+## La taxonomie des nouns — critères et verdicts
+
+Critères d'appartenance (trois tests) : état propre persistant
+indépendant de l'interaction · verbes qui visent l'entité elle-même ·
+désignable seule.
+
+| Entité | Noun ? | Statut |
+|---|---|---|
+| objets | ✅ | noun premier |
+| zones | ✅ | noun premier |
+| moves/formations | ✅ | noun — désigné via setlist |
+| trajectoires | ❌ | corps visible du noun move — **proxy de désignation potentiel** (parking) |
+| handle | ❌ | **instrument** de manipulation du noun formation — aucun verbe ne le vise lui-même ; naît et meurt avec la désignation |
+| CPs splines | ✅ dans draw | noun scopé à son mode |
+| caméra | ❌ | infrastructure |
+
+Conséquence pour les layers : le marquee capturera toujours des nouns,
+jamais des rendus — mélanger tracks et moves est incohérent
+précisément parce que ce sont des nouns de natures différentes
+(aucun verbe commun).
+
+## La frontière-noun — le mode manipulate absorbé
+
+Arrêté owner : modes-domaines retenus (option b), avec exigence de
+frontière naturelle. La résolution : **la frontière est la désignation
+du noun elle-même**. Un move a deux corps manipulables — la forme
+(intrinsèque, le graphe) et le placement (extrinsèque, les macros
+move-transform : position/rotation/échelle). Le contexte d'édition
+couvre la forme ; le placement n'avait aucune manipulation directe —
+trou de réification comblé par la désignation : tap sur le slot dans
+la setlist = noun formation désigné = le handle apparaît, manipulable.
+Pas de mode à franchir — l'utilisateur ne franchit rien, il touche ce
+dont il parle. Grammaire console noun-verb : la sélection précède
+l'action, et le noun formation se désigne où il vit — dans la setlist.
+
+**Le mode manipulate meurt absorbé** — non par fusion idéologique mais
+parce que son contenu s'est dissous dans la désignation. Palette :
+**Select / Assign / Draw**. Le domaine formations est singulier par
+nature (un seul contexte à la fois — Q4 gelé comme propriété du
+domaine, pas limitation temporaire).
+
+## Les verbes à étendue — rotation et échelle
+
+Q2 et Q3 sont la même question : les verbes rotation/échelle sont
+**gouvernés par l'étendue du noun** — un point seul n'a pas de pivot,
+tout noun à étendue en a un naturel.
+
+| Noun | Pivot | Rotation | Échelle |
+|---|---|---|---|
+| formation | centre de la trajectoire (déjà le pivot des macros) | ✅ | ✅ |
+| constellation d'objets (multi-sélection) | centroïde du groupe | ✅ | ✅ |
+| zone | son centre | ⚠️ selon modèle | ✅ resize |
+| objet seul | — | ❌ case vide assumée | ❌ |
+
+Arrêté owner — **option A, complétion par modificateurs** :
+
+- **Ctrl+drag sur la cible = rotation** — yaw, plan du plateau
+  (indépendant de la caméra, prévisible)
+- **Alt+drag sur la cible = échelle** — Alt, dernier modificateur
+  libre
+
+Polymorphisme : le même geste s'applique à des nouns différents,
+l'effet suit la nature du noun. Le gizmo (option B) est écarté comme
+instrument complexe étranger à l'esprit console — la technique VI7
+reste disponible si la pratique invalide ce choix.
+
+## L'inversion du miroir — assumée, fixe, non configurable
+
+Le miroir est inversé entre territoires : dans le vide, nu = orbite
+(rotation caméra) et Ctrl = pan ; sur le contenu, nu = translation et
+Ctrl = rotation. Justification : **nu = le verbe primaire du
+territoire** — l'inversion est forcée par les fréquences, non par une
+erreur. Le slip exige de presser dans le mauvais territoire, ce qui
+est spatialement visible.
+
+Arrêté owner + analyse : **pas de préférence utilisateur pour
+inverser**. Une grammaire configurable est de l'arbitrage par état
+caché relocalisé dans les préférences — la pathologie exacte que
+cette re-conception élimine, en pire (aucune luminosité possible).
+Critère de démarcation inscrit : **configurable = paramètres continus
+d'un verbe (sensibilité, vitesse, signe de direction) ; jamais
+configurable = quel geste fait quel verbe**. La grammaire est
+l'identité de l'instrument.
+
+## La sécurité live — la protection par le temps (Q5)
+
+Analyse d'erreur d'abord : le slip dangereux en Jeu est la **capture**
+— l'opérateur veut orbiter, accroche un objet sans le savoir (petites
+cibles, scène sombre, stress), le drag soutenu devient un saut audible.
+Le seuil mort ne protège pas contre la capture : un drag soutien le
+traverse toujours. Seuls le temps ou le verrou traitent la capture.
+
+Arrêté owner — **option b : en Jeu, le drag sur objet s'arme au
+temps** (press-and-hold ~300 ms avant que l'objet suive) :
+
+- la grammaire est strictement inchangée — même geste, même verbe ;
+  seule la latence d'armement diffère, paramètre continu, pas un mode
+- P5 honoré : la désignation visuelle survient dès le press — le
+  feedback précède la conséquence, l'erreur de capture se voit et
+  s'annule sans effet
+- cohérent avec la doctrine press-and-hold déjà dans le produit (pads)
+- le grab volontaire paie 300 ms — acceptable pour une reprise live
+
+Jamais protégés (aucune conséquence sonore) : caméra, sélection,
+marquee. Formations : déjà protégées par composition (tap setlist
+puis drag handle — geste à deux temps par nature). La modulation par
+surface n'est pas de l'arbitrage caché : la surface est lumineuse par
+construction (toute la mise en page change) — c'est l'architecture du
+produit, pas un mode.
+
+## Parking — questions gelées, non oubliées
+
+- **Proxy de désignation par la trajectoire** : tap sur trajectoire
+  pourrait désigner son move (équivalent du tap setlist). À trancher
+  quand la désignation des formations sera implémentée.
+- **Layers comme filtre de capture du marquee** — quand les types
+  d'entités manipulables se multiplieront. Exigence : couche active
+  lumineuse en permanence.
+- **Resize de zone à la souris** — l'Inspector numérique couvre le
+  besoin ; ne rien ajouter sans usage réel.
+- **Rotation des zones** — dépend du modèle de données (les zones
+  ont-elles une orientation ?), non investigué.
