@@ -422,9 +422,6 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
       <ZoneVisualization sceneRef={sceneRef} />
       {/* Interaction layer — canvas draw + overlays des modes
           (exclusifs par le slice) : manipulate, assign, place-zone, edit-zone */}
-      {/* Compas de navigation (VI1) — orientation permanente + snap ortho
-          + orbite au drag. Infrastructurel : présent dans tous les modes. */}
-      <CompassGizmo cameraRef={cameraRef} controlsRef={controlsRef} />
       <SceneInteractionLayers
         drawMode={drawMode}
         assignMode={assignMode}
@@ -445,6 +442,11 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
         handleManipulateUp={handleManipulateUp}
         handleManipulateWheel={handleManipulateWheel}
       />
+      {/* Compas de navigation (VI1) — orientation permanente + snap ortho
+          + orbite au drag. APRÈS les interaction layers : même z-overlay,
+          l'ordre DOM décide — la navigation permanente doit recevoir ses
+          événements dans tous les modes (le drag y était mort en manipulate). */}
+      <CompassGizmo cameraRef={cameraRef} controlsRef={controlsRef} />
       {/* Menu clic-droit sur un objet — Release/Park/Copy/Paste position.
           Positions/état lus à l'ouverture via getState(). */}
       {objMenu && (() => {

@@ -44,7 +44,7 @@ export const CompassGizmo: React.FC<CompassGizmoProps> = ({ cameraRef, controlsR
   const elsRef = useRef<Record<string, { line: SVGLineElement | null; pos: SVGCircleElement | null; neg: SVGCircleElement | null; posText: SVGTextElement | null }>>({});
   // Vue courante des embouts (pour hit-test) — coords widget.
   const screenPosRef = useRef<Record<string, { x: number; y: number }>>({});
-  const dragRef = useRef<{ x: number; y: number; moved: boolean; snapTarget: { axis: string; sign: number } | null } | null>(null);
+  const dragRef = useRef<{ x: number; y: number; moved: boolean; snapTarget: { axis: string; sign: number } | null; pan?: boolean } | null>(null);
 
   // Boucle de sync — projette les axes monde dans l'espace caméra.
   useEffect(() => {
@@ -134,7 +134,7 @@ export const CompassGizmo: React.FC<CompassGizmoProps> = ({ cameraRef, controlsR
       }
       if (snapTarget) break;
     }
-    dragRef.current = { x: e.clientX, y: e.clientY, moved: false, snapTarget };
+    dragRef.current = { x: e.clientX, y: e.clientY, moved: false, snapTarget, pan: e.button === 2 };
     try {
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     } catch {
@@ -152,11 +152,26 @@ export const CompassGizmo: React.FC<CompassGizmoProps> = ({ cameraRef, controlsR
     d.moved = true;
     d.x = e.clientX;
     d.y = e.clientY;
-    // Drag = orbite — même cinématique que useCameraGestures.
     const camera = cameraRef.current;
     const controls = controlsRef.current;
     if (!camera || !controls) return;
     const target = controls.target;
+    if ((d as { pan?: boolean }).pan) {
+      // Right-drag = translation (pan) — même verbe, même bouton que la
+      // scène : caméra ET target glissent ensemble dans le plan écran,
+      // amplitude proportionnelle à la distance (cohérence d'échelle).
+      const dist = camera.position.distanceTo(target);
+      const scale = dist * 0.0016;
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0);
+      const up = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1);
+      const delta = right.multiplyScalar(-dx * scale).add(up.multiplyScalar(dy * scale));
+      camera.position.add(delta);
+      target.add(delta);
+      controls.update();
+      e.stopPropagation();
+      return;
+    }
+    // Drag = orbite — même cinématique que useCameraGestures.
     const offset = camera.position.clone().sub(target);
     const sph = new THREE.Spherical().setFromVector3(offset);
     sph.theta -= dx * 0.008;
@@ -165,6 +180,7 @@ export const CompassGizmo: React.FC<CompassGizmoProps> = ({ cameraRef, controlsR
     camera.position.copy(target).add(offset);
     camera.lookAt(target);
     controls.update();
+    e.stopPropagation();
   };
 
   const onPointerUp = (e: React.PointerEvent) => {
@@ -179,17 +195,19 @@ export const CompassGizmo: React.FC<CompassGizmoProps> = ({ cameraRef, controlsR
     } catch {
       // capture déjà relâchée — pas bloquant
     }
+    e.stopPropagation();
   };
 
   return (
     <div
       className="absolute top-2 right-2 z-overlay select-none"
       style={{ cursor: 'grab', touchAction: 'none' }}
-      title="Compass — drag to orbit, click an axis tip to snap (ringed green = upstage)"
+      title="Compass — drag to orbit, right-drag to pan, click an axis tip to snap (ringed green = upstage)"
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
+      onContextMenu={(e) => e.preventDefault()}
     >
     <svg ref={svgRef} width={SIZE} height={SIZE}>
       <circle cx={CENTER} cy={CENTER} r={CENTER - 2} fill="rgba(10,12,16,0.55)" stroke="rgba(255,255,255,0.12)" strokeWidth="1" />

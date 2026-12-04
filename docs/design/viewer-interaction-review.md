@@ -1411,3 +1411,18 @@ explicite de la revue.
 
 **RESTE phase 3** : zones dans la sélection unifiée (multi-select +
 drag groupé), migration des readers restants (16 fichiers).
+
+### Correctifs retour utilisateur — compas unifié (validé)
+
+Retour terrain : le drag du compas était mort en mode manipulate, et il
+manquait la translation. Deux corrections :
+- **Z-order** — le compas rendait AVANT SceneInteractionLayers (même
+  z-overlay, l'ordre DOM décide) : les overlays de mode interceptaient
+  ses événements. Re-monté APRÈS les layers — la navigation permanente
+  reçoit ses events dans tous les modes. Validé bridge : orbite compas
+  en manipulate PASS (azimuth 0.644 → 0.164).
+- **Pan au right-drag** — la translation rejoint le gizmo : caméra ET
+  target glissent dans le plan écran à l'échelle de la distance, même
+  verbe/bouton que la scène. Validé : caméra et target déplacés de 1.156
+  ensemble. Leçon de validation : re-naviguer après rebuild — un test
+  sur JS périmé avait masqué le succès.
