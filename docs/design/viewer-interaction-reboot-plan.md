@@ -360,3 +360,19 @@ drag-objet déplace, marquee shift+drag (29 objets capturés).
   hors-multi = mort (couvert machine).
 - molette : zoom uniforme déjà en place dans l'épine — le scroll-scale
   legacy et le resize-zone-au-scroll meurent avec manipulate (tranche 5).
+
+## Journal — tranche 5 livrée (suppression de manipulate)
+
+- Préalable vérifié et comblé par 4c : zones migrées, verbes à étendue
+  dans l'épine. Scroll-scale et resize-zone-scroll NON migrés par
+  décision de grammaire (molette = zoom uniforme ; échelle = alt+drag ;
+  resize zone = Inspector, question gelée).
+- Découverte en chemin : la toolbar gatiait Transform/LIVE/Clear
+  overrides sur le mode — migration au neutre (hors draw) plutôt que
+  suppression, le neutre étant le contexte de manipulation.
+- draggingSetRef : Scene3D propriétaire, épine unique écrivain.
+- Zéro référence test au mode — suppression sans toucher aux tests.
+- Validé live : palette 3 outils, gestes du neutre en régime,
+  affordances migrées. Reste la validation owner au ressenti — en
+  particulier le signe de rotation (0.5°/px horizontal) et le mapping
+  vertical de l'échelle, jamais encore éprouvés à la main.
