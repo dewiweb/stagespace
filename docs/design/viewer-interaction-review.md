@@ -1485,3 +1485,17 @@ verticale nulle sur XY — contrainte plan exacte.
 **RESTE phase 3b** : capture zones dans le marquee manipulate, drag
 groupé incluant les zones sélectionnées (elles ont un centre — spec),
 migration des readers vers le modèle unifié.
+
+### VI5 — marquee radar — LIVRÉ
+
+Drag à vide au radar = marquee multi-objets dans la sélection transverse
+(la case libre de l'audit comblée — zéro conflit avec le throw qui exige
+de saisir un objet). Coords viewBox directes — pas de projection caméra,
+pas d'occlusion en 2D. Shift = union, tap à vide préservé (menu de vue
+différé au relâchement sans drag, même pattern pending que le 3D).
+Validation live à faire à la main (jeu surface, objets en mouvement).
+
+**RESTE VI5b** : drag maintenu sur objet = position manuelle (seuil
+d'engagement distinct du fling par la vitesse — le gradient tap/drag/
+fling de la partie 6). Non implémenté — le fling couvre le cas live et
+la prudence live prime ; à faire si l'usage le demande.

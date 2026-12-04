@@ -165,6 +165,11 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
   // et la longueur du flick pendant le geste (feedback : le lancer était
   // invisible avant).
   const [throwCursor, setThrowCursor] = React.useState<{ x: number; y: number } | null>(null);
+  // Marquee (VI5) — drag à vide = sélection multiple dans la sélection
+  // transverse (VI4c la rend possible hors manipulate). pending au down,
+  // active au-delà du seuil ; tap sans drag = comportement menu existant.
+  const marqueeRef = React.useRef<{ x0: number; y0: number; active: boolean; pending: boolean } | null>(null);
+  const [marqueeRect, setMarqueeRect] = React.useState<{ x: number; y: number; w: number; h: number } | null>(null);
 
   return (
     <>
@@ -194,13 +199,30 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
           // transverse, même grammaire que le 3D (clic = remplacer).
           useGraphStore.getState().setManipSelection(new Set([best]));
         }
-        else {
-          // A3.2 — clic-droit loin de tout objet : options de vue
-          // (trajectoires/idle), même liste partagée que le 3D.
-          setViewMenu({ x: e.clientX, y: e.clientY });
+        else if (e.button === 0) {
+          // VI5 — drag à vide = marquee. Le menu de vue est différé au
+          // relâchement sans drag (tap), comme le clic-à-vide du 3D.
+          marqueeRef.current = { x0: vx, y0: vy, active: false, pending: true };
         }
       }}
       onPointerMove={(e) => {
+        // Marquee — activation au seuil puis suivi (coords viewBox directes).
+        const mq = marqueeRef.current;
+        if (mq && (mq.pending || mq.active)) {
+          const rect = e.currentTarget.getBoundingClientRect();
+          const mvx = ((e.clientX - rect.left) / rect.width) * 220 - 110;
+          const mvy = ((e.clientY - rect.top) / rect.height) * 220 - 110;
+          if (mq.pending) {
+            if (Math.hypot(mvx - mq.x0, mvy - mq.y0) < 4) return;
+            mq.pending = false;
+            mq.active = true;
+          }
+          setMarqueeRect({
+            x: Math.min(mq.x0, mvx), y: Math.min(mq.y0, mvy),
+            w: Math.abs(mvx - mq.x0), h: Math.abs(mvy - mq.y0),
+          });
+          return;
+        }
         const drag = throwDrag.current;
         if (!drag) return;
         drag.trail.push({ x: e.clientX, y: e.clientY, t: Date.now() });
@@ -213,6 +235,38 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
         });
       }}
       onPointerUp={(e) => {
+        // Clôture du marquee — capture des objets dans le rectangle
+        // (coords viewBox, pas d'occlusion en 2D) ; tap = menu de vue.
+        const mq = marqueeRef.current;
+        if (mq) {
+          marqueeRef.current = null;
+          setMarqueeRect(null);
+          const rect = e.currentTarget.getBoundingClientRect();
+          const vx = ((e.clientX - rect.left) / rect.width) * 220 - 110;
+          const vy = ((e.clientY - rect.top) / rect.height) * 220 - 110;
+          if (mq.active) {
+            const minX = Math.min(mq.x0, vx), maxX = Math.max(mq.x0, vx);
+            const minY = Math.min(mq.y0, vy), maxY = Math.max(mq.y0, vy);
+            const inside = new Set<number>();
+            for (const [id, p] of Object.entries(positions)) {
+              const [px, py] = proj(p);
+              if (px >= minX && px <= maxX && py >= minY && py <= maxY) inside.add(Number(id));
+            }
+            const st = useGraphStore.getState();
+            if (e.shiftKey) {
+              const union = new Set(st.manipSelection);
+              inside.forEach((i) => union.add(i));
+              st.setManipSelection(union);
+            } else {
+              st.setManipSelection(inside);
+            }
+            if (inside.size === 1) st.setSelectedObjIndex([...inside][0]);
+          } else {
+            // Tap sans drag — comportement existant préservé.
+            setViewMenu({ x: e.clientX, y: e.clientY });
+          }
+          return;
+        }
         const drag = throwDrag.current;
         if (!drag) return;
         throwDrag.current = null;
@@ -271,6 +325,28 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
       <text x="0" y={radarView === 'top' && topOri === 'upstage-up' ? 93 : -99} fill={VIZ.faintLabel} fontSize="8" textAnchor="middle">{axisLabel} · {maxR.toFixed(0)}m</text>
       {/* Axes projetés — la vue ne dit rien si on ne sait pas quels
           axes on regarde. */}
+      {marqueeRect && (
+        <rect
+          x={marqueeRect.x}
+          y={marqueeRect.y}
+          width={marqueeRect.w}
+          height={marqueeRect.h}
+          fill="rgba(59,130,246,0.12)"
+          stroke="var(--color-stagespace-accent,#3b82f6)"
+          strokeWidth="0.8"
+        />
+      )}
+      {marqueeRect && (
+        <rect
+          x={marqueeRect.x}
+          y={marqueeRect.y}
+          width={marqueeRect.w}
+          height={marqueeRect.h}
+          fill="rgba(59,130,246,0.12)"
+          stroke="var(--color-stagespace-accent,#3b82f6)"
+          strokeWidth="0.8"
+        />
+      )}
       <text x="103" y="107" fill={VIZ.faintLabel} fontSize="7" textAnchor="end">
         {'XYZ'[va]}/{'XYZ'[vb]}
       </text>
