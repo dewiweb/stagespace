@@ -63,7 +63,8 @@ use commands::poses::{
 use commands::presets::{preset_delete, preset_list, preset_load, preset_save};
 use commands::remote_ui::{remote_ui_status, set_remote_ui};
 use commands::sampling::{
-    frontend_log, get_perf_stats, sample_movement_trajectories, sample_movement_trajectory, sample_compiled_trajectories,
+    frontend_log, get_perf_stats, sample_compiled_trajectories, sample_movement_trajectories,
+    sample_movement_trajectory,
 };
 use commands::score::{
     score_timeline_load, score_timeline_play, score_timeline_seek, score_timeline_set_loop,

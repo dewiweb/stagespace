@@ -168,7 +168,7 @@ ré-échantillonnée, pas interpolée en arrière).
 | 1 — épine | **câblage validé — attend validation owner live** | machine 20/20 tests ; bridge : tap-select exclusif, shift+tap accumulation, ctrl+tap release sans sélection, invariant tap-vide, drag objet écrit les positions manuelles, drag-vide orbite/pan/zoom sans toucher la sélection, gestes morts confirmés morts |
 | 2 — refus-dit | planifiée | — |
 | 3 — marquee | planifiée | — |
-| 4 — verbes à étendue | planifiée | — |
+| 4 — verbes à étendue | **4b livrée — attend validation owner live** | 4a désignation/handle · 4b translation handle + centroïde live/offline validés au bridge |
 | 5 — palette | planifiée | — |
 | 6 — press-and-hold | planifiée | — |
 
@@ -211,6 +211,53 @@ ré-échantillonnée, pas interpolée en arrière).
   dedans n'est pas capturé (comportement correct, pas un bug).
 - limite honnête : le marquee de manipulate coexiste encore (il mourra
   avec le mode en tranche 5) ; layers-filtre de capture = futur.
+
+## Journal — tranche 4b livrée (drag handle translation + centroïde union)
+
+- machine : nouvelle cible `{ kind: 'handle' }` — priorité de picking sur
+  les objets, tap inerte (le handle est un instrument, pas un noun ;
+  surtout pas de désélection de la formation), drag plain →
+  `begin-handle-drag`. `alt` entre dans la capture des modificateurs :
+  ctrl/shift/alt+drag handle et alt+drag objet sont des cases vides en
+  4b, jamais des translations accidentelles. 4 tests nouveaux/adaptés
+  (32/32 machine).
+- hook (`useInputSpine`) : drag handle sur plan horizontal à la hauteur
+  courante, delta incrémental — reprendre le handle ne ramène pas la
+  formation à l'origine. Le `slotId` est figé au début du geste. Écriture
+  par `applyFormationShiftDelta` : `setSlotMacros` per-move (live push
+  `set_move_macro` throttlé + persistance) puis re-sync de la projection
+  `current` de l'inspector — pas de double `update_animation_state`.
+  Helper couvert par 4 tests unitaires (accumulation, slot inconnu,
+  NaN refusé).
+- manipulate legacy : le shift+drag rotation est retiré (conflit direct
+  avec la nouvelle grammaire) et la translation handle y est branchée
+  sur le même helper per-move — les anciennes macros GLOBALES ne sont
+  plus réécrites par ce geste. Le scroll-scale legacy reste en place
+  jusqu'à 4c (coexistence transitoire assumée).
+- **VI2 corrigé** — centroïde du handle = même union que la visibilité :
+  positions live filtrées aux tracks du slot désigné quand il joue (plus
+  le centroïde de TOUS les moves mergés), sampling offline du graphe
+  édité quand il est stoppé. Le sampling reste actif même trajectoires
+  masquées : le centroïde est une donnée de la formation, pas un ornement.
+- backend : `TrajectorySampler::offline_with_macros` (rust-engines) +
+  paramètre `moveTransform` de `sample_compiled_trajectories` — la forme
+  offline porte scale/shift/rotation per-move du slot (le slot est la
+  source de vérité, pas la projection inspector). Test rust de régression
+  sur la chaîne scale+shift.
+- validation bridge (vite dev + dev-bridge headless, 2026-12-04) :
+  drag handle offline écrit `shiftX/shiftY` et sync l'inspector · second
+  drag accumule sans reset · IPC direct : même graphe samplé avec
+  shift(2,3,4) → delta exact [2,3,4] sur tous les points · avec deux
+  formations live écartées, le handle reste centré sur la formation
+  désignée (filtrage live confirmé visuellement) · drag live écrit et
+  translate la formation en jeu · trajectoires masquées + move stoppé :
+  le handle reste positionné et suit encore le drag.
+- vérifications : rust-engines 615/615 (+1 ignored) · tauri 148/148 ·
+  frontend 781/781 · clippy/fmt/tsc/build verts.
+- limite honnête : le resampling offline est debouncé — pendant un drag
+  offline continu le chemin dessiné se resynchronise après la fin du
+  geste (le handle suit dès le sample ; pas de feedback à 60fps du
+  tracé). 4c (ctrl/alt rotation/échelle) et 4d/e restent à faire.
 
 ## Dossier d'implémentation — tranche 4 (cartographie faite, à exploiter)
 

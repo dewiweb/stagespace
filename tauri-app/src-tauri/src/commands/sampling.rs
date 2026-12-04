@@ -63,6 +63,21 @@ pub struct SampledPath {
     pub points: Vec<(f64, f64, f64, f64)>,
 }
 
+/// Transform per-move à appliquer au sampling offline d'un slot stoppé.
+/// Même scope que `SpatialMacroInit` (worker, espace local) — les macros
+/// étendues radius/height restent globales et n'entrent pas ici.
+#[derive(Debug, Clone, serde::Deserialize)]
+#[allow(non_snake_case)]
+pub struct OfflineMoveTransform {
+    pub scale: Option<f64>,
+    pub shiftX: Option<f64>,
+    pub shiftY: Option<f64>,
+    pub shiftZ: Option<f64>,
+    pub yaw: Option<f64>,
+    pub pitch: Option<f64>,
+    pub roll: Option<f64>,
+}
+
 /// Échantillonne les trajectoires de TOUTES les tracks d'un movement actif
 /// en un seul appel — remplace la boucle frontend de `sample_movement_trajectory`
 /// (qui en plus passait l'index global du mesh au sampler alors qu'il attend
@@ -161,6 +176,7 @@ pub async fn sample_compiled_trajectories(
     track_indices: Vec<usize>,
     n_samples: usize,
     duration: f64,
+    move_transform: Option<OfflineMoveTransform>,
     state: State<'_, AppState>,
 ) -> Result<Vec<SampledPath>, IpcError> {
     if track_indices.is_empty() {
@@ -173,14 +189,52 @@ pub async fn sample_compiled_trajectories(
             .map_err(|e| IpcError::validation(format!("Move graph parse: {e}")))?
     };
     let sample_fn = crate::graph::compilation::compile_graph_live(
-        &move_graph, &sh, None, None, None, None, None,
+        &move_graph,
+        &sh,
+        None,
+        None,
+        None,
+        None,
+        None,
     )
     .map_err(IpcError::validation)?;
     let post_process = lock_or_recover(&state.merge_runtime).sample_post_processor();
     let n = sample_count(n_samples, track_indices.len())?;
     let dur = sample_duration(duration)?;
+    let sampler_macros = stagespace_engines::MacroState::new();
+    if let Some(t) = move_transform {
+        for (name, v) in [
+            ("scale", t.scale),
+            ("shiftX", t.shiftX),
+            ("shiftY", t.shiftY),
+            ("shiftZ", t.shiftZ),
+            ("yaw", t.yaw),
+            ("pitch", t.pitch),
+            ("roll", t.roll),
+        ] {
+            if let Some(v) = v {
+                if !v.is_finite() {
+                    return Err(IpcError::validation(format!(
+                        "Offline move transform {name} must be finite"
+                    )));
+                }
+            }
+        }
+        sampler_macros.set_scale(t.scale.unwrap_or(1.0));
+        sampler_macros.set_shift(
+            t.shiftX.unwrap_or(0.0),
+            t.shiftY.unwrap_or(0.0),
+            t.shiftZ.unwrap_or(0.0),
+        );
+        sampler_macros.set_rotation(
+            t.yaw.unwrap_or(0.0),
+            t.pitch.unwrap_or(0.0),
+            t.roll.unwrap_or(0.0),
+        );
+    }
     tauri::async_runtime::spawn_blocking(move || {
-        let sampler = stagespace_engines::TrajectorySampler::offline(sample_fn);
+        let sampler =
+            stagespace_engines::TrajectorySampler::offline_with_macros(sample_fn, sampler_macros);
         let all = sampler.sample_all(track_indices.len(), n, dur);
         let mut out = Vec::with_capacity(track_indices.len());
         for (local, &track_index) in track_indices.iter().enumerate() {

@@ -3,8 +3,9 @@ import { GestureSpine, TAP_SLOP_PX, TAP_MAX_MS } from '../gestureSpine';
 
 const OBJ = { kind: 'object', index: 3 } as const;
 const ZONE = { kind: 'zone', id: 'z1' } as const;
+const HANDLE = { kind: 'handle' } as const;
 const VOID = { kind: 'void' } as const;
-const NONE = { ctrl: false, shift: false };
+const NONE = { ctrl: false, shift: false, alt: false };
 
 function types(effects: { type: string }[]) {
   return effects.map((e) => e.type);
@@ -19,18 +20,18 @@ describe('GestureSpine — taps (relâchement sous le seuil)', () => {
 
   it('tap objet shift → toggle accumulation', () => {
     const s = new GestureSpine();
-    s.press(100, 100, OBJ, { ctrl: false, shift: true }, 0);
+    s.press(100, 100, OBJ, { ctrl: false, shift: true, alt: false }, 0);
     expect(types(s.release(100, 100, 200))).toEqual(['toggle-object-selection']);
   });
 
   it('tap objet ctrl → release de la position manuelle', () => {
     const s = new GestureSpine();
-    s.press(100, 100, OBJ, { ctrl: true, shift: false }, 0);
+    s.press(100, 100, OBJ, { ctrl: true, shift: false, alt: false }, 0);
     expect(types(s.release(100, 100, 200))).toEqual(['release-object-position']);
   });
 
   it('tap vide → désélection — invariant quel que soit le modificateur', () => {
-    for (const mods of [NONE, { ctrl: true, shift: false }, { ctrl: false, shift: true }, { ctrl: true, shift: true }]) {
+    for (const mods of [NONE, { ctrl: true, shift: false, alt: false }, { ctrl: false, shift: true, alt: false }, { ctrl: true, shift: true, alt: false }]) {
       const s = new GestureSpine();
       s.press(100, 100, VOID, mods, 0);
       expect(types(s.release(100, 100, 200))).toEqual(['deselect-all']);
@@ -83,13 +84,13 @@ describe('GestureSpine — drags (franchissement du seuil)', () => {
 
   it('drag vide ctrl → pan', () => {
     const s = new GestureSpine();
-    s.press(100, 100, VOID, { ctrl: true, shift: false }, 0);
+    s.press(100, 100, VOID, { ctrl: true, shift: false, alt: false }, 0);
     expect(s.move(120, 100)).toEqual([{ type: 'begin-pan' }]);
   });
 
   it('ctrl lâché en cours de drag ne re-arbitre pas — le pan reste pan', () => {
     const s = new GestureSpine();
-    s.press(100, 100, VOID, { ctrl: true, shift: false }, 0);
+    s.press(100, 100, VOID, { ctrl: true, shift: false, alt: false }, 0);
     s.move(120, 100); // pan commence
     // (ctrl lâché ici — la machine ne lit pas les modificateurs en vol)
     expect(types(s.move(130, 100))).toEqual(['drag-delta']);
@@ -97,10 +98,46 @@ describe('GestureSpine — drags (franchissement du seuil)', () => {
   });
 });
 
+describe('GestureSpine — handle de formation (tranche 4b)', () => {
+  it('drag handle plain → begin-handle-drag, deltas, end-drag', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, HANDLE, NONE, 0);
+    expect(s.move(100 + TAP_SLOP_PX, 100)).toEqual([{ type: 'begin-handle-drag' }]);
+    expect(s.move(120, 108)).toEqual([{ type: 'drag-delta', dx: 14, dy: 8 }]);
+    expect(types(s.release(120, 108, 300))).toEqual(['end-drag']);
+  });
+
+  it('tap handle → aucun effet (instrument, pas noun — surtout pas de désélection)', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, HANDLE, NONE, 0);
+    expect(s.release(100, 100, 200)).toEqual([]);
+  });
+
+  it('ctrl/shift/alt+drag handle → mort en 4b (rotation/échelle arrivent en 4c)', () => {
+    for (const mods of [
+      { ctrl: true, shift: false, alt: false },
+      { ctrl: false, shift: true, alt: false },
+      { ctrl: false, shift: false, alt: true },
+    ]) {
+      const s = new GestureSpine();
+      s.press(100, 100, HANDLE, mods, 0);
+      expect(s.move(150, 100)).toEqual([]);
+      expect(s.release(150, 100, 300)).toEqual([]);
+    }
+  });
+
+  it('alt+drag objet → mort (alt ne doit pas devenir une translation accidentelle)', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, OBJ, { ctrl: false, shift: false, alt: true }, 0);
+    expect(s.move(150, 100)).toEqual([]);
+    expect(s.release(150, 100, 300)).toEqual([]);
+  });
+});
+
 describe('GestureSpine — cases vides assumées (gestes morts)', () => {
   it('ctrl+drag sur objet → mort : un ctrl+tap-release qui dérape ne fait rien', () => {
     const s = new GestureSpine();
-    s.press(100, 100, OBJ, { ctrl: true, shift: false }, 0);
+    s.press(100, 100, OBJ, { ctrl: true, shift: false, alt: false }, 0);
     expect(s.move(150, 100)).toEqual([]);
     expect(s.move(180, 100)).toEqual([]);
     expect(s.release(180, 100, 300)).toEqual([]);
@@ -108,7 +145,7 @@ describe('GestureSpine — cases vides assumées (gestes morts)', () => {
 
   it('shift+drag sur objet → mort', () => {
     const s = new GestureSpine();
-    s.press(100, 100, OBJ, { ctrl: false, shift: true }, 0);
+    s.press(100, 100, OBJ, { ctrl: false, shift: true, alt: false }, 0);
     expect(s.move(150, 100)).toEqual([]);
     expect(s.release(150, 100, 300)).toEqual([]);
   });
@@ -122,7 +159,7 @@ describe('GestureSpine — cases vides assumées (gestes morts)', () => {
 });
 
 describe('GestureSpine — marquee shift+drag (tranche 3)', () => {
-  const SHIFT = { ctrl: false, shift: true };
+  const SHIFT = { ctrl: false, shift: true, alt: false };
 
   it('shift+drag à vide → begin-marquee avec origine du press, puis deltas, puis end', () => {
     const s = new GestureSpine();
@@ -140,7 +177,7 @@ describe('GestureSpine — marquee shift+drag (tranche 3)', () => {
 
   it('ctrl+shift+drag à vide → mort (combinaison sans verbe)', () => {
     const s = new GestureSpine();
-    s.press(100, 100, VOID, { ctrl: true, shift: true }, 0);
+    s.press(100, 100, VOID, { ctrl: true, shift: true, alt: false }, 0);
     expect(s.move(150, 100)).toEqual([]);
     expect(s.release(150, 100, 400)).toEqual([]);
   });
@@ -179,7 +216,7 @@ describe('GestureSpine — refus-dit des provenances verrouillées (tranche 2)',
 
   it('ctrl+tap sur objet verrouillé → release normal (chemin délibéré de libération)', () => {
     const s = new GestureSpine();
-    s.press(100, 100, LOCKED, { ctrl: true, shift: false }, 0);
+    s.press(100, 100, LOCKED, { ctrl: true, shift: false, alt: false }, 0);
     expect(types(s.release(100, 100, 200))).toEqual(['release-object-position']);
   });
 

@@ -16,8 +16,9 @@
  * - drag vide          → orbite caméra              (plain)
  * - drag vide          → pan caméra                 (ctrl)
  * - drag vide          → marquee UNION              (shift) — tranche 3
+ * - drag handle        → translation de la formation désignée — tranche 4b
  * - drag zone          → mort (transitoire — tranche 4 migrera le drag zone)
- * - ctrl/shift + drag objet → mort (case vide assumée — sécurité gratuite :
+ * - ctrl/shift/alt + drag objet → mort (case vide assumée — sécurité gratuite :
  *                        un ctrl+tap-release qui dérape ne fait rien)
  *
  * Règles de classification :
@@ -38,10 +39,14 @@ export type SpineTarget =
   // — désigner n'est pas manipuler.
   | { kind: 'object'; index: number; locked?: boolean }
   | { kind: 'zone'; id: string }
+  // Instrument du noun formation désigné — aucun verbe ne le vise lui-même
+  // (pas de tap-sélection), mais son drag manipule la formation.
+  | { kind: 'handle' }
   | { kind: 'void' };
 
 export type SpineEffect =
   | { type: 'begin-object-drag'; index: number }
+  | { type: 'begin-handle-drag' }
   | { type: 'begin-orbit' }
   | { type: 'begin-pan' }
   // Marquee (shift+drag à vide — tranche 3) : porte l'origine du press
@@ -61,7 +66,7 @@ export type SpineEffect =
   // silencieusement inerte).
   | { type: 'refused-object-drag'; index: number };
 
-type DragKind = 'object' | 'orbit' | 'pan' | 'marquee';
+type DragKind = 'object' | 'handle' | 'orbit' | 'pan' | 'marquee';
 
 interface PendingGesture {
   x0: number;
@@ -70,6 +75,7 @@ interface PendingGesture {
   target: SpineTarget;
   ctrl: boolean;
   shift: boolean;
+  alt: boolean;
 }
 
 interface ActiveDrag {
@@ -96,11 +102,11 @@ export class GestureSpine {
   /// (picking). Aucun effet immédiat : la sélection ne se résout qu'au
   /// tap (sinon presser pour draguer détruirait la multi-sélection —
   /// arrêté « le drag ne touche jamais la sélection »).
-  press(x: number, y: number, target: SpineTarget, mods: { ctrl: boolean; shift: boolean }, time: number): SpineEffect[] {
+  press(x: number, y: number, target: SpineTarget, mods: { ctrl: boolean; shift: boolean; alt: boolean }, time: number): SpineEffect[] {
     if (this.state.phase !== 'idle') return [];
     this.state = {
       phase: 'pending',
-      g: { x0: x, y0: y, t0: time, target, ctrl: mods.ctrl, shift: mods.shift },
+      g: { x0: x, y0: y, t0: time, target, ctrl: mods.ctrl, shift: mods.shift, alt: mods.alt },
     };
     return [];
   }
@@ -168,7 +174,15 @@ export class GestureSpine {
   }
 
   private resolveDragKind(g: PendingGesture): { kind: DragKind; objectIndex: number | null; effect: SpineEffect } | null {
-    if (g.target.kind === 'object' && !g.ctrl && !g.shift) {
+    if (g.target.kind === 'handle' && !g.ctrl && !g.shift && !g.alt) {
+      // Drag handle = translation de la formation entière (division du
+      // travail arrêtée : extraction individuelle sur objet, formation
+      // entière sur handle). Ctrl/Alt sont réservés aux verbes à étendue
+      // de la tranche 4c — en 4b ils restent des cases vides, jamais des
+      // translations accidentelles.
+      return { kind: 'handle', objectIndex: null, effect: { type: 'begin-handle-drag' } };
+    }
+    if (g.target.kind === 'object' && !g.ctrl && !g.shift && !g.alt) {
       if (g.target.locked) {
         // Refus dit — le geste devient mort mais l'utilisateur sait
         // pourquoi. Jamais de fallback caméra : presser un objet en
@@ -178,21 +192,21 @@ export class GestureSpine {
       }
       return { kind: 'object', objectIndex: g.target.index, effect: { type: 'begin-object-drag', index: g.target.index } };
     }
-    if (g.target.kind === 'void' && g.ctrl && !g.shift) {
+    if (g.target.kind === 'void' && g.ctrl && !g.shift && !g.alt) {
       return { kind: 'pan', objectIndex: null, effect: { type: 'begin-pan' } };
     }
-    if (g.target.kind === 'void' && g.shift && !g.ctrl) {
+    if (g.target.kind === 'void' && g.shift && !g.ctrl && !g.alt) {
       // Marquee — famille accumulation : né sous shift, il UNIONE à la
       // sélection (arrêté owner — la circularité est résolue par la
       // famille, pas par un mode). Identité figée au seuil : shift
       // lâché en vol ne termine pas le marquee.
       return { kind: 'marquee', objectIndex: null, effect: { type: 'begin-marquee', x: g.x0, y: g.y0 } };
     }
-    if (g.target.kind === 'void' && !g.ctrl && !g.shift) {
+    if (g.target.kind === 'void' && !g.ctrl && !g.shift && !g.alt) {
       return { kind: 'orbit', objectIndex: null, effect: { type: 'begin-orbit' } };
     }
-    // Cases vides assumées : ctrl/shift+drag sur objet, ctrl+shift+drag
-    // vide (combinaison sans verbe), drag zone (tranche 4).
+    // Cases vides assumées : ctrl/shift/alt+drag sur objet ou handle,
+    // ctrl+shift+drag vide (combinaison sans verbe), drag zone (tranche 4).
     return null;
   }
 
@@ -201,6 +215,12 @@ export class GestureSpine {
       if (g.ctrl) return [{ type: 'release-object-position', index: g.target.index }];
       if (g.shift) return [{ type: 'toggle-object-selection', index: g.target.index }];
       return [{ type: 'select-object-exclusive', index: g.target.index }];
+    }
+    if (g.target.kind === 'handle') {
+      // Le handle est un instrument, pas un noun : aucun verbe ne le vise
+      // lui-même. Un tap dessus ne doit surtout pas désélectionner la
+      // formation dont il est le corps de manipulation.
+      return [];
     }
     if (g.target.kind === 'zone') {
       return [{ type: 'select-zone', id: g.target.id }];

@@ -12,6 +12,7 @@ import { ViewerToolbar } from './ViewerToolbar';
 import { ViewerStatusBar } from './ViewerStatusBar';
 import { ViewerToolPalette } from './ViewerToolPalette';
 import { fromThree } from '../../utils/coords';
+import { emptyOfflineFormationCentroid } from '../../utils/formationVisual';
 import { toast } from '../../utils/toast-helpers';
 import { TrajectoryVisualization } from './TrajectoryVisualization';
 import { ZoneVisualization } from './ZoneVisualization';
@@ -121,6 +122,9 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
   usePoseGhosts({ sceneRef });
   const { objectsRef } = useObjects3D({ sceneRef, nObjects, sceneReady });
   const { handleRef, trajectoryLineRef } = useManipulateHandle({ sceneRef, manipulateMode, formationDesignated });
+  // Centroïde offline du slot stoppé — TrajectoryVisualization l'écrit au
+  // sampling, useRenderLoop le lit à 60fps sans re-render React.
+  const offlineCentroidRef = useRef(emptyOfflineFormationCentroid());
   useInteractionModes({ controlsRef, rendererRef, drawMode, manipulateMode, assignMode });
 
   // Plan de travail du draw mode — grille de visu créée par useRenderLoop.
@@ -161,6 +165,7 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
       controlsRef,
       containerRef,
       objectsRef,
+      handleRef,
       pickObjectIndexAt,
       raycastAt,
       zoneIdAt,
@@ -226,6 +231,7 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
     holMarkersRef,
     handleRef,
     trajectoryLineRef,
+    offlineCentroidRef,
     drawCanvasRef,
     macros,
     holProject,
@@ -417,6 +423,7 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
         hasMovements={movements.length > 0}
         nObjects={nObjects}
         sceneReady={sceneReady}
+        offlineCentroidRef={offlineCentroidRef}
       />
       {/* Zones d'effets spatiaux — volumes translucides (sphere/box + falloff) */}
       <ZoneVisualization sceneRef={sceneRef} />

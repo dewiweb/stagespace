@@ -537,6 +537,20 @@ impl TrajectorySampler {
         }
     }
 
+    /// Sampler offline porteur des macros per-move persistées du slot.
+    /// La forme intrinsèque vient du graphe, mais son placement extrinsèque
+    /// (scale/shift/rotation) fait partie du noun formation : sans lui le
+    /// handle et la trajectoire offline ne montreraient pas ce que le drag
+    /// manipulate. `speed` reste hors champ — le sampling balaie déjà la
+    /// durée nominale.
+    pub fn offline_with_macros(position_fn: PositionFn, macros: MacroState) -> Self {
+        Self {
+            position_fn: Arc::new(Mutex::new(position_fn)),
+            macros: Arc::new(macros),
+            origin: Arc::new(Mutex::new(nalgebra::Vector3::zeros())),
+        }
+    }
+
     /// Même sémantique que l'ancien `Runtime::sample_trajectory`.
     pub fn sample(
         &self,

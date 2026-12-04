@@ -343,6 +343,27 @@ fn test_worker_applies_move_transform() {
 }
 
 #[test]
+fn test_offline_sampler_applies_move_transform() {
+    // Régression tranche 4 : le sampling offline d'un slot stoppé doit
+    // porter la transform per-move persistée — sinon le handle et la
+    // trajectoire montrent une formation non translatée pendant que le
+    // drag écrit ses macros (visuel et écriture divergent).
+    let macros = MacroState::new();
+    macros.set_scale(2.0);
+    macros.set_shift(3.0, 4.0, 5.0);
+    let sampler = TrajectorySampler::offline_with_macros(
+        Arc::new(|_, _| nalgebra::Vector3::new(1.0, 0.0, 0.0)),
+        macros,
+    );
+    let samples = sampler.sample(0, 2, 1.0);
+    let p = samples[0];
+    // (1,0,0) × scale=2 + shift(3,4,5) → (5,4,5)
+    assert!((p.1 - 5.0).abs() < 1e-9, "x={}", p.1);
+    assert!((p.2 - 4.0).abs() < 1e-9, "y={}", p.2);
+    assert!((p.3 - 5.0).abs() < 1e-9, "z={}", p.3);
+}
+
+#[test]
 fn test_worker_applies_signal_deltas() {
     // Signal graph per-move : `SignalConst → SignalOut(scale, amount=1)` →
     // delta +1 → scale effective = base(1)+1 = 2 → (1,0,0) sort en (2,0,0).

@@ -8,6 +8,7 @@ import { strongestZoneInfluence, zoneInfluence, zoneAppliesTo, restDisplayPositi
 import { toThree, fromThree } from '../utils/coords';
 import { sampleSpline } from '../utils/splineCore';
 import { VIZ } from '../utils/uiColors';
+import type { OfflineFormationCentroid } from '../utils/formationVisual';
 
 /// Cache un mesh ET ses labels CSS2DObject enfants.
 /// ATTENTION : CSS2DRenderer teste object.visible du CSS2DObject lui-même,
@@ -57,6 +58,9 @@ export interface UseRenderLoopParams {
   holMarkersRef: MutableRefObject<THREE.Mesh[]>;
   handleRef: MutableRefObject<THREE.Mesh | null>;
   trajectoryLineRef: MutableRefObject<THREE.Line | null>;
+  /// Centroïde offline du slot stoppé en édition — échantillonné par
+  /// TrajectoryVisualization, transformé par les macros du slot.
+  offlineCentroidRef: MutableRefObject<OfflineFormationCentroid>;
   drawCanvasRef: MutableRefObject<HTMLCanvasElement | null>;
   // Store values (passées pour sync vers refs internes)
   // NOTE: movementPositions et movements sont lus via getState() dans la boucle
@@ -103,6 +107,7 @@ export function useRenderLoop({
   holMarkersRef,
   handleRef,
   trajectoryLineRef,
+  offlineCentroidRef,
   drawCanvasRef,
   macros,
   holProject,
@@ -695,20 +700,46 @@ export function useRenderLoop({
         if (m.visible) m.lookAt(camPos);
       });
 
-      // Mise à jour du handle + trajectory line en manipulate mode
+      // Mise à jour du handle + trajectory line de la formation désignée
+      // (neutre — manipulate legacy garde le fallback global transitoire).
+      // Le centroïde suit la même union que la visibilité de la formation
+      // désignée : positions live filtrées aux tracks du slot quand il joue,
+      // sampling offline transformé par ses macros quand il est stoppé.
+      // Sans le filtrage, le handle dérivait vers le centroïde de TOUS les
+      // moves ; sans le fallback offline, il restait figé dès l'arrêt.
       if (handleRef.current && trajectoryLineRef.current) {
-        // Utiliser uniquement les positions du backend (global-positions) — pas de recalcul
+        const allPos: Array<{ index: number; x: number; y: number; z: number }> =
+          mvts.length > 0 ? mvPosMap['global'] ?? [] : [];
         let pos: Array<{ index: number; x: number; y: number; z: number }> = [];
-        if (mvts.length > 0) {
-          pos = mvPosMap['global'] ?? [];
+        let offlineCentroid: [number, number, number] | null = null;
+        if (editingSlot) {
+          if (editingSlot.movementId) {
+            pos = allPos.filter((p) => focusedTracks.has(p.index));
+          } else {
+            const offline = offlineCentroidRef.current;
+            if (offline.slotId === editingSlot.id && offline.position) {
+              offlineCentroid = offline.position;
+            }
+          }
+        } else {
+          // Transition manipulate legacy sans formation désignée — l'ancien
+          // handle global reste disponible jusqu'à la suppression du mode.
+          pos = allPos;
         }
-        if (pos.length > 0) {
+
+        if (offlineCentroid) {
+          handleRef.current.position.set(
+            offlineCentroid[0], offlineCentroid[1], offlineCentroid[2],
+          );
+        } else if (pos.length > 0) {
           // Les positions sont déjà transformées par le backend — pas de macros frontend
           const cx = pos.reduce((s, p) => s + p.x, 0) / pos.length;
           const cy = pos.reduce((s, p) => s + p.z, 0) / pos.length; // z=up → y
           const cz = pos.reduce((s, p) => s + p.y, 0) / pos.length; // y=depth → z
           handleRef.current.position.set(cx, cy, cz);
+        }
 
+        if (pos.length > 0) {
           // Mise à jour de la trajectory line EN PLACE — le buffer est
           // préalloué (capacité fixe), on réécrit les positions et on ajuste
           // le drawRange. Avant : dispose + new BufferGeometry chaque frame
@@ -743,6 +774,13 @@ export function useRenderLoop({
           posAttr.needsUpdate = true;
           line.geometry.setDrawRange(0, nPts);
           line.computeLineDistances();
+          line.visible = true;
+        } else {
+          // Slot stoppé : les chemins offline sont dessinés par
+          // TrajectoryVisualization — la ligne instantanée reliant des
+          // objets immobiles n'a aucune sémantique et ne doit pas geler.
+          trajectoryLineRef.current.geometry.setDrawRange(0, 0);
+          trajectoryLineRef.current.visible = false;
         }
       }
 

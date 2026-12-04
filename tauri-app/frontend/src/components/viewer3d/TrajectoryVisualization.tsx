@@ -7,6 +7,7 @@ import { toThree } from '../../utils/coords';
 import { trackHue } from '../../utils/trackColor';
 import { prepareGraphForSave } from '../nodeParamSchema';
 import { computeTrackIndices } from '../../store/slices/moveSlotsTypes';
+import type { OfflineFormationCentroid } from '../../utils/formationVisual';
 
 
 interface TrajectoryVisualizationProps {
@@ -19,6 +20,9 @@ interface TrajectoryVisualizationProps {
   /// sans lui, le composant (enfant) s'exécute avant la création de la
   /// scène au mount et ses early-returns ne sont jamais relancés.
   sceneReady: boolean;
+  /// Centroïde échantillonné offline du slot stoppé en édition — partagé
+  /// impérativement avec le render loop (pas de re-render React).
+  offlineCentroidRef: React.MutableRefObject<OfflineFormationCentroid>;
 }
 
 /**
@@ -27,7 +31,7 @@ interface TrajectoryVisualizationProps {
  * Extrait de Scene3D.
  */
 export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = ({
-  sceneRef, objectsRef, isPlaying, hasMovements, nObjects, sceneReady,
+  sceneRef, objectsRef, isPlaying, hasMovements, nObjects, sceneReady, offlineCentroidRef,
 }) => {
   const pathLinesRef = useRef<THREE.Line[]>([]);
   const cancelRef = useRef<(() => void) | null>(null);
@@ -87,10 +91,19 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
       pathLinesRef.current = [];
     };
     // Pref View menu : trajectoires masquées → purge + aucun sampling
-    // (le sampling coûte des resim aux engines à état — zéro appel ici).
-    if (!showTrajectories || !(isPlaying || hasMovements || stoppedEditingSlot?.graphJson)) {
+    // des moves live (le sampling coûte des resim aux engines à état).
+    // EXCEPTION : le slot stoppé désigné doit être samplé même lignes
+    // cachées — le handle reste manipulable et son centroïde offline est
+    // une donnée de la formation, pas un ornement de la trajectoire.
+    const needsOfflineCentroid = !!stoppedEditingSlot?.graphJson;
+    const drawsAnything = showTrajectories && !!(isPlaying || hasMovements || stoppedEditingSlot?.graphJson);
+    if (!drawsAnything && !needsOfflineCentroid) {
       clearLines();
+      offlineCentroidRef.current = { slotId: null, position: null };
       return;
+    }
+    if (!stoppedEditingSlot) {
+      offlineCentroidRef.current = { slotId: null, position: null };
     }
 
     let cancelled = false;
@@ -177,6 +190,7 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
             //    Pleine opacité : c'est par construction la sélection
             //    d'édition.
             if (stoppedEditingSlot?.graphJson && !cancelled) {
+              offlineCentroidRef.current = { slotId: stoppedEditingSlot.id, position: null };
               try {
                 const { holProject, manualOscIds } = useGraphStore.getState();
                 const trackIndices = computeTrackIndices(stoppedEditingSlot.trackIds, holProject, manualOscIds);
@@ -185,8 +199,27 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
                 const duration = Number((durationNode as { data?: { params?: { duration?: number } } } | undefined)?.data?.params?.duration ?? 4.0);
                 const paths = await invoke<Array<{ track_index: number; points: Array<[number, number, number, number]> }>>(
                   'sample_compiled_trajectories',
-                  { graphJson: graphData, trackIndices, nSamples, duration },
+                  {
+                    graphJson: graphData,
+                    trackIndices,
+                    nSamples,
+                    duration,
+                    // Le slot est la source de vérité (current de
+                    // l'inspector n'en est que la projection mutable) —
+                    // sinon une macro écrite directement sur le slot
+                    // dessinerait une formation décalée de son handle.
+                    moveTransform: {
+                      scale: stoppedEditingSlot.macros.scale,
+                      shiftX: stoppedEditingSlot.macros.shiftX,
+                      shiftY: stoppedEditingSlot.macros.shiftY,
+                      shiftZ: stoppedEditingSlot.macros.shiftZ,
+                      yaw: stoppedEditingSlot.macros.yaw,
+                      pitch: stoppedEditingSlot.macros.pitch,
+                      roll: stoppedEditingSlot.macros.roll,
+                    },
+                  },
                 );
+                let sumX = 0, sumY = 0, sumZ = 0, nCentroidPts = 0;
                 for (const path of paths) {
                   if (cancelled) return;
                   if (path.points.length < 2) continue;
@@ -194,15 +227,29 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
                     const [tx, ty, tz] = toThree(s[1], s[2], s[3]);
                     return new THREE.Vector3(tx, ty, tz);
                   });
-                  const geo = new THREE.BufferGeometry().setFromPoints(points);
-                  const hue = trackHue(path.track_index, nObjs);
-                  const mat = new THREE.LineBasicMaterial({
-                    color: new THREE.Color().setHSL(hue, 0.7, 0.5),
-                    transparent: true, opacity: 0.55,
-                  });
-                  const line = new THREE.Line(geo, mat);
-                  scene.add(line);
-                  pathLinesRef.current.push(line);
+                  for (const p of points) {
+                    sumX += p.x;
+                    sumY += p.y;
+                    sumZ += p.z;
+                    nCentroidPts += 1;
+                  }
+                  if (showTrajectories) {
+                    const geo = new THREE.BufferGeometry().setFromPoints(points);
+                    const hue = trackHue(path.track_index, nObjs);
+                    const mat = new THREE.LineBasicMaterial({
+                      color: new THREE.Color().setHSL(hue, 0.7, 0.5),
+                      transparent: true, opacity: 0.55,
+                    });
+                    const line = new THREE.Line(geo, mat);
+                    scene.add(line);
+                    pathLinesRef.current.push(line);
+                  }
+                }
+                if (!cancelled && nCentroidPts > 0) {
+                  offlineCentroidRef.current = {
+                    slotId: stoppedEditingSlot.id,
+                    position: [sumX / nCentroidPts, sumY / nCentroidPts, sumZ / nCentroidPts],
+                  };
                 }
               } catch {
                 // compilation impossible (graphe invalide en cours d'édition) — silencieux

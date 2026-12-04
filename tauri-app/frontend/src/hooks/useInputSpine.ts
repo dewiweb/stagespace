@@ -10,12 +10,16 @@ import { GestureSpine, SpineTarget, SpineEffect } from '../utils/gestureSpine';
 import { orbitCamera, panCamera } from '../utils/cameraControl';
 import { dollyCamera } from '../utils/three';
 import { toast } from '../utils/toast-helpers';
+import { applyFormationShiftDelta } from '../utils/formationDrag';
 
 interface UseInputSpineParams {
   cameraRef: MutableRefObject<THREE.PerspectiveCamera | null>;
   controlsRef: MutableRefObject<OrbitControls | null>;
   containerRef: MutableRefObject<HTMLDivElement | null>;
   objectsRef: MutableRefObject<THREE.Mesh[]>;
+  /// Handle de la formation désignée — cible prioritaire de l'épine
+  /// (instrument : saisir la formation passe par lui, avant les objets).
+  handleRef: MutableRefObject<THREE.Mesh | null>;
   pickObjectIndexAt: (e: { clientX: number; clientY: number }, opts?: { proximityPx?: number }) => number | null;
   raycastAt: (e: { clientX: number; clientY: number }) => THREE.Raycaster | null;
   zoneIdAt: (r: THREE.Raycaster) => string | null;
@@ -27,6 +31,9 @@ interface UseInputSpineParams {
 
 type ActiveDrag =
   | { kind: 'object'; objectIndex: number; dragSet: Set<number> }
+  // Le slot est capturé au début du geste : la formation saisie ne change
+  // pas si la désignation bouge pendant le drag (identité du geste figée).
+  | { kind: 'handle'; slotId: string }
   | { kind: 'orbit' }
   | { kind: 'pan' }
   // Marquee — x0/y0 = origine du press (coords client, fournies par
@@ -60,6 +67,7 @@ export function useInputSpine({
   controlsRef,
   containerRef,
   objectsRef,
+  handleRef,
   pickObjectIndexAt,
   raycastAt,
   zoneIdAt,
@@ -130,6 +138,14 @@ export function useInputSpine({
       draggingSetRef.current = dragSet;
       activeDragRef.current = { kind: 'object', objectIndex: eff.index, dragSet };
       dragBaselineRef.current = null;
+    } else if (eff.type === 'begin-handle-drag') {
+      const slotId = useGraphStore.getState().editingSlotId;
+      // Sans formation désignée le handle n'a pas de noun — geste mort
+      // (ne devrait pas arriver : il n'est visible que sous désignation).
+      if (slotId) {
+        activeDragRef.current = { kind: 'handle', slotId };
+        dragBaselineRef.current = null;
+      }
     } else if (eff.type === 'begin-orbit') {
       activeDragRef.current = { kind: 'orbit' };
     } else if (eff.type === 'begin-pan') {
@@ -255,19 +271,65 @@ export function useInputSpine({
     }
   }, []);
 
+  /// Drag handle — translation de la formation entière. Géométrie reprise
+  /// de l'ancien manipulate : plan horizontal à la hauteur courante du
+  /// handle (shiftZ n'est pas éditée par ce geste). Contrairement à
+  /// l'ancienne formule absolue, le delta est incrémental : reprendre le
+  /// handle après un premier drag ne ramène pas la formation à l'origine.
+  const moveHandleDrag = useCallback((e: { clientX: number; clientY: number }, drag: { slotId: string }) => {
+    const camera = cameraRef.current;
+    const container = containerRef.current;
+    const handle = handleRef.current;
+    if (!camera || !container || !handle) return;
+    const rect = container.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((e.clientX - rect.left) / rect.width) * 2 - 1,
+      -((e.clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(ndc, camera);
+
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -handle.position.y);
+    const intersection = new THREE.Vector3();
+    if (!raycaster.ray.intersectPlane(plane, intersection)) return;
+
+    if (dragBaselineRef.current === null) {
+      dragBaselineRef.current = { x: intersection.x, y: intersection.y, z: intersection.z };
+      return;
+    }
+    const dx = intersection.x - dragBaselineRef.current.x;
+    const dy = intersection.y - dragBaselineRef.current.y;
+    const dz = intersection.z - dragBaselineRef.current.z;
+    dragBaselineRef.current = { x: intersection.x, y: intersection.y, z: intersection.z };
+    if (dx === 0 && dy === 0 && dz === 0) return;
+    const [dX, dDepth] = fromThree(dx, dy, dz);
+    applyFormationShiftDelta(drag.slotId, dX, dDepth);
+  }, []);
+
   const handleSpineDown = useCallback((e: React.PointerEvent) => {
     if (e.button !== 0 || !neutral()) return;
-    const objIdx = pickObjectIndexAt(e, { proximityPx: 40 });
+    const r = raycastAt(e);
+    const handle = handleRef.current;
+    // Le handle prime sur les objets — c'est l'instrument de saisie de la
+    // formation ; sinon une sphère passant devant lui le rendrait
+    // intermittemment impossible à attraper.
+    const onHandle = !!(
+      r && handle && handle.visible && r.intersectObject(handle, false).length > 0
+    );
     let target: SpineTarget;
-    if (objIdx !== null) {
-      const prov = useGraphStore.getState().objectStates[objIdx];
-      target = { kind: 'object', index: objIdx, locked: LOCKED_PROVENANCES.has(prov) };
+    if (onHandle) {
+      target = { kind: 'handle' };
     } else {
-      const r = raycastAt(e);
-      const zid = r ? zoneIdAt(r) : null;
-      target = zid ? { kind: 'zone', id: zid } : { kind: 'void' };
+      const objIdx = pickObjectIndexAt(e, { proximityPx: 40 });
+      if (objIdx !== null) {
+        const prov = useGraphStore.getState().objectStates[objIdx];
+        target = { kind: 'object', index: objIdx, locked: LOCKED_PROVENANCES.has(prov) };
+      } else {
+        const zid = r ? zoneIdAt(r) : null;
+        target = zid ? { kind: 'zone', id: zid } : { kind: 'void' };
+      }
     }
-    spineRef.current?.press(e.clientX, e.clientY, target, { ctrl: e.ctrlKey, shift: e.shiftKey }, e.timeStamp ?? Date.now());
+    spineRef.current?.press(e.clientX, e.clientY, target, { ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey }, e.timeStamp ?? Date.now());
     // Capture sur le conteneur — les moves hors fenêtre continuent de
     // suivre. Les pointerId synthétiques jettent (pas de pointeur actif)
     // — la capture est un confort, pas une exigence.
@@ -297,6 +359,8 @@ export function useInputSpine({
         const target = controlsRef.current?.target;
         if (drag.kind === 'object') {
           moveObjectDrag(e, drag);
+        } else if (drag.kind === 'handle') {
+          moveHandleDrag(e, drag);
         } else if (drag.kind === 'orbit' && camera && target) {
           orbitCamera(camera, target, eff.dx, eff.dy);
         } else if (drag.kind === 'pan' && camera && target) {
@@ -307,7 +371,7 @@ export function useInputSpine({
         }
       }
     }
-  }, [beginDrag, moveObjectDrag, updateMarqueeDiv]);
+  }, [beginDrag, moveObjectDrag, moveHandleDrag, updateMarqueeDiv]);
 
   const finishGesture = useCallback((x: number, y: number, time: number, cancelled: boolean) => {
     const spine = spineRef.current;

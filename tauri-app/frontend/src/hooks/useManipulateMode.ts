@@ -8,6 +8,7 @@ import { throttleTrailingKeyed } from '../utils/throttle';
 import { fromThree, toThree } from '../utils/coords';
 import { zoneToParams, zoneToParamsResized } from '../store/slices/spatialFxSlice';
 import { doClearPosition } from '../utils/liveActions';
+import { applyFormationShiftDelta } from '../utils/formationDrag';
 import { dollyCamera } from '../utils/three';
 
 interface UseManipulateModeParams {
@@ -61,27 +62,13 @@ export function useManipulateMode({
   // Dernier point d'intersection du drag — baseline du delta appliqué
   // uniformément à tous les membres (multi-drag = même déplacement).
   const dragDeltaRef = useRef<{ x: number; y: number; z: number } | null>(null);
-  // Position/yaw au down — baseline du shift+drag (rotate). Le shift est
-  // lu en live dans handleManipulateMove (e.shiftKey) : basculer
-  // move↔rotate en cours de drag est possible.
-  const dragStartPosRef = useRef<{ x: number; y: number } | null>(null);
-  const dragStartYawRef = useRef(0);
-
-  const movements = useGraphStore((s) => s.movements);
-  const macros = useGraphStore((s) => s.macros);
   const setMacros = useGraphStore((s) => s.setMacros);
 
-  // Refs pour les valeurs lues dans les callbacks — évite les stale closures
-  const movementsRef = useRef(movements);
-
-  // Move store ref — pour la manipulation directe 3D (offset, scale, rotation)
+  // Move store ref — pour la manipulation directe 3D (scale au scroll ;
+  // la translation/rotation du handle est migrée dans l'épine d'interaction).
   const animStoreRef = useRef(useMoveEditorStore.getState());
   animStoreRef.current = useMoveEditorStore.getState();
 
-  // Sync des refs à chaque render React (cheap — pas d'effet de bord)
-  // movementPositions est lu via getState() dans les callbacks pour éviter
-  // 60 re-renders/seconde (event global-positions à 60fps).
-  movementsRef.current = movements;
   draggingObjectRef.current = draggingObject;
 
   // Drag 3D : un invoke par pointermove saturerait l'IPC — throttle trailing
@@ -124,8 +111,7 @@ export function useManipulateMode({
         const hits = raycaster.intersectObject(handleRef.current);
         if (hits.length > 0) {
           setDraggingHandle(true);
-          dragStartPosRef.current = { x: e.clientX, y: e.clientY };
-          dragStartYawRef.current = animStoreRef.current.current.yaw;
+          dragDeltaRef.current = null;
           (e.target as HTMLElement).setPointerCapture(e.pointerId);
           return;
         }
@@ -334,57 +320,28 @@ export function useManipulateMode({
       if (!raycaster.ray.intersectPlane(plane, intersection)) return;
 
       if (draggingHandle) {
-        // Shift+drag = rotation (yaw) — shift lu en live : basculer
-        // move↔rotate en cours de drag sans relâcher.
-        if (e.shiftKey && dragStartPosRef.current) {
-          const dx = e.clientX - dragStartPosRef.current.x;
-          // 1 pixel = 0.5° de rotation
-          const newYaw = dragStartYawRef.current + dx * 0.5;
-          // Clamp à -180..180
-          const clampedYaw = Math.max(-180, Math.min(180, newYaw));
-          // Mettre à jour l'animation store (nouveau système)
-          animStoreRef.current.updateCurrent({ yaw: clampedYaw });
-          // Aussi mettre à jour les macros legacy pour compat
-          setMacros({ ...macros, yaw: clampedYaw });
+        // Shift+drag rotation est retiré ici : la grammaire du handle vit
+        // dans l'épine d'interaction (ctrl/alt y sont des gestes morts en
+        // attendant la rotation/scale de la tranche 4c) — jamais de
+        // rotation accidentelle en voulant translater.
+        if (e.shiftKey) return;
+
+        // Translation incrémentale de la formation entière — même écriture
+        // per-move que l'épine (les anciennes macros globales ne doivent
+        // plus être réécrites par un geste de formation).
+        if (dragDeltaRef.current === null) {
+          dragDeltaRef.current = { x: intersection.x, y: intersection.y, z: intersection.z };
           return;
         }
-
-        // Normal drag = move the whole trajectory (offset)
-        // Utilise les positions du backend (global-positions) — pas de recalcul
-        const mvts = movementsRef.current;
-        const mvPosMap = useGraphStore.getState().movementPositions;
-        let cx = 0, cy = 0, count = 0;
-
-        if (mvts.length > 0) {
-          // Multi-movement: utiliser les positions mergées du backend
-          // Les positions du backend sont en coords Z-up (x, y=depth, z=up)
-          // intersection est en coords Three.js Y-up (x, y=up, z=depth)
-          // Pour le centroid, on utilise x et z (depth) du backend
-          const globalPos = mvPosMap['global'];
-          if (globalPos) {
-            for (const p of globalPos) { cx += p.x; cy += p.y; count++; }
-            if (count > 0) { cx /= count; cy /= count; }
-          }
-        }
-
-        if (count > 0) {
-          // intersection.x = Three.js x = backend x
-          // intersection.z = Three.js z (depth) = backend y
-          const newShiftX = intersection.x - cx;
-          const newShiftY = intersection.z - cy;
-          // Mettre à jour les macros legacy
-          setMacros({
-            ...macros,
-            shiftX: newShiftX,
-            shiftY: newShiftY,
-            shiftZ: 0,
-          });
-          // Mettre à jour l'animation store (nouveau système)
-          animStoreRef.current.updateCurrent({
-            offset_x: newShiftX,
-            offset_y: newShiftY,
-          });
-        }
+        const dx = intersection.x - dragDeltaRef.current.x;
+        const dy = intersection.y - dragDeltaRef.current.y;
+        const dz = intersection.z - dragDeltaRef.current.z;
+        dragDeltaRef.current = { x: intersection.x, y: intersection.y, z: intersection.z };
+        if (dx === 0 && dy === 0 && dz === 0) return;
+        const slotId = useGraphStore.getState().editingSlotId;
+        if (!slotId) return;
+        const [dX, dDepth] = fromThree(dx, dy, dz);
+        applyFormationShiftDelta(slotId, dX, dDepth);
       } else if (draggingObject !== null) {
         // Multi-drag : le même delta (dx, dz) est appliqué à tous les
         // membres de l'ensemble — les positions relatives sont préservées.
@@ -415,7 +372,7 @@ export function useManipulateMode({
         }
       }
     },
-    [manipulateMode, draggingObject, draggingHandle, macros, setMacros, cameraRef, containerRef, handleRef, objectsRef],
+    [manipulateMode, draggingObject, draggingHandle, cameraRef, containerRef, handleRef, objectsRef],
   );
 
   const handleManipulateUp = useCallback(
@@ -473,7 +430,6 @@ export function useManipulateMode({
       draggingZoneRef.current = null;
       draggingSetRef.current = new Set();
       dragDeltaRef.current = null;
-      dragStartPosRef.current = null;
       try {
         (e.target as HTMLElement).releasePointerCapture(e.pointerId);
       } catch {
