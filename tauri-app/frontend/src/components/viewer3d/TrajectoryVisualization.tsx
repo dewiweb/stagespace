@@ -120,7 +120,9 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
         if (tries++ < 20) timer = window.setTimeout(attempt, 150);
         return;
       }
-      clearLines();
+      // Pas de purge ici — le swap-on-ready de la passe la remplace :
+      // purger maintenant recréerait le clignotement pendant les drags.
+      // Les cas « plus rien à dessiner » purgent dans leurs early-returns.
 
       const fetchTrajectory = async () => {
         try {
@@ -137,10 +139,14 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
             return;
           }
           inFlightRef.current = true;
+          // Swap-on-ready : les lignes de la génération précédente restent
+          // visibles pendant tout le sampling — la purge n'arrive qu'au
+          // moment où la nouvelle génération est complète. Pendant un drag
+          // continu (macros écrites en flux), la trajectoire ne disparaît
+          // plus : elle suit en retard d'un sampling au lieu de clignoter.
+          const nextLines: THREE.Line[] = [];
+          let swapReady = false;
           try {
-            // La passe redessine tout — purge préalable sinon le re-run
-            // "dirty" empilait des ghost lines sur les précédentes.
-            clearLines();
             // 1. Playing movements — UN invoke batché par move
             //    (sample_movement_trajectories retourne tous les paths avec
             //    leur track_index global).
@@ -176,8 +182,7 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
                       transparent: true, opacity,
                     });
                     const line = new THREE.Line(geo, mat);
-                    scene.add(line);
-                    pathLinesRef.current.push(line);
+                    nextLines.push(line);
                   }
                 } catch {
                   // Un movement peut ne pas avoir de runtime — silencieux
@@ -241,8 +246,7 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
                       transparent: true, opacity: 0.55,
                     });
                     const line = new THREE.Line(geo, mat);
-                    scene.add(line);
-                    pathLinesRef.current.push(line);
+                    nextLines.push(line);
                   }
                 }
                 if (!cancelled && nCentroidPts > 0) {
@@ -256,7 +260,25 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
               }
             }
             // Pas de movement actif ni de slot stoppé édité → rien à tracer.
+            swapReady = !cancelled;
           } finally {
+            if (swapReady) {
+              // Le swap : purge de la génération précédente PUIS montée de
+              // la nouvelle — jamais de frame sans trajectoire.
+              clearLines();
+              for (const line of nextLines) {
+                scene.add(line);
+                pathLinesRef.current.push(line);
+              }
+            } else {
+              // Passe annulée (deps changées, unmount) — la nouvelle
+              // génération n'a jamais été montée : dispose sans purge,
+              // l'ancienne reste à l'écran jusqu'à la passe suivante.
+              for (const line of nextLines) {
+                line.geometry.dispose();
+                (line.material as THREE.Material).dispose();
+              }
+            }
             inFlightRef.current = false;
             // Un edit est arrivé pendant le sample — un seul re-run
             // suffit (le dernier état du graphe gagne, les intermédiaires
