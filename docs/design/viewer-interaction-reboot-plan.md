@@ -211,3 +211,47 @@ ré-échantillonnée, pas interpolée en arrière).
   dedans n'est pas capturé (comportement correct, pas un bug).
 - limite honnête : le marquee de manipulate coexiste encore (il mourra
   avec le mode en tranche 5) ; layers-filtre de capture = futur.
+
+## Dossier d'implémentation — tranche 4 (cartographie faite, à exploiter)
+
+Constats de la fouille (session tranches 1-3) — points d'ancrage réels :
+
+- **`editingSlotId` existe déjà** dans useGraphStore — la désignation
+  de formation a une base store. Vérifier qui l'écrit aujourd'hui
+  (clic setlist ?) et le brancher comme désignation-noun du neutre :
+  slot désigné = formation saisie, handle visible. Désignation par
+  proxy trajectoire (acté owner) = écrire editingSlotId au tap sur la
+  ligne de trajectoire.
+- **handle = THREE.Mesh** créé par `useManipulateHandle({ sceneRef,
+  manipulateMode })` (components/viewer3d/Scene3D.tsx ligne ~122) —
+  visibilité actuellement gatée sur manipulateMode : découpler, gater
+  sur editingSlotId != null à la place.
+- **position du handle mise à jour dans le render loop** ligne ~698-710
+  de useRenderLoop.ts — le gate manipulateMode y est aussi à migrer.
+  ATTENTION au chantier VI2 toujours ouvert : centroïde offline cassé
+  quand le move est stoppé — le fix est dans le périmètre de cette
+  tranche, ne pas le zapper.
+- **drag handle existant** dans useManipulateMode.ts (draggingHandle,
+  intersectObject(handleRef) au press, maths de translation vers les
+  macros) — À MIGRER tel quel dans l'épine, ne pas réinventer. Voir
+  aussi : rotation = shift+drag et scale = scroll dans l'ANCIENNE
+  grammaire — ne pas survivre, remplacées par Ctrl+drag/Alt+drag
+  (arrêté). Note : dans la nouvelle grammaire shift+drag = marquee,
+  l'ancien shift+drag rotation est en conflit direct — migration
+  obligatoire, pas optionnelle.
+- **machine** : nouveau kind de cible `{ kind: 'handle' }` — le picking
+  du handle prime sur les objets (il est un instrument, saisir la
+  formation passe par lui). Drag handle → translation (macros
+  move-transform shift, backend existant depuis 0.8.0). Ctrl+drag
+  handle → rotation (yaw, pivot centre-trajectoire). Alt+drag handle
+  → échelle. Constellations d'objets : même couple Ctrl/Alt avec
+  pivot centroïde — écriture coordonnée de positions manuelles.
+- **ordre de sous-tranches proposé** (chacune committable verte) :
+  4a désignation + handle visible/positionné en neutre (sans drag) →
+  4b drag handle translation → 4c Ctrl/Alt+drag rotation/échelle
+  (handle puis constellations) → 4d proxy trajectoire au tap →
+  4e drag zone migré. La tranche 5 (mort de manipulate) devient
+  possible après 4e.
+- **picking trajectoire** : raycaster.params.Line.threshold pour les
+  lignes three.js — priorité de recouvrement actée : objet d'abord,
+  trajectoire ensuite, vide après.
