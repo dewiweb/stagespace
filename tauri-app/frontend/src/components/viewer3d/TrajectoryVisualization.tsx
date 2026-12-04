@@ -23,6 +23,10 @@ interface TrajectoryVisualizationProps {
   /// Centroïde échantillonné offline du slot stoppé en édition — partagé
   /// impérativement avec le render loop (pas de re-render React).
   offlineCentroidRef: React.MutableRefObject<OfflineFormationCentroid>;
+  /// Lignes de trajectoire — partagées avec l'épine d'entrée : pendant un
+  /// drag de translation de formation, elles suivent le même delta que le
+  /// handle (la forme ne change pas — pas de resampling à 60fps).
+  pathLinesRef: React.MutableRefObject<THREE.Line[]>;
 }
 
 /**
@@ -31,9 +35,8 @@ interface TrajectoryVisualizationProps {
  * Extrait de Scene3D.
  */
 export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = ({
-  sceneRef, objectsRef, isPlaying, hasMovements, nObjects, sceneReady, offlineCentroidRef,
+  sceneRef, objectsRef, isPlaying, hasMovements, nObjects, sceneReady, offlineCentroidRef, pathLinesRef,
 }) => {
-  const pathLinesRef = useRef<THREE.Line[]>([]);
   const cancelRef = useRef<(() => void) | null>(null);
   /// Dedup d'appels : un sample en vol ne s'empile pas (les engines à état
   /// paient une resim par sampling — empiler saturait le pool backend).
@@ -182,6 +185,7 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
                       transparent: true, opacity,
                     });
                     const line = new THREE.Line(geo, mat);
+                    line.userData.owner = `movement:${movement.id}`;
                     nextLines.push(line);
                   }
                 } catch {
@@ -260,6 +264,7 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
                           transparent: true, opacity: 0.55,
                         });
                     const line = new THREE.Line(geo, mat);
+                    line.userData.owner = `slot:${stoppedEditingSlot.id}`;
                     if (nominal) line.computeLineDistances();
                     nextLines.push(line);
                   }

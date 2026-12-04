@@ -31,6 +31,11 @@ interface UseInputSpineParams {
   /// membres visibles pendant le drag. L'épine est le seul contexte de
   /// drag depuis la tranche 5 — un seul écrivain.
   draggingSetRef: MutableRefObject<Set<number>>;
+  /// Lignes de trajectoire partagées — le drag de translation de
+  /// formation les translate du même delta que le handle : la forme
+  /// ne change pas pendant une translation, aucun resampling n'est
+  /// nécessaire à 60fps — la trajectoire suit le geste en direct.
+  trajectoryLinesRef: MutableRefObject<THREE.Line[]>;
 }
 
 type ActiveDrag =
@@ -87,6 +92,7 @@ export function useInputSpine({
   raycastAt,
   zoneIdAt,
   draggingSetRef,
+  trajectoryLinesRef,
 }: UseInputSpineParams) {
   const spineRef = useRef<GestureSpine | null>(null);
   if (!spineRef.current) spineRef.current = new GestureSpine();
@@ -362,7 +368,20 @@ export function useInputSpine({
     if (dx === 0 && dy === 0 && dz === 0) return;
     const [dX, dDepth] = fromThree(dx, dy, dz);
     applyFormationShiftDelta(drag.slotId, dX, dDepth);
-  }, []);
+    // La trajectoire suit le geste EN DIRECT — translation pure, la
+    // forme est invariante : appliquer le même delta aux lignes de la
+    // formation saisie coûte trois additions par frame, là où le
+    // resampling était impayable à 60fps. Le swap-on-ready final
+    // resynchronise exactement au drop.
+    const slot = useGraphStore.getState().moveSlots.find((sl) => sl.id === drag.slotId);
+    const ownerKey = slot?.movementId ? `movement:${slot.movementId}` : `slot:${drag.slotId}`;
+    for (const line of trajectoryLinesRef.current) {
+      if (line.userData.owner !== ownerKey) continue;
+      line.position.x += dx;
+      line.position.y += dy;
+      line.position.z += dz;
+    }
+  }, [trajectoryLinesRef]);
 
   /// Verbes à étendue — application du delta écran (tranche 4c).
   /// Mapping linéaire assumé (pas d'angulation autour du pivot projeté) :

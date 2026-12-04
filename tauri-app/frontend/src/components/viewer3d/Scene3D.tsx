@@ -123,6 +123,9 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
   // Centroïde offline du slot stoppé — TrajectoryVisualization l'écrit au
   // sampling, useRenderLoop le lit à 60fps sans re-render React.
   const offlineCentroidRef = useRef(emptyOfflineFormationCentroid());
+  // Lignes de trajectoire — partagées TrajectoryVisualization ↔ épine :
+  // le drag de formation les translate en direct pendant le geste.
+  const trajectoryLinesRef = useRef<import('three').Line[]>([]);
   useInteractionModes({ controlsRef, rendererRef, drawMode, assignMode });
 
   // Plan de travail du draw mode — grille de visu créée par useRenderLoop.
@@ -155,6 +158,7 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
       raycastAt,
       zoneIdAt,
       draggingSetRef,
+      trajectoryLinesRef,
     });
 
   // ── Gestes extraits — pick/raycast, zones, gestes transverses ──
@@ -408,6 +412,7 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
         nObjects={nObjects}
         sceneReady={sceneReady}
         offlineCentroidRef={offlineCentroidRef}
+        pathLinesRef={trajectoryLinesRef}
       />
       {/* Zones d'effets spatiaux — volumes translucides (sphere/box + falloff) */}
       <ZoneVisualization sceneRef={sceneRef} />
