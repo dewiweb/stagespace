@@ -430,6 +430,7 @@ export function useRenderLoop({
             const isHovered =
               storeState.hoveredEntity?.kind === 'object' &&
               storeState.hoveredEntity.index === objIdx;
+            const isPressHold = storeState.pressHoldObject === objIdx;
             if (isPreviewTrack) {
               mat.color.set(VIZ.obj.preview);
               mat.emissive.set(VIZ.obj.previewEmissive);
@@ -437,6 +438,10 @@ export function useRenderLoop({
               // Parité radar : l'objet sélectionné (clic proximité) reçoit
               // le même highlight visible — emissive blanc au lieu de l'anneau.
               mat.emissive.set(VIZ.obj.selected);
+            } else if (isPressHold) {
+              // Prise en fenêtre d'armement (Jeu) — au-dessus du hover :
+              // ce que l'opérateur tient doit se voir avant tout effet.
+              mat.emissive.set(VIZ.obj.drag);
             } else if (isHovered) {
               // Survol pré-sélection — sous la sélection dans la hiérarchie :
               // l'opérateur voit ce qu'un clic sélectionnerait avant de cliquer.
@@ -535,6 +540,8 @@ export function useRenderLoop({
               }
             } else if (idleSelected) {
               mat.emissive.set(VIZ.obj.selected);
+            } else if (storeState.pressHoldObject === objIdx) {
+              mat.emissive.set(VIZ.obj.drag);
             } else if (idleHovered) {
               mat.emissive.set(VIZ.obj.hover);
             }

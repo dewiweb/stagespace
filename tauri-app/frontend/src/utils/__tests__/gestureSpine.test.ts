@@ -321,3 +321,63 @@ describe('GestureSpine — verbes à étendue (tranche 4c)', () => {
     expect(types(s.release(100, 100, 200))).toEqual(['select-zone']);
   });
 });
+
+describe('GestureSpine — press-and-hold en Jeu (tranche 6)', () => {
+  const HOLD = { ctrl: false, shift: false, alt: false, holdMs: 300 };
+
+  it('drag objet avant 300ms → absorbé, aucun effet', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, OBJ, HOLD, 0);
+    expect(s.move(140, 100, 100)).toEqual([]); // franchit le seuil à t+100 — absorbé
+    expect(s.move(160, 100, 200)).toEqual([]);
+  });
+
+  it('drag maintenu au-delà de 300ms → armement, baseline courante (pas de rattrapage)', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, OBJ, HOLD, 0);
+    s.move(140, 100, 100); // absorbé — 40px parcourus pendant la fenêtre
+    // à t+350 le drag s'arme — begin émis SANS delta rétroactif :
+    // lastX=160, le delta ne comptera que le mouvement suivant.
+    expect(s.move(160, 100, 350)).toEqual([{ type: 'begin-object-drag', index: 3 }]);
+    expect(s.move(170, 100, 400)).toEqual([{ type: 'drag-delta', dx: 10, dy: 0 }]);
+  });
+
+  it('presser longtemps PUIS bouger un peu → armement immédiat même sous le seuil', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, OBJ, HOLD, 0);
+    // immobile pendant 400ms puis micro-mouvement de 2px — armé d'emblée
+    expect(s.move(102, 100, 400)).toEqual([{ type: 'begin-object-drag', index: 3 }]);
+  });
+
+  it('capture accidentelle relâchée pendant la fenêtre → évaporée, jamais un tap', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, OBJ, HOLD, 0);
+    s.move(140, 100, 100); // franchit le seuil — absorbé
+    // relâché avant armement : ni drag ni tap — la protection du slip
+    expect(s.release(140, 100, 200)).toEqual([]);
+  });
+
+  it('tap rapide en Jeu reste une sélection (la grammaire est inchangée)', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, OBJ, HOLD, 0);
+    expect(types(s.release(101, 100, 200))).toEqual(['select-object-exclusive']);
+  });
+
+  it('drag objet verrouillé en Jeu → refus immédiat, pas de fenêtre', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, { kind: 'object', index: 3, locked: true }, HOLD, 0);
+    expect(s.move(140, 100, 50)).toEqual([{ type: 'refused-object-drag', index: 3 }]);
+  });
+
+  it('drag vide en Jeu → orbite immédiate (la caméra n est jamais protégée)', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, VOID, HOLD, 0);
+    expect(s.move(100 + TAP_SLOP_PX, 100, 50)).toEqual([{ type: 'begin-orbit' }]);
+  });
+
+  it('hors Jeu (holdMs=0) → comportement inchangé, armement au seuil', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, OBJ, NONE, 0);
+    expect(s.move(100 + TAP_SLOP_PX, 100, 50)).toEqual([{ type: 'begin-object-drag', index: 3 }]);
+  });
+});

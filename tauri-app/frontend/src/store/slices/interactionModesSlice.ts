@@ -39,6 +39,12 @@ export interface InteractionModesSlice {
   /// objets) et ZoneVisualization (opacité).
   hoveredEntity: { kind: 'object'; index: number } | { kind: 'zone'; id: string } | null;
   setHoveredEntity: (h: { kind: 'object'; index: number } | { kind: 'zone'; id: string } | null) => void;
+  /// Objet pressé en fenêtre d'armement (press-and-hold Jeu — tranche 6) :
+  /// la désignation visuelle de la prise survient DÈS le press, avant que
+  /// l'objet ne suive — le feedback précède la conséquence (P5), l'erreur
+  /// de capture se voit et s'annule sans effet. Éphémère, jamais persisté.
+  pressHoldObject: number | null;
+  setPressHoldObject: (i: number | null) => void;
   /// Annule draw/assign. Retourne true si un mode était actif
   /// (Esc consommé — ne doit PAS déclencher le panic).
   cancelInteractionModes: () => boolean;
@@ -113,6 +119,8 @@ export const createInteractionModesSlice: StateCreator<Store, [], [], Interactio
     set(v ? { assignMode: true, drawMode: false, ...CLEAR_SPLINE_DRAFT } : { assignMode: false }),
   hoveredEntity: null,
   setHoveredEntity: (h) => set({ hoveredEntity: h }),
+  pressHoldObject: null,
+  setPressHoldObject: (i) => set({ pressHoldObject: i }),
   cancelInteractionModes: () => {
     const { drawMode, assignMode } = get();
     if (!drawMode && !assignMode) return false;

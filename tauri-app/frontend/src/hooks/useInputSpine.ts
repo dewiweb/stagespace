@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { safeInvoke as invoke } from '../utils/tauri';
 import { useGraphStore } from '../store/useGraphStore';
+import { useMoveEditorStore } from '../store/useMoveEditorStore';
 import { throttleTrailingKeyed } from '../utils/throttle';
 import { fromThree } from '../utils/coords';
 import { doClearPosition } from '../utils/liveActions';
@@ -454,7 +455,18 @@ export function useInputSpine({
         target = zid ? { kind: 'zone', id: zid } : { kind: 'void' };
       }
     }
-    spineRef.current?.press(e.clientX, e.clientY, target, { ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey }, e.timeStamp ?? Date.now());
+    // Press-and-hold en surface Jeu (tranche 6 — protection par le temps,
+    // arrêté owner) : le drag objet ne s'arme qu'après 300ms. La grammaire
+    // est strictement inchangée ailleurs — paramètre continu, pas un mode.
+    const jeu = useMoveEditorStore.getState().surface === 'jeu';
+    const holdMs = jeu && target.kind === 'object' ? 300 : 0;
+    spineRef.current?.press(e.clientX, e.clientY, target, { ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey, holdMs }, e.timeStamp ?? Date.now());
+    // Feedback de prise immédiat (P5) : l'objet se désigne visuellement
+    // dès le press, avant toute conséquence — la capture accidentelle
+    // se voit et s'annule sans effet.
+    if (jeu && target.kind === 'object' && !target.locked) {
+      useGraphStore.getState().setPressHoldObject(target.index);
+    }
     // Capture sur le conteneur — les moves hors fenêtre continuent de
     // suivre. Les pointerId synthétiques jettent (pas de pointeur actif)
     // — la capture est un confort, pas une exigence.
@@ -468,7 +480,7 @@ export function useInputSpine({
   const handleSpineMove = useCallback((e: React.PointerEvent) => {
     const spine = spineRef.current;
     if (!spine || spine.phase === 'idle' || !neutral()) return;
-    const effects = spine.move(e.clientX, e.clientY);
+    const effects = spine.move(e.clientX, e.clientY, e.timeStamp ?? Date.now());
     for (const eff of effects) {
       if (eff.type === 'refused-object-drag') {
         const st = useGraphStore.getState();
@@ -476,6 +488,7 @@ export function useInputSpine({
         const label = st.manualOscIds[eff.index] ?? eff.index + 1;
         toast.warning(`#${label} ${lockReason(prov) ?? 'cannot be dragged'}`);
       } else if (eff.type.startsWith('begin-')) {
+        useGraphStore.getState().setPressHoldObject(null);
         beginDrag(eff);
       } else if (eff.type === 'drag-delta') {
         const drag = activeDragRef.current;
@@ -508,6 +521,7 @@ export function useInputSpine({
   const finishGesture = useCallback((x: number, y: number, time: number, cancelled: boolean) => {
     const spine = spineRef.current;
     if (!spine) return;
+    useGraphStore.getState().setPressHoldObject(null);
     const effects = cancelled ? spine.cancel() : spine.release(x, y, time);
     for (const eff of effects) {
       if (eff.type === 'end-drag') {

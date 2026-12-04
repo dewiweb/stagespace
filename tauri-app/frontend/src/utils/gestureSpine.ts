@@ -92,6 +92,16 @@ interface PendingGesture {
   ctrl: boolean;
   shift: boolean;
   alt: boolean;
+  /// Armement temporisé du drag objet en surface Jeu (tranche 6 —
+  /// protection par le temps, arrêté owner) : le drag ne s'arme qu'après
+  /// holdMs de pression. 0 partout ailleurs — la grammaire est strictement
+  /// inchangée, seule la latence d'armement diffère (paramètre continu,
+  /// pas un mode).
+  holdMs: number;
+  /// Le seuil a été franchi pendant la fenêtre d'armement — le geste
+  /// n'est plus jamais un tap, mais le drag n'est pas encore armé :
+  /// les mouvements sont absorbés sans effet jusqu'à échéance.
+  swallowed: boolean;
 }
 
 interface ActiveDrag {
@@ -118,20 +128,42 @@ export class GestureSpine {
   /// (picking). Aucun effet immédiat : la sélection ne se résout qu'au
   /// tap (sinon presser pour draguer détruirait la multi-sélection —
   /// arrêté « le drag ne touche jamais la sélection »).
-  press(x: number, y: number, target: SpineTarget, mods: { ctrl: boolean; shift: boolean; alt: boolean }, time: number): SpineEffect[] {
+  press(x: number, y: number, target: SpineTarget, mods: { ctrl: boolean; shift: boolean; alt: boolean; holdMs?: number }, time: number): SpineEffect[] {
     if (this.state.phase !== 'idle') return [];
     this.state = {
       phase: 'pending',
-      g: { x0: x, y0: y, t0: time, target, ctrl: mods.ctrl, shift: mods.shift, alt: mods.alt },
+      g: { x0: x, y0: y, t0: time, target, ctrl: mods.ctrl, shift: mods.shift, alt: mods.alt, holdMs: mods.holdMs ?? 0, swallowed: false },
     };
     return [];
   }
 
-  move(x: number, y: number): SpineEffect[] {
+  move(x: number, y: number, time = 0): SpineEffect[] {
     const st = this.state;
     if (st.phase === 'pending') {
       const g = st.g;
-      if (Math.hypot(x - g.x0, y - g.y0) < TAP_SLOP_PX) return [];
+      const crossed = Math.hypot(x - g.x0, y - g.y0) >= TAP_SLOP_PX;
+      // Fenêtre d'armement (tranche 6 — Jeu) : le drag objet n'existe
+      // qu'après holdMs de pression. Les mouvements avant échéance sont
+      // absorbés — à l'armement la baseline se pose sur la position
+      // COURANTE (lastX/lastY frais + re-échantillonnage côté hook) :
+      // jamais de rattrapage brutal du chemin parcouru pendant la fenêtre.
+      if (g.holdMs > 0 && g.target.kind === 'object' && !g.target.locked) {
+        const elapsed = time - g.t0;
+        if (elapsed < g.holdMs) {
+          if (crossed) g.swallowed = true;
+          return [];
+        }
+        // Échéance passée — armement même sans franchissement du seuil :
+        // presser-tenir-puis-bouger de 2px doit suivre immédiatement.
+        const beginHeld = this.resolveDragKind(g);
+        if (beginHeld === null) { this.state = { phase: 'dead' }; return []; }
+        this.state = {
+          phase: 'dragging',
+          d: { kind: beginHeld.kind, objectIndex: beginHeld.objectIndex, lastX: x, lastY: y },
+        };
+        return [beginHeld.effect];
+      }
+      if (!crossed) return [];
       // Franchissement du seuil — l'identité du geste se fige ici, à
       // partir des modificateurs AU PRESS (pas en vol).
       const begin = this.resolveDragKind(g);
@@ -167,9 +199,11 @@ export class GestureSpine {
     if (st.phase === 'pending') {
       const g = st.g;
       this.state = { phase: 'idle' };
-      // Tap — mouvement resté sous le seuil par construction (jamais
-      // franchi, sinon on serait en dragging/dead). La durée max reprend
-      // la règle existante : une pression longue relâchée n'est pas un tap.
+      // Tap — mouvement resté sous le seuil par construction. Un geste
+      // absorbé pendant la fenêtre d'armement n'est JAMAIS un tap : il a
+      // bougé, il n'a rien fait — la protection est précisément que cette
+      // capture accidentelle s'évapore sans conséquence.
+      if (g.swallowed) return [];
       if (time - g.t0 > TAP_MAX_MS) return [];
       return this.resolveTap(g);
     }
