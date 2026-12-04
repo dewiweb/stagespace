@@ -185,3 +185,101 @@ reboot** :
 3. Est-elle réversible par continuité ?
 4. **Enlève-t-elle une divergence, ou en ajoute-t-elle une ?** — si la
    proposition n'enlève rien, elle ne livre pas.
+
+
+---
+
+# PARTIE 2 — La re-conception dialoguée (session 2, 2026-12)
+
+Méthode : ladder cas-par-cas du plus simple au plus complexe, arrêtés
+incrémentaux de l'owner. Méthodologie d'analyse inscrite dans
+`.devin/rules/ux-ui-methodologie.md` (gouffres de Norman, triptyque
+instrumental, analyse d'erreur, KLM live).
+
+## La tournure décisive — l'analyse des systèmes équivalents
+
+L'impasse initiale (« ça ne colle pas ») a été débloquée par l'analyse
+comparative des systèmes équivalents (Blender, Maya, Figma, Unity,
+consoles, grandMA, Resolume). Quatre lois transverses :
+
+1. **Aucun système cohérent ne partage le clic gauche nu entre caméra et
+   contenu** — la caméra vit sur un canal séparé, c'est ce qui rend tout
+   le reste simple.
+2. L'arbitrage par état de sélection (proposition initiale owner) est
+   sans précédent — non condamné mais porteur d'effets de bord.
+3. Le gizmo n'est pas une coquetterie Blender, c'est la réponse
+   universelle à la sous-détermination du drag écran en 3D.
+4. Les modes qui réussissent sont superficiels/lumineux ou momentanés.
+
+L'impasse venait du mélange de DEUX systèmes d'arbitrage simultanés
+(état de sélection + familles de modificateurs). Les systèmes qui
+marchent n'en ont qu'un.
+
+## Les arrêtés — la grammaire du neutre (complète)
+
+L'arbitrage retenu est **spatial** : le contenu est au contenu, le vide
+est à la caméra. On prédit chaque geste en regardant où l'on appuie,
+jamais en vérifiant un état.
+
+| Geste | Effet |
+|---|---|
+| tap sur objet | sélectionne (exclusif) |
+| Shift+tap sur objet | toggle — accumulation |
+| tap à vide | désélectionne — **invariant posé dans le cas le plus simple** |
+| press sur objet + drag | **déplace l'objet — un seul geste fluide, sélectionné ou pas** (arrêté owner — manipulation directe, exit le noun-verb en deux temps) |
+| drag à vide | orbite caméra |
+| Ctrl+drag à vide | pan caméra — **depuis le vide seulement** (arrêté owner : la caméra n'existe que dans le vide — sécurité gratuite : un Ctrl+tap-release qui dérape ne panne pas) |
+| Shift+drag à vide | marquee — résout la circularité par la famille accumulation |
+| molette | zoom caméra |
+| Ctrl+tap sur objet | release position manuelle |
+| tap droit | menu contextuel |
+| Ctrl+drag sur objet | — **case vide assumée** (rotation envisagée puis écartée comme fausse bonne idée : pas de pivot naturel pour un point) |
+
+Principes arrêtés dans la foulée :
+
+- **Un geste = un verbe** : la sélection ne change que par ses gestes
+  dédiés (tap, Shift+tap, marquee, tap-à-vide) ; le drag ne sélectionne
+  jamais, il déplace (option b actée — pas de collapse à la Figma).
+- **Distinction tap / tap+drag** fondatrice : le tap est un geste conclu,
+  le drag un geste ouvert — le même modificateur peut porter des familles
+  différentes selon le type de geste sans collision (Ctrl+tap = retrait,
+  Ctrl+drag = caméra).
+- **Pas de différenciation par type pour l'instant** — zones et objets
+  partagent la grammaire ; le resize de zone reste à l'Inspector.
+- **Layers recadrés** : non pas machinerie de visibilité (la branche
+  morte) mais **filtre de capture du marquee** — la sélection mixte
+  multi-types impossible par construction. Exigence associée : la couche
+  active devra être lumineuse (visible en permanence sur la surface).
+  À implémenter quand les types d'entités manipulables se multiplieront.
+
+## La hiérarchie des entités — trois tiers d'états
+
+Découverte structurante : les états ne sont pas de même nature.
+
+| Tier | Nature | Gouverne |
+|---|---|---|
+| Intrinsèque | propriété persistante de l'entité | la sémantique des verbes |
+| Contextuel | dépend du contexte opérateur | le ciblage des gestes |
+| Transitoire | éphemera d'interaction | le feedback (P5) |
+
+Types inventoriés : objets (7 provenances de position : idle/move/
+manual/hold/park/freeze/psn — l'unique complexité intrinsèque du viewer,
+localisée dans une seule colonne) · trajectoires (rendus de moves, pas
+des entités — non sélectionnables en cohérence) · handle (entité
+définitionnelle — le corps-de-manipulation du contexte d'édition, naît
+et meurt avec lui) · zones (premières mais simples — `held` programmer
+confirmé par le code : la tenue est transverse aux types) · CPs
+(internes au draw) · caméra (pas une entité — infrastructure).
+
+## Questions ouvertes à ce point
+
+- La matrice provenance × verbes (la seule colonne vraiment riche :
+  drag sur objet move/manual/hold/park/freeze/psn ne veut pas dire la
+  même chose — psn et park sont les cas de doctrine critiques)
+- Le handle dans la nouvelle grammaire — l'incohérence fondatrice
+  reste à résoudre (le bugfix VI2 est toujours pertinent et indépendant)
+- La place exacte des modes dans la grammaire homogénéisée — neutre est
+  clos, manipulate/assign/draw restent à passer au prisme
+- La sécurité live par surface — la manipulation directe en un temps
+  est actée, mais la protection contre l'accident audible en Jeu n'est
+  pas tranchée (seuil, surface, ou rien)
