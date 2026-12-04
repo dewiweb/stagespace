@@ -188,7 +188,12 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
           const d = Math.hypot(px - vx, py - vy);
           if (d < bd) { bd = d; best = Number(id); }
         }
-        if (best >= 0) setSelectedObj(best);
+        if (best >= 0) {
+          setSelectedObj(best);
+          // VI4c — convergence : la désignation radar écrit la sélection
+          // transverse, même grammaire que le 3D (clic = remplacer).
+          useGraphStore.getState().setManipSelection(new Set([best]));
+        }
         else {
           // A3.2 — clic-droit loin de tout objet : options de vue
           // (trajectoires/idle), même liste partagée que le 3D.
@@ -221,6 +226,7 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
         // jamais (il fallait viser à côté). Tap = select, fling = throw.
         if (Math.hypot(totalDx, totalDy) < 6 && totalDt < 0.5) {
           setSelectedObj(drag.id);
+          useGraphStore.getState().setManipSelection(new Set([drag.id]));
           return;
         }
         // Vélocité = fenêtre trailing ~200ms du geste (flick), pas la

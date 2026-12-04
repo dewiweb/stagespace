@@ -86,8 +86,10 @@ type Store = InteractionModesSlice & {
   drawView: 'free' | 'top' | 'front' | 'side';
   // Cible finalize du brouillon — purge avec lui (drawModeSlice).
   loadedSplineNodeId: string | null;
-  // Multi-sélection manipulate — purge à la sortie du mode comme le
-  // brouillon spline (sinon une sélection stale survivrait).
+  // Multi-sélection objets — TRANSVERSE aux modes depuis VI4c : désignée
+  // en neutre, en manipulate ou au radar, elle survit aux transitions de
+  // mode. Purge explicite seulement (clic à vide). `selectedObjIndex`
+  // reste le concept orthogonal de récence pour l'inspector.
   manipSelection: Set<number>;
 };
 
@@ -108,8 +110,11 @@ export const createInteractionModesSlice: StateCreator<Store, [], [], Interactio
   // empilent leurs overlays : celui peint au-dessus capture les events et
   // l'autre reste "actif" (banner) mais mort. zoneEdit l'avait, pas les
   // autres (bug : zoneEdit + manipulate coexistaient).
+  // VI4c — la sélection n'est plus purgée à la sortie du mode : elle est
+  // TRANSVERSE (le même ensemble désigné en neutre, en manipulate, au
+  // radar). Purge explicite seulement — clic à vide (convention CAD).
   setManipulateMode: (v) =>
-    set(v ? { manipulateMode: true, drawMode: false, assignMode: false, ...CLEAR_SPLINE_DRAFT } : { manipulateMode: false, manipSelection: new Set() }),
+    set(v ? { manipulateMode: true, drawMode: false, assignMode: false, ...CLEAR_SPLINE_DRAFT } : { manipulateMode: false }),
   assignMode: false,
   setAssignMode: (v) =>
     set(v ? { assignMode: true, drawMode: false, manipulateMode: false, ...CLEAR_SPLINE_DRAFT } : { assignMode: false }),
@@ -118,7 +123,9 @@ export const createInteractionModesSlice: StateCreator<Store, [], [], Interactio
   cancelInteractionModes: () => {
     const { drawMode, manipulateMode, assignMode } = get();
     if (!drawMode && !manipulateMode && !assignMode) return false;
-    set({ drawMode: false, manipulateMode: false, assignMode: false, manipSelection: new Set(), ...CLEAR_SPLINE_DRAFT });
+    // VI4c — manipSelection survit à l'annulation des modes (transverse) ;
+    // seul le brouillon spline est purgé (il est interne au draw).
+    set({ drawMode: false, manipulateMode: false, assignMode: false, ...CLEAR_SPLINE_DRAFT });
     return true;
   },
   viewerDimUnfocused: viewerPrefs.dim ?? true,

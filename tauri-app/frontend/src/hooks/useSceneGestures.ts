@@ -73,15 +73,28 @@ export function useSceneGestures({ pickObjectIndexAt, raycastAt, zoneIdAt, onObj
           if (idx !== null) doClearPosition(idx);
           return;
         }
+        // VI4c — convergence sur la sélection transverse : le tap écrit
+        // manipSelection (LE set de sélection objets), selectedObjIndex
+        // reste la récence inspector. clic = remplacer, shift+clic =
+        // toggle — même grammaire qu'en manipulate, la sélection survit
+        // aux modes. Clic à vide = purge explicite (convention CAD).
         s.setSelectedObjIndex(idx);
         if (idx !== null) {
           s.setSelectedZoneId(null);
+          if (e.shiftKey) {
+            s.toggleManipSelection(idx);
+          } else {
+            s.setManipSelection(new Set([idx]));
+          }
         } else if (raycastAt && zoneIdAt) {
           // Pas d'objet sous le clic — une zone peut être visée : elle
           // devient la sélection, exactement comme un objet le serait.
           const r = raycastAt(e);
           const zid = r ? zoneIdAt(r) : null;
           s.setSelectedZoneId(zid);
+          if (!zid && !e.shiftKey) s.setManipSelection(new Set());
+        } else if (!e.shiftKey) {
+          s.setManipSelection(new Set());
         }
       }
     },

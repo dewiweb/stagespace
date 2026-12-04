@@ -1357,3 +1357,26 @@ nommé et justifié : `OBJ_PROXIMITY_PX` (40, cibles grosses éparses),
 doit être explicite), `DRAG_THRESHOLD_PX` (6, un seul seuil click-vs-drag).
 Changement comportemental assumé : la dead-zone marquee du draw passe
 de 4 à 6px — un seul geste humain, un seul seuil. 8 sites migrés.
+
+### VI4c — sélection transverse — PHASE 1 LIVRÉE (branche `viewer-interactions-vi1`)
+
+**Livré** — le cœur structural :
+- **Sélection transverse** — manipSelection n'est plus purgée ni à la
+  sortie de manipulate ni à cancelInteractionModes. Le même ensemble est
+  désigné en neutre, en manipulate, au radar. Purge explicite seulement
+  (clic à vide — convention CAD, déjà le comportement du marquee manipulate).
+- **Convergence des gestes** — le tap neutre et le tap radar écrivent
+  manipSelection (clic = remplacer, shift+clic = toggle) ; selectedObjIndex
+  reste le concept orthogonal de récence inspector, comme spécifié.
+- Test store : 3 cas de survie/purge (transverseSelection.test.ts).
+
+**RESTE — phase 2** :
+- **Marquee en mode neutre** — CONFLIT découvert : en neutre, left-drag =
+  orbite OrbitControls stock. Le marquee exige soit la caméra unifiée en
+  neutre aussi (orbit middle/alt partout — cohérent avec la doctrine VI1
+  mais touche le chemin caméra principal), soit un autre déclencheur.
+  Décision à prendre en connaissance — c'est le vrai enjeu phase 2.
+- **Zones dans la sélection unifiée** — le modèle {objects, zones} complet :
+  zones multi-sélectionnables, drag groupé incluant les zones.
+- Migration des readers restants vers le modèle unifié (16 fichiers
+  identifiés — selectedObjIndex/manipSelection/selectedZoneId).
