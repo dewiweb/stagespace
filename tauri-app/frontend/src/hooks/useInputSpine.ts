@@ -9,6 +9,7 @@ import { doClearPosition } from '../utils/liveActions';
 import { GestureSpine, SpineTarget, SpineEffect } from '../utils/gestureSpine';
 import { orbitCamera, panCamera } from '../utils/cameraControl';
 import { dollyCamera } from '../utils/three';
+import { toast } from '../utils/toast-helpers';
 
 interface UseInputSpineParams {
   cameraRef: MutableRefObject<THREE.PerspectiveCamera | null>;
@@ -28,6 +29,16 @@ type ActiveDrag =
   | { kind: 'object'; objectIndex: number; dragSet: Set<number> }
   | { kind: 'orbit' }
   | { kind: 'pan' };
+
+/// Provenances non manipulables (arrêté owner — reboot partie 3) :
+/// park survit à tout, freeze est une stase, psn est physiquement
+/// réécrit par le tracker dans le même canal — le refus DIT pourquoi.
+const LOCKED_PROVENANCES = new Set(['park', 'freeze', 'psn']);
+export const lockReason = (prov: string | undefined): string | null =>
+  prov === 'park' ? 'parked — unpark first (right-click menu)'
+  : prov === 'freeze' ? 'frozen — release attention first'
+  : prov === 'psn' ? 'psn-driven — the tracker owns this position'
+  : null;
 
 /**
  * useInputSpine — l'épine d'input du neutre (reboot tranche 1).
@@ -176,7 +187,8 @@ export function useInputSpine({
     const objIdx = pickObjectIndexAt(e, { proximityPx: 40 });
     let target: SpineTarget;
     if (objIdx !== null) {
-      target = { kind: 'object', index: objIdx };
+      const prov = useGraphStore.getState().objectStates[objIdx];
+      target = { kind: 'object', index: objIdx, locked: LOCKED_PROVENANCES.has(prov) };
     } else {
       const r = raycastAt(e);
       const zid = r ? zoneIdAt(r) : null;
@@ -198,7 +210,12 @@ export function useInputSpine({
     if (!spine || spine.phase === 'idle' || !neutral()) return;
     const effects = spine.move(e.clientX, e.clientY);
     for (const eff of effects) {
-      if (eff.type.startsWith('begin-')) {
+      if (eff.type === 'refused-object-drag') {
+        const st = useGraphStore.getState();
+        const prov = st.objectStates[eff.index];
+        const label = st.manualOscIds[eff.index] ?? eff.index + 1;
+        toast.warning(`#${label} ${lockReason(prov) ?? 'cannot be dragged'}`);
+      } else if (eff.type.startsWith('begin-')) {
         beginDrag(eff);
       } else if (eff.type === 'drag-delta') {
         const drag = activeDragRef.current;

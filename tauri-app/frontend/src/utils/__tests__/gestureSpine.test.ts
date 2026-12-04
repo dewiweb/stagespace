@@ -128,6 +128,37 @@ describe('GestureSpine — cases vides assumées (gestes morts)', () => {
   });
 });
 
+describe('GestureSpine — refus-dit des provenances verrouillées (tranche 2)', () => {
+  const LOCKED = { kind: 'object', index: 7, locked: true } as const;
+
+  it('drag sur objet verrouillé → refus dit une fois, puis geste mort', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, LOCKED, NONE, 0);
+    expect(s.move(150, 100)).toEqual([{ type: 'refused-object-drag', index: 7 }]);
+    // Plus rien ensuite — mort, pas de deltas, pas de end-drag
+    expect(s.move(180, 100)).toEqual([]);
+    expect(s.release(180, 100, 300)).toEqual([]);
+  });
+
+  it('tap sur objet verrouillé → sélection normale (désigner n est pas manipuler)', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, LOCKED, NONE, 0);
+    expect(types(s.release(100, 100, 200))).toEqual(['select-object-exclusive']);
+  });
+
+  it('ctrl+tap sur objet verrouillé → release normal (chemin délibéré de libération)', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, LOCKED, { ctrl: true, shift: false }, 0);
+    expect(types(s.release(100, 100, 200))).toEqual(['release-object-position']);
+  });
+
+  it('objet non verrouillé → drag normal, aucun refus', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, { kind: 'object', index: 7, locked: false }, NONE, 0);
+    expect(s.move(150, 100)).toEqual([{ type: 'begin-object-drag', index: 7 }]);
+  });
+});
+
 describe('GestureSpine — robustesse', () => {
   it('cancel pendant un pending → aucun effet, jamais de tap', () => {
     const s = new GestureSpine();

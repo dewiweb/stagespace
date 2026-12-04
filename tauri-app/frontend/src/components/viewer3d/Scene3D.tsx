@@ -25,7 +25,7 @@ import { useManipulateMode } from '../../hooks/useManipulateMode';
 import { useRenderLoop } from '../../hooks/useRenderLoop';
 import { useScenePicking } from '../../hooks/useScenePicking';
 import { useSceneGestures } from '../../hooks/useSceneGestures';
-import { useInputSpine } from '../../hooks/useInputSpine';
+import { useInputSpine, lockReason } from '../../hooks/useInputSpine';
 import { SceneInteractionLayers } from './SceneInteractionLayers';
 import ContextMenu from '../ui/ContextMenu';
 import { buildViewMenuItems } from '../../utils/viewMenuItems';
@@ -343,6 +343,23 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
             } else if (st.hoveredEntity !== null) {
               st.setHoveredEntity(null);
             }
+            // Curseur-refus (refus-dit, tranche 2) : la provenance
+            // verrouillée le dit AVANT la tentative — not-allowed au
+            // survol ; les cibles manipulables annoncent leur prise.
+            // Impératif : muter style.cursor ne re-rend pas React.
+            if (containerRef.current) {
+              // Re-getState : `st` date d'avant le setHoveredEntity ci-
+              // dessus (zustand set est synchrone, le snapshot non).
+              const fresh = useGraphStore.getState();
+              const hov = fresh.hoveredEntity;
+              let cur = '';
+              if (hov?.kind === 'object') {
+                cur = lockReason(fresh.objectStates[hov.index]) ? 'not-allowed' : 'grab';
+              } else if (hov?.kind === 'zone') {
+                cur = 'grab';
+              }
+              if (containerRef.current.style.cursor !== cur) containerRef.current.style.cursor = cur;
+            }
           }
           // Readout floor-plane hors draw mode (en draw, le handler du
           // canvas overlay écrit les coords sur la feuille de la vue).
@@ -365,6 +382,7 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
           if (cursorReadoutRef.current) cursorReadoutRef.current.textContent = '';
           const st = useGraphStore.getState();
           if (st.hoveredEntity !== null) st.setHoveredEntity(null);
+          if (containerRef.current) containerRef.current.style.cursor = '';
         }}
       >
       {webglFailed && (

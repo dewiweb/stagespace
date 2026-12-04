@@ -32,7 +32,10 @@ export const TAP_SLOP_PX = 6;
 export const TAP_MAX_MS = 500;
 
 export type SpineTarget =
-  | { kind: 'object'; index: number }
+  // locked = provenance non-manipulable (park/freeze/psn — arrêté owner) :
+  // le drag est refusé en le disant, les taps (sélection/release) restent
+  // — désigner n'est pas manipuler.
+  | { kind: 'object'; index: number; locked?: boolean }
   | { kind: 'zone'; id: string }
   | { kind: 'void' };
 
@@ -46,7 +49,12 @@ export type SpineEffect =
   | { type: 'toggle-object-selection'; index: number }
   | { type: 'select-zone'; id: string }
   | { type: 'deselect-all' }
-  | { type: 'release-object-position'; index: number };
+  | { type: 'release-object-position'; index: number }
+  // Drag refusé sur provenance verrouillée — émis UNE fois au
+  // franchissement du seuil, puis le geste devient mort. Le hook dit
+  // pourquoi (doctrine : ce qui est impossible est dit, jamais
+  // silencieusement inerte).
+  | { type: 'refused-object-drag'; index: number };
 
 type DragKind = 'object' | 'orbit' | 'pan';
 
@@ -77,6 +85,7 @@ type SpineState =
 
 export class GestureSpine {
   private state: SpineState = { phase: 'idle' };
+  private refusedEffect: SpineEffect | null = null;
 
   /// Press du bouton principal — la cible a été résolue par l'appelant
   /// (picking). Aucun effet immédiat : la sélection ne se résout qu'au
@@ -101,7 +110,9 @@ export class GestureSpine {
       const begin = this.resolveDragKind(g);
       if (begin === null) {
         this.state = { phase: 'dead' };
-        return [];
+        const refused = this.refusedEffect;
+        this.refusedEffect = null;
+        return refused ? [refused] : [];
       }
       this.state = {
         phase: 'dragging',
@@ -153,6 +164,13 @@ export class GestureSpine {
 
   private resolveDragKind(g: PendingGesture): { kind: DragKind; objectIndex: number | null; effect: SpineEffect } | null {
     if (g.target.kind === 'object' && !g.ctrl && !g.shift) {
+      if (g.target.locked) {
+        // Refus dit — le geste devient mort mais l'utilisateur sait
+        // pourquoi. Jamais de fallback caméra : presser un objet en
+        // croyant orbiter serait pire (arbitrage par cible violé).
+        this.refusedEffect = { type: 'refused-object-drag', index: g.target.index };
+        return null;
+      }
       return { kind: 'object', objectIndex: g.target.index, effect: { type: 'begin-object-drag', index: g.target.index } };
     }
     if (g.target.kind === 'void' && g.ctrl && !g.shift) {

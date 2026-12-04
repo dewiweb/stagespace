@@ -171,3 +171,21 @@ ré-échantillonnée, pas interpolée en arrière).
 | 4 — verbes à étendue | planifiée | — |
 | 5 — palette | planifiée | — |
 | 6 — press-and-hold | planifiée | — |
+
+## Journal — tranche 2 livrée (refus-dit)
+
+- machine : cible objet porte `locked` — drag verrouillé → geste mort +
+  effet `refused-object-drag` émis une fois au seuil ; taps inchangés
+  (désigner n'est pas manipuler). 4 tests nouveaux (24/24 machine,
+  769/769 frontend).
+- hook : lock résolu au press depuis `objectStates` (park/freeze/psn),
+  toast `#<track> parked — unpark first (right-click menu)` — dit la
+  cause ET le chemin.
+- curseur au survol (Scene3D, impératif — pas de re-render) :
+  not-allowed sur verrouillé, grab sur manipulable/zone.
+- validation bridge : curseur not-allowed confirmé au survol d'un objet
+  parké · drag refusé sans mouvement (positions inchangées avant/pendant/
+  après) · toast exact trouvé dans le DOM · tap sur objet parké sélectionne
+  toujours. Nettoyage unpark+clearall après validation.
+- limite honnête : curseur grabbing pendant le drag non implémenté
+  (polish, pas requis par l'arrêté).
