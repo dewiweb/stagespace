@@ -199,7 +199,17 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
             //    Pleine opacité : c'est par construction la sélection
             //    d'édition.
             if (stoppedEditingSlot?.graphJson && !cancelled) {
-              offlineCentroidRef.current = { slotId: stoppedEditingSlot.id, position: null };
+              // Swap-on-ready pour le centroïde aussi : ne JAMAIS vider la
+              // position en attendant la nouvelle passe — sinon pendant un
+              // drag (re-runs constants) le centroïde clignote null et le
+              // handle gèle. La dernière position connue sert de relais
+              // jusqu'à l'arrivée du sample frais ; les deltas du drag la
+              // translatent entre-temps.
+              const prev = offlineCentroidRef.current;
+              offlineCentroidRef.current = {
+                slotId: stoppedEditingSlot.id,
+                position: prev.slotId === stoppedEditingSlot.id ? prev.position : null,
+              };
               try {
                 const { holProject, manualOscIds } = useGraphStore.getState();
                 const assigned = computeTrackIndices(stoppedEditingSlot.trackIds, holProject, manualOscIds);
