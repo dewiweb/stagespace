@@ -109,7 +109,6 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
         if (tries++ < 20) timer = window.setTimeout(attempt, 150);
         return;
       }
-      clearLines();
 
       const fetchTrajectory = async () => {
         try {
@@ -127,9 +126,16 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
           }
           inFlightRef.current = true;
           try {
-            // La passe redessine tout — purge préalable sinon le re-run
-            // "dirty" empilait des ghost lines sur les précédentes.
-            clearLines();
+            // Swap-on-ready : les lignes de la passe sont construites
+            // HORS-scène et ne remplacent l'ancienne génération qu'une
+            // fois la passe terminée. Pendant un drag gizmo les edits
+            // arrivent en continu — purger avant le fetch laissait la
+            // trajectoire invisible pendant tout le drag (le async
+            // compile+sample ne revenait jamais avant la purge suivante).
+            // Le re-run "dirty" n'a plus besoin de purge préalable non
+            // plus : le swap atomique empêche les ghost lines par
+            // construction.
+            const pending: THREE.Line[] = [];
             // 1. Playing movements — UN invoke batché par move
             //    (sample_movement_trajectories retourne tous les paths avec
             //    leur track_index global).
@@ -165,8 +171,7 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
                       transparent: true, opacity,
                     });
                     const line = new THREE.Line(geo, mat);
-                    scene.add(line);
-                    pathLinesRef.current.push(line);
+                    pending.push(line);
                   }
                 } catch {
                   // Un movement peut ne pas avoir de runtime — silencieux
@@ -220,8 +225,7 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
                     transparent: true, opacity: 0.55,
                   });
                   const line = new THREE.Line(geo, mat);
-                  scene.add(line);
-                  pathLinesRef.current.push(line);
+                  pending.push(line);
                 }
                 // VI2 — centroïde offline du move stoppé édité : le handle
                 // s'y positionne quand rien ne joue (il était gelé à sa
@@ -242,6 +246,22 @@ export const TrajectoryVisualization: React.FC<TrajectoryVisualizationProps> = (
               setOfflineCentroid(null);
             }
             // Pas de movement actif ni de slot stoppé édité → rien à tracer.
+            // Swap atomique — la nouvelle génération remplace l'ancienne
+            // seulement maintenant qu'elle est complète. Passe vide (plus
+            // rien à tracer) → les anciennes lignes disparaissent quand
+            // même, ce qui est le comportement voulu.
+            if (!cancelled) {
+              clearLines();
+              for (const line of pending) {
+                scene.add(line);
+                pathLinesRef.current.push(line);
+              }
+            } else {
+              for (const line of pending) {
+                line.geometry.dispose();
+                (line.material as THREE.Material).dispose();
+              }
+            }
           } finally {
             inFlightRef.current = false;
             // Un edit est arrivé pendant le sample — un seul re-run

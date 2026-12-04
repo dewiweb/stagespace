@@ -1557,6 +1557,13 @@ titre — les probes numériques ne voient pas les états visuels) :
    fichiers readers vers le modèle unifié {objects, zones}.
 4. **VI5b** — drag maintenu sur objet au radar = position manuelle
    (différé par prudence live — à faire si l'usage le demande).
+5. **Trajectoire nominale pour move sans track** · S — décision owner
+   (2026-12) : un move à 0 track assigné doit quand même afficher sa
+   trajectoire *nominale* — en atelier on règle la forme AVANT de la
+   peupler. Le sampler actuel trace les positions des objets assignés ;
+   implémenter en échantillonnant un objet virtuel de référence quand
+   `trackIndices` est vide (backend `sample_compiled_trajectories` ou
+   fallback frontend). À prendre avec le chantier VI8 ou seul.
 
 ### Leçons de méthode intégrées
 
@@ -1581,3 +1588,42 @@ titre — les probes numériques ne voient pas les états visuels) :
   drag-move de TC early-return sinon), `pointerType` vide filtre le
   hover. Instrumenter avec les valeurs conformes spec, sinon on
   débugge son instrumentation, pas le produit.
+
+
+---
+
+## ⚠️ PIVOT OWNER (2026-12, en cours de branche) — la branche est une fausse bonne idée
+
+**Verdict utilisateur** : « toute cette branche est une énorme fausse bonne
+idée, il faut encore réfléchir l'UX/UI des viewers à partir de l'état
+pré-branche ». L'implémentation VI1–VI7 — même techniquement validée — ne
+constitue pas la bonne direction UX. Le point de repère redevient **l'état
+pré-branche** (main `10d5f3c` / handover 2d), non le sommet de la branche.
+
+### Ce que le pivot ne jette PAS
+
+L'analyse reste valide et réutilisable : la matrice modes × contextes × types
+× opérations, l'épreuve des use cases réels, le compromis console-vs-CAD, et
+les leçons de méthode de validation. C'est la *direction d'implémentation*
+(empilement modal + gizmo + marquee à la Blender) qui est remise en cause —
+pas le diagnostic.
+
+### Questions que la re-conception doit trancher
+
+- Qu'est-ce qui, concrètement, a fait basculer le verdict (complexité
+  perçue à l'usage ? modes trop nombreux ? gizmo inadapté au live ?
+  perte de lisibilité du viewer ?) — à recueillir auprès de l'owner en
+  début de session, verbatim si possible.
+- Que garder de l'existant pré-branche (2a/2b/2c/2d étaient validés et
+  utiles) vs que remettre en question ?
+- Le viewer est-il un outil d'édition spatialisée ou une console de jeu
+  avec feedback spatial ? La réponse structure tout le reste.
+
+### État matériel au moment du pivot
+
+- Branche `viewer-interactions-vi1` pushée jusqu'à `57c9fbd` (VI7 validé
+  live) — non mergée, aucune pollution de main.
+- Un commit supplémentaire non poussé au moment du verdict : fix
+  swap-on-ready de TrajectoryVisualization (orthogonalement correct) +
+  décision « trajectoire nominale sans track ».
+- Ne pas merger la branche. La re-conception part de main.
