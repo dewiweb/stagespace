@@ -113,18 +113,49 @@ describe('GestureSpine — cases vides assumées (gestes morts)', () => {
     expect(s.release(150, 100, 300)).toEqual([]);
   });
 
-  it('shift+drag vide → mort (réservé au marquee — tranche 3)', () => {
-    const s = new GestureSpine();
-    s.press(100, 100, VOID, { ctrl: false, shift: true }, 0);
-    expect(s.move(150, 100)).toEqual([]);
-    expect(s.release(150, 100, 300)).toEqual([]);
-  });
-
   it('drag zone → mort (transitoire — migration tranche 4)', () => {
     const s = new GestureSpine();
     s.press(100, 100, ZONE, NONE, 0);
     expect(s.move(150, 100)).toEqual([]);
     expect(s.release(150, 100, 300)).toEqual([]);
+  });
+});
+
+describe('GestureSpine — marquee shift+drag (tranche 3)', () => {
+  const SHIFT = { ctrl: false, shift: true };
+
+  it('shift+drag à vide → begin-marquee avec origine du press, puis deltas, puis end', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, VOID, SHIFT, 0);
+    expect(s.move(130, 100)).toEqual([{ type: 'begin-marquee', x: 100, y: 100 }]);
+    expect(s.move(150, 100)).toEqual([{ type: 'drag-delta', dx: 20, dy: 0 }]);
+    expect(types(s.release(150, 100, 400))).toEqual(['end-drag']);
+  });
+
+  it('shift+tap à vide (sans drag) → désélection invariante, PAS de marquee', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, VOID, SHIFT, 0);
+    expect(types(s.release(102, 101, 200))).toEqual(['deselect-all']);
+  });
+
+  it('ctrl+shift+drag à vide → mort (combinaison sans verbe)', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, VOID, { ctrl: true, shift: true }, 0);
+    expect(s.move(150, 100)).toEqual([]);
+    expect(s.release(150, 100, 400)).toEqual([]);
+  });
+
+  it('shift+drag sur objet → mort (le drag ne sélectionne jamais — arrêté)', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, { kind: 'object', index: 3 }, SHIFT, 0);
+    expect(s.move(150, 100)).toEqual([]);
+  });
+
+  it('cancel en cours de marquee → end-drag, jamais de capture', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, VOID, SHIFT, 0);
+    s.move(150, 100);
+    expect(types(s.cancel())).toEqual(['end-drag']);
   });
 });
 

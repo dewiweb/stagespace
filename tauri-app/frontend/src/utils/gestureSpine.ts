@@ -15,6 +15,7 @@
  * - drag objet         → déplace (membre = groupe géré par le hook)
  * - drag vide          → orbite caméra              (plain)
  * - drag vide          → pan caméra                 (ctrl)
+ * - drag vide          → marquee UNION              (shift) — tranche 3
  * - drag zone          → mort (transitoire — tranche 4 migrera le drag zone)
  * - ctrl/shift + drag objet → mort (case vide assumée — sécurité gratuite :
  *                        un ctrl+tap-release qui dérape ne fait rien)
@@ -43,6 +44,10 @@ export type SpineEffect =
   | { type: 'begin-object-drag'; index: number }
   | { type: 'begin-orbit' }
   | { type: 'begin-pan' }
+  // Marquee (shift+drag à vide — tranche 3) : porte l'origine du press
+  // car les drag-delta sont relatifs — le hook trace le rectangle de
+  // x0,y0 vers la position courante du pointeur.
+  | { type: 'begin-marquee'; x: number; y: number }
   | { type: 'drag-delta'; dx: number; dy: number }
   | { type: 'end-drag' }
   | { type: 'select-object-exclusive'; index: number }
@@ -56,7 +61,7 @@ export type SpineEffect =
   // silencieusement inerte).
   | { type: 'refused-object-drag'; index: number };
 
-type DragKind = 'object' | 'orbit' | 'pan';
+type DragKind = 'object' | 'orbit' | 'pan' | 'marquee';
 
 interface PendingGesture {
   x0: number;
@@ -176,11 +181,18 @@ export class GestureSpine {
     if (g.target.kind === 'void' && g.ctrl && !g.shift) {
       return { kind: 'pan', objectIndex: null, effect: { type: 'begin-pan' } };
     }
+    if (g.target.kind === 'void' && g.shift && !g.ctrl) {
+      // Marquee — famille accumulation : né sous shift, il UNIONE à la
+      // sélection (arrêté owner — la circularité est résolue par la
+      // famille, pas par un mode). Identité figée au seuil : shift
+      // lâché en vol ne termine pas le marquee.
+      return { kind: 'marquee', objectIndex: null, effect: { type: 'begin-marquee', x: g.x0, y: g.y0 } };
+    }
     if (g.target.kind === 'void' && !g.ctrl && !g.shift) {
       return { kind: 'orbit', objectIndex: null, effect: { type: 'begin-orbit' } };
     }
-    // Cases vides assumées : ctrl/shift+drag sur objet, shift+drag vide
-    // (réservé au marquee — tranche 3), drag zone (tranche 4), combinaisons.
+    // Cases vides assumées : ctrl/shift+drag sur objet, ctrl+shift+drag
+    // vide (combinaison sans verbe), drag zone (tranche 4).
     return null;
   }
 

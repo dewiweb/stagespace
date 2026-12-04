@@ -28,7 +28,10 @@ interface UseInputSpineParams {
 type ActiveDrag =
   | { kind: 'object'; objectIndex: number; dragSet: Set<number> }
   | { kind: 'orbit' }
-  | { kind: 'pan' };
+  | { kind: 'pan' }
+  // Marquee — x0/y0 = origine du press (coords client, fournies par
+  // l'effet begin-marquee) ; le coin opposé suit le pointeur.
+  | { kind: 'marquee'; x0: number; y0: number };
 
 /// Provenances non manipulables (arrêté owner — reboot partie 3) :
 /// park survit à tout, freeze est une stase, psn est physiquement
@@ -69,6 +72,9 @@ export function useInputSpine({
   // l'accroche), même géométrie que le drag manipulate existant :
   // plan face caméra passant par la position courante de l'objet.
   const dragBaselineRef = useRef<{ x: number; y: number; z: number } | null>(null);
+  // Rectangle marquee — div impérative (repris de useManipulateMode :
+  // pas de re-render React pour du suivi de pointeur).
+  const marqueeDivRef = useRef<HTMLDivElement | null>(null);
 
   // Drag 3D : un invoke par pointermove saturerait l'IPC — throttle trailing
   // ~33ms, keyed par objectIndex (repris tel quel de useManipulateMode).
@@ -128,14 +134,81 @@ export function useInputSpine({
       activeDragRef.current = { kind: 'orbit' };
     } else if (eff.type === 'begin-pan') {
       activeDragRef.current = { kind: 'pan' };
+    } else if (eff.type === 'begin-marquee') {
+      activeDragRef.current = { kind: 'marquee', x0: eff.x, y0: eff.y };
     }
   }, []);
 
-  const endDrag = useCallback(() => {
+  /// Rectangle marquee — création paresseuse + suivi. Géométrie en
+  /// coords conteneur (le div y vit en absolu).
+  const updateMarqueeDiv = useCallback((x0: number, y0: number, x1: number, y1: number) => {
+    const container = containerRef.current;
+    if (!container) return;
+    let div = marqueeDivRef.current;
+    if (!div) {
+      div = document.createElement('div');
+      div.style.cssText = 'position:absolute;pointer-events:none;border:1px solid var(--color-stagespace-accent,#3b82f6);background:rgba(59,130,246,0.12);z-index:30;display:none';
+      container.appendChild(div);
+      marqueeDivRef.current = div;
+    }
+    const rect = container.getBoundingClientRect();
+    const ax = x0 - rect.left, ay = y0 - rect.top;
+    const bx = x1 - rect.left, by = y1 - rect.top;
+    div.style.display = 'block';
+    div.style.left = `${Math.min(ax, bx)}px`;
+    div.style.top = `${Math.min(ay, by)}px`;
+    div.style.width = `${Math.abs(bx - ax)}px`;
+    div.style.height = `${Math.abs(by - ay)}px`;
+  }, []);
+
+  const hideMarqueeDiv = useCallback(() => {
+    if (marqueeDivRef.current) marqueeDivRef.current.style.display = 'none';
+  }, []);
+
+  /// Clôture du marquee — capture UNION (arrêté : né sous shift =
+  /// famille accumulation). Projection écran des positions visibles,
+  /// sans test d'occlusion (convention DCC reprise de l'existant).
+  /// Objets seuls : les nouns mixtes n'ont aucun verbe commun, les
+  /// zones restent à sélection unitaire.
+  const captureMarquee = useCallback((drag: { x0: number; y0: number }, x1: number, y1: number) => {
+    const camera = cameraRef.current;
+    const container = containerRef.current;
+    if (!camera || !container) return;
+    const rect = container.getBoundingClientRect();
+    const minX = Math.min(drag.x0, x1), maxX = Math.max(drag.x0, x1);
+    const minY = Math.min(drag.y0, y1), maxY = Math.max(drag.y0, y1);
+    const inside = new Set<number>();
+    objectsRef.current.forEach((mesh, i) => {
+      if (!mesh?.visible) return;
+      const p = mesh.position.clone().project(camera);
+      if (p.z < -1 || p.z > 1) return;
+      const sx = rect.left + ((p.x + 1) / 2) * rect.width;
+      const sy = rect.top + ((1 - p.y) / 2) * rect.height;
+      if (sx >= minX && sx <= maxX && sy >= minY && sy <= maxY) inside.add(i);
+    });
+    const st = useGraphStore.getState();
+    const union = new Set([...st.manipSelection, ...inside]);
+    st.setManipSelection(union);
+    st.setSelectedZoneId(null);
+    // selectedObjIndex = objet « principal » (inspecteur) : une capture
+    // unitaire le désigne, une multi n'y touche pas (pas de primaire
+    // arbitraire).
+    if (union.size === 1) st.setSelectedObjIndex([...union][0]);
+  }, []);
+
+
+  const endDrag = useCallback((x: number, y: number, cancelled: boolean) => {
+    const drag = activeDragRef.current;
+    if (drag?.kind === 'marquee') {
+      hideMarqueeDiv();
+      // Cancel = geste interrompu — jamais de capture (un geste
+      // interrompu ne produit pas de sélection, règle machine).
+      if (!cancelled) captureMarquee(drag, x, y);
+    }
     activeDragRef.current = null;
     dragBaselineRef.current = null;
     draggingSetRef.current = new Set();
-  }, []);
+  }, [hideMarqueeDiv, captureMarquee]);
 
   /// Drag objet — géométrie reprise de useManipulateMode : plan face
   /// caméra passant par la position courante de l'objet saisi, delta
@@ -229,10 +302,12 @@ export function useInputSpine({
         } else if (drag.kind === 'pan' && camera && target) {
           const h = containerRef.current?.getBoundingClientRect().height ?? 0;
           panCamera(camera, target, eff.dx, eff.dy, h);
+        } else if (drag.kind === 'marquee') {
+          updateMarqueeDiv(drag.x0, drag.y0, e.clientX, e.clientY);
         }
       }
     }
-  }, [beginDrag, moveObjectDrag]);
+  }, [beginDrag, moveObjectDrag, updateMarqueeDiv]);
 
   const finishGesture = useCallback((x: number, y: number, time: number, cancelled: boolean) => {
     const spine = spineRef.current;
@@ -240,7 +315,7 @@ export function useInputSpine({
     const effects = cancelled ? spine.cancel() : spine.release(x, y, time);
     for (const eff of effects) {
       if (eff.type === 'end-drag') {
-        endDrag();
+        endDrag(x, y, cancelled);
       } else {
         applySelectionEffect(eff);
       }

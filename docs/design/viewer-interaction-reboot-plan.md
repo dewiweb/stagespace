@@ -189,3 +189,25 @@ ré-échantillonnée, pas interpolée en arrière).
   toujours. Nettoyage unpark+clearall après validation.
 - limite honnête : curseur grabbing pendant le drag non implémenté
   (polish, pas requis par l'arrêté).
+
+## Journal — tranche 3 livrée (marquee shift+drag, union)
+
+- machine : void+shift (sans ctrl) → begin-marquee portant l'origine du
+  press ; identité figée au seuil (shift lâché en vol ne re-arbitre pas
+  — structurel, la machine ne lit jamais les modificateurs en vol).
+  ctrl+shift+vide reste une case vide. 5 tests nouveaux (28/28 machine,
+  773/773 frontend) — le test tranche-1 « shift+drag vide → mort »
+  retiré comme obsolète, remplacé par la couverture marquee.
+- hook : rectangle en div impérative (reprise exacte du pattern
+  manipulate — zéro re-render), capture par projection écran des
+  centres, sans occlusion (convention DCC), UNION dans manipSelection
+  — la circularité est résolue par la famille accumulation (arrêté) ;
+  cancel = jamais de capture.
+- validation bridge : marquee large capture [5,6,7] · capture vide
+  préserve la sélection (union avec vide) · marquee large suivant
+  accumule [1,4] aux [5,6,7] existants — union confirmée · invariant
+  tap-vide intact. Note : la capture teste le CENTRE projeté — un
+  objet dont le centre est hors-rectangle mais la sphère de picking
+  dedans n'est pas capturé (comportement correct, pas un bug).
+- limite honnête : le marquee de manipulate coexiste encore (il mourra
+  avec le mode en tranche 5) ; layers-filtre de capture = futur.
