@@ -124,6 +124,7 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
       })
     : [];
   const selectedObj = useGraphStore((s) => s.selectedObjIndex);
+  const manipSelection = useGraphStore((s) => s.manipSelection);
   const setSelectedObj = useGraphStore((s) => s.setSelectedObjIndex);
   // Menu clic-droit sur un objet — Release/Park/Copy/Paste position.
   const [objMenu, setObjMenu] = React.useState<{ x: number; y: number; obj: number } | null>(null);
@@ -422,6 +423,10 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
         const distM = Math.hypot(p[va], p[vb]);
         const isManual = src === 'manual';
         const isSelected = selectedObj === t;
+        // Membre de la sélection transverse (VI5/VI4c) — le marquee radar
+        // capture dans manipSelection : les membres DOIVENT être visibles
+        // sur cette surface (VI3 — la sélection se voit là où on la fait).
+        const inManipSelection = manipSelection.has(t);
         return (
           <g
             key={id}
@@ -448,6 +453,9 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
           >
             {isSelected && (
               <circle cx={cx} cy={cy} r={8} fill="none" stroke={VIZ.selRing} strokeWidth="1.5" opacity="0.9" />
+            )}
+            {inManipSelection && !isSelected && (
+              <circle cx={cx} cy={cy} r={7} fill="none" stroke={VIZ.selRing} strokeWidth="0.8" opacity="0.6" />
             )}
             {out ? (
               <>

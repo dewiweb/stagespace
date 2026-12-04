@@ -1499,3 +1499,23 @@ différé au relâchement sans drag, même pattern pending que le 3D).
 d'engagement distinct du fling par la vitesse — le gradient tap/drag/
 fling de la partie 6). Non implémenté — le fling couvre le cas live et
 la prudence live prime ; à faire si l'usage le demande.
+
+### VI5 — validation visuelle en trois états + correctif rendu
+
+L'analyse par screenshots (méthode exigée par l'utilisateur, à juste
+titre — les probes numériques ne voient pas les états visuels) :
+
+1. **Mid-drag** : le rectangle marquee est visible et correct (fill
+   translucide, stroke accent) — validé en vue top du radar.
+2. **Capture** : 8 objets dans le rectangle partiel — cohérent avec la
+   zone couverte.
+3. **Enseignement UX réel découvert** : un drag qui démarre dans un
+   cluster dense d'objets (positions tenues agglutinées au bord du
+   radar) est capturé par le pick de proximité (18 unités) — le marquee
+   ne s'arme pas. Comportement correct par design (saisir un objet prime)
+   mais à connaître : dans les scènes denses, le marquee s'arme depuis
+   les zones vides — ce qui reste l'usage naturel.
+4. **Correctif livré** : le radar ne rendait que la récence — les
+   membres de manipSelection ont maintenant leur anneau (plus fin, même
+   teinte, famille visuelle). Sans ça le marquee radar capturait dans
+   l'invisible — violation VI3 trouvée par l'analyse d'écran.
