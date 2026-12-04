@@ -1180,6 +1180,36 @@ delete au clavier (Suppr/Backspace, standard éditeurs) ou dans un menu
 contextuel CP ; le tap-droit redevient « interroger » partout. Aligner
 aussi : right-drag pan (VI1) cohabite par le seuil tap/drag.
 
+## VI8 — Projection ortho/perspective · M
+
+**Constat utilisateur** : translater la caméra depuis une vue snapée
+top/front/side fait apparaître la 3e coordonnée — la projection
+perspective garde une parallaxe qui révèle l'axe invisible de la vue.
+Dans un vrai pipeline CAD, la vue fixée est ORTHOGRAPHIQUE : le plan
+de la vue est le seul visible, la translation dans ce plan ne révèle
+rien — cohérence stricte entre ce qu'on voit et ce qu'on édite.
+
+**Scope** :
+1. **OrthographicCamera pour les vues fixées** — top/front/side snappées
+   (compas ou draw) passent en projection ortho ; la vue free revient en
+   perspective. Swap de caméra en préservant pose/target — attention :
+   `cameraRef` est partagé par tout le viewer (picking, projection
+   marquee, readout, compass sync), le swap doit rester transparent
+   pour ces consommateurs.
+2. **Zoom ortho** — sémantique différente : `camera.zoom` au lieu du
+   dolly. Le zoom caméra unifié (`dollyCamera`) doit dispatcher selon
+   le type de projection.
+3. **Toggle global perspectiv­­e/ortho** — option de vue (raccourci
+   clavier, convention numpad-5 de Blender) indépendante des snaps.
+4. **Translation contrainte de la vue** — en vue fixée ortho, le pan
+   reste dans le plan de la vue (la 3e coordonnée est non seulement
+   invisible mais non éditable — convention CAD). À arbitrer : contrainte
+   dure ou simple projection ortho qui la rend invisible de fait.
+
+**Validation** : vue top ortho + translation plane XY — la hauteur ne
+se révèle nulle part (pas de parallaxe) ; swap ortho/persp sans saut
+de cadrage ; zoom ortho fluide.
+
 ## VI7 — Handle TransformControls · M
 
 **Scope** : l'octaèdre nu devient un vrai gizmo — flèches translate,
