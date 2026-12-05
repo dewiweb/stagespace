@@ -155,7 +155,32 @@ par cet ordre-là : les deux, dans l'ordre de maturité. Le séquenceur reste
 le chantier le plus long et absorbe les fins de phase des deux autres.
 
 1. ~~**Chantier CONSOLE** — CO1→CO5~~ — **CLOS (audit 5 déc. — validation e2e `3af515d`)**
-2. **1.0.0 champs de force** — ~~F3~~ ✅, ~~A1.4~~ ✅, ~~X1~~ ✅ (F2 absorbé par CONSOLE) — **jalon atteint au code (5 déc.)** — reste l'éprouvé owner au ressenti des curseurs F3 (κ, τ libération, plafond) avant de tagger
+2. **1.0.0 champs de force** — ~~F3~~ ✅, ~~A1.4~~ ✅, ~~X1~~ ✅ (F2 absorbé par CONSOLE) — **jalon atteint au code (5 déc.)** — reste l'éprouvé owner au ressenti avant de tagger
+
+### Point de reprise 1.0.0 — checklist d'éprouvé owner (5 déc.)
+
+Aucune étape de développement ne bloque le tag : le gate est uniquement
+l'éprouvé au ressenti. À la reprise, lancer le bridge et toucher :
+
+```
+cd tauri-app/src-tauri && cargo test --test dev_bridge -- --ignored --nocapture
+# browser → http://localhost:4173 — le show exemple charge depuis le modal
+# (rebuild dist si frontend modifié entre-temps : cd tauri-app/frontend && npm run build)
+```
+
+**Checklist F3 vortex** (dossier `docs/design/f3-inertial-fields-dossier.md` §7/§8) :
+- [ ] jouer Orbit Ensemble (orbite rayon 2 dans la sphère vortex r=2.5) — le ressenti de la capture/libération est-il musical ?
+- [ ] curseurs si à ajuster : `INERTIAL_ENTRAIN`/`INERTIAL_RADIAL_GAIN`/`MAX_INERTIAL_SPEED` dans `rust-engines/src/zones.rs`, `coupling`/`swirl`/`radius` par zone dans l'inspector — commits de constantes, trivial
+- [ ] question esthétique tranchée ou non : composition perpendiculaire orbit-vertical × vortex-horizontal (chaos dramatique actuel) vs orbite plane xy lisible (`plane` du Circular dans le slot showcase du générateur)
+
+**Checklist viewer reboot** (plan `docs/design/viewer-interaction-reboot-plan.md`) :
+- [ ] seuil picking trajectoire 0.15 (tap sur ligne → désignation) — zoom avant/arrière
+- [ ] signe rotation Ctrl / mapping échelle Alt (tranche 4c)
+- [ ] drag zone jamais éprouvé en live
+- [ ] feedback press-and-hold tranche 6 (emissive probablement trop faible)
+- [ ] fade-poursuite 1 s + non-clignotement swap-on-ready
+
+**Mécanique de release une fois validé** : merge branche → main, bump 0.9.0 → 1.0.0 (tauri.conf.json + package.json + Cargo.toml), tag, notes de release. Vigilance : la vérif CI de reproductibilité du show exemple (ajoutée dans `02d040f`) n'a pas encore tourné en CI réelle — si elle casse au prochain push, c'est de la plomberie de CI, pas du design.
 3. **Confiance conduite** — B1.1–B1.3 (petit, show-critical)
 4. **Séquenceur composable** — S-CRV, S-EDT, S-REC, S-END
 4. **Après 1.0.0** — redéfinir selon l'usage réel avant d'ouvrir la
