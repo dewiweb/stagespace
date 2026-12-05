@@ -119,7 +119,7 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
   const { holMarkersRef } = useHolMarkers({ sceneRef, cameraRef, holProject });
   usePoseGhosts({ sceneRef });
   const { objectsRef } = useObjects3D({ sceneRef, nObjects, sceneReady });
-  const { handleRef, trajectoryLineRef } = useManipulateHandle({ sceneRef, formationDesignated });
+  const { handleRef, trajectoryLineRef, constellationHandleRef } = useManipulateHandle({ sceneRef, formationDesignated });
   // Centroïde offline du slot stoppé — TrajectoryVisualization l'écrit au
   // sampling, useRenderLoop le lit à 60fps sans re-render React.
   const offlineCentroidRef = useRef(emptyOfflineFormationCentroid());
@@ -154,6 +154,7 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
       containerRef,
       objectsRef,
       handleRef,
+      constellationHandleRef,
       pickObjectIndexAt,
       raycastAt,
       zoneIdAt,
@@ -220,6 +221,7 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
     objectsRef,
     holMarkersRef,
     handleRef,
+    constellationHandleRef,
     trajectoryLineRef,
     offlineCentroidRef,
     drawCanvasRef,

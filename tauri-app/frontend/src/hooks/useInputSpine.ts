@@ -24,6 +24,10 @@ interface UseInputSpineParams {
   /// Handle de la formation désignée — cible prioritaire de l'épine
   /// (instrument : saisir la formation passe par lui, avant les objets).
   handleRef: MutableRefObject<THREE.Mesh | null>;
+  /// Isobarycentre de la multi-sélection — cible prioritaire comme le
+  /// handle de formation (arrêté owner 5 déc.) : saisir la constellation
+  /// passe par son centroïde visible.
+  constellationHandleRef?: MutableRefObject<THREE.Mesh | null>;
   pickObjectIndexAt: (e: { clientX: number; clientY: number }, opts?: { proximityPx?: number }) => number | null;
   raycastAt: (e: { clientX: number; clientY: number }) => THREE.Raycaster | null;
   zoneIdAt: (r: THREE.Raycaster) => string | null;
@@ -47,6 +51,11 @@ type ActiveDrag =
   // Le slot est capturé au début du geste : la formation saisie ne change
   // pas si la désignation bouge pendant le drag (identité du geste figée).
   | { kind: 'handle'; slotId: string }
+  // Translation rigide de la constellation — les membres sont lus
+  // live dans manipSelection (l'identité du noun est la sélection
+  // elle-même, pas une capture : désélectionner en vol vide le geste
+  // de sa substance, le delta ne s'applique plus à rien).
+  | { kind: 'centroid' }
   | { kind: 'orbit' }
   | { kind: 'pan' }
   // Marquee — x0/y0 = origine du press (coords client, fournies par
@@ -92,6 +101,7 @@ export function useInputSpine({
   containerRef,
   objectsRef,
   handleRef,
+  constellationHandleRef,
   pickObjectIndexAt,
   raycastAt,
   zoneIdAt,
@@ -191,6 +201,12 @@ export function useInputSpine({
         activeDragRef.current = { kind: 'handle', slotId };
         dragBaselineRef.current = null;
       }
+    } else if (eff.type === 'begin-centroid-drag') {
+      activeDragRef.current = { kind: 'centroid' };
+      dragBaselineRef.current = null;
+      // Les membres restent visibles pendant le geste — même discipline
+      // que le drag objet multi-membres.
+      draggingSetRef.current = new Set(useGraphStore.getState().manipSelection);
     } else if (eff.type === 'begin-orbit') {
       activeDragRef.current = { kind: 'orbit' };
     } else if (eff.type === 'begin-pan') {
@@ -310,6 +326,52 @@ export function useInputSpine({
     dragBaselineRef.current = null;
     draggingSetRef.current = new Set();
   }, [hideMarqueeDiv, captureMarquee]);
+
+  /// Drag centroïde — translation rigide de la constellation entière.
+  /// Même géométrie que le drag objet (plan face caméra, delta uniforme,
+  /// write-path positions manuelles) ; le plan passe par le centroïde
+  /// visible — c'est lui qu'on tient, il reste sous le pointeur.
+  const moveCentroidDrag = useCallback((e: { clientX: number; clientY: number }) => {
+    const camera = cameraRef.current;
+    const container = containerRef.current;
+    const centMesh = constellationHandleRef?.current;
+    if (!camera || !container || !centMesh) return;
+    const rect = container.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((e.clientX - rect.left) / rect.width) * 2 - 1,
+      -((e.clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(ndc, camera);
+
+    const camDir = new THREE.Vector3();
+    camera.getWorldDirection(camDir);
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camDir, centMesh.position);
+    const intersection = new THREE.Vector3();
+    if (!raycaster.ray.intersectPlane(plane, intersection)) return;
+
+    if (dragBaselineRef.current === null) {
+      dragBaselineRef.current = { x: intersection.x, y: intersection.y, z: intersection.z };
+      return;
+    }
+    const dx = intersection.x - dragBaselineRef.current.x;
+    const dy = intersection.y - dragBaselineRef.current.y;
+    const dz = intersection.z - dragBaselineRef.current.z;
+    dragBaselineRef.current = { x: intersection.x, y: intersection.y, z: intersection.z };
+    if (dx === 0 && dy === 0 && dz === 0) return;
+
+    const store = useGraphStore.getState();
+    for (const i of store.manipSelection) {
+      const mesh = objectsRef.current[i];
+      if (!mesh) continue;
+      mesh.position.x += dx;
+      mesh.position.y += dy;
+      mesh.position.z += dz;
+      const backendPos = fromThree(mesh.position.x, mesh.position.y, mesh.position.z);
+      store.setManualPosition(i, backendPos);
+      pushManualPositionThrottled.current(i, backendPos);
+    }
+  }, [constellationHandleRef]);
 
   /// Drag objet — géométrie reprise de useManipulateMode : plan face
   /// caméra passant par la position courante de l'objet saisi, delta
@@ -490,9 +552,15 @@ export function useInputSpine({
     const onHandle = !!(
       r && handle && handle.visible && r.intersectObject(handle, false).length > 0
     );
+    const centMesh = constellationHandleRef?.current;
+    const onCentroid = !!(
+      r && centMesh && centMesh.visible && r.intersectObject(centMesh, false).length > 0
+    );
     let target: SpineTarget;
     if (onHandle) {
       target = { kind: 'handle' };
+    } else if (onCentroid) {
+      target = { kind: 'centroid' };
     } else {
       const objIdx = pickObjectIndexAt(e, { proximityPx: 40 });
       if (objIdx !== null) {
@@ -570,6 +638,8 @@ export function useInputSpine({
           moveObjectDrag(e, drag);
         } else if (drag.kind === 'handle') {
           moveHandleDrag(e, drag);
+        } else if (drag.kind === 'centroid') {
+          moveCentroidDrag(e);
         } else if (drag.kind === 'orbit' && camera && target) {
           orbitCamera(camera, target, eff.dx, eff.dy);
         } else if (drag.kind === 'pan' && camera && target) {

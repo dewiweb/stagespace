@@ -47,6 +47,10 @@ export type SpineTarget =
   // d'une multi-sélection. Seule cette étendue donne un pivot aux verbes
   // rotation/échelle (arrêté owner — un point seul n'a pas de pivot).
   | { kind: 'object'; index: number; locked?: boolean; inMultiSelection?: boolean }
+  // Isobarycentre de la multi-sélection (arrêté owner 5 déc.) — la
+  // constellation expose son centroïde comme la formation le sien :
+  // même grammaire, drag = translation rigide de toute la sélection.
+  | { kind: 'centroid' }
   | { kind: 'zone'; id: string }
   // Instrument du noun formation désigné — aucun verbe ne le vise lui-même
   // (pas de tap-sélection), mais son drag manipule la formation.
@@ -61,6 +65,7 @@ export type SpineTarget =
 export type SpineEffect =
   | { type: 'begin-object-drag'; index: number }
   | { type: 'begin-handle-drag' }
+  | { type: 'begin-centroid-drag' }
   | { type: 'begin-orbit' }
   | { type: 'begin-pan' }
   // Marquee (shift+drag à vide — tranche 3) : porte l'origine du press
@@ -91,7 +96,7 @@ export type SpineEffect =
   // silencieusement inerte).
   | { type: 'refused-object-drag'; index: number };
 
-type DragKind = 'object' | 'handle' | 'orbit' | 'pan' | 'marquee' | 'rotate' | 'scale' | 'zone';
+type DragKind = 'object' | 'handle' | 'centroid' | 'orbit' | 'pan' | 'marquee' | 'rotate' | 'scale' | 'zone';
 
 interface PendingGesture {
   x0: number;
@@ -254,6 +259,12 @@ export class GestureSpine {
         return { kind: 'scale', objectIndex: g.target.index, effect: { type: 'begin-scale', objectIndex: g.target.index } };
       }
     }
+    if (g.target.kind === 'centroid' && !g.ctrl && !g.shift && !g.alt) {
+      // Translation rigide de la constellation — le centroïde est le
+      // corps manipulable du noun multi-sélection (même division du
+      // travail que le handle de formation).
+      return { kind: 'centroid', objectIndex: null, effect: { type: 'begin-centroid-drag' } };
+    }
     if (g.target.kind === 'handle' && !g.ctrl && !g.shift && !g.alt) {
       // Drag handle = translation de la formation entière (division du
       // travail arrêtée : extraction individuelle sur objet, formation
@@ -302,10 +313,10 @@ export class GestureSpine {
       if (g.shift) return [{ type: 'toggle-object-selection', index: g.target.index }];
       return [{ type: 'select-object-exclusive', index: g.target.index }];
     }
-    if (g.target.kind === 'handle') {
-      // Le handle est un instrument, pas un noun : aucun verbe ne le vise
-      // lui-même. Un tap dessus ne doit surtout pas désélectionner la
-      // formation dont il est le corps de manipulation.
+    if (g.target.kind === 'handle' || g.target.kind === 'centroid') {
+      // Le handle et le centroïde sont des instruments, pas des nouns :
+      // aucun verbe ne les vise eux-mêmes. Un tap dessus ne doit surtout
+      // pas désélectionner l'étendue dont ils sont le corps de manipulation.
       return [];
     }
     if (g.target.kind === 'zone') {

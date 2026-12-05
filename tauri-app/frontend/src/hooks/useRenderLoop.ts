@@ -57,6 +57,7 @@ export interface UseRenderLoopParams {
   objectsRef: MutableRefObject<THREE.Mesh[]>;
   holMarkersRef: MutableRefObject<THREE.Mesh[]>;
   handleRef: MutableRefObject<THREE.Mesh | null>;
+  constellationHandleRef?: MutableRefObject<THREE.Mesh | null>;
   trajectoryLineRef: MutableRefObject<THREE.Line | null>;
   /// Centroïde offline du slot stoppé en édition — échantillonné par
   /// TrajectoryVisualization, transformé par les macros du slot.
@@ -106,6 +107,7 @@ export function useRenderLoop({
   objectsRef,
   holMarkersRef,
   handleRef,
+  constellationHandleRef,
   trajectoryLineRef,
   offlineCentroidRef,
   drawCanvasRef,
@@ -706,6 +708,33 @@ export function useRenderLoop({
         m.visible = !focusActive || focusedTracks.has(i) || storeState.assignMode;
         if (m.visible) m.lookAt(camPos);
       });
+
+      // Isobarycentre de la multi-sélection (arrêté owner 5 déc.) —
+      // visible dès 2 membres, positionné à la moyenne des meshes
+      // membres (l'espace déjà rendu, exactement ce que l'opérateur
+      // voit). Éteint sinon : le noun constellation n'existe que
+      // tant que sa sélection vit.
+      if (constellationHandleRef?.current) {
+        const centMesh = constellationHandleRef.current;
+        const sel = storeState.manipSelection;
+        if (sel && sel.size >= 2) {
+          let sx = 0, sy = 0, sz = 0, n = 0;
+          sel.forEach((i) => {
+            const m = objectsRef.current[i];
+            if (!m) return;
+            sx += m.position.x; sy += m.position.y; sz += m.position.z;
+            n++;
+          });
+          if (n >= 2) {
+            centMesh.position.set(sx / n, sy / n, sz / n);
+            centMesh.visible = true;
+          } else {
+            centMesh.visible = false;
+          }
+        } else {
+          centMesh.visible = false;
+        }
+      }
 
       // Mise à jour du handle + trajectory line de la formation désignée
       // (neutre — manipulate legacy garde le fallback global transitoire).

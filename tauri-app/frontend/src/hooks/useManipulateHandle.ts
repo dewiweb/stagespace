@@ -16,6 +16,11 @@ interface UseManipulateHandleParams {
 export function useManipulateHandle({ sceneRef, formationDesignated }: UseManipulateHandleParams) {
   const handleRef = useRef<THREE.Mesh | null>(null);
   const trajectoryLineRef = useRef<THREE.Line | null>(null);
+  // Isobarycentre de la multi-sélection (arrêté owner 5 déc.) — mesh
+  // permanent à visibilité pilotée par le render loop : la constellation
+  // expose son centroïde comme la formation le sien. Teinte distincte
+  // (cyan désaturé — l'orange reste la couleur de la formation).
+  const constellationHandleRef = useRef<THREE.Mesh | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -43,6 +48,25 @@ export function useManipulateHandle({ sceneRef, formationDesignated }: UseManipu
       (trajectoryLineRef.current.material as THREE.Material).dispose();
       trajectoryLineRef.current = null;
     }
+
+    // Centroïde constellation — créé quelle que soit la désignation :
+    // son noun (la multi-sélection) est indépendant de la formation.
+    if (constellationHandleRef.current) {
+      scene.remove(constellationHandleRef.current);
+      constellationHandleRef.current.geometry.dispose();
+      (constellationHandleRef.current.material as THREE.Material).dispose();
+      constellationHandleRef.current = null;
+    }
+    const centGeo = new THREE.OctahedronGeometry(0.16, 0);
+    const centMat = new THREE.MeshBasicMaterial({
+      color: 0x66bbdd,
+      transparent: true,
+      opacity: 0.85,
+    });
+    const centMesh = new THREE.Mesh(centGeo, centMat);
+    centMesh.visible = false; // le render loop l'allume si sélection ≥ 2
+    scene.add(centMesh);
+    constellationHandleRef.current = centMesh;
 
     const active = formationDesignated;
     if (!active) return;
@@ -79,5 +103,5 @@ export function useManipulateHandle({ sceneRef, formationDesignated }: UseManipu
     };
   }, [formationDesignated, sceneRef]);
 
-  return { handleRef, trajectoryLineRef };
+  return { handleRef, trajectoryLineRef, constellationHandleRef };
 }

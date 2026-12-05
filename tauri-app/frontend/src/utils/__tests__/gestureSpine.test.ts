@@ -415,4 +415,27 @@ describe('GestureSpine — press-and-hold en Jeu (tranche 6)', () => {
     s.press(100, 100, OBJ, NONE, 0);
     expect(s.move(100 + TAP_SLOP_PX, 100, 50)).toEqual([{ type: 'begin-object-drag', index: 3 }]);
   });
+
+  describe('centroïde constellation (arrêté 5 déc.)', () => {
+    it('drag sur centroïde → begin-centroid-drag', () => {
+      const spine = new GestureSpine();
+      spine.press(100, 100, { kind: 'centroid' }, { ctrl: false, shift: false, alt: false }, 0);
+      const effs = spine.move(120, 100, 50);
+      expect(effs.some((e) => e.type === 'begin-centroid-drag')).toBe(true);
+    });
+
+    it('drag sur centroïde avec modificateur → geste mort (case vide)', () => {
+      const spine = new GestureSpine();
+      spine.press(100, 100, { kind: 'centroid' }, { ctrl: true, shift: false, alt: false }, 0);
+      const effs = spine.move(120, 100, 50);
+      expect(effs.some((e) => e.type === 'begin-centroid-drag')).toBe(false);
+    });
+
+    it('tap sur centroïde → aucune sélection (le noun existe déjà)', () => {
+      const spine = new GestureSpine();
+      spine.press(100, 100, { kind: 'centroid' }, { ctrl: false, shift: false, alt: false }, 0);
+      const effs = spine.release(100, 100, 100);
+      expect(effs.filter((e) => e.type.startsWith('select') || e.type === 'deselect-all')).toHaveLength(0);
+    });
+  });
 });
