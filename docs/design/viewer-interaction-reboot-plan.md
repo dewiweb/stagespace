@@ -194,12 +194,12 @@ ré-échantillonnée, pas interpolée en arrière).
 
 | Tranche | État | Notes |
 |---|---|---|
-| 1 — épine | **câblage validé — attend validation owner live** | machine 20/20 tests ; bridge : tap-select exclusif, shift+tap accumulation, ctrl+tap release sans sélection, invariant tap-vide, drag objet écrit les positions manuelles, drag-vide orbite/pan/zoom sans toucher la sélection, gestes morts confirmés morts |
-| 2 — refus-dit | planifiée | — |
-| 3 — marquee | planifiée | — |
-| 4 — verbes à étendue | **4b livrée — attend validation owner live** | 4a désignation/handle · 4b translation handle + centroïde live/offline validés au bridge |
-| 5 — palette | planifiée | — |
-| 6 — press-and-hold | planifiée | — |
+| 1 — épine | **livrée — attend validation owner live** | machine 20/20 tests ; bridge : tap-select exclusif, shift+tap accumulation, invariant tap-vide, drag objet/vide, gestes morts confirmés morts |
+| 2 — refus-dit | **livrée — attend validation owner live** | curseur not-allowed + drag refusé sans mouvement validés au bridge |
+| 3 — marquee | **livrée — attend validation owner live** | union + accumulation validées au bridge |
+| 4 — verbes à étendue | **livrée (4a/4b/4c/4d) — attend validation owner live** | validation numérique exacte 4c au bridge ; drag zone et proxy 4d non éprouvés en live |
+| 5 — palette | **livrée** | manipulate supprimé, palette Select/Assign/Draw validée live |
+| 6 — press-and-hold | **livrée** | validée live au timing réel — calibration feedback owner à faire |
 
 ## Journal — tranche 2 livrée (refus-dit)
 
@@ -287,6 +287,33 @@ ré-échantillonnée, pas interpolée en arrière).
   offline continu le chemin dessiné se resynchronise après la fin du
   geste (le handle suit dès le sample ; pas de feedback à 60fps du
   tracé). 4c (ctrl/alt rotation/échelle) et 4d/e restent à faire.
+
+## Journal — tranche 4d livrée (proxy trajectoire au tap)
+
+- machine : nouvelle cible `{ kind: 'trajectory'; owner }` — owner brut
+  (`slot:<id>` offline, `movement:<id>` live), la machine ne connaît pas
+  le store. Tap → `designate-formation` quel que soit le modificateur
+  (comme le tap-zone) ; drag = case vide — la manipulation passe par le
+  handle une fois la formation désignée (la trajectoire n'est pas un
+  noun, taxonomie arrêtée). 4 tests nouveaux (53/53 machine).
+- hook : picking ligne avec `raycaster.params.Line.threshold = 0.15`
+  (unités monde, borné petit — même discipline que la proximité objet
+  pour que le vide existe). Priorité : handle > objet > trajectoire >
+  zone > vide — la trajectoire passe AVANT la zone parce qu'une zone
+  englobante la masquerait sinon (l'arrêté « objet, trajectoire, vide »
+  du dossier datait d'avant la migration des zones ; la place exacte de
+  la zone est un jugement de mise en œuvre, à trancher au ressenti).
+  Résolution `movement:` → le slot qui possède le movement, `slot:` →
+  direct ; orphelin = no-op. `selectSlotForEditing` — même verbe que
+  la désignation setlist, aucune divergence possible.
+- au passage : test 4b `formationDrag` adapté à la signature 3 axes de
+  afaec5c (le commit amont avait laissé la suite rouge — shiftZ entré
+  dans le retour du helper ; couverture de la hauteur ajoutée).
+- limite honnête : **pas de validation bridge** — le picking d'une ligne
+  fine au seuil monde 0.15 est une question de ressenti (zoom avant/
+  arrière change la densité écran du seuil) ; validation owner requise,
+  seuil à calibrer. Ligne en mouvement : le raycast vise la position
+  affichée de la frame courante, comme pour les objets.
 
 ## Dossier d'implémentation — tranche 4 (cartographie faite, à exploiter)
 

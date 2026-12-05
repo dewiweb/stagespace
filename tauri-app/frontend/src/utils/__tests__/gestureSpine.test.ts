@@ -128,6 +128,41 @@ describe('GestureSpine — handle de formation (tranche 4b)', () => {
   });
 });
 
+describe('GestureSpine — proxy trajectoire (tranche 4d)', () => {
+  const TRAJ_SLOT = { kind: 'trajectory', owner: 'slot:s1' } as const;
+  const TRAJ_MV = { kind: 'trajectory', owner: 'movement:mv-1' } as const;
+
+  it('tap trajectoire offline → designate-formation avec owner slot', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, TRAJ_SLOT, NONE, 0);
+    expect(s.release(100, 100, 200)).toEqual([{ type: 'designate-formation', owner: 'slot:s1' }]);
+  });
+
+  it('tap trajectoire live → owner movement transmis brut (le hook résout)', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, TRAJ_MV, NONE, 0);
+    expect(s.release(100, 100, 200)).toEqual([{ type: 'designate-formation', owner: 'movement:mv-1' }]);
+  });
+
+  it('tap trajectoire modifié → désignation invariante (comme le tap-zone)', () => {
+    for (const mods of [
+      { ctrl: true, shift: false, alt: false },
+      { ctrl: false, shift: true, alt: false },
+    ]) {
+      const s = new GestureSpine();
+      s.press(100, 100, TRAJ_SLOT, mods, 0);
+      expect(types(s.release(100, 100, 200))).toEqual(['designate-formation']);
+    }
+  });
+
+  it('drag trajectoire → mort (la manipulation passe par le handle)', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, TRAJ_SLOT, NONE, 0);
+    expect(s.move(150, 100)).toEqual([]);
+    expect(s.release(150, 100, 300)).toEqual([]);
+  });
+});
+
 describe('GestureSpine — cases vides assumées (gestes morts)', () => {
   it('ctrl+drag sur objet → mort : un ctrl+tap-release qui dérape ne fait rien', () => {
     const s = new GestureSpine();

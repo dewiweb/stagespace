@@ -144,6 +144,22 @@ export function useInputSpine({
         st.setSelectedObjIndex(null);
         st.setManipSelection(new Set());
         break;
+      case 'designate-formation': {
+        // Résolution du proxy (tranche 4d) : `movement:<id>` live → le
+        // slot qui possède ce movement ; `slot:<id>` offline → direct.
+        // Orphelin (movement sans slot) = no-op silencieux — désigner
+        // un corps sans noun n'a pas de sens.
+        const slash = eff.owner.indexOf(':');
+        const kind = eff.owner.slice(0, slash);
+        const id = eff.owner.slice(slash + 1);
+        const slotId = kind === 'slot'
+          ? id
+          : st.moveSlots.find((sl) => sl.movementId === id)?.id;
+        if (slotId && st.moveSlots.some((sl) => sl.id === slotId)) {
+          st.selectSlotForEditing(slotId);
+        }
+        break;
+      }
       case 'deselect-all':
         st.setManipSelection(new Set());
         st.setSelectedObjIndex(null);
@@ -489,8 +505,25 @@ export function useInputSpine({
           inMultiSelection: st.manipSelection.size > 1 && st.manipSelection.has(objIdx),
         };
       } else {
-        const zid = r ? zoneIdAt(r) : null;
-        target = zid ? { kind: 'zone', id: zid } : { kind: 'void' };
+        // Proxy trajectoire (tranche 4d) — avant la zone : la ligne est
+        // fine et précise, une zone englobante la masquerait sinon.
+        // Threshold en unités monde — borné petit pour que le vide
+        // existe encore (même discipline que la proximité objet).
+        let trajOwner: string | null = null;
+        if (r) {
+          r.params.Line = { threshold: 0.15 };
+          const lines = trajectoryLinesRef.current.filter((l) => l.visible);
+          const hits = r.intersectObjects(lines, false);
+          if (hits.length > 0) {
+            trajOwner = (hits[0].object.userData.owner as string | undefined) ?? null;
+          }
+        }
+        if (trajOwner) {
+          target = { kind: 'trajectory', owner: trajOwner };
+        } else {
+          const zid = r ? zoneIdAt(r) : null;
+          target = zid ? { kind: 'zone', id: zid } : { kind: 'void' };
+        }
       }
     }
     // Press-and-hold en surface Jeu (tranche 6 — protection par le temps,
@@ -513,7 +546,7 @@ export function useInputSpine({
     } catch {
       /* pointerId sans pointeur actif (événements synthétiques de test) */
     }
-  }, [pickObjectIndexAt, raycastAt, zoneIdAt]);
+  }, [pickObjectIndexAt, raycastAt, zoneIdAt, trajectoryLinesRef]);
 
   const handleSpineMove = useCallback((e: React.PointerEvent) => {
     const spine = spineRef.current;

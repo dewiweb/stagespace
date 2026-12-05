@@ -51,6 +51,11 @@ export type SpineTarget =
   // Instrument du noun formation désigné — aucun verbe ne le vise lui-même
   // (pas de tap-sélection), mais son drag manipule la formation.
   | { kind: 'handle' }
+  // Corps visible d'une formation — PAS un noun (taxonomie arrêtée) :
+  // proxy de désignation seulement. owner = `slot:<id>` (offline) ou
+  // `movement:<id>` (live), résolu en slot par le hook. Tap = désigner ;
+  // drag = case vide (la manipulation passe par le handle une fois désigné).
+  | { kind: 'trajectory'; owner: string }
   | { kind: 'void' };
 
 export type SpineEffect =
@@ -74,6 +79,10 @@ export type SpineEffect =
   | { type: 'select-object-exclusive'; index: number }
   | { type: 'toggle-object-selection'; index: number }
   | { type: 'select-zone'; id: string }
+  // Tap trajectoire (tranche 4d) — désigner la formation dont la ligne
+  // est le corps visible. owner brut (`slot:`/`movement:`) — la machine
+  // ne connaît pas le store, le hook résout l'identité.
+  | { type: 'designate-formation'; owner: string }
   | { type: 'deselect-all' }
   | { type: 'release-object-position'; index: number }
   // Drag refusé sur provenance verrouillée — émis UNE fois au
@@ -301,6 +310,13 @@ export class GestureSpine {
     }
     if (g.target.kind === 'zone') {
       return [{ type: 'select-zone', id: g.target.id }];
+    }
+    if (g.target.kind === 'trajectory') {
+      // Proxy de désignation (arrêté owner — acté dans le dossier 4d) :
+      // toucher le corps visible d'une formation la désigne, quel que
+      // soit le modificateur (comme le tap-zone). Le drag reste une
+      // case vide — la manipulation passe par le handle une fois désigné.
+      return [{ type: 'designate-formation', owner: g.target.owner }];
     }
     // Vide — invariant absolu : désélection, quel que soit le modificateur.
     return [{ type: 'deselect-all' }];

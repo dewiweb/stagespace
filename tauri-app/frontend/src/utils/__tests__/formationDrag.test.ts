@@ -20,17 +20,23 @@ describe('applyFormationShiftDelta', () => {
       offset_y: -1,
     });
 
-    expect(applyFormationShiftDelta('slot-1', 0.5, 0.25)).toEqual({ shiftX: 2.5, shiftY: -0.75 });
+    // Le drag horizontal ne touche pas la hauteur (dHeight omis = 0).
+    expect(applyFormationShiftDelta('slot-1', 0.5, 0.25)).toEqual({ shiftX: 2.5, shiftY: -0.75, shiftZ: 0.5 });
 
     const macros = useGraphStore.getState().moveSlots[0].macros;
     expect(macros.shiftX).toBeCloseTo(2.5);
     expect(macros.shiftY).toBeCloseTo(-0.75);
-    // Le drag horizontal ne touche ni la hauteur ni les autres macros.
     expect(macros.shiftZ).toBe(0.5);
     expect(macros.yaw).toBe(30);
     const current = useMoveEditorStore.getState().current;
     expect(current.offset_x).toBeCloseTo(2.5);
     expect(current.offset_y).toBeCloseTo(-0.75);
+
+    // La hauteur est éditable depuis le passage au plan face caméra
+    // (vue front/side — commit afaec5c) : troisième delta = shiftZ.
+    expect(applyFormationShiftDelta('slot-1', 0, 0, 0.5)?.shiftZ).toBeCloseTo(1.0);
+    expect(useGraphStore.getState().moveSlots[0].macros.shiftZ).toBeCloseTo(1.0);
+    expect(useMoveEditorStore.getState().current.offset_z).toBeCloseTo(1.0);
   });
 
   it('plusieurs deltas s accumulent depuis l état courant (drag incrémental)', () => {
