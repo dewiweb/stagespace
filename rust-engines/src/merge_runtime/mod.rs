@@ -23,6 +23,7 @@
 mod emit;
 mod frame_helpers;
 mod helpers;
+mod inertial;
 mod loop_core;
 mod move_state;
 mod osc_out;

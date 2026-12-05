@@ -1948,3 +1948,120 @@ fn test_regrab_pendant_fade_annule_le_fade() {
     );
     rt.stop();
 }
+
+/// Vortex inertiel au merge réel (F3) — un move traverse la zone à vitesse
+/// constante. Vérifie end-to-end :
+/// 1. la capture est visible dans les positions canoniques (WYSIWYG — la
+///    déviation écrit le canon, pas seulement la sortie OSC)
+/// 2. la libération à κ=1 : la base sort de la zone, l'objet la rejoint
+///    (critère 4 du dossier)
+/// 3. la continuité : pas de saut brutal pendant le transit
+#[test]
+fn test_inertial_vortex_captures_and_liberates_at_merge() {
+    use crate::zones::{Zone, ZoneEffect, ZoneShape};
+
+    let sender = OscSender::new(OscProfile::GenericCartesian, "127.0.0.1".to_string(), 7000);
+    let mut rt = MergeRuntime::new("127.0.0.1".to_string(), 7000, sender, 60.0).unwrap();
+    rt.set_osc_ids(vec![1]);
+    rt.add_zone(Zone {
+        id: "vz".to_string(),
+        name: "vortex test".to_string(),
+        shape: ZoneShape::Sphere {
+            center: [0.0, 0.0, 0.0],
+            radius: 1.5,
+        },
+        falloff: 0.5,
+        channels: Default::default(),
+        objects: None,
+        enabled: true,
+        effect: Some(ZoneEffect::VortexInertial {
+            strength: 1.0,
+            radius: 1.0,
+            swirl: 0.0,
+            coupling: 1.0,
+        }),
+        held: false,
+    })
+    .expect("zone ajoutée");
+
+    // Writer : la baseline part de x=−2 et avance à 3 u/s jusqu'à x=+4
+    // (transit ≈ 2 s), puis maintient la position finale — sinon le
+    // stale-kill retire le move et l'objet revert à l'origine.
+    let buffer = Arc::new(PositionBuffer::new());
+    buffer.write(vec![(0, nalgebra::Vector3::new(-2.0, 0.0, 0.0))]);
+    let writer = {
+        let b = buffer.clone();
+        std::thread::spawn(move || {
+            let mut x = -2.0f64;
+            // 250 frames × 8 ms × 3 u/s × 0.008 s = +6 u → x final = +4
+            for _ in 0..250 {
+                x = (x + 3.0 * 0.008).min(4.0);
+                b.write(vec![(0, nalgebra::Vector3::new(x, 0.0, 0.0))]);
+                std::thread::sleep(std::time::Duration::from_millis(8));
+            }
+            // Maintien de la position finale pendant la libération
+            for _ in 0..200 {
+                b.write(vec![(0, nalgebra::Vector3::new(4.0, 0.0, 0.0))]);
+                std::thread::sleep(std::time::Duration::from_millis(8));
+            }
+        })
+    };
+    rt.register_move(
+        "m1".to_string(),
+        buffer,
+        vec![1],
+        vec![0],
+        false,
+        crate::EndMode::default(),
+    );
+    rt.start().unwrap();
+
+    // Échantillonnage des positions canoniques toutes les 50 ms
+    let handle = rt.last_positions_handle();
+    let mut max_abs_y = 0.0f64;
+    let mut max_jump = 0.0f64;
+    let mut prev: Option<[f64; 3]> = None;
+    // Transit (~2 s) + maintien (~1.6 s) : on échantillonne 3.4 s
+    for _ in 0..68 {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        if let Some(p) = handle
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&0)
+            .copied()
+        {
+            max_abs_y = max_abs_y.max(p[1].abs());
+            if let Some(pp) = prev {
+                // Saut max entre deux échantillons 50 ms — la continuité
+                // interdit les téléportations hors mouvement normal
+                let jump = ((p[0] - pp[0]).powi(2) + (p[1] - pp[1]).powi(2)).sqrt();
+                max_jump = max_jump.max(jump);
+            }
+            prev = Some(p);
+        }
+    }
+    // Libération complète : attendre encore ~1.5 s puis lire la position finale
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    let final_pos = handle
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&0)
+        .copied();
+
+    rt.stop();
+    writer.join().unwrap();
+
+    assert!(
+        max_abs_y > 0.1,
+        "capture visible : le vortex dévie latéralement la trajectoire, max|y|={max_abs_y}"
+    );
+    assert!(
+        max_jump < 0.5,
+        "continuité : pas de saut brutal pendant le transit, max_jump={max_jump}"
+    );
+    let fp = final_pos.expect("position canonique finale présente");
+    assert!(
+        (fp[0] - 4.0).abs() < 0.4 && fp[1].abs() < 0.2,
+        "libération : l'objet rejoint la base à x=4, y≈0 — final={fp:?}"
+    );
+}

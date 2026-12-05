@@ -332,6 +332,17 @@ fn build_zone(params: ZoneParams) -> Result<Zone, IpcError> {
             require_finite("turbulence speed", speed)?;
             require_finite("turbulence seed", seed)?;
         }
+        Some(ZoneEffect::VortexInertial {
+            strength,
+            radius,
+            swirl,
+            coupling,
+        }) => {
+            require_finite("vortex inertial strength", strength)?;
+            require_finite("vortex inertial radius", radius)?;
+            require_finite("vortex inertial swirl", swirl)?;
+            require_finite("vortex inertial coupling", coupling)?;
+        }
         None => {}
     }
     Ok(Zone {

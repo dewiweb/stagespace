@@ -90,14 +90,69 @@ pub enum ZoneEffect {
         speed: f64,
         seed: f64,
     },
+    /// Vortex inertiel — premier champ niveau 2 (F3) : force tangentielle
+    /// couplée à la vélocité + correction radiale, INTÉGRÉE dans l'état
+    /// inertiel du merge — vraies orbites, capture/libération. Contrairement
+    /// aux niveaux 0/1 cet effet ne produit AUCUN déplacement memoryless :
+    /// il n'agit que par `effect_force` dans la boucle d'intégration.
+    ///
+    /// - `strength` : vitesse angulaire cible (rad/s) — le champ entraîne
+    ///   vers la rotation solide `ω × r` dans le plan horizontal (x,y)
+    /// - `radius` : rayon de capture (unités scène) — la correction radiale
+    ///   est un ressort vers cette orbite (0 = ressort vers le centre)
+    /// - `swirl` : dérive radiale permanent signée (−1..1 typique) —
+    ///   spirale entrante (positif = vers le centre) ou sortante
+    /// - `coupling` κ ∈ [0,1] (arrêté owner 5 déc.) : part de la vélocité
+    ///   du move qui continue de porter l'objet dans le champ. 1 =
+    ///   composition additive pleine (libération naturelle en sortie),
+    ///   0 = capture totale (le move est oublié dans le champ).
+    VortexInertial {
+        strength: f64,
+        radius: f64,
+        swirl: f64,
+        coupling: f64,
+    },
+}
+
+/// Coefficient d'entraînement vélocité des champs niveau 2 (1/s) — même
+/// ordre que l'amortissement du throw (2/s), culture du codebase. C'est le
+/// couplage qui rend la force dissipative et l'orbite stable : la vitesse
+/// propre de l'objet est rattrapée par la rotation cible.
+pub const INERTIAL_ENTRAIN: f64 = 2.0;
+
+/// Gain de la cible de vitesse radiale (1/s par unité d'écart au rayon
+/// cible) — la composante radiale de la vitesse n'est pas corrigée
+/// positionnellement (ressort classique, trop faible contre la dérive
+/// géométrique de l'intégration) mais relaxée vers `−(r − radius)·GAIN` :
+/// l'objet converge vers son orbite à vitesse proportionnelle à l'écart,
+/// sans rigidifier le mouvement (sinon on retrouve du niveau 0).
+pub const INERTIAL_RADIAL_GAIN: f64 = 2.0;
+
+/// Plafond de vélocité inertielle (unités scène/s) — containment
+/// OBLIGATOIRE (spec F3 §8 : plafond de vitesse, pas de déplacement).
+/// 15 u/s couvre le geste dramatique sans jamais permettre un runaway
+/// irrécupérable en live. Curseur tunable owner, même culture que
+/// RELEASE_FADE_SECS.
+pub const MAX_INERTIAL_SPEED: f64 = 15.0;
+
+/// `true` si l'effet est un champ niveau 2 — force intégrée dans l'état
+/// inertiel du merge, aucun déplacement memoryless. La boucle merge traite
+/// ces zones dans la passe inertielle (espace canonique), jamais dans
+/// `zone_displacement`.
+pub fn effect_is_inertial(effect: Option<ZoneEffect>) -> bool {
+    matches!(effect, Some(ZoneEffect::VortexInertial { .. }))
 }
 
 /// `true` si l'effet dépend de la vitesse mesurée — le merge doit alors
-/// maintenir la cinématique même sans modulation de canaux.
+/// maintenir la cinématique même sans modulation de canaux. Les champs
+/// niveau 2 en dépendent aussi : la vélocité mesurée est le seed de
+/// capture de l'état inertiel (continuité, pas de saut à la prise).
 pub fn effect_needs_velocity(effect: Option<ZoneEffect>) -> bool {
     matches!(
         effect,
-        Some(ZoneEffect::Wind { .. }) | Some(ZoneEffect::Rail { .. })
+        Some(ZoneEffect::Wind { .. })
+            | Some(ZoneEffect::Rail { .. })
+            | Some(ZoneEffect::VortexInertial { .. })
     )
 }
 
@@ -361,7 +416,76 @@ impl Zone {
                 speed,
                 seed,
             } => turbulence_vec(pos, scale, speed, t, seed as u64) * (strength * influence),
+            // Niveau 2 — aucun déplacement memoryless : la force est
+            // intégrée par la passe inertielle du merge (`effect_force`).
+            ZoneEffect::VortexInertial { .. } => Vector3::zeros(),
         }
+    }
+
+    /// Force (accélération, unités scène/s²) d'un champ niveau 2 à `pos`
+    /// pour un objet de vélocité inertielle `vel` — memoryless en
+    /// évaluation, c'est le merge qui l'intègre. Blendée par l'influence
+    /// SDF : les bords de zone relâchent naturellement la capture. Hors
+    /// du modèle inertiel (niveaux 0/1) → vecteur nul.
+    ///
+    /// Loi du vortex inertiel, décomposition polaire dans le plan
+    /// horizontal (x,y) — calibrée numériquement (scan ω ∈ {1,3} rad/s,
+    /// dossier F3) : l'entraînement relaxé vers une cible tangentielle
+    /// pure RETARDE de arctan(ω/ENTRAIN) et le retard pointe vers
+    /// l'extérieur — à ω ≥ 2·ENTRAIN l'objet s'éjecte de la scène. La
+    /// courbure de la trajectoire est donc portée par une accélération
+    /// centripète exacte, pas par la relaxation :
+    /// - centripète `−r̂·v_t²/r` — courbe l'orbite à tout ω, calculée
+    ///   sur la vitesse tangentielle RÉELLE (auto-consistante : pas de
+    ///   sur-courbure quand l'objet est sous-régime)
+    /// - contrôle tangentiel `(ω·r − v_t)·t̂·ENTRAIN` — la rotation
+    ///   solide `strength` (rad/s) règle la vitesse, pas la direction
+    /// - cible radiale relaxée `(−(r−radius)·GAIN − swirl·strength −
+    ///   v_r)·r̂·ENTRAIN` — convergence vers l'orbite proportionnelle
+    ///   à l'écart ; `swirl` signé décale l'équilibre (positif = spirale
+    ///   entrante, négatif = sortante)
+    /// - dissipation verticale `−vel.z·ENTRAIN` — z n'est pas entraîné
+    ///   en rotation mais la dérive verticale est amortie (comportement
+    ///   de tourbillon assumé)
+    pub fn effect_force(&self, pos: &Vector3<f64>, vel: &Vector3<f64>) -> Vector3<f64> {
+        self.vortex_force_raw(pos, vel) * self.influence(pos)
+    }
+
+    /// Force brute du vortex inertiel, SANS la pondération d'influence —
+    /// l'intégrateur du merge l'évalue séparément : la géométrie (centre,
+    /// rotation) reste ancrée à la position physique de l'objet, mais
+    /// l'influence est évaluée à la position blendée `(1−κ)·canon + κ·base`
+    /// (arrêté κ, dossier F3 §6) — c'est ce qui rend la libération
+    /// κ-dépendante : à κ=1 la sortie du MOVE de la zone éteint la capture.
+    pub fn vortex_force_raw(&self, pos: &Vector3<f64>, vel: &Vector3<f64>) -> Vector3<f64> {
+        let Some(ZoneEffect::VortexInertial {
+            strength,
+            radius,
+            swirl,
+            ..
+        }) = self.effect
+        else {
+            return Vector3::zeros();
+        };
+        let c = self.shape.center();
+        let (rx, ry) = (pos.x - c.x, pos.y - c.y);
+        let r = (rx * rx + ry * ry).sqrt();
+        if r < 1e-6 {
+            return Vector3::zeros();
+        }
+        let r_hat = Vector3::new(rx / r, ry / r, 0.0);
+        let tangent = Vector3::new(-ry / r, rx / r, 0.0);
+        let v_t = vel.dot(&tangent);
+        let v_r = vel.dot(&r_hat);
+        // Centripète exacte — l'orbite ne dépend plus du retard de phase.
+        // r.max(0.1) : garde numérique près du centre (le early-return à
+        // 1e-6 ne suffit pas — à r=1 cm la centripète exploserait).
+        let centripetal = -r_hat * (v_t * v_t / r.max(0.1));
+        let tangential = tangent * ((strength * r - v_t) * INERTIAL_ENTRAIN);
+        let vr_target = -(r - radius) * INERTIAL_RADIAL_GAIN - swirl * strength;
+        let radial = r_hat * ((vr_target - v_r) * INERTIAL_ENTRAIN);
+        let vertical = Vector3::new(0.0, 0.0, -vel.z * INERTIAL_ENTRAIN);
+        centripetal + tangential + radial + vertical
     }
 }
 
@@ -814,6 +938,116 @@ mod tests {
             "points proches → buffet voisin : (a-b).norm() = {}",
             (a - b).norm()
         );
+    }
+
+    fn inertial_zone(strength: f64, radius: f64, swirl: f64, coupling: f64) -> Zone {
+        let mut z = sphere_zone(3.0, 0.5, 0.0);
+        z.effect = Some(ZoneEffect::VortexInertial {
+            strength,
+            radius,
+            swirl,
+            coupling,
+        });
+        z
+    }
+
+    #[test]
+    fn test_vortex_inertial_no_memoryless_displacement() {
+        // Niveau 2 : JAMAIS de déplacement memoryless — la force seule agit.
+        let z = inertial_zone(1.0, 1.5, 0.0, 1.0);
+        let d = z.effect_displacement(&Vector3::new(1.0, 0.0, 0.0), &Vector3::zeros(), 0.0);
+        assert_eq!(d, Vector3::zeros());
+    }
+
+    #[test]
+    fn test_vortex_inertial_capture_from_rest_is_tangential() {
+        // Objet au repos à (1,0,0), centre zone à l'origine : la force
+        // d'entraînement porte vers la rotation solide — tangente (+y pour
+        // strength > 0, rotation trigonométrique autour de z).
+        let z = inertial_zone(2.0, 1.0, 0.0, 1.0);
+        let f = z.effect_force(&Vector3::new(1.0, 0.0, 0.0), &Vector3::zeros());
+        assert!(f.y > 0.0, "entraînement tangentiel attendu, f={f:?}");
+        assert!(f.z.abs() < 1e-12);
+    }
+
+    #[test]
+    fn test_vortex_inertial_entrainment_dissipates_own_velocity() {
+        // À la rotation cible exacte (vel = ω×r) sur l'orbite `radius`,
+        // l'entraînement tangentiel ET la correction radiale s'annulent —
+        // il ne reste que la centripète exacte v²/r, purement rentrante :
+        // c'est elle qui courbe la trajectoire en cercle (équilibre orbital).
+        let z = inertial_zone(2.0, 1.0, 0.0, 1.0);
+        // À r=1, rotation solide ω=2 → v_target = tangent×2 = (0,2,0) à (1,0,0)
+        let f = z.effect_force(&Vector3::new(1.0, 0.0, 0.0), &Vector3::new(0.0, 2.0, 0.0));
+        assert!(
+            f.y.abs() < 1e-9,
+            "pas de tangentiel à la rotation cible, f={f:?}"
+        );
+        let expected_centripetal = 4.0; // v²/r = 2²/1
+        assert!(
+            (f.x + expected_centripetal).abs() < 1e-9,
+            "centripète exacte v²/r rentrante, f={f:?}"
+        );
+    }
+
+    #[test]
+    fn test_vortex_inertial_radial_spring_direction() {
+        // Au-delà du rayon de capture : le ressort ramène vers l'intérieur ;
+        // en deçà : il pousse vers l'extérieur — l'orbite `radius` est le
+        // point d'équilibre radial.
+        let z = inertial_zone(0.0, 1.0, 0.0, 1.0); // strength 0 → pas de tangentiel
+        let f_out = z.effect_force(&Vector3::new(2.0, 0.0, 0.0), &Vector3::zeros());
+        assert!(
+            f_out.x < 0.0,
+            "au-delà de radius, ressort rentrant, f={f_out:?}"
+        );
+        let f_in = z.effect_force(&Vector3::new(0.5, 0.0, 0.0), &Vector3::zeros());
+        assert!(
+            f_in.x > 0.0,
+            "en deçà de radius, ressort sortant, f={f_in:?}"
+        );
+    }
+
+    #[test]
+    fn test_vortex_inertial_swirl_inward_outward() {
+        // swirl positif = spirale entrante (vers le centre), négatif = sortante.
+        // À r = radius le ressort est nul ; pour isoler la dérive swirl on
+        // se place co-rotatif à la vitesse cible — entraînement nul aussi.
+        let zin = inertial_zone(1.0, 1.0, 1.0, 1.0);
+        // Objet co-rotatif à la vitesse cible → entraînement nul, ressort nul
+        // à r=1 : il ne reste que la dérive swirl.
+        let f = zin.effect_force(&Vector3::new(1.0, 0.0, 0.0), &Vector3::new(0.0, 1.0, 0.0));
+        assert!(f.x < 0.0, "swirl positif = dérive entrante, f={f:?}");
+        let zout = inertial_zone(1.0, 1.0, -1.0, 1.0);
+        let fo = zout.effect_force(&Vector3::new(1.0, 0.0, 0.0), &Vector3::new(0.0, 1.0, 0.0));
+        assert!(fo.x > 0.0, "swirl négatif = dérive sortante, f={fo:?}");
+    }
+
+    #[test]
+    fn test_vortex_inertial_zero_outside_influence() {
+        let z = inertial_zone(1.0, 1.0, 0.0, 1.0);
+        // Hors zone+falloff (sphere r=3, falloff 0.5 → influence 0 au-delà de 3.5)
+        let f = z.effect_force(&Vector3::new(10.0, 0.0, 0.0), &Vector3::zeros());
+        assert_eq!(f, Vector3::zeros());
+    }
+
+    #[test]
+    fn test_vortex_inertial_needs_velocity_for_seed() {
+        assert!(effect_needs_velocity(Some(ZoneEffect::VortexInertial {
+            strength: 1.0,
+            radius: 1.0,
+            swirl: 0.0,
+            coupling: 1.0,
+        })));
+        assert!(effect_is_inertial(Some(ZoneEffect::VortexInertial {
+            strength: 1.0,
+            radius: 1.0,
+            swirl: 0.0,
+            coupling: 1.0,
+        })));
+        assert!(!effect_is_inertial(Some(ZoneEffect::Vortex {
+            strength: 1.0
+        })));
     }
 
     #[test]

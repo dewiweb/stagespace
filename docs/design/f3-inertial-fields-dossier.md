@@ -114,9 +114,148 @@ Conséquences heureuses :
    proches à 30/60/120 fps simulés
 7. plafond de vitesse : forcé au-delà du cap → jamais de runaway
 
-## 6. Question owner unique
+## 6. Arrêté owner (5 déc.) — les deux, par paramètre : le couplage κ
 
-**Le modèle B (composition additive) est-il acté ?** — il est la lecture de
-la note poussée à son terme, mais il décide du comportement artistique de
-tous les champs niveau 2 à venir : un move traverse toujours le champ
-(les forces perturbent), jamais l'inverse (l'inertie n'annule pas le move).
+Ni A ni B en exclusivité — un paramètre de couplage continu par effet
+niveau 2. Les deux modèles sont les extrémités d'un même spectre :
+
+```
+canon += (vel_inertiel + κ·vel_move)·dt      # intégration dt réel
+vel_inertiel += F(canon, vel_total)·dt       # forces du champ
+```
+
+- **κ = 1** — modèle B : le move porte pleinement, libération continue
+  gratuite en sortie de zone (l'influence retombe, la déviation s'amortit)
+- **κ = 0** — modèle A : capture totale, le move est oublié dans le champ,
+  la libération n'arrive que par zone-off / lifecycle / décrochage physique
+- **0 < κ < 1** — le spectre musical entre les deux : perturbation gentille
+  ↔ piège total. La libération est d'autant plus lente que κ est faible.
+
+Le paramètre vit sur l'effet niveau 2 (`coupling`, défaut 1 — le comportement
+le moins surprenant est composition pleine ; la capture forte est un choix
+délibéré). Un seul état intégré (canon + vel), la formulation κ ne demande
+aucun accumulateur supplémentaire — D3 respecté.
+
+**Espace d'intégration acté** : canonique (Q1) — les positions intégrées
+s'écrivent dans `last_canonical` et le post-process global s'applique
+au-dessus, comme pour les moves. Conséquence assumée et documentée : les
+effets niveau 2 évaluent les shapes en espace canonique (les zones suivent
+le transform global), là où les niveaux 0/1 évaluent en espace transformé
+(comportement historique, inchangé — hors scope).
+
+## 7. Journal d'implémentation (5 déc. — livré)
+
+Le chantier est implémenté, testé et validé au merge réel. Trois décisions
+d'ingénierie non triviales ont été prises en cours de route — elles
+PRÉCISENT l'arrêté κ sans le contredire, et sont consacrées ici pour
+validation owner.
+
+### D4 — la force couple à la vélocité inertielle SEULE (pas à la composition)
+
+Le dossier recommandait (§3) « la force évalue la vélocité totale ». C'est
+incohérent avec l'arrêté κ : si l'entraînement voit `vel_inert + κ·vel_move`,
+il absorbe la part couplée du move dans la rotation cible — à κ=1 comme à
+κ=0 l'état stationnaire converge vers la rotation pure, et le paramètre ne
+signifie plus rien. Formulation retenue, physiquement équivalente et plus
+parlante : **le champ entraîne la vélocité totale vers « rotation + move
+couplé »** — il ne combat jamais le porteur externe, il ne façonne que ce
+qu'il possède. À κ=1 la rotation se SUPERPOSE à la translation du move
+(cycloïde) ; à κ=0 la vélocité inertielle EST la vélocité de l'objet.
+
+### D5 — loi de force polaire à centripète exacte (calibration numérique)
+
+La formulation initiale (entraînement relaxé vers la cible tangentielle +
+ressort positionnel) a été testée par simulation systématique avant câblage :
+- l'entraînement relaxé vers une cible qui TOURNE retarde de
+  arctan(ω/ENTRAIN) — le retard pointe vers l'extérieur : spirale
+  divergente inhérente. À ω=1, ENTRAIN=2 : orbite d'équilibre à r=3.9 pour
+  une cible 2.0. À ω ≥ 2·ENTRAIN : **éjection pure et simple hors de la
+  scène** (r > 400 simulés) — exactement le runaway que la spec interdit
+- la centripète manquante est la cause : une orbite circulaire exige
+  v²/r rentrant, et aucune relaxation vers une cible tangentielle ne la
+  fournit à haut ω
+
+Loi retenue (décomposition polaire, `zones.rs::vortex_force_raw`) :
+- **centripète exacte** `−r̂·v_t²/r` sur la vitesse tangentielle RÉELLE —
+  la courbure est juste à tout ω, sans sur-correction sous-régime
+- **contrôle tangentiel** `(ωr − v_t)·t̂·ENTRAIN` — strength règle la
+  vitesse de rotation, pas la direction
+- **cible radiale relaxée** `(−(r−radius)·GAIN − swirl·strength − v_r)·r̂·
+  ENTRAIN` — la convergence vers l'orbite est une cible de VITESSE radiale,
+  pas un ressort positionnel (trop faible contre la dérive géométrique)
+- dissipation verticale inchangée
+
+Résultats calibrés (scan ω ∈ {1,3}, ENTRAIN=2, GAIN=2) : orbite d'équilibre
+à r_eq ∈ [1.93, 1.99] pour cible 2.0, convergent depuis tout point de
+départ, aucun runaway, frame-rate stable (±3% de 30 à 120 fps — les
+rayons, invariant dynamique, sont proches ; la phase accumule
+légitimement le moindre epsilon angulaire).
+
+### D6 — l'influence est évaluée à la position blendée `(1−κ)·canon + κ·base`
+
+Le point le plus fin. Les forces du vortex sont CENTRALES (ancrées au
+centre de la zone, positionnelles) : toute composition advective est
+piégée — la traction centrale grandit avec l'écart jusqu'à équilibrer
+l'advection, et l'objet orbite le centre de la zone pendant que sa base
+file à l'infini (vérifié par simulation : à κ=1, move à 0.6 u/s, dx net
+≈ 0 — le move est visuellement impuissant, contredisant « le move porte
+pleinement »). Sans mécanisme dédié, le critère 4 du plan de tests
+(« la base sort de la zone → l'objet rejoint ») est PHYSIQUEMENT
+inatteignable — la capture centrale ne faiblit jamais tant que l'objet
+reste dans la zone.
+
+Mécanisme retenu : l'influence qui pondère les forces est évaluée à la
+position blendée `(1−κ)·canon + κ·base` (la géométrie des forces — centre,
+rotation — reste évaluée au canon, le vortex est ancré en scène) :
+- **κ=1** — l'influence est gouvernée par la base : capture complète tant
+  que le move est dans la zone (l'orbite continue en hold, cohérent avec
+  le §2 du dossier), libération continue et naturelle quand il en sort —
+  le critère 4, littéralement
+- **κ=0** — influence au canon : capture totale, la libération n'arrive
+  que par zone-off / lifecycle / décrochage physique
+- **entre les deux** — la libération est d'autant plus lente que κ est
+  faible : le spectre musical de l'arrêté, exactement comme formulé
+
+### Points d'implémentation notables
+
+- **Ancrage de la déviation en libération** — en sortie d'influence, la
+  déviation se mesure contre la base DONT ELLE EST ISSUE (`prev_base`),
+  pas contre la base courante : ancrée à la base courante elle absorbe
+  le déplacement de frame du move et converge vers `Δbase/(1−e^(−dt/τ))`
+  — l'objet traînait à ~2 u derrière un move à 2 u/s au lieu de le
+  rejoindre (bug trouvé par simulation numérique du transit, fixé avant
+  câblage — test de régression `test_release_follows_moving_base`).
+- **Reset par téléportation** — les discontinuités de la baseline
+  (panic/recall/pose-snap) sont détectées par le même seuil que la mesure
+  cinématique (30 u/s) : canon suit positionnellement (composition),
+  vélocité inertielle reset — rien ne se conserve à travers une
+  téléportation. Pas de câblage supplémentaire dans les chemins lifecycle :
+  ils passent tous par des discontinuités de position, le garde unique
+  suffit (la reprise opérateur, elle, est une exclusion — manual/held/
+  parked tuent l'état à chaque frame).
+- **Zone-off purge** — la désactivation/suppression de toute zone
+  inertielle purge les états à la frame suivante : la libération ne
+  survit pas à la disparition du champ.
+- **Un snapshot zones par frame** — la passe inertielle (canonique) et la
+  passe memoryless §4.6 (transformée) partagent la même lecture : jamais
+  de désaccord intra-frame.
+- **MoveRef** — cas limite documenté : un node MoveRef filtre les positions
+  du move référencé AVANT la passe inertielle (positions brutes par move) ;
+  la composition inertielle n'y est pas visible. Niche diagnostique,
+  non traité.
+
+### Validation (plan de tests §5)
+
+| critère | statut | preuve |
+|---|---|---|
+| 1. lifecycle | ✅ unitaire | teleport reset, exclusion manual/held/parked, purge zone-off (`inertial.rs`) |
+| 2. capture sans saut | ✅ unitaire | seed `canon=base`, `vel=(1−κ)·mesurée` — continuité exacte |
+| 3. orbite stable | ✅ 120 s simulées | bornée, sans effondrement, calibrée sur `radius` ±15% |
+| 4. libération | ✅ unitaire + **merge réel** | transit κ=1 rejoint < 0.15 ; test end-to-end 5 s au runtime |
+| 5. déterminisme | ✅ par construction | même culture que le merge (pas de RNG, dt mesuré partagé) |
+| 6. frame-rate | ✅ 30/60/120 fps | rayons d'orbite proches ±15% |
+| 7. plafond | ✅ unitaire | seed à 100 u/s cappé à 15 dès la première frame |
+
+Reste à l'appréciation owner au ressenti (pas des critères de correction) :
+le κ par défaut à 1, le τ de libération à 1 s, le plafond 15 u/s, la
+vitesse angulaire par strength — tous tunables en live.

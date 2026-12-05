@@ -9,4 +9,4 @@ export type ZoneEffect = { "kind": "repel", strength: number, } | { "kind": "att
 /**
  * Couplage à la vitesse mesurée (0 = poussée statique pure)
  */
-drag: number, } | { "kind": "rail", direction: [number, number, number], strength: number, } | { "kind": "turbulence", scale: number, strength: number, speed: number, seed: number, };
+drag: number, } | { "kind": "rail", direction: [number, number, number], strength: number, } | { "kind": "turbulence", scale: number, strength: number, speed: number, seed: number, } | { "kind": "vortex_inertial", strength: number, radius: number, swirl: number, coupling: number, };

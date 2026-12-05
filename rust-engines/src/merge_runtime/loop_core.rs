@@ -80,6 +80,11 @@ impl MergeRuntime {
             // États cinématiques par objet — thread-local, aucun lock.
             // Mesurés sur les positions finales (post-merge + post-process).
             let mut kinematic_states: HashMap<usize, KinematicState> = HashMap::new();
+            // États inertiels (champs niveau 2) par objet — thread-local,
+            // aucun lock. Redémarrage du runtime = états neufs, ce qui est
+            // le reset lifecycle correct (rien ne survit à un restart).
+            let mut inertial_states: HashMap<usize, crate::merge_runtime::inertial::InertialState> =
+                HashMap::new();
             // Moves déjà warnés pour un mismatch track_indices/positions —
             // rate-limit : 1 log par move par épisode (audit I11).
             let mut mismatch_warned: std::collections::HashSet<String> =
@@ -494,7 +499,90 @@ impl MergeRuntime {
                 // full_merged = le merge complet, avant MoveRef — last_canonical
                 // (anchors/attention/throw/tape) doit couvrir TOUS les objets,
                 // pas seulement celui du move référencé.
+                // Zones — snapshot unique pour toute la frame : la passe
+                // inertielle (ci-dessous, espace canonique) et la passe
+                // memoryless §4.6 (espace transformé) voient les mêmes
+                // paramètres — jamais de désaccord intra-frame si un edit
+                // de zone atterrit au milieu.
+                let zones: Vec<crate::zones::Zone> = (**timed_lock!(
+                    lock_wait_ns,
+                    lock_sites,
+                    lock_profiling,
+                    "zones.read",
+                    zones_arc.read().unwrap_or_else(|e| e.into_inner())
+                ))
+                .clone();
+
                 let merged = merge_positions(&move_positions, strategy);
+                // Passe inertielle (F3, champs niveau 2) — intégration des
+                // forces de zones dans l'état canonique par objet, AVANT le
+                // clonage full_merged : la position canonique publiée EST
+                // la position inertielle (Q1 WYSIWYG — le 3D/readback la
+                // voient, le post-process global s'applique au-dessus comme
+                // pour les moves). Les objets repris par l'opérateur
+                // (manual/held/parked) sont exclus et leur état meurt —
+                // jamais d'inertie fantôme à la reprise. Court-circuit
+                // interne : aucune zone inertielle active → coût quasi nul.
+                let mut merged = merged;
+                if zones
+                    .iter()
+                    .any(|z| z.enabled && crate::zones::effect_is_inertial(z.effect))
+                {
+                    let mut excluded: HashSet<usize> = timed_lock!(
+                        lock_wait_ns,
+                        lock_sites,
+                        lock_profiling,
+                        "held_objects.read",
+                        held_objects_arc.read().unwrap_or_else(|e| e.into_inner())
+                    )
+                    .iter()
+                    .copied()
+                    .collect();
+                    excluded.extend(
+                        timed_lock!(
+                            lock_wait_ns,
+                            lock_sites,
+                            lock_profiling,
+                            "manual_positions.read",
+                            manual_positions_arc
+                                .read()
+                                .unwrap_or_else(|e| e.into_inner())
+                        )
+                        .keys()
+                        .copied(),
+                    );
+                    excluded.extend(
+                        timed_lock!(
+                            lock_wait_ns,
+                            lock_sites,
+                            lock_profiling,
+                            "parked_objects.read",
+                            parked_objects_arc.read().unwrap_or_else(|e| e.into_inner())
+                        )
+                        .iter()
+                        .copied(),
+                    );
+                    let measured_vel: HashMap<usize, nalgebra::Vector3<f64>> = merged
+                        .iter()
+                        .map(|(i, _)| {
+                            (
+                                *i,
+                                kinematic_states
+                                    .get(i)
+                                    .map(|k| k.velocity())
+                                    .unwrap_or_else(nalgebra::Vector3::zeros),
+                            )
+                        })
+                        .collect();
+                    crate::merge_runtime::inertial::integrate_inertial_frame(
+                        &mut inertial_states,
+                        &mut merged,
+                        &zones,
+                        &excluded,
+                        &measured_vel,
+                        dt,
+                    );
+                }
                 let full_merged = merged.clone();
 
                 // MoveRef (audit T2) : un node MoveRef avec `move_id`
@@ -908,16 +996,8 @@ impl MergeRuntime {
                     apply_modulations(&rules, &kinematic_states)
                 };
 
-                // 4.6 Zones de la collection nommée — snapshot Arc sous
-                // read lock court.
-                let zones: Vec<crate::zones::Zone> = (**timed_lock!(
-                    lock_wait_ns,
-                    lock_sites,
-                    lock_profiling,
-                    "zones.read",
-                    zones_arc.read().unwrap_or_else(|e| e.into_inner())
-                ))
-                .clone();
+                // 4.6 Zones — le snapshot est celui de la frame (lu avant
+                // le merge, partagé avec la passe inertielle).
 
                 // 4.6b Effets positionnels des zones (repel/attract/dampen/
                 // vortex) — déplacement blendé par l'influence SDF sur la

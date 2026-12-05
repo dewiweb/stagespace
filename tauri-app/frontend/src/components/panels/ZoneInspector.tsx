@@ -26,6 +26,7 @@ const EFFECT_OPTIONS: { value: 'none' | EffectKind; label: string }[] = [
   { value: 'wind', label: 'wind — directional push + drag' },
   { value: 'rail', label: 'rail — channel motion along axis' },
   { value: 'turbulence', label: 'turbulence — seeded buffet' },
+  { value: 'vortex_inertial', label: 'inertial vortex — true orbits, capture/release' },
 ];
 
 /// UNE LIGNE PAR CONTRÔLE (décision owner, même pattern que le
@@ -103,6 +104,16 @@ function buildEffect(kind: 'none' | EffectKind, prev: ZoneEffect | null): ZoneEf
         strength,
         speed: prev?.kind === 'turbulence' ? prev.speed : 1,
         seed: prev?.kind === 'turbulence' ? prev.seed : 42,
+      };
+    case 'vortex_inertial':
+      return {
+        kind,
+        strength,
+        radius: prev?.kind === 'vortex_inertial' ? prev.radius : 1,
+        swirl: prev?.kind === 'vortex_inertial' ? prev.swirl : 0,
+        // Défaut de l'arrêté κ (dossier F3) : composition pleine — la
+        // capture forte est un choix délibéré, pas un accident.
+        coupling: prev?.kind === 'vortex_inertial' ? prev.coupling : 1,
       };
     default:
       return { kind, strength };
@@ -363,6 +374,44 @@ export default function ZoneInspector({ zoneId }: { zoneId: string }) {
                   onChange={(drag) => drag !== null && writeEffect({ ...effect, drag })}
                 />
               </Row>
+            )}
+            {effect && effect.kind === 'vortex_inertial' && (
+              <>
+                <Row label="radius" title="Capture orbit radius — objects stabilize on this circle around the zone center (scene units)">
+                  <NumField
+                    value={effect.radius}
+                    min={0}
+                    max={15}
+                    step={0.1}
+                    unit="m"
+                    tone="modulation"
+                    aria-label="orbit radius"
+                    onChange={(radius) => radius !== null && writeEffect({ ...effect, radius })}
+                  />
+                </Row>
+                <Row label="swirl" title="Radial drift — positive spirals inward, negative outward (0 = closed orbit)">
+                  <NumField
+                    value={effect.swirl}
+                    min={-1}
+                    max={1}
+                    step={0.05}
+                    tone="modulation"
+                    aria-label="swirl"
+                    onChange={(swirl) => swirl !== null && writeEffect({ ...effect, swirl })}
+                  />
+                </Row>
+                <Row label="coupling" title="Move coupling κ — 1: the move carries through (release when it leaves the zone), 0: total capture (the move is forgotten inside the field)">
+                  <NumField
+                    value={effect.coupling}
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    tone="modulation"
+                    aria-label="coupling"
+                    onChange={(coupling) => coupling !== null && writeEffect({ ...effect, coupling })}
+                  />
+                </Row>
+              </>
             )}
             {effect && effect.kind === 'turbulence' && (
               <>
