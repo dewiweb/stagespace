@@ -15,6 +15,14 @@
 > 4. L'état « livré » signifie vérifié dans le code, pas écrit dans une
 >    doc — l'audit du 1er déc. a montré plusieurs items 🔲 en réalité ✅.
 
+> **Audit de resynchronisation du 5 déc. 2026** — le fichier n'avait pas
+> été mis à jour depuis CO2 (`225bcf8`) : CO5 était livré et validé e2e,
+> S-POS exécuté dans le scheduler, D3 implémenté, B1.1 largement écrit,
+> et le chantier viewer-interaction-reboot (tranches 1–6 + 4 chantiers
+> backend, ~35 commits) était intégralement absent. Vérifié au code,
+> item par item. La règle 1 (« mettre à jour dans le même commit »)
+> avait été transgressée par quatre commits de suite — d'où ce rattrapage.
+
 ---
 
 ## État des lieux au 1er déc. 2026
@@ -45,7 +53,7 @@ Reste :
 | # | Item | Taille | Notes |
 |---|------|--------|-------|
 | ~~F2~~ | ~~Lifecycle éphémère/épinglé~~ — **absorbé par le chantier CONSOLE (CO4/CO5), décision owner 1er déc.** : la sémantique `live_only` est remplacée par la couche Live automatique+géographique ; le readback d'attribution vit dans CO1 | — | post-0.7.0 F2 + Z5 |
-| F3 | **État vélocité au merge + vortex inertiel** — lifecycle panic/recall/reprise de la vélocité, premier champ niveau 2 (force dépendant de la vitesse mesurée) | L | post-0.7.0 F3, dépend de F2 conceptuellement |
+| F3 | **État vélocité au merge + vortex inertiel** — **partiellement en place (audit 5 déc.)** : `KinematicState` par objet tourne au merge quand requis (`update_kinematics`, smoothing réglable), wind et rail sont DÉJÀ vélocité-dépendants (`- vel·drag`, annulation v⊥). **Reste** : (a) le lifecycle — la vélocité mesurée n'est jamais invalidée aux discontinuités (panic/recall/téléportation manuelle = spikes fantômes dans les champs), (b) le vortex inertiel — le `Vortex` actuel est une déflexion purement positionnelle, pas une force vélocité-dépendante | M résiduel | post-0.7.0 F3, dépend de F2 conceptuellement |
 | A1.4 | **Régénération des shows exemples** — `full-feature-show.hfg` périmé (zones résiduelles sans effet, nodes zombie fossilisés dans 7 cues). Cible : script de génération CLI, artefacts reproductibles vérifiés en CI. **Débloqué** (chantier C clos) | M | post-0.7.0 |
 | X1 | Polish zones résiduel — hit-zone sliders ~6px trop fine, plage strength (max 5 alors que vortex=10 testé en live) | XS | session UX 1er déc. |
 
@@ -66,14 +74,16 @@ Le modèle console, transposé à la composition spatiale :
 | CO2 | **Extraction de composants** — depuis l'inspecteur : copier une zone, un état de move, une position d'une cue → vers l'état live, vers une autre cue, ou comme entité autonome | M | « en extraire les composants » |
 | CO3 | **Recall partiel** — rappeler un sous-ensemble de la cue : seulement les zones, seulement certaines tracks, seulement les positions. Le scope actuel (8 flags de catégories) est le primitif — à affiner en sélection par composant | M-L | **✅ livré (1er déc.)** — `recall_cue_partial` : sélection par composant dans l'inspector, upsert pur (jamais de clear, jamais de kill — le « dynamic Tracking » de D2), dominance programmer maintenue sans exception, crossfade output-layer hérité. Testé : zone live hors sélection survit, tenue non écrasée même sélectionnée |
 | CO4 | **La couche Live = le programmer généralisé** — toucher = tenir, tenue domine les recalls jusqu'à libération explicite. Pas de récence ni d'heuristique : un état visible, pas une durée (modèle console réel grandMA/ETC). Remplace la sémantique `live_only` — migrée par alias serde | M-L | **✅ livré (8 déc.)** — `held` sur zones/modulations, dominance au recall testée, release IPC, capture relâche le programmer, visibilité complète (barre programmer, badges rows, teinte viewer orange). Le programmer existe, domine, se voit et se relâche |
-| CO5 | Capture-time review — la capture d'une cue montre ce qui entre dans la partition (tri délibéré, workflow console) | S-M | dépend CO1 |
+| ~~CO5~~ | ~~Capture-time review~~ — **✅ livré et validé e2e (début déc.)** — capture paramétrée backend (scope ×3, Store, release — `d944a83`), boîte à outils frontend capture ×3 + update ×2 (`3763334`), checkboxes de scope pilotant la capture (`e2d51c9`), matrice de validation e2e entièrement verte (`3af515d`). Le tri est fait au moment de la capture par le choix du mode + les catégories cochées, pas par une revue bureaucratique — conforme à la design note | — | ~~dépend CO1~~ |
 
 Design note écrite : `design/console-cue-workflow.md` — le modèle console
 réel (programmer) y est arrêté, avec le journal d'implémentation. Ordre
 réel suivi : **CO4 d'abord** (le programmer est le cœur sémantique — Store
 et la protection au recall en dépendent), puis CO1 → CO3/CO2 → CO5.
-CO4, CO1, CO3 et CO2 sont clos — il reste CO5 (capture ×3 + update ×2),
-où le programmer trouvera son rôle de source du Store.
+CO4, CO1, CO3, CO2 **et CO5 sont clos — le chantier CONSOLE est
+intégralement livré** (validation e2e `3af515d`). Le programmer a trouvé
+son rôle de source du Store (capture_scoped/held_only/release portés par
+la requête, filtrage au plus près du runtime).
 
 ## Chantier conduite — la confiance opérationnelle
 
@@ -82,7 +92,7 @@ contrôle manque — c'est le trou show-critical.*
 
 | # | Item | Taille | Notes |
 |---|------|--------|-------|
-| B1.1 | **Bannière stream health** — voyant permanent : âge trames PSN, lock TC, taux erreur OSC. Les métriques backend existent (`PerfStats`, `osc_error_rate`, déjà pollé 500ms) — c'est essentiellement de l'UI. Aujourd'hui un flux PSN coupé en spectacle est invisible | S-M | **prioritaire** |
+| B1.1 | **Bannière stream health** — **largement livré (audit 5 déc.)** : `StatusBar` affiche l'âge des trames PSN au ms (`flowHealth.psnAge`, ●/✕ seuil 2 s), l'état armed, l'âge des commandes show-control et le taux d'erreur OSC en tonalité critique. **Reste : le lock TC** — aucun champ `tcLocked` dans `flowHealth`, la fraîcheur TC n'est visible nulle part en permanence | XS résiduel | était **prioritaire** — le vestige TC l'est d'autant moins |
 | B1.2 | Validation end-to-end `anchor:follow` — la mécanique existe (worker, frame par frame), jamais testée en conditions réelles. Exposition dans le Playback tab de l'inspector (aujourd'hui seulement dans les params de clips score) + cas limites (cible perdue, track non mappée) | S-M | |
 | B1.3 | Validation PSN avec un vrai flux (BlackTrax/Kystar) — le récepteur est écrit, jamais confronté au réel | — | dépend matériel |
 | B1.4 | **Confidence view** — état par objet : qui est piloté par quoi, depuis quand, avec quelle fraîcheur | M | dev-plan-spatial B1.2 |
@@ -99,7 +109,7 @@ compose pas encore confortablement — le reste est de l'édition.*
 | S-CRV | **Outils courbes** — le plus gros morceau. Backend interp linear/step/smooth prêt mais CurveEditor reste basique : tangentes/bezier, marquee/multi-select de points, snap grille, copier/coller entre courbes, undo score-scoped. Décision au démarrage : custom canvas vs `react-timeline-editor` | L | |
 | S-EDT | **Édition de clips complétion** — copy/paste, multi-select + déplacement groupé, ripple edit (split/duplicate déjà faits) | M | |
 | S-REC | **Record→tracks** — la rehearsal tape devient un mode d'enregistrement du séquenceur : conversion tape → clips sur lanes objets. Ferme la duplication tape/séquenceur | M | |
-| S-POS | **Clips position/park/throw** sur pistes objets — automatise la couche manuelle | M | |
+| ~~S-POS~~ | ~~**Clips position/park/throw**~~ — **✅ livré (audit 5 déc.)** — `ScoreClipPayload::Throw/Park/Pose` dans `score/types.rs`, exécution réelle dans le scheduler (`rt.throw_object`, même chemin que `/stagespace/throw`), picker par familles (poses goto + park + throw) avec paramètres éditables dans l'inspector | — | |
 | S-END | End-mode des courbes (hold/revert — réutiliser `end_mode`) | S | |
 | S4 | **Audit TC chase d'abord** — le plan dit « non commencé » mais `/stagespace/score/chase` existe déjà dans les commandes OSC : évaluer l'existant avant de planifier. Puis poly-temporel | L-XL | |
 
@@ -123,7 +133,7 @@ compose pas encore confortablement — le reste est de l'édition.*
 |---|------|--------|---------|
 | D1 | `PositionBuffer::read_stale` + watchdog crash worker — différés explicitement en P1 | M | ROADMAP_GRAPH_GLOBAL |
 | D2 | OSC mapping : destination `modparam:`, matching multi-segments `#`, valeurs dérivées delta/velocity | M | ROADMAP_GRAPH_GLOBAL |
-| D3 | Learn-by-demonstration pour le mapping OSC | M | ROADMAP_GRAPH_GLOBAL |
+| ~~D3~~ | ~~Learn-by-demonstration pour le mapping OSC~~ — **✅ livré (audit 5 déc.)** : mode learn dans `OscMappingsPanel` (« bouge le fader, l'adresse se remplit toute seule », `learnAddOscMapping`). ⚠️ si l'intention originelle visait autre chose qu'un learn d'adresse classique (démonstration de valeurs ?), reformuler l'item | — | ROADMAP_GRAPH_GLOBAL |
 | D4 | Shapes de zones additionnelles (cylindre, half-space) + zones temporelles — **si un cas d'usage réel émerge, pas avant** | M | ROADMAP_GRAPH_GLOBAL P4 |
 | D5 | Plugins : icône palette, tests de rendu palette/params, job CI wasm | S | PLUGINS_WASM |
 | D6 | Contradiction sémantique du geste/axe `front` — gelée, à trancher un jour | — | post-0.7.0 B5 |
@@ -142,10 +152,10 @@ compose pas encore confortablement — le reste est de l'édition.*
 les deux jalons sont proches et indépendants. Le séquenceur est le chantier
 le plus long et peut absorber les fins de phase des deux autres.
 
-1. **Chantier CONSOLE** — CO1→CO5 (décision owner 1er déc. — le modèle workflow console lumière ; absorbe le reste F2 et redéfinit la couche live)
+1. ~~**Chantier CONSOLE** — CO1→CO5~~ — **CLOS (audit 5 déc. — validation e2e `3af515d`)**
 2. **1.0.0 champs de force** — F3, A1.4, X1 (F2 absorbé par CONSOLE)
 3. **Confiance conduite** — B1.1–B1.3 (petit, show-critical)
-4. **Séquenceur composable** — S-CRV, S-EDT, S-REC, S-POS, S-END
+4. **Séquenceur composable** — S-CRV, S-EDT, S-REC, S-END
 4. **Après 1.0.0** — redéfinir selon l'usage réel avant d'ouvrir la
    phase boxing ou S4
 
@@ -175,6 +185,16 @@ preuve que la méthode « un chantier, une clôture » fonctionne.*
 - **Boxing base** : soundcheck cyclique, rehearsal tape, log opérationnel
 - **Séquenceur cœur** : exécution backend résiliente, loop region, fades,
   lane modes, automation lanes, blend modes, seek-live, split/duplicate
+- **Viewer interaction reboot** (déc. 2026, branche `viewer-interaction-spine`,
+  `e632899`→`d8e1bed`) : épine d'arbitrage par cible + machine à gestes pure
+  (tr. 1) · refus-dit provenances verrouillées (tr. 2) · marquee shift+drag
+  union (tr. 3) · désignation de formation + handle translation + verbes à
+  étendue ctrl/alt rotation/échelle polymorphes + drag zone + proxy
+  trajectoire au tap (tr. 4a–d) · mort du mode manipulate, palette
+  Select/Assign/Draw (tr. 5) · press-and-hold 300 ms en surface Jeu (tr. 6) ·
+  backend : fade-poursuite au release, centroïde offline VI2, swap-on-ready,
+  trajectoire nominale sans tracks. Reste : validations owner au ressenti —
+  voir `design/viewer-interaction-reboot-plan.md`
 - **Architecture** : hybride P1–P5, plugins WASM ABI v2, transform deux
   scopes, CLI + E2E, bridge headless/remote
 
