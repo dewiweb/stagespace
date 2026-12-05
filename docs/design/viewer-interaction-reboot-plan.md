@@ -508,3 +508,14 @@ rejeté : le handle n'existe que lorsqu'une étendue est désignée.
 marquee fait apparaître l'octaèdre au barycentre de la sélection ; formation
 et constellation partagent la même grammaire. Machine/maths de 4c réutilisées,
 seul l'armement migre (picking corps/anneau/extrémités à venir).
+
+### Journal 5 déc. (soir) — centroïde de constellation livré (745ef9c)
+
+Première étape de l'unification arrêtée : le marquee (≥2 membres) expose
+l'octaèdre cyan au barycentre de la sélection — positionné chaque frame à
+la moyenne des meshes membres, visible seulement tant que la sélection
+vit. Drag = translation rigide de la constellation (plan face caméra,
+delta uniforme, positions manuelles — géométrie éprouvée du drag objet).
+Machine : cible centroid, tap instrument stérile (comme le handle).
+813/813 tests. Reste : facettes rotation/échelle (arrêté option A),
+validation live du drag zone, curseurs press-hold/fade à l'usage.
