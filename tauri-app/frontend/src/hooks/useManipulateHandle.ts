@@ -13,6 +13,32 @@ interface UseManipulateHandleParams {
  * Crée le handle (octahedron) + trajectory line quand une formation est
  * désignée (editingSlotId). Position mise à jour dans le render loop.
  */
+
+/**
+ * Ajoute les facettes verbales à un handle (arrêté owner 5 déc. — option A) :
+ * anneau horizontal = rotation yaw, boutons aux extrémités = échelle.
+ * Enfants du mesh parent — la position suit sans travail du render loop.
+ * Le corps de l'octaèdre reste la translation. Rendu discret mais
+ * saisissable (l'éprouvé owner jugera le curseur visuel).
+ */
+function addFacets(parent: THREE.Mesh, scale: number) {
+  const ringGeo = new THREE.TorusGeometry(0.34 * scale, 0.035, 8, 40);
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffcc66, transparent: true, opacity: 0.45 });
+  const ring = new THREE.Mesh(ringGeo, ringMat);
+  ring.rotation.x = Math.PI / 2; // tore horizontal — plan du yaw (three: y=up)
+  ring.userData.facet = 'rotate';
+  parent.add(ring);
+
+  const knobGeo = new THREE.SphereGeometry(0.055 * scale, 10, 10);
+  const knobMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 });
+  for (const sign of [-1, 1]) {
+    const knob = new THREE.Mesh(knobGeo, knobMat);
+    knob.position.x = sign * 0.5 * scale;
+    knob.userData.facet = 'scale';
+    parent.add(knob);
+  }
+}
+
 export function useManipulateHandle({ sceneRef, formationDesignated }: UseManipulateHandleParams) {
   const handleRef = useRef<THREE.Mesh | null>(null);
   const trajectoryLineRef = useRef<THREE.Line | null>(null);
@@ -65,6 +91,7 @@ export function useManipulateHandle({ sceneRef, formationDesignated }: UseManipu
     });
     const centMesh = new THREE.Mesh(centGeo, centMat);
     centMesh.visible = false; // le render loop l'allume si sélection ≥ 2
+    addFacets(centMesh, 0.85);
     scene.add(centMesh);
     constellationHandleRef.current = centMesh;
 
@@ -79,6 +106,7 @@ export function useManipulateHandle({ sceneRef, formationDesignated }: UseManipu
       opacity: 0.8,
     });
     const handle = new THREE.Mesh(handleGeo, handleMat);
+    addFacets(handle, 1);
     scene.add(handle);
     handleRef.current = handle;
 

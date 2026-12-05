@@ -438,4 +438,35 @@ describe('GestureSpine — press-and-hold en Jeu (tranche 6)', () => {
       expect(effs.filter((e) => e.type.startsWith('select') || e.type === 'deselect-all')).toHaveLength(0);
     });
   });
+
+  describe('facettes verbales (arrêté 5 déc. — option A)', () => {
+    it('anneau du handle → begin-rotate formation (objectIndex null)', () => {
+      const spine = new GestureSpine();
+      spine.press(100, 100, { kind: 'handle', facet: 'rotate' }, { ctrl: false, shift: false, alt: false }, 0);
+      const effs = spine.move(120, 100, 50);
+      expect(effs).toContainEqual({ type: 'begin-rotate', objectIndex: null });
+    });
+
+    it('boutons du handle → begin-scale formation', () => {
+      const spine = new GestureSpine();
+      spine.press(100, 100, { kind: 'handle', facet: 'scale' }, { ctrl: false, shift: false, alt: false }, 0);
+      const effs = spine.move(120, 100, 50);
+      expect(effs).toContainEqual({ type: 'begin-scale', objectIndex: null });
+    });
+
+    it('anneau du centroïde → begin-rotate constellation (marqueur -1)', () => {
+      const spine = new GestureSpine();
+      spine.press(100, 100, { kind: 'centroid', facet: 'rotate' }, { ctrl: false, shift: false, alt: false }, 0);
+      const effs = spine.move(120, 100, 50);
+      expect(effs).toContainEqual({ type: 'begin-rotate', objectIndex: -1 });
+    });
+
+    it('corps du centroïde sans facette → translation (pas de verbe à étendue)', () => {
+      const spine = new GestureSpine();
+      spine.press(100, 100, { kind: 'centroid' }, { ctrl: false, shift: false, alt: false }, 0);
+      const effs = spine.move(120, 100, 50);
+      expect(effs.some((e) => e.type === 'begin-centroid-drag')).toBe(true);
+      expect(effs.some((e) => e.type === 'begin-rotate' || e.type === 'begin-scale')).toBe(false);
+    });
+  });
 });

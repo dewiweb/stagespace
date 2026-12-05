@@ -50,11 +50,11 @@ export type SpineTarget =
   // Isobarycentre de la multi-sélection (arrêté owner 5 déc.) — la
   // constellation expose son centroïde comme la formation le sien :
   // même grammaire, drag = translation rigide de toute la sélection.
-  | { kind: 'centroid' }
+  | { kind: 'centroid'; facet?: 'rotate' | 'scale' }
   | { kind: 'zone'; id: string }
   // Instrument du noun formation désigné — aucun verbe ne le vise lui-même
   // (pas de tap-sélection), mais son drag manipule la formation.
-  | { kind: 'handle' }
+  | { kind: 'handle'; facet?: 'rotate' | 'scale' }
   // Corps visible d'une formation — PAS un noun (taxonomie arrêtée) :
   // proxy de désignation seulement. owner = `slot:<id>` (offline) ou
   // `movement:<id>` (live), résolu en slot par le hook. Tap = désigner ;
@@ -238,6 +238,21 @@ export class GestureSpine {
   }
 
   private resolveDragKind(g: PendingGesture): { kind: DragKind; objectIndex: number | null; effect: SpineEffect } | null {
+    // Facettes du handle/centroïde (arrêté owner 5 déc. — option A) :
+    // la géométrie saisie porte le verbe. objectIndex -1 = constellation
+    // (marqueur — le hook lit manipSelection live, jamais l'index).
+    if (g.target.kind === 'handle' && g.target.facet === 'rotate') {
+      return { kind: 'rotate', objectIndex: null, effect: { type: 'begin-rotate', objectIndex: null } };
+    }
+    if (g.target.kind === 'handle' && g.target.facet === 'scale') {
+      return { kind: 'scale', objectIndex: null, effect: { type: 'begin-scale', objectIndex: null } };
+    }
+    if (g.target.kind === 'centroid' && g.target.facet === 'rotate') {
+      return { kind: 'rotate', objectIndex: -1, effect: { type: 'begin-rotate', objectIndex: -1 } };
+    }
+    if (g.target.kind === 'centroid' && g.target.facet === 'scale') {
+      return { kind: 'scale', objectIndex: -1, effect: { type: 'begin-scale', objectIndex: -1 } };
+    }
     // Verbes à étendue (tranche 4c) — ctrl = rotation yaw, alt = échelle,
     // un seul modificateur à la fois (les combinaisons restent des cases
     // vides). Polymorphes : même geste sur handle (formation) ou objet

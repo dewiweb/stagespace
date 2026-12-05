@@ -549,18 +549,24 @@ export function useInputSpine({
     // Le handle prime sur les objets — c'est l'instrument de saisie de la
     // formation ; sinon une sphère passant devant lui le rendrait
     // intermittemment impossible à attraper.
-    const onHandle = !!(
-      r && handle && handle.visible && r.intersectObject(handle, false).length > 0
-    );
+    // Picking récursif — les facettes (anneau/boutons) sont enfants du
+    // handle : le premier hit détermine la zone saisie, userData.facet
+    // porte le verbe (arrêté owner 5 déc. — option A). Le corps sans
+    // facette reste la translation.
+    const facetAt = (root: THREE.Mesh): 'rotate' | 'scale' | undefined => {
+      if (!r || !root.visible) return undefined;
+      const hits = r.intersectObject(root, true);
+      if (hits.length === 0) return undefined;
+      return hits[0].object.userData.facet as 'rotate' | 'scale' | undefined;
+    };
+    const onHandle = !!(r && handle && handle.visible && r.intersectObject(handle, true).length > 0);
     const centMesh = constellationHandleRef?.current;
-    const onCentroid = !!(
-      r && centMesh && centMesh.visible && r.intersectObject(centMesh, false).length > 0
-    );
+    const onCentroid = !!(r && centMesh && centMesh.visible && r.intersectObject(centMesh, true).length > 0);
     let target: SpineTarget;
     if (onHandle) {
-      target = { kind: 'handle' };
+      target = { kind: 'handle', facet: facetAt(handle) };
     } else if (onCentroid) {
-      target = { kind: 'centroid' };
+      target = { kind: 'centroid', facet: centMesh ? facetAt(centMesh) : undefined };
     } else {
       const objIdx = pickObjectIndexAt(e, { proximityPx: 40 });
       if (objIdx !== null) {
