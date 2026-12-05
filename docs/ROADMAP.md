@@ -55,7 +55,7 @@ Reste :
 | ~~F2~~ | ~~Lifecycle éphémère/épinglé~~ — **absorbé par le chantier CONSOLE (CO4/CO5), décision owner 1er déc.** : la sémantique `live_only` est remplacée par la couche Live automatique+géographique ; le readback d'attribution vit dans CO1 | — | post-0.7.0 F2 + Z5 |
 | F3 | **État vélocité au merge + vortex inertiel** — **partiellement en place (audit 5 déc.)** : `KinematicState` par objet tourne au merge quand requis (`update_kinematics`, smoothing réglable), wind et rail sont DÉJÀ vélocité-dépendants (`- vel·drag`, annulation v⊥). **Reste** : (a) le lifecycle — la vélocité mesurée n'est jamais invalidée aux discontinuités (panic/recall/téléportation manuelle = spikes fantômes dans les champs), (b) le vortex inertiel — le `Vortex` actuel est une déflexion purement positionnelle, pas une force vélocité-dépendante | M résiduel | post-0.7.0 F3, dépend de F2 conceptuellement |
 | A1.4 | **Régénération des shows exemples** — `full-feature-show.hfg` périmé (zones résiduelles sans effet, nodes zombie fossilisés dans 7 cues). Cible : script de génération CLI, artefacts reproductibles vérifiés en CI. **Débloqué** (chantier C clos) | M | post-0.7.0 |
-| X1 | Polish zones résiduel — hit-zone sliders ~6px trop fine, plage strength (max 5 alors que vortex=10 testé en live) | XS | session UX 1er déc. |
+| ~~X1~~ | ~~Polish zones résiduel~~ — **✅ clos (5 déc.)** : hit-zone déjà résorbée par la migration Blender `eafbbdb` du 1er déc. (champ unifié h-5 scrubable partout, plus aucun range HTML ~6px) ; plage strength désormais par effet — rail borné à 1 (clamp backend), autres effets à 10 en scrub, saisie libre au-delà | — | session UX 1er déc. |
 
 ## Chantier CONSOLE — le workflow cue lumière *(nouveau, arrêté 1er déc.)*
 

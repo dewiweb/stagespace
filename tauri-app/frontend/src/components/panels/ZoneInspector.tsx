@@ -329,7 +329,13 @@ export default function ZoneInspector({ zoneId }: { zoneId: string }) {
                 <NumField
                   value={effect.strength}
                   min={0}
-                  max={5}
+                  // Plage par effet (X1) — rail est clampé [0,1] au backend
+                  // (1 = canalisation totale, au-delà ne change rien) ; les
+                  // autres effets restent significatifs bien au-delà de 5
+                  // (vortex=10 éprouvé en live — l'angle de rotation est
+                  // strength×influence radians). La saisie reste libre
+                  // (soft-bound Blender), le max ne borne que le scrub.
+                  max={effect.kind === 'rail' ? 1 : 10}
                   step={0.1}
                   tone="modulation"
                   aria-label="Strength"
