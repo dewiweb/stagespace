@@ -147,10 +147,12 @@ compose pas encore confortablement — le reste est de l'édition.*
 
 ## Phasage
 
-**Ordre retenu** (session du 1er déc.) : la question « moteur d'abord
-(1.0.0) vs spectacle d'abord (B1.x) » est laissée à la décision owner —
-les deux jalons sont proches et indépendants. Le séquenceur est le chantier
-le plus long et peut absorber les fins de phase des deux autres.
+**Ordre arrêté** (décision owner 5 déc.) : pas d'échéance spectacle —
+l'objectif est la **production-readiness**, construite de bas en haut :
+d'abord ce qui est proche et corrige des défauts, ensuite l'opérabilité,
+le long chantier en fin. La question « moteur vs spectacle » est tranchée
+par cet ordre-là : les deux, dans l'ordre de maturité. Le séquenceur reste
+le chantier le plus long et absorbe les fins de phase des deux autres.
 
 1. ~~**Chantier CONSOLE** — CO1→CO5~~ — **CLOS (audit 5 déc. — validation e2e `3af515d`)**
 2. **1.0.0 champs de force** — F3, A1.4, X1 (F2 absorbé par CONSOLE)
