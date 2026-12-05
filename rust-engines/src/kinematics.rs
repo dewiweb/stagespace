@@ -174,6 +174,34 @@ impl KinematicState {
     /// Les dérivées ne sont rapportées qu'une fois assez d'échantillons
     /// accumulés (vitesse : 2, accélération : 3, jerk : 4) pour éviter les
     /// pics parasites à l'apparition de l'objet.
+    /// Vitesse instantanée au-delà de laquelle le déplacement observé est
+    /// une téléportation, pas un mouvement (F3 — lifecycle de la vélocité
+    /// mesurée). À 60 fps, 30 u/s = 0.5 u/frame : aucun mouvement légitime
+    /// à l'échelle d'un plateau n'approche ce rythme (même un throw
+    /// dramatique reste sous 15 u/s), alors que panic/recall/pose-snap
+    /// traversent la salle en une frame. Sans cette détection, la dérivée
+    /// positionnelle voit un spike fantôme (~180 u/s pour 3 u de saut)
+    /// qui contamine speed/vel_smooth pendant toute la constante de
+    /// lissage — et les champs vélocité-dépendants (wind/rail) réagissent
+    /// à un fantôme.
+    const TELEPORT_SPEED: f64 = 30.0;
+
+    /// Réensemence l'état comme une apparition fraîche à `pos` — utilisé
+    /// aux discontinuités : la vélocité après téléportation est nulle par
+    /// convention (l'objet « apparaît » immobile à sa nouvelle position,
+    /// le mouvement éventuel reconstruit la mesure en quelques frames).
+    fn reseed(&mut self, pos: Vector3<f64>) {
+        self.prev_pos = Some(pos);
+        self.prev_vel = None;
+        self.prev_accel = None;
+        self.age = 1;
+        self.pos = pos;
+        self.vel_smooth = Vector3::zeros();
+        self.speed = 0.0;
+        self.accel = 0.0;
+        self.jerk = 0.0;
+    }
+
     pub fn update(&mut self, pos: Vector3<f64>, dt: f64, smoothing: f64) {
         if dt <= 0.0 {
             return;
@@ -184,6 +212,16 @@ impl KinematicState {
             .prev_pos
             .map(|p| (pos - p) / dt)
             .unwrap_or_else(Vector3::zeros);
+
+        // Téléportation : ne JAMAIS laisser le spike entrer dans le lissage.
+        // Limite connue assumée : un saut pendant une frame longue (stall)
+        // mesure une vitesse apparente plus faible et peut passer sous le
+        // seuil — la contamination résiduelle est proportionnelle au saut,
+        // les cas destructeurs (traversées de salle) restent interceptés.
+        if self.prev_pos.is_some() && vel.norm() > Self::TELEPORT_SPEED {
+            self.reseed(pos);
+            return;
+        }
         let accel = self
             .prev_vel
             .map(|v| (vel - v) / dt)
@@ -334,11 +372,12 @@ mod tests {
     fn test_warmup_no_spike() {
         let mut st = KinematicState::default();
         let dt = 1.0 / 60.0;
-        // Objet apparaît déjà en mouvement — la 1re frame ne doit pas
+        // Objet apparaît déjà en mouvement (2 u/s — la frame de déplacement
+        // reste sous le seuil de téléportation) — la 1re frame ne doit pas
         // produire de pic d'accélération
         st.update(Vector3::zeros(), dt, 0.0);
         assert_eq!(st.speed, 0.0);
-        st.update(Vector3::new(1.0, 0.0, 0.0), dt, 0.0);
+        st.update(Vector3::new(2.0 * dt, 0.0, 0.0), dt, 0.0);
         assert!(st.speed > 0.0);
         assert_eq!(st.accel, 0.0); // pas encore assez d'échantillons
         assert_eq!(st.jerk, 0.0);
@@ -366,18 +405,65 @@ mod tests {
             smooth.update(Vector3::zeros(), dt, 0.8);
             raw.update(Vector3::zeros(), dt, 0.0);
         }
-        // Saut de position : la mesure brute voit toute la vitesse,
-        // la lissée monte progressivement
-        smooth.update(Vector3::new(1.0, 0.0, 0.0), dt, 0.8);
-        raw.update(Vector3::new(1.0, 0.0, 0.0), dt, 0.0);
+        // Saut de position modéré (0.2u en 1/60s = 12 u/s — sous le seuil
+        // téléportation) : la mesure brute voit toute la vitesse, la lissée
+        // monte progressivement
+        smooth.update(Vector3::new(0.2, 0.0, 0.0), dt, 0.8);
+        raw.update(Vector3::new(0.2, 0.0, 0.0), dt, 0.0);
         assert!(raw.speed > 0.0);
         assert!(smooth.speed < raw.speed);
         // Quand l'objet s'arrête, la brute retombe à 0 immédiatement
         // alors que la lissée garde une traîne
-        smooth.update(Vector3::new(1.0, 0.0, 0.0), dt, 0.8);
-        raw.update(Vector3::new(1.0, 0.0, 0.0), dt, 0.0);
+        smooth.update(Vector3::new(0.2, 0.0, 0.0), dt, 0.8);
+        raw.update(Vector3::new(0.2, 0.0, 0.0), dt, 0.0);
         assert_eq!(raw.speed, 0.0);
         assert!(smooth.speed > raw.speed);
+    }
+
+    #[test]
+    fn test_teleport_reseeds_no_phantom_velocity() {
+        // F3 lifecycle — panic/recall/pose-snap traversent la salle en une
+        // frame : la dérivée positionnelle ne doit JAMAIS rapporter ce spike
+        // (sinon les champs wind/rail réagissent à un fantôme).
+        let mut st = KinematicState::default();
+        let dt = 1.0 / 60.0;
+        // Mouvement établi à 2 u/s
+        for i in 0..30 {
+            st.update(Vector3::new(i as f64 * 2.0 * dt, 0.0, 0.0), dt, 0.5);
+        }
+        assert!(st.speed > 1.0);
+        // Téléportation de 3u (180 u/s instantané) — panic/recall typique
+        let x = 30.0 * 2.0 * dt;
+        st.update(Vector3::new(x + 3.0, 2.0, 0.0), dt, 0.5);
+        assert_eq!(st.speed, 0.0, "le spike ne doit pas entrer dans le lissage");
+        assert_eq!(st.velocity(), Vector3::zeros());
+        assert_eq!(st.accel, 0.0);
+        // La mesure reconstruit proprement ensuite — l'objet reparti à
+        // 2 u/s retrouve sa vitesse en quelques frames, sans traîne fantôme
+        for k in 1..10 {
+            st.update(
+                Vector3::new(x + 3.0 + k as f64 * 2.0 * dt, 2.0, 0.0),
+                dt,
+                0.5,
+            );
+        }
+        assert!(
+            (st.speed - 2.0).abs() < 0.5,
+            "speed={} reconstruite",
+            st.speed
+        );
+    }
+
+    #[test]
+    fn test_fast_continuous_motion_under_threshold_untouched() {
+        // Un throw rapide (10 u/s) reste une mesure légitime — le seuil ne
+        // doit pas avaler la physique réelle du plateau.
+        let mut st = KinematicState::default();
+        let dt = 1.0 / 60.0;
+        for i in 0..20 {
+            st.update(Vector3::new(i as f64 * 10.0 * dt, 0.0, 0.0), dt, 0.0);
+        }
+        assert!((st.speed - 10.0).abs() < 1e-9, "speed={}", st.speed);
     }
 
     #[test]
