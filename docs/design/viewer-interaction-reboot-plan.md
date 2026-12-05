@@ -519,3 +519,26 @@ delta uniforme, positions manuelles — géométrie éprouvée du drag objet).
 Machine : cible centroid, tap instrument stérile (comme le handle).
 813/813 tests. Reste : facettes rotation/échelle (arrêté option A),
 validation live du drag zone, curseurs press-hold/fade à l'usage.
+
+### Journal 5 déc. (nuit) — handle à facettes CONFIRMÉ + analyse comparative Holophonix
+
+Éprouvé owner : « gardons ce que nous avons » — la voie handle-à-facettes
+est confirmée comme grammaire définitive des verbes à étendue. Itération
+livrée : géométrie agrandie (anneau blanc cassé neutre r0.5, boutons ±0.68)
++ mesure POLAIRE (rotation = angle du pointeur autour du pivot projeté,
+échelle = ratio radial borné) — une seule géométrie mentale référée au pivot.
+
+Analyse Holophonix (docs officielles) — convergences : gizmo conditionnel
+non-permanent, barycentre de sélection recalculé live comme référence par
+défaut, marquee+shift. Divergences assumées : eux = modes Move/Rotate/Scale
+par clic-droit (géométrie riche par verbe, un seul visible à la fois) ;
+nous = facettes simultanées (zéro roundtrip, géométrie minimale par verbe).
+Différence structurelle majeure : leurs objets sont statiques — press-hold,
+fade-poursuite et manipulation dans le flux n'existent pas chez eux ; notre
+grammaire live est sans précédent, les principes seuls gouvernent. Leur
+cercle jaune plan-de-vue et leurs arrangements (ligne/arc/sphère avec
+preview-avant-commit) notés comme territoires futurs possibles.
+
+Reste : retrait des règles ctrl/alt transitoires de la machine (cases
+mortes sous Linux), calibration éprouvé (signe rotation, sensibilités),
+validation drag zone + tap trajectoire.
