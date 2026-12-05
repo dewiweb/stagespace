@@ -54,7 +54,7 @@ Reste :
 |---|------|--------|-------|
 | ~~F2~~ | ~~Lifecycle éphémère/épinglé~~ — **absorbé par le chantier CONSOLE (CO4/CO5), décision owner 1er déc.** : la sémantique `live_only` est remplacée par la couche Live automatique+géographique ; le readback d'attribution vit dans CO1 | — | post-0.7.0 F2 + Z5 |
 | ~~F3~~ | ~~État vélocité au merge + vortex inertiel~~ — **✅ clos (5 déc.)** : lifecycle vélocité mesurée fixé (`8c68570` — reseed sur discontinuité, plus de spike fantôme) ; vortex inertiel premier champ niveau 2 livré — état `(canon, vel, prev_base)` par objet au merge, intégration dt réel, couplage κ par effet (arrêté owner), loi polaire à centripète exacte calibrée numériquement, influence évaluée à la position blendée `(1−κ)·canon + κ·base`, plafond 15 u/s, exclusion manual/held/parked, purge zone-off. 20 tests intégrateur + 7 tests loi + test end-to-end au merge réel. Décisions d'implémentation D4/D5/D6 consacrées dans le dossier — **à éprouver owner au ressenti** (κ défaut 1, τ libération 1 s, plafond 15 u/s) | — | post-0.7.0 F3 |
-| A1.4 | **Régénération des shows exemples** — `full-feature-show.hfg` périmé (zones résiduelles sans effet, nodes zombie fossilisés dans 7 cues). Cible : script de génération CLI, artefacts reproductibles vérifiés en CI. **Débloqué** (chantier C clos) | M | post-0.7.0 |
+| ~~A1.4~~ | ~~Régénération des shows exemples~~ — **✅ clos (5 déc.)** : le générateur existait déjà (`scripts/generate-example-show.ts`, vite-node, SHAPE_PRESETS réels) mais était périmé (nodes Zone/Velocity pré-Z2, ids datés non reproductibles) — l'artefact commité était repatché à la main, exactement la fossilisation décrite. Générateur modernisé : graphe global natif Z2, ids canonisés `<Type>-<scope>-<idx>` byte-reproductibles, zones à effets — vortex inertiel niveau 2 (sphère centrale) + vent niveau 1 (box latérale), cues Ensemble/Fields capturant les zones. Vérif CI : job frontend régénère et refuse tout drift. **Reliquat** : les 5 autres shows exemples (conduite-epilogue, grid-dj, orbe, sillage, traverse) restent hand-authored — migration au pipeline si leur maintenance le demande | — | post-0.7.0 |
 | ~~X1~~ | ~~Polish zones résiduel~~ — **✅ clos (5 déc.)** : hit-zone déjà résorbée par la migration Blender `eafbbdb` du 1er déc. (champ unifié h-5 scrubable partout, plus aucun range HTML ~6px) ; plage strength désormais par effet — rail borné à 1 (clamp backend), autres effets à 10 en scrub, saisie libre au-delà | — | session UX 1er déc. |
 
 ## Chantier CONSOLE — le workflow cue lumière *(nouveau, arrêté 1er déc.)*
@@ -155,7 +155,7 @@ par cet ordre-là : les deux, dans l'ordre de maturité. Le séquenceur reste
 le chantier le plus long et absorbe les fins de phase des deux autres.
 
 1. ~~**Chantier CONSOLE** — CO1→CO5~~ — **CLOS (audit 5 déc. — validation e2e `3af515d`)**
-2. **1.0.0 champs de force** — ~~F3~~ ✅, A1.4, ~~X1~~ ✅ (F2 absorbé par CONSOLE) — **il ne reste qu'A1.4**
+2. **1.0.0 champs de force** — ~~F3~~ ✅, ~~A1.4~~ ✅, ~~X1~~ ✅ (F2 absorbé par CONSOLE) — **jalon atteint au code (5 déc.)** — reste l'éprouvé owner au ressenti des curseurs F3 (κ, τ libération, plafond) avant de tagger
 3. **Confiance conduite** — B1.1–B1.3 (petit, show-critical)
 4. **Séquenceur composable** — S-CRV, S-EDT, S-REC, S-END
 4. **Après 1.0.0** — redéfinir selon l'usage réel avant d'ouvrir la

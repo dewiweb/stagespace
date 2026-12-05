@@ -1,8 +1,13 @@
 /**
  * Génère examples/full-feature-show.hfg — un show .hfg v2 complet qui
  * exerce l'ensemble des features : slots multi-engines, setlist, cues,
- * graphe global (Zone/Velocity), Spatial FX manuels, tracks manuelles,
+ * graphe global post-process, zones à effets (champs de force 1.0.0 —
+ * vortex inertiel niveau 2 inclus), Spatial FX manuels, tracks manuelles,
  * mappings OSC IN et macros.
+ *
+ * L'artefact est REPRODUCTIBLE byte-exact : `npm run generate:example`
+ * régénère à l'identique (savedAt = 0, ids déterministes). Le test
+ * exampleShow.test.ts vérifie l'absence de drift en CI.
  *
  * Usage : npx vite-node scripts/generate-example-show.ts
  */
@@ -23,6 +28,31 @@ const preset = (id: string, nObjects: number): { nodes: Node[]; edges: Edge[] } 
   if (!p) throw new Error(`preset '${id}' not found`);
   return p.build(nObjects);
 };
+
+// ─── Canonisation déterministe des ids ───────────────────────────────────────
+// Les presets datent leurs ids (Date.now()) — nécessaire en UI live, fatal à
+// la reproductibilité. Le générateur réécrit ids de nodes et d'arêtes en
+// canonique `<Type>-<scope>-<idx>` après construction : l'artefact devient
+// byte-reproductible sans toucher au comportement live des presets.
+function canonicalizeGraph(scope: string, g: { nodes: Node[]; edges: Edge[] }): { nodes: Node[]; edges: Edge[] } {
+  const remap = new Map<string, string>();
+  const nodes = g.nodes.map((n, i) => {
+    const canon = `${nodeType(n)}-${scope}-${i}`;
+    remap.set(n.id, canon);
+    return { ...n, id: canon };
+  });
+  const edges = g.edges.map((e) => {
+    const source = remap.get(e.source) ?? e.source;
+    const target = remap.get(e.target) ?? e.target;
+    return {
+      ...e,
+      id: `e-${source}-${target}-${e.sourceHandle ?? 'out'}-${e.targetHandle ?? 'in'}`,
+      source,
+      target,
+    };
+  });
+  return { nodes, edges };
+}
 
 let globalCounter = 0;
 const gNode = (type: string, position: { x: number; y: number }, params: Record<string, unknown> = {}): Node => ({
@@ -111,24 +141,26 @@ function validateParams(label: string, n: Node, scope: 'sub' | 'global') {
   }
 }
 
-// ─── Slot graphs (depuis les presets — graphes déjà éprouvés) ───
+// ─── Slot graphs (depuis les presets — graphes déjà éprouvés, ids canonisés) ───
 
-const orbitGraph = preset('circle', 4);
-const spiralGraph = preset('spiral', 2);
-const pursuitGraph = preset('pursuit', 2);
-const bassGraph = preset('bass-pulse', 4);
-const splineGraph = preset('spline-evaluate', 4);
-const crossfadeGraph = preset('crossfade-pursuit-orbit', 2);
+const canonPreset = (scope: string, id: string, nObjects: number) => canonicalizeGraph(scope, preset(id, nObjects));
+
+const orbitGraph = canonPreset('slot-orbit', 'circle', 4);
+const spiralGraph = canonPreset('slot-spiral', 'spiral', 2);
+const pursuitGraph = canonPreset('slot-pursuit', 'pursuit', 2);
+const bassGraph = canonPreset('slot-bass', 'bass-pulse', 4);
+const splineGraph = canonPreset('slot-spline', 'spline-evaluate', 4);
+const crossfadeGraph = canonPreset('slot-crossfade', 'crossfade-pursuit-orbit', 2);
 // ── Complexité étendue : chaque catégorie du moteur est exercée ──
-const mixGraph = preset('mix-order-chaos', 2);          // Mix + Swarm (physics)
-const sequenceGraph = preset('sequence-circle-spiral', 2); // Sequence temporelle
-const fadeinGraph = preset('orbit-fade-in', 2);          // TimeFalloff
-const gravityGraph = preset('gravity-well', 2);          // PointDistanceFalloff
-const sweepGraph = preset('side-sweep', 2);              // DirectionalFalloff + Rotate
-const chainGraph = preset('modifier-chain', 2);          // Rotate → Offset
-const bpmGraph = preset('bpm-circle', 2);                // Source BPM (audio)
-const vectorGraph = preset('vectorfield', 2);            // VectorField (exotique)
-const groupGraph = preset('group-circle-linear', 4);     // Group : partition de tracks
+const mixGraph = canonPreset('slot-mix', 'mix-order-chaos', 2);          // Mix + Swarm (physics)
+const sequenceGraph = canonPreset('slot-sequence', 'sequence-circle-spiral', 2); // Sequence temporelle
+const fadeinGraph = canonPreset('slot-fadein', 'orbit-fade-in', 2);      // TimeFalloff
+const gravityGraph = canonPreset('slot-gravity', 'gravity-well', 2);     // PointDistanceFalloff
+const sweepGraph = canonPreset('slot-sidesweep', 'side-sweep', 2);       // DirectionalFalloff + Rotate
+const chainGraph = canonPreset('slot-chain', 'modifier-chain', 2);       // Rotate → Offset
+const bpmGraph = canonPreset('slot-bpm', 'bpm-circle', 2);               // Source BPM (audio)
+const vectorGraph = canonPreset('slot-vectorfield', 'vectorfield', 2);   // VectorField (exotique)
+const groupGraph = canonPreset('slot-group', 'group-circle-linear', 4);  // Group : partition de tracks
 
 const slotGraphs: [string, { nodes: Node[]; edges: Edge[] }][] = [
   ['slot-orbit', orbitGraph], ['slot-spiral', spiralGraph], ['slot-pursuit', pursuitGraph],
@@ -289,9 +321,10 @@ const slots = [
   },
 ];
 
-// ─── Graphe global : chaîne Input → post-process → Output, avec nodes
-//     Zone + Velocity câblés dans la chaîne (effets extraits par le backend,
-//     transform identité dans la chaîne elle-même). ───
+// ─── Graphe global : chaîne Input → post-process → Output. ───
+// Les effets spatiaux (zones, modulations) ne vivent PLUS dans le graphe
+// depuis Z2 — ils sont dans la collection spatialFx ci-dessous. Le graphe
+// global ne porte que la chaîne de post-traitement canonique.
 
 // Merge en tête de chaîne (source équivalente à Input) — son param
 // `strategy` est lu par le backend et appliqué au MergeRuntime :
@@ -305,29 +338,45 @@ const gDepth = gNode('PerTrackDepth', { x: 720, y: 250 }, { depths: [] });
 const gScale = gNode('Scale', { x: 890, y: 250 }, { scale: 1.0 });
 const gRotate = gNode('Rotate', { x: 1060, y: 250 }, { yaw: 0, pitch: 0, roll: 0 });
 const gOffset = gNode('Offset', { x: 1230, y: 250 }, { x: 0, y: 0, z: 0 });
-const gZone = gNode('Zone', { x: 1400, y: 250 }, {
-  shape: 'sphere', center: [0, 0, 0], radius: 2.5, falloff: 0.8,
-  channels: { spread: 1 }, enabled: true,
-});
-const gVel = gNode('Velocity', { x: 1570, y: 250 }, {
-  source: 'speed', channel: 'spread', scale: 0.12, offset: 0,
-  min: 0, max: 1, listener: [0, 0, 0],
-});
-const gOutput = gNode('Output', { x: 1740, y: 250 });
+const gOutput = gNode('Output', { x: 1400, y: 250 });
 
-const globalNodes = [gInput, gManual, gRadius, gHeight, gDepth, gScale, gRotate, gOffset, gZone, gVel, gOutput];
+const globalNodes = [gInput, gManual, gRadius, gHeight, gDepth, gScale, gRotate, gOffset, gOutput];
 const globalEdges = [
   gEdge(gInput, gManual), gEdge(gManual, gRadius), gEdge(gRadius, gHeight),
   gEdge(gHeight, gDepth), gEdge(gDepth, gScale), gEdge(gScale, gRotate),
   gEdge(gRotate, gOffset),
-  // Capteurs = sinks en fan-out du node final (off → Output.in).
-  gEdge(gOffset, gZone), gEdge(gOffset, gVel),
   gEdge(gOffset, gOutput),
 ];
 validateGraph('global', globalNodes, globalEdges, 'global');
 const globalGraph = { nodes: globalNodes, edges: globalEdges };
 
 // ─── Cues : snapshots cohérents — jamais deux moves sur la même track ───
+
+// Zones showcase — les deux natures d'effets du jalon 1.0.0 champs de force.
+// La sphère centrale porte le vortex INERTIEL (niveau 2, F3) : les orbites
+// du show (rayon 2) la traversent — capture, entraînement, libération.
+// La box latérale porte le vent (niveau 1, vélocité-couplé) en plus de son
+// duck de gain memoryless — les deux mécaniques cohabitent sur une zone.
+const zoneVortex = {
+  id: 'zone-vortex-central',
+  name: 'vortex central',
+  shape: { shape: 'sphere', center: [0, 0, 0], radius: 2.5 },
+  falloff: 0.8,
+  channels: { spread: 1 },
+  objects: null,
+  enabled: true,
+  effect: { kind: 'vortex_inertial', strength: 2.5, radius: 1.5, swirl: 0.6, coupling: 1.0 },
+};
+const zoneVent = {
+  id: 'zone-vent-lateral',
+  name: 'vent latéral',
+  shape: { shape: 'box', min: [-6, -1, -6], max: [-2, 3, 6] },
+  falloff: 1.0,
+  channels: { gain: -3 },
+  objects: null,
+  enabled: true,
+  effect: { kind: 'wind', direction: [1.0, 0.0, 0.0], strength: 1.2, drag: 0.4 },
+};
 
 const macroSnapshot = { speed: 1, scale: 1, shift_x: 0, shift_y: 0, shift_z: 0, yaw: 0, pitch: 0, roll: 0 };
 const spatialMacroSnapshot = { radius_scale: 1, height_offset: 0 };
@@ -388,13 +437,8 @@ const cues = [
       scale: 0.15, offset: 0, min: 0, max: 1, listener: [0, 0, 0],
     }],
     osc_mappings: null,
-    zones: [{
-      shape: { shape: 'sphere', center: [0, 0, 0], radius: 2.5 },
-      falloff: 0.8,
-      channels: { spread: 1 },
-      objects: null,
-      enabled: true,
-    }],
+    // Capture de la zone vortex — le recall restaure le champ de force.
+    zones: [zoneVortex],
     moves: [
       moveSnap(slots[0], 'mv-orbit'),
       moveSnap(slots[1], 'mv-spiral'),
@@ -481,7 +525,9 @@ const cues = [
     object_channels: null,
     channel_modulations: null,
     osc_mappings: null,
-    zones: null,
+    // La cue des champs capture les DEUX zones à effets — vortex inertiel
+    // (niveau 2) et vent (niveau 1) : c'est la démonstration du jalon 1.0.0.
+    zones: [zoneVortex, zoneVent],
     moves: [
       moveSnap(slots[10], 'mv-sidesweep'),
       moveSnap(slots[11], 'mv-chain'),
@@ -547,22 +593,9 @@ const envelope = {
     oscInPort: 8001,
   },
   spatialFx: {
-    zones: [
-      {
-        shape: { shape: 'sphere', center: [0, 0, 0], radius: 2.5 },
-        falloff: 0.8,
-        channels: { spread: 1 },
-        objects: null,
-        enabled: true,
-      },
-      {
-        shape: { shape: 'box', min: [-6, -1, -6], max: [-2, 3, 6] },
-        falloff: 1.0,
-        channels: { gain: -3 },
-        objects: null,
-        enabled: true,
-      },
-    ],
+    // Zones à effets — la collection EST la source de vérité (Z2) : aucun
+    // node Zone/Velocity ne vit dans les graphes.
+    zones: [zoneVortex, zoneVent],
     modulations: [
       {
         object: null, source: 'Speed', channel: 'Spread',
@@ -577,6 +610,14 @@ const envelope = {
         // cet objet seul creusent son gain — règle ciblée, pas globale.
         object: 2, source: 'Jerk', channel: 'Gain',
         scale: -0.4, offset: 0, min: -6, max: 0, listener: [0, 0, 0],
+      },
+      {
+        // Quatrième règle — historiquement démontrée par un node Velocity
+        // migré (Z2), canonisée ici directement dans la collection.
+        id: 'mod-speed-spread-demo',
+        name: 'speed→spread démo',
+        object: null, source: 'Speed', channel: 'Spread',
+        scale: 0.12, offset: 0, min: 0, max: 1, listener: [0, 0, 0],
       },
     ],
     objectChannels: {

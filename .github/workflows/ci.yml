@@ -220,5 +220,18 @@ jobs:
       - name: Tests
         run: npm test
 
+      # Le show exemple est un artefact REPRODUCTIBLE (A1.4) : régénéré
+      # byte-exact depuis scripts/generate-example-show.ts. Tout drift =
+      # patch manuel fossilisé ou générateur non relancé — on refuse.
+      - name: Check example show is reproducible
+        working-directory: ${{ github.workspace }}
+        run: |
+          cd tauri-app/frontend && npm run generate:example --silent
+          if [ -n "$(git status --porcelain -- examples/full-feature-show.hfg)" ]; then
+            echo "::error::examples/full-feature-show.hfg drift — run 'npm run generate:example' and commit"
+            git diff --stat -- examples/full-feature-show.hfg
+            exit 1
+          fi
+
       - name: Build
         run: npm run build

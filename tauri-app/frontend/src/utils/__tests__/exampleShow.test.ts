@@ -173,22 +173,29 @@ describe('loadGraphFromFile — full-feature-show.hfg', () => {
     expect(oscPush?.args?.profile).toBe('holophonix');
 
     // Spatial FX replayés : clear + zones + modulations + channels + smoothing.
-    // Le show exemple est PORTÉ (Z2) : les ex-nodes Zone/Velocity du graphe
-    // vivent désormais dans la collection — la zone migrée, strictement
-    // identique à la pré-existante (l'auteur l'avait répliquée à la main,
-    // double implémentation d'origine), a été dédupliquée au portage → 2
-    // zones ; la modulation migrée (scale 0.12 ≠ 0.15) subsiste → 4 modulations.
+    // Le show régénéré (A1.4) est natif Z2 : les 2 zones à effets et les 4
+    // modulations vivent dans la collection — aucune migration n'a lieu.
     expect(getInvokeCalls().some((c) => c.cmd === 'clear_zones')).toBe(true);
     expect(getInvokeCalls().filter((c) => c.cmd === 'add_zone')).toHaveLength(2);
     expect(getInvokeCalls().filter((c) => c.cmd === 'add_channel_modulation')).toHaveLength(4);
-    // La modulation migrée : speed→spread scale 0.12, nommée d'après le node.
-    const migratedMod = getInvokeCalls()
+    // La 4e modulation : speed→spread scale 0.12, canonisée dans la collection.
+    const demoMod = getInvokeCalls()
       .filter((c) => c.cmd === 'add_channel_modulation')
-      .find((c) => c.args?.params?.name === 'velocity-global-demo-9');
-    expect(migratedMod).toBeDefined();
-    expect(migratedMod?.args?.params?.source).toBe('speed');
-    expect(migratedMod?.args?.params?.channel).toBe('spread');
-    expect(migratedMod?.args?.params?.scale).toBe(0.12);
+      .find((c) => c.args?.params?.name === 'speed→spread démo');
+    expect(demoMod).toBeDefined();
+    expect(demoMod?.args?.params?.source).toBe('speed');
+    expect(demoMod?.args?.params?.channel).toBe('spread');
+    expect(demoMod?.args?.params?.scale).toBe(0.12);
+    // Zones à effets (jalon 1.0.0 champs de force) : le vortex inertiel
+    // niveau 2 et le vent niveau 1 sont replayés avec leurs effets.
+    const vortexZone = getInvokeCalls()
+      .filter((c) => c.cmd === 'add_zone')
+      .find((c) => c.args?.params?.effect?.kind === 'vortex_inertial');
+    expect(vortexZone).toBeDefined();
+    const windZone = getInvokeCalls()
+      .filter((c) => c.cmd === 'add_zone')
+      .find((c) => c.args?.params?.effect?.kind === 'wind');
+    expect(windZone).toBeDefined();
     // Le fichier porté ne contient plus aucun node Zone/Velocity — ni dans
     // le graphe global ni dans les copies des cues (Z2 — sinon l'extraction
     // backend dupliquerait les effets de la collection).
