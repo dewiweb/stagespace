@@ -22,18 +22,21 @@ interface UseManipulateHandleParams {
  * saisissable (l'éprouvé owner jugera le curseur visuel).
  */
 function addFacets(parent: THREE.Mesh, scale: number) {
-  const ringGeo = new THREE.TorusGeometry(0.34 * scale, 0.035, 8, 40);
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffcc66, transparent: true, opacity: 0.45 });
+  const ringGeo = new THREE.TorusGeometry(0.5 * scale, 0.05, 8, 48);
+  // Blanc cassé — teinte instrument neutre, distincte de l'orange
+  // formation comme du cyan constellation : la facette appartient
+  // au verbe, pas au noun.
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xeeeeee, transparent: true, opacity: 0.55 });
   const ring = new THREE.Mesh(ringGeo, ringMat);
   ring.rotation.x = Math.PI / 2; // tore horizontal — plan du yaw (three: y=up)
   ring.userData.facet = 'rotate';
   parent.add(ring);
 
-  const knobGeo = new THREE.SphereGeometry(0.055 * scale, 10, 10);
+  const knobGeo = new THREE.SphereGeometry(0.09 * scale, 12, 12);
   const knobMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 });
   for (const sign of [-1, 1]) {
     const knob = new THREE.Mesh(knobGeo, knobMat);
-    knob.position.x = sign * 0.5 * scale;
+    knob.position.x = sign * 0.68 * scale;
     knob.userData.facet = 'scale';
     parent.add(knob);
   }

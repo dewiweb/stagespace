@@ -115,6 +115,10 @@ export function useInputSpine({
   // Baseline du drag objet — posée au premier move (pas de saut à
   // l'accroche), même géométrie que le drag manipulate existant :
   // plan face caméra passant par la position courante de l'objet.
+  // Baseline polaire des verbes à étendue (arrêté 5 déc.) — angle /
+  // rayon du pointeur autour du centroïde projeté. null au begin :
+  // le premier move pose la baseline sans effet, comme les autres drags.
+  const polarBaselineRef = useRef<{ angleDeg: number; radiusPx: number } | null>(null);
   const dragBaselineRef = useRef<{ x: number; y: number; z: number } | null>(null);
   // Rectangle marquee — div impérative (repris de useManipulateMode :
   // pas de re-render React pour du suivi de pointeur).
@@ -214,6 +218,7 @@ export function useInputSpine({
     } else if (eff.type === 'begin-marquee') {
       activeDragRef.current = { kind: 'marquee', x0: eff.x, y0: eff.y };
     } else if (eff.type === 'begin-rotate' || eff.type === 'begin-scale') {
+      polarBaselineRef.current = null;
       const st = useGraphStore.getState();
       if (eff.objectIndex === null) {
         // Formation — via les macros du slot désigné (même capture que le
@@ -324,6 +329,7 @@ export function useInputSpine({
     }
     activeDragRef.current = null;
     dragBaselineRef.current = null;
+    polarBaselineRef.current = null;
     draggingSetRef.current = new Set();
   }, [hideMarqueeDiv, captureMarquee]);
 
@@ -480,30 +486,82 @@ export function useInputSpine({
     }
   }, [trajectoryLinesRef, offlineCentroidRef]);
 
-  /// Verbes à étendue — application du delta écran (tranche 4c).
-  /// Mapping linéaire assumé (pas d'angulation autour du pivot projeté) :
-  /// rotation = horizontal, 0.5°/px — signe validé au ressenti live ;
-  /// échelle = vertical, exponentielle (drag vers le haut = grandir),
-  /// multiplicative donc naturellement cumulative.
-  const moveExtentVerb = useCallback((eff: { dx: number; dy: number }, drag: ActiveDrag) => {
-    if (drag.kind === 'rotate-formation') {
-      applyFormationRotationDelta(drag.slotId, eff.dx * 0.5);
-    } else if (drag.kind === 'scale-formation') {
-      applyFormationScaleFactor(drag.slotId, Math.exp(-eff.dy * 0.005));
-    } else if (drag.kind === 'rotate-constellation' || drag.kind === 'scale-constellation') {
-      const d = drag;
-      if (d.kind === 'rotate-constellation') d.cumAngleDeg += eff.dx * 0.5;
-      else d.cumFactor = Math.max(0.05, Math.min(20, d.cumFactor * Math.exp(-eff.dy * 0.005)));
-      const positions = d.kind === 'rotate-constellation'
-        ? rotateAroundCentroid(d.baseline, d.center, d.cumAngleDeg)
-        : scaleAroundCentroid(d.baseline, d.center, d.cumFactor);
-      const store = useGraphStore.getState();
-      d.members.forEach((objIdx, k) => {
-        store.setManualPosition(objIdx, positions[k]);
-        pushManualPositionThrottled.current(objIdx, positions[k]);
-      });
+  /// Verbes à étendue — mesure POLAIRE autour du centroïde (arrêté
+  /// owner 5 déc.) : rotation = angle du pointeur autour du pivot
+  /// projeté écran, échelle = ratio radial. Une seule géométrie mentale
+  /// — tout est référé au pivot qu'on tient. Le mapping linéaire dx/dy
+  /// de 4c était un proxy d'écran ; la facette-anneau appelle la mesure
+  /// circulaire, le bouton d'extrémité la mesure radiale.
+  /// Signe de rotation : l'angle écran croît horaire (y down) — un delta
+  /// anti-horaire visuel correspond au yaw positif monde (repère
+  /// right-handed, vu de dessus). Constante de calibration éprouvé.
+  const POLAR_ROTATE_SIGN = -1;
+
+  /// Point polaire du pointeur autour d'un mesh monde — null si le mesh
+  /// est indisponible. Coordonnées écran px dans le conteneur.
+  const polarAround = (mesh: THREE.Mesh | null, clientX: number, clientY: number): { angleDeg: number; radiusPx: number } | null => {
+    const camera = cameraRef.current;
+    const container = containerRef.current;
+    if (!camera || !container || !mesh) return null;
+    const rect = container.getBoundingClientRect();
+    const p = mesh.position.clone().project(camera);
+    const cx = rect.left + ((p.x + 1) / 2) * rect.width;
+    const cy = rect.top + ((1 - p.y) / 2) * rect.height;
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    return { angleDeg: Math.atan2(dy, dx) * 180 / Math.PI, radiusPx: Math.hypot(dx, dy) };
+  };
+
+  const moveExtentVerb = useCallback((e: { clientX: number; clientY: number }, drag: ActiveDrag) => {
+    const isFormation = drag.kind === 'rotate-formation' || drag.kind === 'scale-formation';
+    const mesh = isFormation ? handleRef.current : (constellationHandleRef?.current ?? null);
+    const polar = polarAround(mesh, e.clientX, e.clientY);
+    if (!polar) return;
+    const base = polarBaselineRef.current;
+    if (!base) {
+      polarBaselineRef.current = polar;
+      return;
     }
-  }, []);
+    polarBaselineRef.current = polar;
+
+    if (drag.kind === 'rotate-formation' || drag.kind === 'rotate-constellation') {
+      // Delta angulaire normalisé [-180, 180] — le wrap ne doit pas
+      // produire un saut de 360° quand le pointeur franchit ±180°.
+      let dAngle = polar.angleDeg - base.angleDeg;
+      if (dAngle > 180) dAngle -= 360;
+      if (dAngle < -180) dAngle += 360;
+      const yawDelta = POLAR_ROTATE_SIGN * dAngle;
+      if (drag.kind === 'rotate-formation') {
+        applyFormationRotationDelta(drag.slotId, yawDelta);
+      } else {
+        drag.cumAngleDeg += yawDelta;
+        const positions = rotateAroundCentroid(drag.baseline, drag.center, drag.cumAngleDeg);
+        const store = useGraphStore.getState();
+        drag.members.forEach((objIdx, k) => {
+          store.setManualPosition(objIdx, positions[k]);
+          pushManualPositionThrottled.current(objIdx, positions[k]);
+        });
+      }
+    } else if (drag.kind === 'scale-formation' || drag.kind === 'scale-constellation') {
+      // Ratio radial — borné par frame contre les à-coups quand le
+      // pointeur frôle le pivot (le rayon y devient minuscule et le
+      // ratio explose). Drag vers l'extérieur = expansion : la géométrie
+      // du geste épouse le sens physique.
+      if (base.radiusPx < 8) return; // trop proche du pivot — mesure instable
+      const ratio = Math.max(0.5, Math.min(2, polar.radiusPx / base.radiusPx));
+      if (drag.kind === 'scale-formation') {
+        applyFormationScaleFactor(drag.slotId, ratio);
+      } else {
+        drag.cumFactor = Math.max(0.05, Math.min(20, drag.cumFactor * ratio));
+        const positions = scaleAroundCentroid(drag.baseline, drag.center, drag.cumFactor);
+        const store = useGraphStore.getState();
+        drag.members.forEach((objIdx, k) => {
+          store.setManualPosition(objIdx, positions[k]);
+          pushManualPositionThrottled.current(objIdx, positions[k]);
+        });
+      }
+    }
+  }, [constellationHandleRef]);
 
   /// Drag zone — géométrie reprise de useManipulateMode : plan face
   /// caméra passant par le centre de la zone (le plan horizontal
@@ -659,7 +717,7 @@ export function useInputSpine({
           // Verbes à étendue — rotate/scale formation ou constellation :
           // le delta écran suffit, pas de raycast (arrêté : le yaw est
           // indépendant de la caméra, prévisible).
-          moveExtentVerb(eff, drag);
+          moveExtentVerb(e, drag);
         }
       }
     }
