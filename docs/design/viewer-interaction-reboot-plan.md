@@ -492,3 +492,19 @@ n'a aucune track assignée — la forme existe avant l'assignation. Rendu
 en pointillés blanc désaturé pour la distinguer des corps réels. Les 4
 chantiers backend du plan sont maintenant tous livrés — reste la
 validation owner de chacun au ressenti.
+
+## Arrêté owner 5 déc. (soir) — D2 rouvert puis tranché : handle à facettes (option A)
+
+L'éprouvé live a tué l'armement ctrl/alt de la tranche 4c : alt+drag est
+mangé par le window manager Linux, ctrl+drag est le pan caméra. La palette
+de boutons radio a été rejetée comme « un système de modes en costume ».
+Analyse exhaustive des six sources d'arbitrage du verbe (A cible géométrique,
+B armement clavier momentané, C canal souris — mort loi 1, D indirect
+Inspector, E forme du geste, F séquence). **Arrêté : option A — handle à
+facettes** (corps=translation, anneau=rotation, extrémités=échelle) ; B jugé
+trop complexe ; D filet de précision acquis. Ce n'est pas le gizmo permanent
+rejeté : le handle n'existe que lorsqu'une étendue est désignée.
+**Unification** : toute étendue saisissable expose son isobarycentre — le
+marquee fait apparaître l'octaèdre au barycentre de la sélection ; formation
+et constellation partagent la même grammaire. Machine/maths de 4c réutilisées,
+seul l'armement migre (picking corps/anneau/extrémités à venir).
