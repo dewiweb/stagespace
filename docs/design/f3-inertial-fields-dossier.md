@@ -259,3 +259,33 @@ rotation — reste évaluée au canon, le vortex est ancré en scène) :
 Reste à l'appréciation owner au ressenti (pas des critères de correction) :
 le κ par défaut à 1, le τ de libération à 1 s, le plafond 15 u/s, la
 vitesse angulaire par strength — tous tunables en live.
+
+## 8. Validation e2e visuelle et numérique live (5 déc. — dev_bridge + browser interne)
+
+Passe e2e sur l'app réelle (bridge rebuildé avec le code F3, dist frais,
+show exemple régénéré chargé, Orbit Ensemble en jeu — orbite rayon 2 dans
+la sphère vortex r=2.5) :
+
+| constat | preuve |
+|---|---|
+| zones à effets live dans le backend | `list_zones` retourne vortex_inertial + wind intacts après chargement du .hfg régénéré |
+| vortex visible au rendu | sphère wireframe dans le viewer 3D, objets tourbillonnant capturés |
+| stabilité en régime | rayon borné sur 15 s mesuré (max ~3.5 u, moyennes 1.6-1.8) — cycle limite, pas de divergence |
+| continuité | aucune téléportation dans l'échantillonnage fin — mouvement frame-à-frame continu |
+| recall de cue | exécuté end-to-end avec le fichier régénéré (crossfade observé) |
+
+### Enseignements non triviaux — pour l'éprouvé owner
+
+1. **La composition orbit × vortex est perpendiculaire dans le show exemple.**
+   Les orbites du catalogue de presets sont verticales (plan xz — z est la
+   hauteur, convention maison) ; le vortex tourne en xy (horizontal). Il
+   tire les objets HORS de leur plan d'orbite — oscillation en profondeur
+   mesurée, look chaotique-3D dramatique. Ni bug ni démo plane de
+   capture/libération : un choix esthétique à éprouver. Si une lecture plus
+   lisible est voulue, une orbite plane xy dans le slot showcase suffit
+   (param `plane` du Circular) — décision owner, pas encore tranchée.
+2. **Le loom monte haut** — 400-650°/s en régime sur orbite r=2 +
+   strength 2.5, pointe à ~1150°/s pendant le crossfade de recall. La
+   mesure s'inflate aux petits rayons, mais l'énergie de la composition
+   (entraînement 2/s, κ=1) est forte — confirme que strength/κ/τ sont à
+   calibrer au ressenti en conditions réelles.
