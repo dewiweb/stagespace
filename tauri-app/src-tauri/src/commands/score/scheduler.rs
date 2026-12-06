@@ -92,6 +92,13 @@ pub(crate) fn kill_score_moves(sh: &Shared, tl: &mut ScoreTimeline, immediate: b
     emit_ui(&sh.event_sink, "active-moves-update", ());
 }
 
+/// Media sync out — timecode du transport vers la cible régie, à
+/// chaque tick du scheduler (même cadence que l'éval des courbes,
+/// ≤50 ms). No-op si media-sync n'est pas configuré.
+fn emit_score_tc(sh: &Shared, cursor_ms: u64) {
+    lock_or_recover(&sh.osc_receiver).send_media_timecode(cursor_ms as f64 / 1000.0);
+}
+
 /// (Re)spawn du thread scheduler — partagé par play/update/seek :
 /// bump la génération (tue l'ancien thread ≤50 ms), pose `started_at`,
 /// seed l'état actif hérité (`tl.active` ∩ `movements` — les moves des
@@ -251,6 +258,7 @@ pub(crate) fn spawn_score_thread(
                             },
                             &osc_source,
                         );
+                        emit_score_tc(&sh, cursor(t0.elapsed()));
                     }
                     if lock_or_recover(&tl_arc).generation != gen {
                         return;
@@ -307,6 +315,7 @@ pub(crate) fn spawn_score_thread(
                         },
                         &osc_source,
                     );
+                    emit_score_tc(&sh, cursor(t0.elapsed()));
                 }
                 let lp = lock_or_recover(&tl_arc).loop_region;
                 match lp {
@@ -339,6 +348,7 @@ pub(crate) fn spawn_score_thread(
                                 },
                                 &osc_source,
                             );
+                            emit_score_tc(&sh, cursor(t0.elapsed()));
                         }
                         if lock_or_recover(&tl_arc).generation != gen {
                             return;
@@ -401,6 +411,7 @@ pub(crate) fn spawn_score_thread(
                                 },
                                 &osc_source,
                             );
+                            emit_score_tc(&sh, cursor(t0.elapsed()));
                         }
                         break 'outer;
                     }

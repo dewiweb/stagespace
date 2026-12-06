@@ -215,6 +215,12 @@ through hot-swap.
 - **TC chase** — the score clock can be driven by incoming timecode
   (`/stagespace/score/chase`): the partition becomes the SMPTE-synced
   master plan of the show.
+- **Timecode out** — with *Media sync* enabled (Settings → Network),
+  the transport continuously emits `{prefix}/tc <seconds> <HH:MM:SS:FF>`
+  to the light/video desk while playing (transport tick, ≤50 ms —
+  consumers should interpolate). Silence when the transport stops:
+  a chaser follows the partition, not a free-running clock. The frame
+  rate of the SMPTE string is the TC fps setting (24/25/30, default 25).
 
 Edits during playback are safe: slot playback parameters freeze
 read-only while the transport runs, with an amber "applies at next

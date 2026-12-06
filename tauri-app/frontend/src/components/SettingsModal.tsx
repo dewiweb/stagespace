@@ -483,8 +483,9 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               <span className="text-stagespace-osc">📺</span> Media sync out
             </h3>
             <p className="text-gray-400 text-xs mb-3">
-              Sends <code className="text-gray-300">{'{prefix}'}/cue &lt;num&gt; &lt;name&gt;</code> to a
-              dedicated desk (light/video) on every cue change.
+              Sends <code className="text-gray-300">{'{prefix}'}/cue &lt;num&gt; &lt;name&gt;</code> on every cue
+              change, and <code className="text-gray-300">{'{prefix}'}/tc &lt;secs&gt; &lt;smpte&gt;</code> continuously
+              while the score plays (transport tick, ≤50 ms), to a dedicated desk (light/video).
             </p>
             <div className="flex items-center gap-2 mb-2">
               <button

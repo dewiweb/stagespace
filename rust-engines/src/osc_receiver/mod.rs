@@ -207,6 +207,59 @@ impl OscReceiver {
 
     /// FPS utilisé pour la forme string `HH:MM:SS:FF` du timecode
     /// (non-drop ; défaut 25).
+    /// Formate des secondes en SMPTE `HH:MM:SS:FF` (non-drop, floor des
+    /// frames intra-seconde). Pure — testée unitairement.
+    pub fn format_smpte(seconds: f64, fps: f64) -> String {
+        let total = seconds.max(0.0);
+        let fps_i = fps.round().max(1.0) as u64;
+        let h = (total / 3600.0) as u64;
+        let m = ((total % 3600.0) / 60.0) as u64;
+        let sec = (total % 60.0) as u64;
+        let ff = ((total % 1.0) * fps_i as f64).floor() as u64;
+        format!("{h:02}:{m:02}:{sec:02}:{ff:02}")
+    }
+
+    /// Media sync out — timecode du transport score vers la cible dédiée :
+    /// `{prefix}/tc <secondes:float> <smpte:string>`. Émis à chaque tick
+    /// du scheduler (≤50 ms) pendant la lecture ; silence hors lecture —
+    /// un chaser suit le transport, pas une horloge libre. No-op si
+    /// media-sync n'est pas configuré ou si le receiver n'a pas de
+    /// socket (jamais démarré).
+    pub fn send_media_timecode(&self, seconds: f64) {
+        let media = self
+            .shared
+            .media_sync
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let Some((target, prefix)) = media else {
+            return;
+        };
+        let socket = self
+            .shared
+            .reply_socket
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .cloned();
+        let Some(socket) = socket else { return };
+        let fps = f64::from_bits(
+            self.shared
+                .timecode_fps
+                .load(std::sync::atomic::Ordering::Relaxed),
+        );
+        let msg = OscPacket::Message(OscMessage {
+            addr: format!("{prefix}/tc"),
+            args: vec![
+                OscType::Float(seconds as f32),
+                OscType::String(Self::format_smpte(seconds, fps)),
+            ],
+        });
+        if let Ok(bytes) = encode(&msg) {
+            let _ = socket.send_to(&bytes, target);
+        }
+    }
+
     pub fn set_timecode_fps(&self, fps: f64) {
         self.shared
             .timecode_fps

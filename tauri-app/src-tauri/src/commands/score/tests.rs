@@ -757,3 +757,134 @@ fn curve_end_release_silences_after_last_keyframe() {
     // Exactement au dernier point — pas encore relâché (> strict).
     assert_eq!(sample_curve_ended(&kfs, 1000, CurveEnd::Release), Some(2.0));
 }
+
+// ─── B1.5 — media sync out : timecode OSC du transport ───
+
+#[test]
+fn scheduler_emits_media_timecode_while_playing() {
+    use crate::commands::state::Shared;
+    use stagespace_engines::{AudioState, MergeRuntime, OscProfile, OscReceiver, OscSender};
+    use std::sync::atomic::{AtomicBool, AtomicU64};
+    use std::time::Duration;
+
+    // Shared headless — même pattern que recall_tests::make_shared.
+    let sender = OscSender::new(OscProfile::GenericCartesian, "127.0.0.1".to_string(), 7000);
+    let merge = MergeRuntime::new("127.0.0.1".to_string(), 0, sender, 60.0).expect("merge bind");
+    let sh = Shared {
+        audio_state: Arc::new(Mutex::new(AudioState::new())),
+        event_sink: Arc::new(Mutex::new(None)),
+        movements: Arc::new(Mutex::new(HashMap::new())),
+        poses: Arc::new(Mutex::new(HashMap::new())),
+        pending_move_ids: Arc::new(Mutex::new(std::collections::HashSet::new())),
+        move_generation: Arc::new(AtomicU64::new(0)),
+        merge_runtime: Arc::new(Mutex::new(merge)),
+        recall_in_progress: Arc::new(AtomicBool::new(false)),
+        deactivate_gen: Arc::new(AtomicU64::new(0)),
+        score_timeline: Arc::new(Mutex::new(ScoreTimeline::default())),
+        osc_out_target: Arc::new(Mutex::new(("127.0.0.1".to_string(), 8000))),
+        osc_receiver: Arc::new(Mutex::new(OscReceiver::new(0))),
+        plugin_registry: None,
+        plugins_dir: None,
+    };
+
+    // Le desk — listener UDP réel.
+    let listener = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    listener
+        .set_read_timeout(Some(Duration::from_millis(200)))
+        .unwrap();
+    let desk = listener.local_addr().unwrap();
+
+    // Media sync configuré + socket de réponse injecté (le receiver
+    // n'est pas démarré — le thread le pose normalement au bind).
+    {
+        let rx = lock_or_recover(&sh.osc_receiver);
+        rx.set_media_sync(Some(desk), "/media".to_string());
+        let sock = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        *rx.reply_socket_handle()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(sock));
+    }
+
+    // Partition courbes-seules : 500 ms de modulation — pas de clips,
+    // pas de moves à spawner, le scheduler tick quand même.
+    {
+        let mut tl = lock_or_recover(&sh.score_timeline);
+        tl.duration_ms = 500;
+        tl.modulation_curves.insert(
+            "/test".to_string(),
+            vec![
+                ScoreKeyframe {
+                    t: 0,
+                    v: 0.0,
+                    interp: ScoreInterp::Linear,
+                    tin: None,
+                    tout: None,
+                },
+                ScoreKeyframe {
+                    t: 500,
+                    v: 1.0,
+                    interp: ScoreInterp::Linear,
+                    tin: None,
+                    tout: None,
+                },
+            ],
+        );
+    }
+
+    super::scheduler::spawn_score_thread(&sh, &sh.score_timeline.clone()).expect("spawn");
+
+    // Collecte ~450 ms — le stream doit être continu et croissant.
+    let mut times: Vec<f32> = Vec::new();
+    let mut smpte_seen = false;
+    let deadline = std::time::Instant::now() + Duration::from_millis(450);
+    while std::time::Instant::now() < deadline {
+        let mut buf = [0u8; 512];
+        match listener.recv_from(&mut buf) {
+            Ok((n, _)) => {
+                let packet = rosc::decoder::decode_udp(&buf[..n]).unwrap().1;
+                if let rosc::OscPacket::Message(msg) = packet {
+                    assert_eq!(msg.addr, "/media/tc", "adresse du stream");
+                    if let (Some(rosc::OscType::Float(f)), Some(rosc::OscType::String(smp))) =
+                        (msg.args.first(), msg.args.get(1))
+                    {
+                        times.push(*f);
+                        if !smp.is_empty() {
+                            smpte_seen = true;
+                        }
+                    } else {
+                        panic!("args [float, string] attendus : {:?}", msg.args);
+                    }
+                }
+            }
+            Err(_) => break,
+        }
+    }
+
+    // Coupe le scheduler (la génération tue le thread ≤50 ms).
+    lock_or_recover(&sh.score_timeline).generation += 1;
+
+    assert!(
+        times.len() >= 4,
+        "stream continu attendu (~20 Hz sur 450 ms), reçu {} paquets",
+        times.len()
+    );
+    assert!(
+        times.windows(2).all(|w| w[1] >= w[0]),
+        "timecode monotone croissant : {times:?}"
+    );
+    assert!(
+        times.last().unwrap() - times.first().unwrap() > 0.15,
+        "le temps doit avancer pendant la collecte : {times:?}"
+    );
+    assert!(smpte_seen, "la forme SMPTE string doit être présente");
+
+    // Arrêté → silence : après la mort du thread plus aucun paquet.
+    std::thread::sleep(Duration::from_millis(700));
+    let mut buf = [0u8; 512];
+    // Vide ce qui restait en vol, puis vérifie le silence.
+    while listener.recv_from(&mut buf).is_ok() {}
+    assert!(
+        listener.recv_from(&mut buf).is_err(),
+        "le stream doit se taire quand le transport s'arrête"
+    );
+}

@@ -382,7 +382,8 @@ pub(crate) fn eval_curves(
         }
     }
     for (param, kfs) in abs.global_fx {
-        if let Some(v) = sample_curve_ended(kfs, cursor_ms, end_of(abs.end_modes, "globalfx", param))
+        if let Some(v) =
+            sample_curve_ended(kfs, cursor_ms, end_of(abs.end_modes, "globalfx", param))
         {
             write_macro_param(master, param, v);
         }

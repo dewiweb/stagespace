@@ -610,7 +610,10 @@ fn test_timecode_stamps_lock_timestamp() {
     send_udp("/stagespace/timecode", vec![OscType::Float(12.5)], port);
     assert!(wait_until(|| r.last_timecode_age().is_some()));
     let age = r.last_timecode_age().unwrap();
-    assert!(age < 1.0, "le lock doit être frais juste après réception : {age}");
+    assert!(
+        age < 1.0,
+        "le lock doit être frais juste après réception : {age}"
+    );
 
     // Forme string HH:MM:SS:FF aussi.
     send_udp(
@@ -619,4 +622,71 @@ fn test_timecode_stamps_lock_timestamp() {
         port,
     );
     assert!(wait_until(|| r.last_timecode_age().is_some()));
+}
+
+#[test]
+fn test_format_smpte() {
+    use crate::osc_receiver::OscReceiver;
+    assert_eq!(OscReceiver::format_smpte(0.0, 25.0), "00:00:00:00");
+    assert_eq!(OscReceiver::format_smpte(12.5, 25.0), "00:00:12:12");
+    assert_eq!(OscReceiver::format_smpte(3661.5, 25.0), "01:01:01:12");
+    // fps 30 : 0.5s = frame 15.
+    assert_eq!(OscReceiver::format_smpte(12.5, 30.0), "00:00:12:15");
+    // Négatif clampé à zéro — jamais de string négative.
+    assert_eq!(OscReceiver::format_smpte(-1.0, 25.0), "00:00:00:00");
+}
+
+#[test]
+fn test_media_timecode_emission() {
+    // B1.5 — `{prefix}/tc <secs:float> <smpte:string>` vers la cible
+    // media-sync. Socket réel : un listener joue le desk.
+    let listener = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    listener
+        .set_read_timeout(Some(Duration::from_millis(500)))
+        .unwrap();
+    let desk_addr = listener.local_addr().unwrap();
+
+    let r = OscReceiver::new(0);
+    // Le receiver n'est pas démarré — on injecte le socket de réponse
+    // à la main (le thread le pose normalement au démarrage).
+    let sender = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    *r.reply_socket_handle()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = Some(std::sync::Arc::new(sender));
+
+    // Sans cible configurée : silence (et pas de panic).
+    r.send_media_timecode(1.0);
+    assert!(listener.recv_from(&mut [0u8; 512]).is_err());
+
+    r.set_media_sync(Some(desk_addr), "/media".to_string());
+    r.send_media_timecode(12.5);
+    let mut buf = [0u8; 512];
+    let (n, _src) = listener.recv_from(&mut buf).unwrap();
+    let packet = rosc::decoder::decode_udp(&buf[..n]).unwrap().1;
+    let rosc::OscPacket::Message(msg) = packet else {
+        panic!("message attendu");
+    };
+    assert_eq!(msg.addr, "/media/tc");
+    assert_eq!(msg.args.len(), 2);
+    match &msg.args[0] {
+        OscType::Float(f) => assert!((f - 12.5).abs() < 0.01, "secondes float : {f}"),
+        other => panic!("arg0 float attendu, got {other:?}"),
+    }
+    match &msg.args[1] {
+        OscType::String(smp) => assert_eq!(smp, "00:00:12:12"),
+        other => panic!("arg1 string attendu, got {other:?}"),
+    }
+
+    // fps reconfiguré → le frame count suit.
+    r.set_timecode_fps(30.0);
+    r.send_media_timecode(12.5);
+    let (n, _) = listener.recv_from(&mut buf).unwrap();
+    let packet = rosc::decoder::decode_udp(&buf[..n]).unwrap().1;
+    let rosc::OscPacket::Message(msg) = packet else {
+        panic!("message attendu");
+    };
+    match &msg.args[1] {
+        OscType::String(smp) => assert_eq!(smp, "00:00:12:15"),
+        other => panic!("arg1 string attendu, got {other:?}"),
+    }
 }
