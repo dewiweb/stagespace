@@ -430,6 +430,29 @@ let chasePlayPending = false;
 /// Deadband du chase — sous ~2 frames à 25 fps la dérive est ignorée
 /// (un seek = rebase du transport, inutile en dessous du bruit TC).
 const CHASE_DEADBAND_MS = 80;
+/// Rebase deux étages (S4) — en dessous de SOFT_MAX la dérive se résorbe
+/// par varispeed (`score_timeline_set_rate` — aucun move tué, le curseur
+/// ne saute jamais) ; au-delà c'est un locate franc, le scrub violent
+/// est la bonne réponse. 2 s : un spike de gigue réseau n'atteint
+/// jamais cette amplitude, un vrai locate si.
+const CHASE_SOFT_MAX_MS = 2000;
+/// Slew max ±15 % — la correction est spatiale, pas audio : aucune
+/// perception de pitch, et 15 % de varispeed sur une trajectoire est
+/// imperceptible. Loi proportionnelle : rate − 1 = drift/1000 (ms),
+/// bornée — constante de temps 1 s dans la zone linéaire, convergence
+/// exponentielle sans discontinuité de position JAMAIS.
+const CHASE_SLEW_MAX = 0.15;
+/// Dernier rate poussé au backend — évite le spam IPC : on ne pousse
+/// que les changements significatifs (>0.5 %) et le retour à 1.
+let lastChaseRate = 1.0;
+/// Ancre du curseur live — rafraîchie dans `_setTransport` (le funnel
+/// unique des events backend) et au démarrage chase. Le snapshot store
+/// est figé entre transitions ; l'estimation de position pour la dérive
+/// est `anchorMs + écoulement mural × rate`, exacte entre les ré-ancrages
+/// (le backend ré-ancre à position exacte à chaque set_rate/seek/wrap,
+/// et chacun émet un event transport qui rafraîchit l'ancre).
+let cursorAnchorMs = 0;
+let cursorAnchorWall = 0;
 /// Préférence de snap (ms) — persistée comme tcChase (geste UI).
 const SCORE_SNAP_KEY = 'stagespace.score.snap_ms';
 
@@ -930,6 +953,8 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
         // vide" spammerait à chaque paquet TC.
         if (!chasePlayPending && s.clips.length > 0) {
           chasePlayPending = true;
+          cursorAnchorMs = ms;
+          cursorAnchorWall = performance.now();
           set({ cursorMs: ms });
           void s.playScore().finally(() => { chasePlayPending = false; });
         }
@@ -938,15 +963,43 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
       }
       return;
     }
-    // En lecture : rebase si la dérive dépasse le bruit du TC.
-    if (Math.abs(ms - s.cursorMs) > CHASE_DEADBAND_MS) s.seekScore(ms);
+    // En lecture : rebase deux étages si la dérive dépasse le bruit.
+    // La dérive se mesure contre l'estimation LIVE du curseur — pas le
+    // snapshot figé du store (sinon le temps de lecture lui-même devient
+    // de la dérive apparente, et tout rebase est un faux positif).
+    const estCursor = cursorAnchorMs + (performance.now() - cursorAnchorWall) * lastChaseRate;
+    const drift = ms - estCursor;
+    const abs = Math.abs(drift);
+    if (abs <= CHASE_DEADBAND_MS) {
+      // Convergé — retour au temps réel si on slewait (un seul push).
+      if (lastChaseRate !== 1.0) {
+        lastChaseRate = 1.0;
+        void invoke('score_timeline_set_rate', { rate: 1.0 }).catch(() => {});
+      }
+    } else if (abs <= CHASE_SOFT_MAX_MS) {
+      // Soft — varispeed proportionnel : la dérive se résorbe en ~2 s
+      // sans discontinuité. drift > 0 = le TC est en avance → accélérer.
+      const rate = 1 + Math.max(-CHASE_SLEW_MAX, Math.min(CHASE_SLEW_MAX, drift / 1000));
+      if (Math.abs(rate - lastChaseRate) > 0.005) {
+        lastChaseRate = rate;
+        void invoke('score_timeline_set_rate', { rate }).catch(() => {});
+      }
+    } else {
+      // Locate franc — le scrub violent est correct : les moves en
+      // cours sont du mauvais temps, pas de la gigue.
+      lastChaseRate = 1.0;
+      s.seekScore(ms);
+    }
   },
-  _setTransport: (playing, cursorMs, loopStartMs, loopEndMs) =>
+  _setTransport: (playing, cursorMs, loopStartMs, loopEndMs) => {
+    cursorAnchorMs = cursorMs;
+    cursorAnchorWall = performance.now();
     // Loop fields : écrits seulement si différents — l'écho backend
     // ne doit pas re-marquer le doc dirty à chaque event transport.
     set((s) =>
       s.loopStartMs === loopStartMs && s.loopEndMs === loopEndMs
         ? { playing, cursorMs, transportRev: s.transportRev + 1 }
         : { playing, cursorMs, loopStartMs, loopEndMs, transportRev: s.transportRev + 1 },
-    ),
+    );
+  },
 }));

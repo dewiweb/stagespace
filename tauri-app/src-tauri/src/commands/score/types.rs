@@ -276,7 +276,6 @@ pub enum CurveEnd {
 }
 
 /// État de la timeline dans AppState — partition de clips + horloge.
-#[derive(Default)]
 pub struct ScoreTimeline {
     pub clips: Vec<ScoreClip>,
     pub duration_ms: u64,
@@ -285,6 +284,14 @@ pub struct ScoreTimeline {
     /// Base du curseur — posée par seek (stopped only), consommée au play.
     /// Pendant une boucle, rebasée à `loop_start` à chaque cycle.
     pub seek_ms: u64,
+    /// Taux d'horloge du transport (rebase soft du chase TC — S4) :
+    /// 1.0 = temps réel. Le curseur ne saute JAMAIS en soft-rebase —
+    /// la dérive se résorbe par varispeed (±8 % max côté contrôle) :
+    /// aucun événement loupé ni re-tiré, aucun move tué. Ré-ancrage
+    /// atomique à chaque changement (`seek_ms`/`started_at` re-posés à
+    /// la position courante) — la dérivation reste exacte en continu.
+    /// Remis à 1.0 au stop et au seek franc (locate = sync fraîche).
+    pub clock_rate: f64,
     /// Region de boucle arrangement [start, end) — rebouclage
     /// hard-wrap du transport (distinct du clip repeat : boucle de la
     /// partition entière). `None` = pas de boucle.
@@ -331,6 +338,38 @@ pub struct ScoreTimeline {
     pub generation: u64,
 }
 
+impl Default for ScoreTimeline {
+    fn default() -> Self {
+        Self {
+            clips: Vec::new(),
+            duration_ms: 0,
+            started_at: None,
+            seek_ms: 0,
+            clock_rate: 1.0,
+            loop_region: None,
+            global_fx_curves: HashMap::new(),
+            modulation_curves: HashMap::new(),
+            object_curves: HashMap::new(),
+            spatial_fx_curves: HashMap::new(),
+            curve_end_modes: HashMap::new(),
+            active: HashMap::new(),
+            generation: 0,
+        }
+    }
+}
+
+/// Position courante du curseur en temps partition — LA dérivation
+/// canonique, partagée par le report (`timeline_state`) ET le scheduler.
+/// `seek_ms + elapsed × clock_rate` : exacte en continu grâce au
+/// ré-ancrage atomique de `score_timeline_set_rate`.
+pub(crate) fn cursor_now_ms(tl: &ScoreTimeline) -> u64 {
+    let elapsed = tl
+        .started_at
+        .map(|t0| t0.elapsed().as_secs_f64() * 1000.0)
+        .unwrap_or(0.0);
+    tl.seek_ms + (elapsed * tl.clock_rate).round() as u64
+}
+
 /// Préfixe des ids de moves spawnés par le scheduler score
 /// (`sc-<clip_id>` — préfixe posé côté frontend dans `scoreResolve`).
 /// Sert au balayage des résidus au play et aux filtres "moves score".
@@ -349,10 +388,7 @@ pub struct ScoreTimelineState {
 pub(crate) fn timeline_state(tl: &ScoreTimeline) -> ScoreTimelineState {
     ScoreTimelineState {
         playing: tl.started_at.is_some(),
-        cursor_ms: tl.seek_ms
-            + tl.started_at
-                .map(|t0| t0.elapsed().as_millis() as u64)
-                .unwrap_or(0),
+        cursor_ms: cursor_now_ms(tl),
         duration_ms: tl.duration_ms,
         len: tl.clips.len(),
         loop_start_ms: tl.loop_region.map(|r| r.0),

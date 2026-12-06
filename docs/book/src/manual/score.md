@@ -214,7 +214,13 @@ through hot-swap.
   step (`Shift` ×10) · `S` split selected clip · `Delete` remove.
 - **TC chase** — the score clock can be driven by incoming timecode
   (`/stagespace/score/chase`): the partition becomes the SMPTE-synced
-  master plan of the show.
+  master plan of the show. Drift correction is two-stage (S4): small
+  drift (80 ms – 2 s) is absorbed by **varispeed** — the transport
+  clock slews up to ±15 % proportional to the error and converges in
+  about a second, so the cursor never jumps, no event is ever skipped
+  or re-fired, and no playing move is killed by routine network
+  jitter. Only a genuine locate (> 2 s) triggers the hard scrub that
+  cuts and respawns score moves.
 - **Timecode out** — with *Media sync* enabled (Settings → Network),
   the transport continuously emits `{prefix}/tc <seconds> <HH:MM:SS:FF>`
   to the light/video desk while playing (transport tick, ≤50 ms —

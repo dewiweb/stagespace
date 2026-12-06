@@ -4,8 +4,8 @@
 //! `tl.active`) ; les états sont poussés via `score-timeline`.
 use super::scheduler::{kill_score_moves, spawn_score_thread};
 use super::types::{
-    timeline_has_content, timeline_state, ScoreClip, ScoreKeyframe, ScoreTimelineState,
-    SCORE_MOVE_PREFIX,
+    cursor_now_ms, timeline_has_content, timeline_state, ScoreClip, ScoreKeyframe,
+    ScoreTimelineState, SCORE_MOVE_PREFIX,
 };
 use crate::commands::error::IpcError;
 use crate::commands::merge_commands::move_management::deactivate_move_arc;
@@ -212,10 +212,11 @@ pub async fn score_timeline_stop(state: State<'_, AppState>) -> Result<(), IpcEr
         let mut tl = lock_or_recover(&tl_arc);
         tl.generation += 1;
         tl.started_at = None;
-        // Stop = comme dans les autres modes : les moves que le score a
-        // spawnés sont désactivés selon leurs fades et end_mode déclarés
-        // (honor_end_mode — un `hold` écrit sa position tenue). Les
-        // moves opérateur ne sont pas touchés (dual authority).
+        tl.clock_rate = 1.0; // le slew meurt avec le transport
+                             // Stop = comme dans les autres modes : les moves que le score a
+                             // spawnés sont désactivés selon leurs fades et end_mode déclarés
+                             // (honor_end_mode — un `hold` écrit sa position tenue). Les
+                             // moves opérateur ne sont pas touchés (dual authority).
         kill_score_moves(&sh, &mut tl, false);
     }
     let st = timeline_state(&lock_or_recover(&tl_arc));
@@ -235,6 +236,7 @@ pub async fn score_timeline_seek(ms: u64, state: State<'_, AppState>) -> Result<
         let mut tl = lock_or_recover(&tl_arc);
         // Clamp à la durée — un seek hors partition n'a pas de sens.
         tl.seek_ms = ms.min(tl.duration_ms);
+        tl.clock_rate = 1.0; // locate franc = reprise de sync fraîche
         let playing = tl.started_at.is_some();
         if playing {
             // Tue le thread courant AVANT les kills — sinon ses
@@ -246,6 +248,44 @@ pub async fn score_timeline_seek(ms: u64, state: State<'_, AppState>) -> Result<
     };
     if playing {
         spawn_score_thread(&sh, &tl_arc)?;
+    }
+    let st = timeline_state(&lock_or_recover(&tl_arc));
+    emit_ui(&state.event_sink, "score-timeline", st);
+    Ok(())
+}
+
+/// Rebase soft du chase TC (S4) — varispeed : change le taux d'horloge
+/// du transport SANS tuer aucun move. Le curseur ne saute jamais :
+/// ré-ancrage atomique (`seek_ms`/`started_at` re-posés à la position
+/// courante exacte, puis `clock_rate` appliqué à la suite). La dérive
+/// se résorbe progressivement — aucun événement loupé ni re-tiré, la
+/// gigue réseau routinière ne massacre plus la scène. Le rebase hard
+/// (`score_timeline_seek`) reste la réponse aux locates francs.
+///
+/// No-op à l'arrêt : le slew n'a de sens que sur un transport vivant
+/// (le prochain play repart à 1.0 de toute façon).
+#[tauri::command]
+pub async fn score_timeline_set_rate(
+    rate: f64,
+    state: State<'_, AppState>,
+) -> Result<(), IpcError> {
+    if !rate.is_finite() || !(0.5..=2.0).contains(&rate) {
+        return Err(IpcError::validation(
+            "score_timeline_set_rate: rate must be finite in [0.5, 2.0]",
+        ));
+    }
+    let tl_arc = state.score_timeline.clone();
+    {
+        let mut tl = lock_or_recover(&tl_arc);
+        if tl.started_at.is_none() {
+            return Ok(()); // arrêté — no-op documenté
+        }
+        // Ré-ancrage atomique : la position courante devient la nouvelle
+        // base — continuité exacte du curseur au changement de taux.
+        let pos = cursor_now_ms(&tl);
+        tl.seek_ms = pos;
+        tl.started_at = Some(std::time::Instant::now());
+        tl.clock_rate = rate;
     }
     let st = timeline_state(&lock_or_recover(&tl_arc));
     emit_ui(&state.event_sink, "score-timeline", st);

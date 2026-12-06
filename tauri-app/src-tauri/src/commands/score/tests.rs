@@ -758,6 +758,194 @@ fn curve_end_release_silences_after_last_keyframe() {
     assert_eq!(sample_curve_ended(&kfs, 1000, CurveEnd::Release), Some(2.0));
 }
 
+// ─── S4 — rebase deux étages : varispeed du chase TC ───
+
+#[test]
+fn cursor_now_ms_respects_clock_rate() {
+    // La dérivation canonique : seek + elapsed × rate. À rate 2 le
+    // curseur avance deux fois plus vite que l'horloge murale.
+    let mut tl = ScoreTimeline {
+        seek_ms: 1000,
+        started_at: Some(std::time::Instant::now()),
+        ..Default::default()
+    };
+    let base = super::types::cursor_now_ms(&tl);
+    assert!(
+        (1000..=1010).contains(&base),
+        "base immédiate ≈ seek : {base}"
+    );
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    tl.clock_rate = 2.0;
+    // 100 ms murales × 2 = ~200 ms de partition au-delà du seek.
+    let pos = super::types::cursor_now_ms(&tl);
+    assert!(
+        (1150..=1300).contains(&pos),
+        "rate 2 → double avance, pos={pos}"
+    );
+}
+
+#[test]
+fn rate_reanchor_preserves_cursor_exactly() {
+    // L'invariant du rebase soft : le ré-ancrage (seek_ms = position
+    // courante, started_at = now) ne déplace JAMAIS le curseur — pas
+    // de saut, pas d'événement loupé ni re-tiré. C'est toute la
+    // différence avec le scrub violent.
+    let mut tl = ScoreTimeline {
+        seek_ms: 500,
+        started_at: Some(std::time::Instant::now()),
+        ..Default::default()
+    };
+    std::thread::sleep(std::time::Duration::from_millis(60));
+    let before = super::types::cursor_now_ms(&tl);
+    // Ré-ancrage — les mêmes opérations que score_timeline_set_rate.
+    tl.seek_ms = before;
+    tl.started_at = Some(std::time::Instant::now());
+    tl.clock_rate = 1.15;
+    let after = super::types::cursor_now_ms(&tl);
+    assert!(
+        after.abs_diff(before) <= 2,
+        "continuité exacte au ré-ancrage : {before} → {after}"
+    );
+}
+
+#[test]
+fn scheduler_slews_without_stream_interruption() {
+    use crate::commands::state::Shared;
+    use stagespace_engines::{AudioState, MergeRuntime, OscProfile, OscReceiver, OscSender};
+    use std::sync::atomic::{AtomicBool, AtomicU64};
+    use std::time::Duration;
+
+    let sender = OscSender::new(OscProfile::GenericCartesian, "127.0.0.1".to_string(), 7000);
+    let merge = MergeRuntime::new("127.0.0.1".to_string(), 0, sender, 60.0).expect("merge bind");
+    let sh = Shared {
+        audio_state: Arc::new(Mutex::new(AudioState::new())),
+        event_sink: Arc::new(Mutex::new(None)),
+        movements: Arc::new(Mutex::new(HashMap::new())),
+        poses: Arc::new(Mutex::new(HashMap::new())),
+        pending_move_ids: Arc::new(Mutex::new(std::collections::HashSet::new())),
+        move_generation: Arc::new(AtomicU64::new(0)),
+        merge_runtime: Arc::new(Mutex::new(merge)),
+        recall_in_progress: Arc::new(AtomicBool::new(false)),
+        deactivate_gen: Arc::new(AtomicU64::new(0)),
+        score_timeline: Arc::new(Mutex::new(ScoreTimeline::default())),
+        osc_out_target: Arc::new(Mutex::new(("127.0.0.1".to_string(), 8000))),
+        osc_receiver: Arc::new(Mutex::new(OscReceiver::new(0))),
+        plugin_registry: None,
+        plugins_dir: None,
+    };
+
+    let listener = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    listener
+        .set_read_timeout(Some(Duration::from_millis(150)))
+        .unwrap();
+    let desk = listener.local_addr().unwrap();
+    {
+        let rx = lock_or_recover(&sh.osc_receiver);
+        rx.set_media_sync(Some(desk), "/media".to_string());
+        let sock = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        *rx.reply_socket_handle()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(sock));
+    }
+
+    // Partition courbes-seules longue — le slew doit être mesurable
+    // sur plusieurs centaines de ms sans coupure.
+    {
+        let mut tl = lock_or_recover(&sh.score_timeline);
+        tl.duration_ms = 5000;
+        tl.modulation_curves.insert(
+            "/test".to_string(),
+            vec![
+                ScoreKeyframe {
+                    t: 0,
+                    v: 0.0,
+                    interp: ScoreInterp::Linear,
+                    tin: None,
+                    tout: None,
+                },
+                ScoreKeyframe {
+                    t: 5000,
+                    v: 1.0,
+                    interp: ScoreInterp::Linear,
+                    tin: None,
+                    tout: None,
+                },
+            ],
+        );
+    }
+    super::scheduler::spawn_score_thread(&sh, &sh.score_timeline.clone()).expect("spawn");
+
+    // Phase 1 — rate 1.0 pendant ~350 ms : collecte (horloge murale, tc).
+    let collect = |dur_ms: u64, out: &mut Vec<(u64, f32)>| {
+        let t0 = std::time::Instant::now();
+        let deadline = t0 + Duration::from_millis(dur_ms);
+        while std::time::Instant::now() < deadline {
+            let mut buf = [0u8; 512];
+            match listener.recv_from(&mut buf) {
+                Ok((n, _)) => {
+                    let packet = rosc::decoder::decode_udp(&buf[..n]).unwrap().1;
+                    if let rosc::OscPacket::Message(msg) = packet {
+                        if let Some(rosc::OscType::Float(f)) = msg.args.first() {
+                            out.push((t0.elapsed().as_millis() as u64, *f));
+                        }
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+    };
+    let mut phase1: Vec<(u64, f32)> = Vec::new();
+    collect(350, &mut phase1);
+    assert!(
+        phase1.len() >= 3,
+        "stream vivant avant slew : {}",
+        phase1.len()
+    );
+    let last_before_slew = *phase1.last().unwrap();
+
+    // Slew ×2 — ré-ancrage exactement comme la commande le fait.
+    {
+        let mut tl = lock_or_recover(&sh.score_timeline);
+        let pos = super::types::cursor_now_ms(&tl);
+        tl.seek_ms = pos;
+        tl.started_at = Some(std::time::Instant::now());
+        tl.clock_rate = 2.0;
+    }
+
+    // Phase 2 — le stream doit continuer SANS trou (le thread n'a pas
+    // été respawné) et avancer ~2× plus vite en temps partition.
+    let mut phase2: Vec<(u64, f32)> = Vec::new();
+    collect(400, &mut phase2);
+    lock_or_recover(&sh.score_timeline).generation += 1;
+
+    assert!(
+        phase2.len() >= 3,
+        "stream continu pendant le slew : {}",
+        phase2.len()
+    );
+    // Continuité : le premier tc de phase 2 est proche du dernier de
+    // phase 1 (≤150 ms de trou — un tick) — JAMAIS de reset à 0 ni de
+    // saut violent.
+    let first2 = phase2.first().unwrap().1;
+    assert!(
+        first2 >= last_before_slew.1 && first2 - last_before_slew.1 < 0.3,
+        "continuité du curseur au slew : {} → {}",
+        last_before_slew.1,
+        first2
+    );
+    // Pente ×2 : en phase 2, le temps partition parcouru par seconde
+    // murale ≈ 2× — tolérance large (scheduling), mais nettement > 1.3.
+    let dt_wall = (phase2.last().unwrap().0 - phase2.first().unwrap().0) as f32 / 1000.0;
+    let dt_score = phase2.last().unwrap().1 - phase2.first().unwrap().1;
+    if dt_wall > 0.15 {
+        let slope = dt_score / dt_wall;
+        assert!(
+            slope > 1.3,
+            "varispeed mesuré sur le stream réel : pente {slope} (attendu ~2.0)"
+        );
+    }
+}
+
 // ─── B1.5 — media sync out : timecode OSC du transport ───
 
 #[test]

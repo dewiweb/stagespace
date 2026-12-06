@@ -696,20 +696,95 @@ describe('score TC chase', () => {
     expect(useScoreStore.getState().playing).toBe(true);
   });
 
-  it('en lecture : drift < deadband ignoré, drift > deadband → seek', async () => {
+  it('en lecture : drift < deadband ignoré, soft → slew, locate → seek', async () => {
     useScoreStore.getState().setTcChase(true);
     useScoreStore.getState().chaseTimecode(0);
     useScoreStore.getState().chaseTimecode(0.1);
     await settle(60);
     clearInvokeCalls();
-    // cursorMs ~0 (backend mock) — petit drift : rien.
-    useScoreStore.getState().chaseTimecode(0.05);
+    // En production les events transport ré-ancrent le curseur live ;
+    // le test reproduit ce contrat : mesurer = ancrer puis chaser.
+    // Drift ~30 ms (dans le deadband) → rien.
+    useScoreStore.getState()._setTransport(true, 100);
+    useScoreStore.getState().chaseTimecode(0.13);
     await settle(30);
     expect(cmds()).not.toContain('score_timeline_seek');
-    // Gros drift → rebase.
-    useScoreStore.getState().chaseTimecode(30);
+    expect(cmds()).not.toContain('score_timeline_set_rate');
+    // Drift soft (500 ms) → varispeed, JAMAIS de seek violent.
+    useScoreStore.getState()._setTransport(true, 100);
+    useScoreStore.getState().chaseTimecode(0.6);
+    await settle(30);
+    expect(cmds()).toContain('score_timeline_set_rate');
+    expect(cmds()).not.toContain('score_timeline_seek');
+    // Locate franc (30 s) → scrub violent, la bonne réponse.
+    clearInvokeCalls();
+    useScoreStore.getState()._setTransport(true, 100);
+    useScoreStore.getState().chaseTimecode(30.8);
     await settle(30);
     expect(cmds()).toContain('score_timeline_seek');
+  });
+
+  it('loi proportionnelle : drift positif → rate > 1, négatif → rate < 1, borné ±15 %', async () => {
+    useScoreStore.getState().setTcChase(true);
+    useScoreStore.getState().chaseTimecode(0);
+    useScoreStore.getState().chaseTimecode(0.1);
+    await settle(60);
+    clearInvokeCalls();
+    // TC en avance de 100 ms → rate ≈ 1.1 (drift/1000).
+    useScoreStore.getState()._setTransport(true, 100);
+    useScoreStore.getState().chaseTimecode(0.2);
+    await settle(30);
+    const calls = getInvokeCalls().filter((c) => c.cmd === 'score_timeline_set_rate');
+    expect(calls.length).toBeGreaterThan(0);
+    const rate = (calls[calls.length - 1].args as { rate: number }).rate;
+    expect(rate).toBeGreaterThan(1.05);
+    expect(rate).toBeLessThan(1.15);
+    // TC en retard (drift négatif) → rate < 1 — le transport ralentit.
+    clearInvokeCalls();
+    useScoreStore.getState()._setTransport(true, 900);
+    useScoreStore.getState().chaseTimecode(0.35);
+    await settle(30);
+    const slow = getInvokeCalls().filter((c) => c.cmd === 'score_timeline_set_rate');
+    expect(slow.length).toBeGreaterThan(0);
+    expect((slow[slow.length - 1].args as { rate: number }).rate).toBeLessThan(1);
+    // Cap ±15 % — jamais au-delà même à la borne du soft band.
+    clearInvokeCalls();
+    useScoreStore.getState()._setTransport(true, 0);
+    useScoreStore.getState().chaseTimecode(1.9);
+    await settle(30);
+    const capped = getInvokeCalls().filter((c) => c.cmd === 'score_timeline_set_rate');
+    expect(capped.length).toBeGreaterThan(0);
+    expect(Math.abs((capped[capped.length - 1].args as { rate: number }).rate - 1)).toBeLessThanOrEqual(0.15 + 1e-9);
+  });
+
+  it('la dérive se mesure contre le curseur LIVE — le temps de lecture n\'est pas de la dérive', async () => {
+    // Régression du bug structurel : cursorMs figé au play start → la
+    // dérive apparente grandissait avec le temps de lecture, tout TC
+    // cohérent finissait en seek violent permanent. Ici le TC avance
+    // de concert avec le curseur réel — aucune correction ne doit
+    // partir, même après des centaines de ms de lecture.
+    useScoreStore.getState().setTcChase(true);
+    useScoreStore.getState().chaseTimecode(0);
+    useScoreStore.getState().chaseTimecode(0.1);
+    await settle(60);
+    clearInvokeCalls();
+    // Ancre à 100 ms, puis TC cohérent (avance avec le mur) — répété
+    // comme un vrai flux : la dérive reste ~0, jamais de slew ni seek.
+    // Reset du rate hérité des tests précédents (module-level) — un
+    // chase dans le deadband ramène la loi à 1.0, comme en production.
+    useScoreStore.getState()._setTransport(true, 100);
+    useScoreStore.getState().chaseTimecode(0.1);
+    await settle(20);
+    clearInvokeCalls();
+    useScoreStore.getState()._setTransport(true, 100);
+    const t0 = performance.now();
+    for (let i = 0; i < 5; i++) {
+      const coherentTc = (100 + (performance.now() - t0)) / 1000;
+      useScoreStore.getState().chaseTimecode(coherentTc);
+      await settle(25);
+    }
+    expect(cmds()).not.toContain('score_timeline_seek');
+    expect(cmds()).not.toContain('score_timeline_set_rate');
   });
 
   it('partition vide → pas de démarrage (pas de spam)', async () => {

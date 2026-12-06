@@ -5,8 +5,8 @@
 //! hot-swap et les kills (`kill_score_moves`), hard-wrap du loop.
 use super::curves::{eval_curves, resolve_param_targets, AbsCurves, CurveTarget};
 use super::types::{
-    timeline_has_content, timeline_state, ActiveMove, ScoreClip, ScoreClipPayload, ScoreKeyframe,
-    ScoreTimeline, SCORE_MOVE_PREFIX,
+    cursor_now_ms, timeline_has_content, timeline_state, ActiveMove, ScoreClip, ScoreClipPayload,
+    ScoreKeyframe, ScoreTimeline, SCORE_MOVE_PREFIX,
 };
 use crate::commands::cue_commands::recall_cue_inner;
 use crate::commands::error::IpcError;
@@ -215,8 +215,14 @@ pub(crate) fn spawn_score_thread(
             .max()
             .unwrap_or(0);
             'outer: loop {
-                let t0 = Instant::now();
-                let cursor = |elapsed: Duration| cycle_start + elapsed.as_millis() as u64;
+                // Curseur partagé — dérivation canonique relue à chaque
+                // appel : le varispeed du chase TC (clock_rate) et le
+                // ré-ancrage de boucle s'appliquent sans respawn, aucun
+                // move tué pour de la gigue réseau (rebase soft, S4).
+                let cursor = || {
+                    let tl = lock_or_recover(&tl_arc);
+                    cursor_now_ms(&tl)
+                };
                 for (t, ev) in build_events(&clips, cycle_start) {
                     // Borne de boucle relue : un set_loop pendant la
                     // lecture s'applique dès le prochain événement.
@@ -231,21 +237,19 @@ pub(crate) fn spawn_score_thread(
                         break;
                     }
                     loop {
-                        let elapsed = t0.elapsed();
-                        if cursor(elapsed) >= t {
+                        if cursor() >= t {
                             break;
                         }
                         if lock_or_recover(&tl_arc).generation != gen {
                             return;
                         }
                         std::thread::sleep(
-                            Duration::from_millis(t - cursor(elapsed))
-                                .min(Duration::from_millis(50)),
+                            Duration::from_millis(t - cursor()).min(Duration::from_millis(50)),
                         );
                         // Tick courbes — chaque réveil ≤50 ms écrit les
                         // valeurs échantillonnées au curseur courant.
                         eval_curves(
-                            cursor(t0.elapsed()),
+                            cursor(),
                             &curve_targets,
                             &sh.merge_runtime,
                             &master_macros,
@@ -258,7 +262,7 @@ pub(crate) fn spawn_score_thread(
                             },
                             &osc_source,
                         );
-                        emit_score_tc(&sh, cursor(t0.elapsed()));
+                        emit_score_tc(&sh, cursor());
                     }
                     if lock_or_recover(&tl_arc).generation != gen {
                         return;
@@ -302,7 +306,7 @@ pub(crate) fn spawn_score_thread(
                     // Les courbes du clip qui vient de tirer écrivent leurs
                     // valeurs de t0 immédiatement (sinon ≤50 ms de retard).
                     eval_curves(
-                        cursor(t0.elapsed()),
+                        cursor(),
                         &curve_targets,
                         &sh.merge_runtime,
                         &master_macros,
@@ -315,7 +319,7 @@ pub(crate) fn spawn_score_thread(
                         },
                         &osc_source,
                     );
-                    emit_score_tc(&sh, cursor(t0.elapsed()));
+                    emit_score_tc(&sh, cursor());
                 }
                 let lp = lock_or_recover(&tl_arc).loop_region;
                 match lp {
@@ -323,19 +327,18 @@ pub(crate) fn spawn_score_thread(
                         // Attendre la borne de boucle (les événements peuvent
                         // finir avant lend — trou de queue).
                         loop {
-                            let elapsed = t0.elapsed();
-                            if cursor(elapsed) >= lend {
+                            if cursor() >= lend {
                                 break;
                             }
                             if lock_or_recover(&tl_arc).generation != gen {
                                 return;
                             }
                             std::thread::sleep(
-                                Duration::from_millis(lend - cursor(elapsed))
+                                Duration::from_millis(lend - cursor())
                                     .min(Duration::from_millis(50)),
                             );
                             eval_curves(
-                                cursor(t0.elapsed()),
+                                cursor(),
                                 &curve_targets,
                                 &sh.merge_runtime,
                                 &master_macros,
@@ -348,7 +351,7 @@ pub(crate) fn spawn_score_thread(
                                 },
                                 &osc_source,
                             );
-                            emit_score_tc(&sh, cursor(t0.elapsed()));
+                            emit_score_tc(&sh, cursor());
                         }
                         if lock_or_recover(&tl_arc).generation != gen {
                             return;
@@ -389,16 +392,16 @@ pub(crate) fn spawn_score_thread(
                     _ => {
                         // Queue de partition : les courbes écrivent
                         // jusqu'à leur dernier keyframe.
-                        while cursor(t0.elapsed()) < curves_end {
+                        while cursor() < curves_end {
                             if lock_or_recover(&tl_arc).generation != gen {
                                 return;
                             }
                             std::thread::sleep(
-                                Duration::from_millis(curves_end - cursor(t0.elapsed()))
+                                Duration::from_millis(curves_end - cursor())
                                     .min(Duration::from_millis(50)),
                             );
                             eval_curves(
-                                cursor(t0.elapsed()),
+                                cursor(),
                                 &curve_targets,
                                 &sh.merge_runtime,
                                 &master_macros,
@@ -411,7 +414,7 @@ pub(crate) fn spawn_score_thread(
                                 },
                                 &osc_source,
                             );
-                            emit_score_tc(&sh, cursor(t0.elapsed()));
+                            emit_score_tc(&sh, cursor());
                         }
                         break 'outer;
                     }
