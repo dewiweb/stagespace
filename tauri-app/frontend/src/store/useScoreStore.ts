@@ -392,6 +392,13 @@ interface ScoreState extends ScoreDoc {
   selectClip: (id: string | null) => void;
   selectGlobalLane: (laneId: string | null) => void;
   clearScoreSelection: () => void;
+  /// Multi-sélection de clips — additive au primary selectedClipId (le
+  /// primary reste celui du paneau params). shift+clic toggle.
+  selClipIds: string[];
+  toggleClipMulti: (id: string) => void;
+  /// Déplacement groupé — même delta absolu sur tous les clips listés.
+  /// Le snap est résolu par l'appelant sur le clip mené.
+  moveClipsBy: (ids: string[], deltaMs: number) => void;
 }
 
 /// Dernière partition résolue envoyée au backend (clip.id → JSON) —
@@ -487,10 +494,28 @@ function writeLaneCurveRaw(
 export const useScoreStore = create<ScoreState>()((set, get) => ({
   ...emptyDoc(),
   selectedClipId: null,
+  selClipIds: [],
   selGlobalLane: null,
   selectClip: (id) => set({ selectedClipId: id, selGlobalLane: null }),
   selectGlobalLane: (laneId) => set({ selGlobalLane: laneId, selectedClipId: null }),
-  clearScoreSelection: () => set({ selectedClipId: null, selGlobalLane: null }),
+  clearScoreSelection: () => set({ selectedClipId: null, selGlobalLane: null, selClipIds: [] }),
+  toggleClipMulti: (id) =>
+    set((s) => {
+      const has = s.selClipIds.includes(id);
+      return {
+        selClipIds: has ? s.selClipIds.filter((x) => x !== id) : [...s.selClipIds, id],
+        // Le dernier cliqué devient le primary (paneau params).
+        selectedClipId: has ? (s.selectedClipId === id ? (s.selClipIds.find((x) => x !== id) ?? null) : s.selectedClipId) : id,
+      };
+    }),
+  moveClipsBy: (ids, deltaMs) =>
+    set((s) => ({
+      clips: s.clips.map((c) =>
+        ids.includes(c.id)
+          ? { ...c, startMs: Math.max(0, Math.min(s.durationMs, c.startMs + deltaMs)) }
+          : c,
+      ),
+    })),
   playing: false,
   /// Slots édités depuis la dernière résolution (play/hot-swap) —
   /// un clip qui les référence affiche ses params « en attente ».

@@ -69,7 +69,7 @@ const ScoreView: React.FC = () => {
   const spatialFxCurves = useScoreStore((s) => s.spatialFxCurves);
   const objectCurves = useScoreStore((s) => s.objectCurves);
   const pendingSlotIds = useScoreStore((s) => s.pendingSlotIds);
-  const { addClip, moveClip, resizeClip, removeClip, duplicateClip, splitClip, copyClips, pasteClips, setDurationMs, setClipRepeat, setClipFades, setClipCurve, setClipTrackIds, setLaneCurve, setLoop, playScore, stopScore, seekScore, toggleLaneMute, setLaneMode, selectClip, selectGlobalLane, clearScoreSelection, retargetClip, addMarker, moveMarker, renameMarker, removeMarker, setSnapMs } =
+  const { addClip, moveClip, resizeClip, removeClip, duplicateClip, splitClip, copyClips, pasteClips, toggleClipMulti, setDurationMs, setClipRepeat, setClipFades, setClipCurve, setClipTrackIds, setLaneCurve, setLoop, playScore, stopScore, seekScore, toggleLaneMute, setLaneMode, selectClip, selectGlobalLane, clearScoreSelection, retargetClip, addMarker, moveMarker, renameMarker, removeMarker, setSnapMs } =
     useScoreStore.getState();
   const markers = useScoreStore((s) => s.markers);
   const snapMs = useScoreStore((s) => s.snapMs);
@@ -205,12 +205,29 @@ const ScoreView: React.FC = () => {
 
   // Drag de clip : horizontal → startMs (snap 50ms) ; bord droit →
   // resize ; poignées d'angle → fades clip-local.
-  const dragRef = useRef<{ clipId: string; mode: ClipDragMode; startX: number; origMs: number } | null>(null);
+  const dragRef = useRef<{
+    clipId: string; mode: ClipDragMode; startX: number; origMs: number;
+    /// Origines du groupe au drag start — déplacement multi-sélection.
+    group?: Map<string, number>;
+  } | null>(null);
   const onClipPointerDown = (e: React.PointerEvent, clip: ScoreClipDoc, mode: ClipDragMode, origMs?: number) => {
     e.stopPropagation();
     e.preventDefault();
+    if (e.shiftKey && mode === 'move') {
+      // Shift+clic = toggle multi-sélection, pas de drag.
+      toggleClipMulti(clip.id);
+      return;
+    }
     selectClip(clip.id);
-    dragRef.current = { clipId: clip.id, mode, startX: e.clientX, origMs: origMs ?? (mode === 'move' ? clip.startMs : clip.durationMs ?? 0) };
+    // Si le clip est membre de la multi-sélection, tout le groupe bouge.
+    const group = new Map<string, number>();
+    const members = useScoreStore.getState().selClipIds;
+    if (mode === 'move' && members.includes(clip.id)) {
+      for (const c of useScoreStore.getState().clips) {
+        if (members.includes(c.id)) group.set(c.id, c.startMs);
+      }
+    }
+    dragRef.current = { clipId: clip.id, mode, startX: e.clientX, origMs: origMs ?? (mode === 'move' ? clip.startMs : clip.durationMs ?? 0), group: group.size ? group : undefined };
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
   };
   const onClipPointerMove = (e: React.PointerEvent, clip: ScoreClipDoc) => {
@@ -219,7 +236,28 @@ const ScoreView: React.FC = () => {
     // Delta SIGNÉ — pas px2ms (borné à ≥0 pour les positions absolues) :
     // sinon tout drag vers la gauche est écrasé à 0.
     const deltaMs = ((e.clientX - d.startX) / pxPerSec) * 1000;
-    if (d.mode === 'move') moveClip(clip.id, snapTo(d.origMs + deltaMs, snapMs));
+    if (d.mode === 'move') {
+      const snapped = snapTo(d.origMs + deltaMs, snapMs);
+      if (d.group) {
+        // Delta net du clip mené (après snap) appliqué à tout le groupe.
+        const net = snapped - d.origMs;
+        const ids = [...d.group.keys()];
+        const s0 = useScoreStore.getState();
+        // Empreinte absolue — moveClipsBy applique un delta aux positions
+        // COURANTES, or le drag réécrit à chaque move : il faut l'ancre
+        // d'origine. Write direct depuis les origines capturées.
+        useScoreStore.setState({
+          clips: s0.clips.map((c) =>
+            d.group!.has(c.id)
+              ? { ...c, startMs: Math.max(0, Math.min(s0.durationMs, (d.group!.get(c.id) ?? c.startMs) + net)) }
+              : c,
+          ),
+        });
+        void ids;
+      } else {
+        moveClip(clip.id, snapped);
+      }
+    }
     else if (d.mode === 'resize') resizeClip(clip.id, Math.max(100, snapTo(d.origMs + deltaMs, snapMs)));
     else if (d.mode === 'fadeIn') setClipFades(clip.id, Math.max(0, snapTo(d.origMs + deltaMs, snapMs)), clip.fadeOutMs);
     else if (d.mode === 'fadeOut') setClipFades(clip.id, clip.fadeInMs, Math.max(0, snapTo(d.origMs + deltaMs, snapMs)));
@@ -238,7 +276,9 @@ const ScoreView: React.FC = () => {
       if ((e.key === 'Delete' || e.key === 'Backspace') && selected) {
         if (isModalOpen() || isTextEntryTarget(e.target)) return;
         e.preventDefault();
-        removeClip(selected);
+        const multi = useScoreStore.getState().selClipIds;
+        const targets = multi.length > 1 && multi.includes(selected) ? multi : [selected];
+        for (const id of targets) removeClip(id);
         clearScoreSelection();
       }
       // S — split du clip sélectionné au curseur (même verbe que la
@@ -253,7 +293,8 @@ const ScoreView: React.FC = () => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'c' || e.key === 'C') && selected) {
         if (isModalOpen() || isTextEntryTarget(e.target)) return;
         e.preventDefault();
-        copyClips([selected]);
+        const multi = useScoreStore.getState().selClipIds;
+        copyClips(multi.length > 1 && selected && multi.includes(selected) ? multi : [selected]);
       }
       if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'v' || e.key === 'V')) {
         if (isModalOpen() || isTextEntryTarget(e.target)) return;

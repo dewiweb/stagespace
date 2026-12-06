@@ -5,6 +5,7 @@
 import React, { useEffect, useRef } from 'react';
 import { SCORE_DRAG_MIME, biblioDragRef } from '../../utils/scoreDopesheet';
 import {
+  useScoreStore,
   GLOBALFX_LANE, MODULATION_LANE, CONDUCTOR_LANE, OSC_LANE, SPATIALFX_LANE, GLOBAL_LANES, clipLaneIds,
   type ScoreClipDoc, type ScoreKeyframe, type ScoreLaneMode, type ScoreMarker,
 } from '../../store/useScoreStore';
@@ -100,6 +101,10 @@ export const ScoreTimeline: React.FC<{
   onClipPointerDown, onClipPointerMove, onClipPointerUp, onContextMenu,
   onLaneDrop,
 }) => {
+  const selClipIds = useScoreStore((st) => st.selClipIds);
+  /// Sélection visuelle — primary (paneau params) OU membre de la multi.
+  const isSel = (id: string) => selected === id || selClipIds.includes(id);
+
   /// En-têtes de lanes — scrollTop synchronisé avec la timeline
   /// (les rangées ont les mêmes hauteurs : ruler 24 + 2×24
   /// lanes globales + hauteur de lane). overflow-y: hidden mais
@@ -424,7 +429,7 @@ export const ScoreTimeline: React.FC<{
                 {clips.filter((c) => clipLaneIds(c, effectiveTrackIds(c)).includes(laneId)).map((c) => (
                   <div
                     key={c.id}
-                    className={`absolute top-0.5 bottom-0.5 rounded border text-[9px] font-bold px-1 flex items-center cursor-grab ${CLIP_COLORS[c.ref.type]} ${selected === c.id ? 'ring-2 ring-white' : ''}`}
+                    className={`absolute top-0.5 bottom-0.5 rounded border text-[9px] font-bold px-1 flex items-center cursor-grab ${CLIP_COLORS[c.ref.type]} ${isSel(c.id) ? 'ring-2 ring-white' : ''}`}
                     style={{ left: ms2px(c.startMs), minWidth: 14 }}
                     title={clipLabel(c)}
                     onPointerDown={(e) => onClipPointerDown(e, c, 'move')}
@@ -515,7 +520,7 @@ export const ScoreTimeline: React.FC<{
                 {clips.filter((c) => c.ref.type === 'positions' && effectiveTrackIds(c).includes(lane.trackId)).map((c) => (
                   <div
                     key={`pos-${c.id}`}
-                    className={`absolute top-0 bottom-0 w-1 bg-stagespace-target/80 cursor-pointer hover:bg-stagespace-target ${selected === c.id ? 'ring-1 ring-white' : ''}`}
+                    className={`absolute top-0 bottom-0 w-1 bg-stagespace-target/80 cursor-pointer hover:bg-stagespace-target ${isSel(c.id) ? 'ring-1 ring-white' : ''}`}
                     style={{ left: ms2px(c.startMs) - 2 }}
                     title={clipLabel(c)}
                     onPointerDown={(e) => onClipPointerDown(e, c, 'move')}
@@ -540,7 +545,7 @@ export const ScoreTimeline: React.FC<{
                       clip={c}
                       label={clipLabel(c)}
                       orphan={orphan}
-                      selected={selected === c.id}
+                      selected={isSel(c.id)}
                       top={top}
                       h={h}
                       ms2px={ms2px}
