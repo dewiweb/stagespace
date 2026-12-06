@@ -1056,9 +1056,7 @@ impl Runtime {
                 // AnchorMode::Follow — l'origine suit la dernière position
                 // émise de la track cible à chaque frame (orbit autour
                 // d'un objet qui bouge). Fallback : origin statique.
-                let move_origin = match *anchor_follow_arc
-                    .read()
-                    .unwrap_or_else(|e| e.into_inner())
+                let move_origin = match *anchor_follow_arc.read().unwrap_or_else(|e| e.into_inner())
                 {
                     Some(t) => {
                         let read = last_positions_arc
@@ -1075,8 +1073,9 @@ impl Runtime {
                             // la dernière position connue plutôt que le
                             // saut vers l'origine statique. Jamais vue →
                             // origine statique (spawn avant première émission).
-                            None => last_follow_pos
-                                .unwrap_or_else(|| *origin_arc.lock().unwrap_or_else(|e| e.into_inner())),
+                            None => last_follow_pos.unwrap_or_else(|| {
+                                *origin_arc.lock().unwrap_or_else(|e| e.into_inner())
+                            }),
                         }
                     }
                     None => *origin_arc.lock().unwrap_or_else(|e| e.into_inner()),

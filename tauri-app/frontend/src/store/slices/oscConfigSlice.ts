@@ -1,6 +1,7 @@
 import { StateCreator } from 'zustand';
 import { safeInvoke as invoke } from '../../utils/tauri';
 import { toast } from '../../utils/toast-helpers';
+import { deriveVenueScale, formatScale, DEFAULT_VENUE_BOX } from '../../utils/venueAdaptation';
 import { safeSetItem, safeParseStoredJson } from '../../utils/safeStorage';
 
 /// Configuration OSC partagée — adresse, port, profil
@@ -30,6 +31,12 @@ interface PersistedOscConfig {
   venueOffset: string;
   /// Rotation yaw (degrés) dans le plan sol — salle tournée.
   venueYaw: string;
+  venueWidth: string;
+  venueDepth: string;
+  venueHeight: string;
+  refWidth: string;
+  refDepth: string;
+  refHeight: string;
   /// Couche réalité-distance (0..1 → exag/gain/air préréglés).
   realityStrength: number;
   /// Media sync out — cible dédiée (lumière/vidéo desk) + préfixe.
@@ -65,6 +72,12 @@ const persist = (s: OscConfigSlice, patch: Partial<PersistedOscConfig>) => {
     venueScale: s.venueScale,
     venueOffset: s.venueOffset,
     venueYaw: s.venueYaw,
+    venueWidth: s.venueWidth,
+    venueDepth: s.venueDepth,
+    venueHeight: s.venueHeight,
+    refWidth: s.refWidth,
+    refDepth: s.refDepth,
+    refHeight: s.refHeight,
     realityStrength: s.realityStrength,
     mediaSyncEnabled: s.mediaSyncEnabled,
     mediaSyncTarget: s.mediaSyncTarget,
@@ -116,6 +129,25 @@ export interface OscConfigSlice {
   venueScale: string;
   venueOffset: string;
   venueYaw: string;
+  /// Boîte englobante de la salle courante (A-VENUE) — dimensions en
+  /// mètres, texte brut comme le reste de la config. Propriété de la
+  /// MACHINE (localStorage) : la salle ne voyage pas avec le show.
+  venueWidth: string;
+  venueDepth: string;
+  venueHeight: string;
+  /// Boîte de référence — la salle pour laquelle le show a été composé.
+  /// Voyage avec le show (.hfg) ; persistée ici comme dernier état
+  /// connu pour les shows legacy sans géométrie. Le scale appliqué est
+  /// DÉRIVÉ de ces deux boîtes (deriveVenueScale) — plus jamais saisi
+  /// à la main ; offset/yaw restent manuels par nature (origine repère
+  /// renderer, orientation façade).
+  refWidth: string;
+  refDepth: string;
+  refHeight: string;
+  /// Met à jour une dimension de boîte et re-dérive le scale — même
+  /// chemin de validation/push que setVenueConfig.
+  setVenueDims: (dims: { width?: string; depth?: string; height?: string }) => Promise<void>;
+  setReferenceDims: (dims: { width?: string; depth?: string; height?: string }) => Promise<void>;
   setVenueConfig: (cfg: { enabled?: boolean; scale?: string; offset?: string; yaw?: string }) => Promise<void>;
   /// Distance reality layer — 0..1 (0 = off). Preset : exag 0.4·s,
   /// gain_atten 0.15·s, air_loss 0.02·s (Zahorik-inspired).
@@ -160,6 +192,12 @@ export const createOscConfigSlice: StateCreator<OscConfigSlice, [], [], OscConfi
     venueScale: saved.venueScale ?? '1,1,1',
     venueOffset: saved.venueOffset ?? '0,0,0',
     venueYaw: saved.venueYaw ?? '0',
+    venueWidth: saved.venueWidth ?? String(DEFAULT_VENUE_BOX.width),
+    venueDepth: saved.venueDepth ?? String(DEFAULT_VENUE_BOX.depth),
+    venueHeight: saved.venueHeight ?? String(DEFAULT_VENUE_BOX.height),
+    refWidth: saved.refWidth ?? String(DEFAULT_VENUE_BOX.width),
+    refDepth: saved.refDepth ?? String(DEFAULT_VENUE_BOX.depth),
+    refHeight: saved.refHeight ?? String(DEFAULT_VENUE_BOX.height),
     realityStrength: saved.realityStrength ?? 0,
     mediaSyncEnabled: saved.mediaSyncEnabled ?? false,
     mediaSyncTarget: saved.mediaSyncTarget ?? '127.0.0.1:8000',
@@ -267,6 +305,38 @@ export const createOscConfigSlice: StateCreator<OscConfigSlice, [], [], OscConfi
         persist(get(), prev);
         toast.error('Venue config failed: ' + e);
       }
+    },
+    setVenueDims: async (dims) => {
+      // Boîte cible → re-dérivation du scale depuis les deux géométries,
+      // puis même chemin de push que setVenueConfig (validation incluse).
+      if (dims.width !== undefined) set({ venueWidth: dims.width });
+      if (dims.depth !== undefined) set({ venueDepth: dims.depth });
+      if (dims.height !== undefined) set({ venueHeight: dims.height });
+      persist(get(), {});
+      const box = (w: string, d: string, h: string) => ({
+        width: parseFloat(w), depth: parseFloat(d), height: parseFloat(h),
+      });
+      const scale = deriveVenueScale(
+        box(get().refWidth, get().refDepth, get().refHeight),
+        box(get().venueWidth, get().venueDepth, get().venueHeight),
+      );
+      await get().setVenueConfig({ scale: formatScale(scale) });
+    },
+    setReferenceDims: async (dims) => {
+      // La référence voyage avec le show — mais sa mise à jour re-dérive
+      // le scale immédiatement : re-tagger un show change l'adaptation.
+      if (dims.width !== undefined) set({ refWidth: dims.width });
+      if (dims.depth !== undefined) set({ refDepth: dims.depth });
+      if (dims.height !== undefined) set({ refHeight: dims.height });
+      persist(get(), {});
+      const box = (w: string, d: string, h: string) => ({
+        width: parseFloat(w), depth: parseFloat(d), height: parseFloat(h),
+      });
+      const scale = deriveVenueScale(
+        box(get().refWidth, get().refDepth, get().refHeight),
+        box(get().venueWidth, get().venueDepth, get().venueHeight),
+      );
+      await get().setVenueConfig({ scale: formatScale(scale) });
     },
     setRealityStrength: async (v) => {
       const strength = Math.max(0, Math.min(1, v));

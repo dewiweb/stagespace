@@ -222,9 +222,7 @@ impl PsnReceiver {
                         let now_ms = epoch.elapsed().as_millis() as u64;
                         let parsed = parse_psn_packet(&buf[..n]);
                         {
-                            let mut seen = tracker_seen
-                                .write()
-                                .unwrap_or_else(|e| e.into_inner());
+                            let mut seen = tracker_seen.write().unwrap_or_else(|e| e.into_inner());
                             for (tracker_id, _) in &parsed {
                                 seen.insert(*tracker_id, now_ms);
                             }
@@ -412,7 +410,15 @@ mod tests {
     #[test]
     fn spec_multi_tracker_single_packet() {
         // Un vrai flux transporte plusieurs trackers par datagramme.
-        let pkt = make_multi_packet(&[(1, [1.0, 0.0, 0.0]), (7, [0.0, 2.0, 0.0]), (42, [0.0, 0.0, 3.0])], 0, 1);
+        let pkt = make_multi_packet(
+            &[
+                (1, [1.0, 0.0, 0.0]),
+                (7, [0.0, 2.0, 0.0]),
+                (42, [0.0, 0.0, 3.0]),
+            ],
+            0,
+            1,
+        );
         let got = parse_psn_packet(&pkt);
         assert_eq!(got.len(), 3);
         assert_eq!(got[0].0, 1);
@@ -504,9 +510,13 @@ mod tests {
             .expect("start");
         let sender = UdpSocket::bind("127.0.0.1:0").unwrap();
         let dst = "127.0.0.1:56579";
-        sender.send_to(&make_packet(2, [1.0, 0.0, 0.0]), dst).unwrap();
+        sender
+            .send_to(&make_packet(2, [1.0, 0.0, 0.0]), dst)
+            .unwrap();
         sender.send_to(&[0xFF, 0xFF, 0x00], dst).unwrap(); // corruption
-        sender.send_to(&make_packet(2, [4.0, 5.0, 6.0]), dst).unwrap();
+        sender
+            .send_to(&make_packet(2, [4.0, 5.0, 6.0]), dst)
+            .unwrap();
         let deadline = std::time::Instant::now() + std::time::Duration::from_millis(1200);
         loop {
             if got.lock().unwrap_or_else(|e| e.into_inner()).len() >= 2 {
@@ -520,7 +530,10 @@ mod tests {
         let positions = got.lock().unwrap_or_else(|e| e.into_inner());
         let last = positions[positions.len() - 1];
         assert_eq!(last.0, 9);
-        assert!((last.1[0] - 4.0).abs() < 1e-5, "le flux continue après corruption");
+        assert!(
+            (last.1[0] - 4.0).abs() < 1e-5,
+            "le flux continue après corruption"
+        );
         receiver.stop();
     }
 

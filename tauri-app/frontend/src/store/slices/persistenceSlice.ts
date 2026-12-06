@@ -68,6 +68,10 @@ type PersistenceStore = PersistenceSlice & {
   oscPort: number;
   oscProfile: string;
   oscInPort: number;
+  refWidth: string;
+  refDepth: string;
+  refHeight: string;
+  setReferenceDims: (dims: { width?: string; depth?: string; height?: string }) => Promise<void>;
   zones: Zone[];
   modulations: ChannelModulation[];
   objectChannels: Record<number, SpatialChannels>;
@@ -163,6 +167,12 @@ export async function buildShowEnvelope(s: PersistenceStore): Promise<ShowFileEn
     oscMappings,
     poses,
     macros: s.macros,
+    referenceVenue: (() => {
+      const w = parseFloat(s.refWidth), d = parseFloat(s.refDepth), h = parseFloat(s.refHeight);
+      return [w, d, h].every((v) => Number.isFinite(v) && v > 0)
+        ? { width: w, depth: d, height: h }
+        : undefined;
+    })(),
     osc: {
       oscAddress: s.oscAddress,
       oscPort: s.oscPort,
@@ -230,6 +240,12 @@ export interface ShowFileEnvelope {
   /// Poses — presets de positions nommés (P1, docs/position-presets-design.md).
   poses?: import('../../types/generated/Pose').Pose[];
   macros?: MacrosState;
+  /// Géométrie de référence (A-VENUE) — la boîte pour laquelle le show
+  /// a été composé, en mètres. Voyage avec le show : c'est ce qui permet
+  /// l'adaptation automatique dans une salle différente. Absent dans
+  /// les shows legacy → la référence courante est conservée (adaptation
+  /// identité si égale à la salle — comportement 1.0 inchangé).
+  referenceVenue?: { width: number; depth: number; height: number };
 }
 
 /// Valide l'enveloppe et retourne la version effective (0 = legacy brut).
@@ -274,6 +290,9 @@ function validateSections(raw: ShowFileEnvelope) {
   }
   if (raw.tracks !== undefined && (typeof raw.tracks !== 'object' || raw.tracks === null)) {
     throw new Error("Invalid show file: 'tracks' must be an object");
+  }
+  if (raw.referenceVenue !== undefined && (typeof raw.referenceVenue !== 'object' || raw.referenceVenue === null)) {
+    throw new Error("Invalid show file: 'referenceVenue' must be an object");
   }
   if (raw.spatialFx !== undefined && (typeof raw.spatialFx !== 'object' || raw.spatialFx === null)) {
     throw new Error("Invalid show file: 'spatialFx' must be an object");
@@ -578,6 +597,19 @@ export const createPersistenceSlice: StateCreator<PersistenceStore, [], [], Pers
     //     Rollback sur l'état précédent si le replay échoue à mi-parcours :
     //     un clear réussi suivi d'un add en échec laisserait sinon des
     //     mappings partiels silencieusement.
+    // Géométrie de référence — restaurée AVANT tout push de config :
+    // setReferenceDims re-dérive le scale et le pousse au backend.
+    // Absente (legacy) → la référence courante reste, comportement inchangé.
+    if (raw.referenceVenue !== undefined) {
+      const rv = raw.referenceVenue;
+      if ([rv.width, rv.depth, rv.height].every((v) => Number.isFinite(v) && v > 0)) {
+        await get().setReferenceDims({
+          width: String(rv.width),
+          depth: String(rv.depth),
+          height: String(rv.height),
+        });
+      }
+    }
     if (raw.oscMappings !== undefined) {
       const prevMappings: OscMapping[] = await invoke<OscMapping[]>('osc_list_mappings').catch(() => []);
       try {

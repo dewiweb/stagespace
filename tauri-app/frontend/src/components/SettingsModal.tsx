@@ -52,6 +52,14 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
   const venueScale = useGraphStore((s) => s.venueScale);
   const venueOffset = useGraphStore((s) => s.venueOffset);
   const setVenueConfig = useGraphStore((s) => s.setVenueConfig);
+  const venueWidth = useGraphStore((s) => s.venueWidth);
+  const venueDepth = useGraphStore((s) => s.venueDepth);
+  const venueHeight = useGraphStore((s) => s.venueHeight);
+  const refWidth = useGraphStore((s) => s.refWidth);
+  const refDepth = useGraphStore((s) => s.refDepth);
+  const refHeight = useGraphStore((s) => s.refHeight);
+  const setVenueDims = useGraphStore((s) => s.setVenueDims);
+  const setReferenceDims = useGraphStore((s) => s.setReferenceDims);
   const realityStrength = useGraphStore((s) => s.realityStrength);
   const setRealityStrength = useGraphStore((s) => s.setRealityStrength);
   const mediaSyncEnabled = useGraphStore((s) => s.mediaSyncEnabled);
@@ -81,7 +89,12 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
   const [psnPortStr, setPsnPortStr] = React.useState(String(psnPort));
   const [psnMapStr, setPsnMapStr] = React.useState(psnMap);
   const [psnAxesStr, setPsnAxesStr] = React.useState(psnAxes);
-  const [venueScaleStr, setVenueScaleStr] = React.useState(venueScale);
+  const [venueWidthStr, setVenueWidthStr] = React.useState(venueWidth);
+  const [venueDepthStr, setVenueDepthStr] = React.useState(venueDepth);
+  const [venueHeightStr, setVenueHeightStr] = React.useState(venueHeight);
+  const [refWidthStr, setRefWidthStr] = React.useState(refWidth);
+  const [refDepthStr, setRefDepthStr] = React.useState(refDepth);
+  const [refHeightStr, setRefHeightStr] = React.useState(refHeight);
   const [venueOffsetStr, setVenueOffsetStr] = React.useState(venueOffset);
   const [venueYawStr, setVenueYawStr] = React.useState(venueYaw);
   const [oscInStatus, setOscInStatus] = React.useState<string | null>(null);
@@ -410,12 +423,15 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               <span className="text-stagespace-target">⌖</span> Venue adaptation
             </h3>
             <p className="text-gray-400 text-xs mb-3">
-              Map the show's canonical space to this room — scale+offset applied
-              to the OSC payload only (trajectories/anchors stay canonical).
+              Bounding-box adaptation (A-VENUE): enter this room's dimensions and the
+              geometry the show was composed for — the scale derives itself, per axis.
+              Applied to the OSC payload only (trajectories/anchors stay canonical).
+              A circle becomes an ellipse in a non-proportional room — that IS
+              "filling the room". Offset/yaw stay manual (renderer frame facts).
             </p>
             <div className="flex items-center gap-2 mb-2">
               <button
-                onClick={() => setVenueConfig({ enabled: !venueEnabled, scale: venueScaleStr, offset: venueOffsetStr })}
+                onClick={() => setVenueConfig({ enabled: !venueEnabled, offset: venueOffsetStr })}
                 className={`px-3 py-1.5 text-xs font-medium rounded transition-colors ${
                   venueEnabled ? 'bg-stagespace-accent text-gray-950' : 'bg-gray-800 text-gray-400 hover:text-gray-200'
                 }`}
@@ -423,18 +439,43 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                 {venueEnabled ? 'ON' : 'OFF'}
               </button>
             </div>
+            <div className="grid grid-cols-3 gap-2 mb-2">
+              {([['Width', venueWidthStr, setVenueWidthStr, 'width'] as const,
+                 ['Depth', venueDepthStr, setVenueDepthStr, 'depth'] as const,
+                 ['Height', venueHeightStr, setVenueHeightStr, 'height'] as const]).map(([label, val, setter, key]) => (
+                <div key={key}>
+                  <label className="text-gray-500 text-xs block mb-1">Room {label.toLowerCase()} (m)</label>
+                  <input
+                    type="text"
+                    value={val}
+                    onChange={(e) => setter(e.target.value)}
+                    onBlur={() => setVenueDims({ [key]: val })}
+                    className="w-full px-2.5 py-1.5 bg-gray-900 text-white text-xs rounded border border-gray-700 focus:border-stagespace-accent focus:outline-none font-mono"
+                  />
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-3 gap-2 mb-2">
+              {([['Width', refWidthStr, setRefWidthStr, 'width'] as const,
+                 ['Depth', refDepthStr, setRefDepthStr, 'depth'] as const,
+                 ['Height', refHeightStr, setRefHeightStr, 'height'] as const]).map(([label, val, setter, key]) => (
+                <div key={key}>
+                  <label className="text-gray-500 text-xs block mb-1">Composed-for {label.toLowerCase()} (m)</label>
+                  <input
+                    type="text"
+                    value={val}
+                    onChange={(e) => setter(e.target.value)}
+                    onBlur={() => setReferenceDims({ [key]: val })}
+                    title="The geometry this show was composed for — travels with the show file"
+                    className="w-full px-2.5 py-1.5 bg-gray-900 text-white text-xs rounded border border-gray-700 focus:border-stagespace-accent focus:outline-none font-mono"
+                  />
+                </div>
+              ))}
+            </div>
+            <div className="text-xs font-mono text-gray-500 mb-2" title="Derived scale — never typed by hand">
+              derived scale <span className="text-stagespace-target">{venueScale}</span> — per axis, room ÷ reference
+            </div>
             <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="text-gray-500 text-xs block mb-1">Scale "x,y,z"</label>
-                <input
-                  type="text"
-                  value={venueScaleStr}
-                  onChange={(e) => setVenueScaleStr(e.target.value)}
-                  onBlur={() => setVenueConfig({ scale: venueScaleStr })}
-                  placeholder="0.7,0.65,0.5"
-                  className="w-full px-2.5 py-1.5 bg-gray-900 text-white text-xs rounded border border-gray-700 focus:border-stagespace-accent focus:outline-none font-mono"
-                />
-              </div>
               <div>
                 <label className="text-gray-500 text-xs block mb-1">Offset "x,y,z"</label>
                 <input
