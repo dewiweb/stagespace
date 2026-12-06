@@ -96,7 +96,7 @@ contrôle manque — c'est le trou show-critical.*
 
 *Le point de reprise B1.1-TC a été exécuté dans la foulée — voir la ligne clos ci-dessus.*
 | ~~B1.2~~ ✅ | **anchor:follow validé end-to-end (6 déc.)** — la distance suiveur→cible reste constante au rayon orbital pendant que la cible bouge (0.494 mesuré). **Défaut trouvé et corrigé** : cible perdue → l'orbite sautait vers l'origine statique ; désormais sticky sur la dernière position connue (continuité live). Refus-dit : cible hors mapping → toast explicite au lancement (UI) / refus net (CLI). Exposition Playback tab : existait déjà dans le LiveDrawer (la note roadmap était périmée). Encodé durablement : test 26 e2e CLI + commandes CLI `--anchor/--target`, `positions`, `wait` | ~~S-M~~ | |
-| B1.3 | Validation PSN **par émulation spec** — arrêté owner (6 déc.) : pas de flux tracker réel accessible, la validation se fait contre les spécifications PSN. Construire un **générateur/émetteur PSN synthétique** conforme à la spec (chunks multi-paquets, endianness little-endian, fragmentation info/data, timestamps) et éprouver le récepteur contre — cas limites : perte de paquets, déséquencement, trackers apparaissant/disparaissant mid-stream | S-M | logiciel pur, ne dépend plus de rien |
+| ~~B1.3~~ ✅ | **PSN validé par émulation spec (6 déc.)** — et l'audit avait raison de douter : le parser historique n'était **pas conforme v2** (header fixe 12 octets inventé, chunks top-level plats, size non dépacké, signatures inversées) — face à un vrai flux BlackTrax il aurait produit du garbage. Parser réécrit conforme spec 2.03 (arbre de chunks, bit has_subchunks, TRACKER_LIST imbriquée) + émetteur synthétique conforme + batterie : multi-trackers, frames fragmentées, truncation à chaque octet, sizes corrompus, trackers apparaissant/disparaissant, survie du flux à la corruption — 12/12 tests. **Groupe multicast corrigé** : 236.10.10.10 (spec) au lieu de 236.0.0.1 | ~~S-M~~ | |
 | B1.4 | **Confidence view** — état par objet : qui est piloté par quoi, depuis quand, avec quelle fraîcheur | M | dev-plan-spatial B1.2 |
 | B1.5 | **Media sync out** — MTC/LTC pour la régie — aucune trace dans le code | M | dev-plan-spatial |
 | B1.6 | **Play surface** — pad grid performatif | L | dev-plan-spatial C1.4 |
@@ -183,7 +183,7 @@ cd tauri-app/src-tauri && cargo test --test dev_bridge -- --ignored --nocapture
 - [ ] fade-poursuite 1 s + non-clignotement swap-on-ready
 
 **Mécanique de release — exécutée (6 déc.)** : merge fast-forward spine → main, bump 0.9.0 → 1.0.0, tag v1.0.0 poussé, workflow release vert en 20 min, 6 artifacts (dmg/app macOS aarch64, AppImage/deb, msi/setup.exe Windows), notes françaises injectées dans le draft. La vérif CI de reproductibilité est passée en vraie CI — vigilance levée. Reliquats connus post-éprouvé : signe/sensibilité rotation polaire à affiner au ressenti (constantes), drag zone éprouvé machine uniquement, fade-poursuite durée fixe 1 s (idée différée : curseur utilisateur), release groupé de constellation (ctrl+tap centroïde ?).
-3. **Confiance conduite** — B1.1–B1.3 (petit, show-critical)
+3. ~~**Confiance conduite** — B1.1–B1.3~~ ✅ **clos (6 déc.)** — TC lock, anchor:follow sticky, PSN conforme spec
 4. **Séquenceur composable** — S-CRV, S-EDT, S-REC, S-END
 4. **Après 1.0.0** — redéfinir selon l'usage réel avant d'ouvrir la
    phase boxing ou S4

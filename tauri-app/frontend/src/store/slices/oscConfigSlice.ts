@@ -152,7 +152,7 @@ export const createOscConfigSlice: StateCreator<OscConfigSlice, [], [], OscConfi
     oscInPort: saved.oscInPort ?? 8001,
     timecodeFps: saved.timecodeFps ?? 25,
     psnEnabled: saved.psnEnabled ?? false,
-    psnGroup: saved.psnGroup ?? '236.0.0.1',
+    psnGroup: saved.psnGroup ?? '236.10.10.10',
     psnPort: saved.psnPort ?? 56565,
     psnMap: saved.psnMap ?? '',
     psnAxes: saved.psnAxes ?? 'x,y,z',

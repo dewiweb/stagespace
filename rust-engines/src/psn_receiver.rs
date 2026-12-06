@@ -1,19 +1,28 @@
 //! Réception PSN/RTTrP (PosiStageNet) — tracking industrie.
 //!
-//! Écoute multicast (défaut 236.0.0.1:56565), parse les paquets RTTrPL,
+//! Écoute multicast (défaut spec 236.10.10.10:56565), parse les paquets DATA v2,
 //! extrait les positions par tracker_id et les injecte en positions
 //! manuelles (`set_manual_position`) — le flux suivi est lissé par la
 //! couche cinématique du merge. Utilisé par BlackTrax, Zactrack,
 //! Follow-Me, StagePrecision.
 //!
-//! Format RTTrP (little-endian) :
-//!   header  : sig u16 (0x6756=RTTrPL) · version u16 · packet_id u8 ·
-//!             packet_format u8 · size u16 · context u32
-//!   data    : séquence de chunks { id u16, size u16, data[size] }
-//!   tracker : chunk dont l'id est le tracker_id ; contient des
-//!             sous-chunks { 0x0000 pos(3×f32) · 0x0001 speed ·
-//!             0x0002 ori · 0x0003 accel · 0x0004 trgtpos ·
-//!             0x0005 status · 0x0006 timestamp u64 }
+//! Format PSN v2 (little-endian — spec posistage.net 2.03, vérifiée
+//! contre le déssecteur Wireshark officiel vyv/psn-dissector) :
+//!   le paquet ENTIER est un chunk racine { id u16, data_field u16,
+//!   payload } — data_field packé : bits 0-14 = longueur, bit 15 =
+//!   has_subchunks. PAS de header fixe 12 octets.
+//!   root 0x6755 DATA (positions live) / 0x6756 INFO (noms — ignoré ici)
+//!   DATA ├─ chunk 0x0000 PACKET_HEADER { timestamp u64 µs, ver_hi u8,
+//!   │        ver_lo u8, frame_id u8, frame_packet_count u8 }
+//!   │     └─ chunk 0x0001 TRACKER_LIST └─ chunk <tracker_id>
+//!   │          └─ champs { 0x0000 pos(3×f32 m) · 0x0001 speed ·
+//!   │             0x0002 ori(rad) · 0x0003 status(f32 0-1) ·
+//!   │             0x0004 accel · 0x0005 trgtpos · 0x0006 timestamp u64 }
+//!   Frames fragmentées (frame_packet_count > 1) : chaque datagramme
+//!   reste un arbre complet porteur d'une tranche de trackers — les
+//!   positions étant absolues par tracker, parser chaque paquet
+//!   indépendamment est correct (skew intra-frame négligeable, pas de
+//!   réassemblage nécessaire).
 
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, UdpSocket};
@@ -22,57 +31,97 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
-/// Signature RTTrP (description) / RTTrPL (données live).
-const SIG_RTTRP: u16 = 0x6755;
-const SIG_RTTRPL: u16 = 0x6756;
+/// Signatures v2 — 0x6755 = DATA (positions live), 0x6756 = INFO
+/// (noms de trackers, ignoré — pas de positions). V1 (0x6754/0x503c)
+/// est un format différent, non supporté : BlackTrax/zactrack émettent v2.
+const SIG_DATA: u16 = 0x6755;
+const SIG_INFO: u16 = 0x6756;
 
+const CHUNK_TRACKER_LIST: u16 = 0x0001;
 const CHUNK_POS: u16 = 0x0000;
 
-/// Parse un datagramme RTTrP → positions (tracker_id → [x, y, z]).
-/// Retourne une liste vide pour les paquets non-RTTrPL ou malformés.
+/// Lit un chunk PSN à `pos` — retourne (id, payload_start, payload_len,
+/// has_subchunks, next_pos) ou None si tronqué. Jamais de panic : un
+/// paquet malformé est simplement ignoré, le flux live continue.
+fn read_chunk(data: &[u8], pos: usize) -> Option<(u16, usize, usize, bool, usize)> {
+    if pos + 4 > data.len() {
+        return None;
+    }
+    let id = u16::from_le_bytes([data[pos], data[pos + 1]]);
+    let field = u16::from_le_bytes([data[pos + 2], data[pos + 3]]);
+    let len = (field & 0x7FFF) as usize;
+    let has_subchunks = field & 0x8000 != 0;
+    let start = pos + 4;
+    if start + len > data.len() {
+        return None;
+    }
+    Some((id, start, len, has_subchunks, start + len))
+}
+
+/// Parse un datagramme PSN v2 DATA → positions (tracker_id → [x, y, z]).
+/// Vide pour tout le reste : INFO, v1, malformé, tronqué — le récepteur
+/// ne doit jamais paniquer sur du trafic réseau hostile ou corrompu.
 pub fn parse_psn_packet(data: &[u8]) -> Vec<(u32, [f64; 3])> {
     let mut out = Vec::new();
-    if data.len() < 12 {
+    // Le paquet entier est le chunk racine.
+    let Some((id, rstart, rlen, _, _)) = read_chunk(data, 0) else {
+        return out;
+    };
+    if id != SIG_DATA {
         return out;
     }
-    let sig = u16::from_le_bytes([data[0], data[1]]);
-    if sig != SIG_RTTRP && sig != SIG_RTTRPL {
-        return out;
-    }
-    // Le payload commence après le header (12 octets).
-    let mut pos = 12usize;
-    // Les chunks de niveau 1 sont les trackers (id = tracker_id).
-    while pos + 4 <= data.len() {
-        let chunk_id = u16::from_le_bytes([data[pos], data[pos + 1]]);
-        let chunk_size = u16::from_le_bytes([data[pos + 2], data[pos + 3]]) as usize;
-        pos += 4;
-        if pos + chunk_size > data.len() {
+    let rend = rstart + rlen;
+    // Chunks racine : cherche TRACKER_LIST (0x0001), ignore PACKET_HEADER
+    // (frame/timestamp — pas de positions) et tout inconnu.
+    let mut pos = rstart;
+    while pos < rend {
+        let Some((cid, cstart, clen, _, cnext)) = read_chunk(data, pos) else {
             break;
+        };
+        if cnext > rend {
+            break; // chunk enfant déborde son parent — corruption
         }
-        let chunk_data = &data[pos..pos + chunk_size];
-        // Sous-chunks du tracker — cherche la position (0x0000).
-        let mut sub = 0usize;
-        while sub + 4 <= chunk_data.len() {
-            let sub_id = u16::from_le_bytes([chunk_data[sub], chunk_data[sub + 1]]);
-            let sub_size = u16::from_le_bytes([chunk_data[sub + 2], chunk_data[sub + 3]]) as usize;
-            sub += 4;
-            if sub + sub_size > chunk_data.len() {
-                break;
-            }
-            let payload = &chunk_data[sub..sub + sub_size];
-            if sub_id == CHUNK_POS && payload.len() >= 12 {
-                let x = f32::from_le_bytes([payload[0], payload[1], payload[2], payload[3]]);
-                let y = f32::from_le_bytes([payload[4], payload[5], payload[6], payload[7]]);
-                let z = f32::from_le_bytes([payload[8], payload[9], payload[10], payload[11]]);
-                if x.is_finite() && y.is_finite() && z.is_finite() {
-                    out.push((chunk_id as u32, [x as f64, y as f64, z as f64]));
-                }
-            }
-            sub += sub_size;
+        if cid == CHUNK_TRACKER_LIST {
+            parse_tracker_list(&data[cstart..cstart + clen], &mut out);
         }
-        pos += chunk_size;
+        pos = cnext;
     }
     out
+}
+
+fn parse_tracker_list(list: &[u8], out: &mut Vec<(u32, [f64; 3])>) {
+    let mut pos = 0usize;
+    while pos < list.len() {
+        let Some((tid, tstart, tlen, _, tnext)) = read_chunk(list, pos) else {
+            break;
+        };
+        let tend = tstart + tlen;
+        if tend > list.len() {
+            break;
+        }
+        // Champs du tracker — seule la position (0x0000) nous intéresse ;
+        // speed/ori/status/accel/trgtpos/timestamp sont skippés proprement.
+        let mut sp = tstart;
+        while sp < tend {
+            let Some((fid, fstart, flen, _, fnext)) = read_chunk(list, sp) else {
+                break;
+            };
+            if fnext > tend {
+                break;
+            }
+            if fid == CHUNK_POS && flen >= 12 {
+                let pl = &list[fstart..fstart + flen];
+                let x = f32::from_le_bytes([pl[0], pl[1], pl[2], pl[3]]);
+                let y = f32::from_le_bytes([pl[4], pl[5], pl[6], pl[7]]);
+                let z = f32::from_le_bytes([pl[8], pl[9], pl[10], pl[11]]);
+                if x.is_finite() && y.is_finite() && z.is_finite() {
+                    out.push((tid as u32, [x as f64, y as f64, z as f64]));
+                }
+            }
+            sp = fnext;
+        }
+        pos = tnext;
+    }
 }
 
 /// Récepteur PSN — thread d'écoute multicast + injection en positions
@@ -229,27 +278,69 @@ mod tests {
     type Captured = Arc<Mutex<Vec<(usize, [f64; 3])>>>;
     use super::*;
 
-    /// Construit un paquet RTTrPL synthétique : header + un tracker
-    /// (chunk id=tracker_id) contenant un sous-chunk pos (0x0000).
-    fn make_packet(tracker_id: u16, pos: [f32; 3]) -> Vec<u8> {
-        let mut pkt = Vec::new();
-        // Header 12 octets : sig + version + packet_id + format + size + context
-        pkt.extend_from_slice(&0x6756u16.to_le_bytes()); // sig RTTrPL
-        pkt.extend_from_slice(&2u16.to_le_bytes()); // version
-        pkt.push(1); // packet_id
-        pkt.push(0x02); // format
-        pkt.extend_from_slice(&0u16.to_le_bytes()); // size (placeholder)
-        pkt.extend_from_slice(&0u32.to_le_bytes()); // context
-                                                    // Tracker chunk : id + size + sous-chunk pos
-        let sub_size: u16 = 4 + 12; // sub-header + 3×f32
-        pkt.extend_from_slice(&tracker_id.to_le_bytes());
-        pkt.extend_from_slice(&sub_size.to_le_bytes());
-        pkt.extend_from_slice(&0x0000u16.to_le_bytes()); // pos sub-chunk id
-        pkt.extend_from_slice(&12u16.to_le_bytes()); // sub size
+    /// Émetteur PSN v2 conforme spec (posistage.net 2.03 / déssecteur
+    /// officiel) — l'instrument de validation B1.3. Construit le vrai
+    /// arbre : root DATA 0x6755 → PACKET_HEADER + TRACKER_LIST → chunks
+    /// tracker → champs. Plusieurs trackers possibles, comme un vrai flux.
+    fn chunk(id: u16, payload: &[u8], has_subchunks: bool) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&id.to_le_bytes());
+        let field = (payload.len() as u16) | if has_subchunks { 0x8000 } else { 0 };
+        out.extend_from_slice(&field.to_le_bytes());
+        out.extend_from_slice(payload);
+        out
+    }
+
+    fn pos_field(pos: [f32; 3]) -> Vec<u8> {
+        let mut pl = Vec::new();
         for v in pos {
-            pkt.extend_from_slice(&v.to_le_bytes());
+            pl.extend_from_slice(&v.to_le_bytes());
         }
-        pkt
+        chunk(0x0000, &pl, false)
+    }
+
+    fn make_packet(tracker_id: u16, pos: [f32; 3]) -> Vec<u8> {
+        make_multi_packet(&[(tracker_id, pos)], 0, 1)
+    }
+
+    /// Paquet DATA multi-trackers — `frame_id`/`frame_packet_count` pour
+    /// simuler les frames fragmentées des gros systèmes.
+    fn make_multi_packet(
+        trackers: &[(u16, [f32; 3])],
+        frame_id: u8,
+        frame_packet_count: u8,
+    ) -> Vec<u8> {
+        // PACKET_HEADER (0x0000) : timestamp u64 µs + ver_hi + ver_lo +
+        // frame_id + frame_packet_count.
+        let mut hdr = Vec::new();
+        hdr.extend_from_slice(&1_700_000_000_000u64.to_le_bytes());
+        hdr.push(2);
+        hdr.push(3);
+        hdr.push(frame_id);
+        hdr.push(frame_packet_count);
+        let hdr_chunk = chunk(0x0000, &hdr, false);
+
+        // TRACKER_LIST (0x0001) — chaque tracker = chunk id=tracker_id
+        // avec subchunks dont la position (0x0000).
+        let mut list_payload = Vec::new();
+        for (tid, pos) in trackers {
+            let mut tracker_payload = pos_field(*pos);
+            // Un flux réel envoie plus que la position — speed + status
+            // systématiquement présents chez BlackTrax : l'émetteur les
+            // inclut pour éprouver le skip des champs inconnus.
+            let mut speed = Vec::new();
+            for v in [0.1f32, 0.0, -0.2] {
+                speed.extend_from_slice(&v.to_le_bytes());
+            }
+            tracker_payload.extend_from_slice(&chunk(0x0001, &speed, false));
+            tracker_payload.extend_from_slice(&chunk(0x0003, &0.95f32.to_le_bytes(), false));
+            list_payload.extend_from_slice(&chunk(*tid, &tracker_payload, true));
+        }
+        let list_chunk = chunk(0x0001, &list_payload, true);
+
+        let mut root_payload = hdr_chunk;
+        root_payload.extend_from_slice(&list_chunk);
+        chunk(0x6755, &root_payload, true)
     }
 
     #[test]
@@ -278,6 +369,123 @@ mod tests {
     fn parse_ignores_nan() {
         let pkt = make_packet(3, [f32::NAN, 1.0, 2.0]);
         assert!(parse_psn_packet(&pkt).is_empty());
+    }
+
+    // ── B1.3 — batterie de validation spec (émetteur synthétique) ──
+
+    #[test]
+    fn spec_multi_tracker_single_packet() {
+        // Un vrai flux transporte plusieurs trackers par datagramme.
+        let pkt = make_multi_packet(&[(1, [1.0, 0.0, 0.0]), (7, [0.0, 2.0, 0.0]), (42, [0.0, 0.0, 3.0])], 0, 1);
+        let got = parse_psn_packet(&pkt);
+        assert_eq!(got.len(), 3);
+        assert_eq!(got[0].0, 1);
+        assert_eq!(got[1].0, 7);
+        assert_eq!(got[2].0, 42);
+        assert!((got[2].1[2] - 3.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn spec_fragmented_frame_pieces_parse_independently() {
+        // frame_packet_count = 2 : le système fragmente son flux — chaque
+        // datagramme reste un arbre complet porteur d'une tranche. Les
+        // positions absolues se parsent sans réassemblage.
+        let p1 = make_multi_packet(&[(1, [1.0, 0.0, 0.0])], 5, 2);
+        let p2 = make_multi_packet(&[(2, [0.0, 1.0, 0.0])], 5, 2);
+        assert_eq!(parse_psn_packet(&p1).len(), 1);
+        assert_eq!(parse_psn_packet(&p2).len(), 1);
+        assert_eq!(parse_psn_packet(&p2)[0].0, 2);
+    }
+
+    #[test]
+    fn spec_info_packet_yields_no_positions() {
+        // 0x6756 INFO — noms de trackers, jamais de positions.
+        let mut name_payload = Vec::new();
+        name_payload.extend_from_slice(&chunk(0x0000, b"perfume", false));
+        let pkt = chunk(0x6756, &name_payload, true);
+        assert!(parse_psn_packet(&pkt).is_empty());
+    }
+
+    #[test]
+    fn spec_truncation_never_panics() {
+        // Coupure à CHAQUE octet d'un paquet complet — la corruption
+        // réseau ne doit jamais panic ni produire de position partielle.
+        let full = make_multi_packet(&[(3, [1.0, 2.0, 3.0])], 0, 1);
+        for cut in 0..full.len() {
+            let _ = parse_psn_packet(&full[..cut]); // ne pas paniquer
+        }
+        // Le paquet complet, lui, parse — sanity check du test lui-même.
+        assert_eq!(parse_psn_packet(&full).len(), 1);
+    }
+
+    #[test]
+    fn spec_corrupt_sizes_never_panics() {
+        // Champs length hostiles : 0xFFFF partout — le parser doit
+        // borner, pas lire hors limites.
+        let mut pkt = make_packet(1, [1.0, 2.0, 3.0]);
+        for i in (0..pkt.len() - 1).step_by(7) {
+            let mut corrupted = pkt.clone();
+            corrupted[i] = 0xFF;
+            corrupted[i + 1] = 0xFF;
+            let _ = parse_psn_packet(&corrupted);
+        }
+        pkt.clear();
+        let _ = parse_psn_packet(&pkt);
+    }
+
+    #[test]
+    fn spec_tracker_appearing_disappearing_stream() {
+        // Trackers apparaissant/disparaissant mid-stream : le parser est
+        // sans état — chaque datagramme reflète exactement la tranche
+        // présente. Le freeze de l'objet en cas de perte est la
+        // sémantique merge (positions manuelles), pas le parser.
+        let stream_a = make_multi_packet(&[(1, [1.0, 0.0, 0.0])], 0, 1);
+        let stream_b = make_multi_packet(&[(1, [1.0, 0.0, 0.0]), (2, [0.0, 2.0, 0.0])], 1, 1);
+        let stream_c = make_multi_packet(&[(2, [0.0, 2.5, 0.0])], 2, 1);
+        assert_eq!(parse_psn_packet(&stream_a).len(), 1);
+        assert_eq!(parse_psn_packet(&stream_b).len(), 2);
+        let gone = parse_psn_packet(&stream_c);
+        assert_eq!(gone.len(), 1);
+        assert_eq!(gone[0].0, 2, "tracker 1 disparu — seul le 2 reste");
+    }
+
+    /// E2E flux continu — plusieurs datagrammes en séquence sur socket
+    /// réel, y compris un paquet corrompu au milieu : le récepteur ne
+    /// meurt pas, le flux suivant passe.
+    #[test]
+    fn e2e_stream_survives_corrupt_packet() {
+        let receiver = PsnReceiver::new();
+        receiver.set_tracker_map(std::iter::once((2u32, 9usize)).collect());
+        let got: Captured = Arc::new(Mutex::new(Vec::new()));
+        let got_c = got.clone();
+        receiver
+            .start("127.0.0.1", 56579, move |obj, pos| {
+                got_c
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push((obj, pos));
+            })
+            .expect("start");
+        let sender = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let dst = "127.0.0.1:56579";
+        sender.send_to(&make_packet(2, [1.0, 0.0, 0.0]), dst).unwrap();
+        sender.send_to(&[0xFF, 0xFF, 0x00], dst).unwrap(); // corruption
+        sender.send_to(&make_packet(2, [4.0, 5.0, 6.0]), dst).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(1200);
+        loop {
+            if got.lock().unwrap_or_else(|e| e.into_inner()).len() >= 2 {
+                break;
+            }
+            if std::time::Instant::now() > deadline {
+                panic!("stream did not survive corrupt packet");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let positions = got.lock().unwrap_or_else(|e| e.into_inner());
+        let last = positions[positions.len() - 1];
+        assert_eq!(last.0, 9);
+        assert!((last.1[0] - 4.0).abs() < 1e-5, "le flux continue après corruption");
+        receiver.stop();
     }
 
     /// E2E réel : socket UDP loopback → parse → map tracker→objet →
