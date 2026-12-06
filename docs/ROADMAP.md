@@ -155,7 +155,7 @@ par cet ordre-là : les deux, dans l'ordre de maturité. Le séquenceur reste
 le chantier le plus long et absorbe les fins de phase des deux autres.
 
 1. ~~**Chantier CONSOLE** — CO1→CO5~~ — **CLOS (audit 5 déc. — validation e2e `3af515d`)**
-2. **1.0.0 champs de force** — ~~F3~~ ✅, ~~A1.4~~ ✅, ~~X1~~ ✅ (F2 absorbé par CONSOLE) — **jalon atteint au code (5 déc.)** — reste l'éprouvé owner au ressenti avant de tagger
+2. **1.0.0 champs de force** — ~~F3~~ ✅, ~~A1.4~~ ✅, ~~X1~~ ✅ (F2 absorbé par CONSOLE) — **🎉 TAGGÉ v1.0.0 (6 déc.)** — éprouvé owner validé, CI verte (reproductibilité des shows exemples passée en vraie CI), release draft avec 6 artifacts + notes. Reste : clic Publish du owner.
 
 ### Point de reprise 1.0.0 — checklist d'éprouvé owner (5 déc.)
 
@@ -180,7 +180,7 @@ cd tauri-app/src-tauri && cargo test --test dev_bridge -- --ignored --nocapture
 - [ ] feedback press-and-hold tranche 6 (emissive probablement trop faible)
 - [ ] fade-poursuite 1 s + non-clignotement swap-on-ready
 
-**Mécanique de release une fois validé** : merge branche → main, bump 0.9.0 → 1.0.0 (tauri.conf.json + package.json + Cargo.toml), tag, notes de release. Vigilance : la vérif CI de reproductibilité du show exemple (ajoutée dans `02d040f`) n'a pas encore tourné en CI réelle — si elle casse au prochain push, c'est de la plomberie de CI, pas du design.
+**Mécanique de release — exécutée (6 déc.)** : merge fast-forward spine → main, bump 0.9.0 → 1.0.0, tag v1.0.0 poussé, workflow release vert en 20 min, 6 artifacts (dmg/app macOS aarch64, AppImage/deb, msi/setup.exe Windows), notes françaises injectées dans le draft. La vérif CI de reproductibilité est passée en vraie CI — vigilance levée. Reliquats connus post-éprouvé : signe/sensibilité rotation polaire à affiner au ressenti (constantes), drag zone éprouvé machine uniquement, fade-poursuite durée fixe 1 s (idée différée : curseur utilisateur), release groupé de constellation (ctrl+tap centroïde ?).
 3. **Confiance conduite** — B1.1–B1.3 (petit, show-critical)
 4. **Séquenceur composable** — S-CRV, S-EDT, S-REC, S-END
 4. **Après 1.0.0** — redéfinir selon l'usage réel avant d'ouvrir la
