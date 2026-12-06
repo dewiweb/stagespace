@@ -15,6 +15,10 @@ export interface PerfSlice {
   /// track. La lecture opérateur du modèle de contrôle.
   objectStates: Record<number, string>;
   refreshObjectStates: () => Promise<void>;
+  /// Confidence view (B1.4) — par objet : source de contrôle, depuis
+  /// quand (ms), fraîcheur tracker PSN (ms, null ailleurs).
+  confidence: Record<number, { source: string; since_ms: number; freshness_ms: number | null }>;
+  refreshConfidence: () => Promise<void>;
   /// Santé des flux — PSN running/age, armé, âge du dernier show-cmd
   /// (inclut le timecode) en secondes. Bandeau permanent P1.3.
   flowHealth: FlowHealth;
@@ -49,6 +53,13 @@ export const createPerfSlice: StateCreator<PerfSlice, [], [], PerfSlice> = (set)
       // != null : un invoke en échec/vide ne doit pas effacer le dernier
       // état connu — sinon la détachée verrait `undefined` broadcast.
       if (states != null) set({ objectStates: states });
+    } catch { /* non critique */ }
+  },
+  confidence: {},
+  refreshConfidence: async () => {
+    try {
+      const view = await invoke<Record<number, { source: string; since_ms: number; freshness_ms: number | null }>>('get_confidence_view');
+      if (view != null) set({ confidence: view });
     } catch { /* non critique */ }
   },
   flowHealth: { psnRunning: false, psnAge: null, armed: true, showCmdAgeS: null, tcAgeS: null },
@@ -160,6 +171,7 @@ async function pollLive(broadcast: boolean) {
   const s = m.useGraphStore.getState();
   await Promise.all([
     s.refreshObjectStates(),
+    s.refreshConfidence(),
     s.refreshFlowHealth(),
     s.refreshEmittedPositions(),
     s.refreshPerceptual(),

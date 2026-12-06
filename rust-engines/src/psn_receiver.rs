@@ -35,7 +35,6 @@ use std::time::Instant;
 /// (noms de trackers, ignoré — pas de positions). V1 (0x6754/0x503c)
 /// est un format différent, non supporté : BlackTrax/zactrack émettent v2.
 const SIG_DATA: u16 = 0x6755;
-const SIG_INFO: u16 = 0x6756;
 
 const CHUNK_TRACKER_LIST: u16 = 0x0001;
 const CHUNK_POS: u16 = 0x0000;
@@ -136,6 +135,10 @@ pub struct PsnReceiver {
     epoch: Instant,
     /// Map tracker_id → object_index.
     tracker_map: Arc<RwLock<HashMap<u32, usize>>>,
+    /// Dernière trame vue par tracker (ms depuis epoch interne) —
+    /// fraîcheur par objet de la confidence view : un tracker mappé dont
+    /// la trame se fige doit être visible, pas seulement le flux global.
+    tracker_last_seen: Arc<RwLock<HashMap<u32, u64>>>,
     /// Permutation+signe des axes PSN→stage : ((i,j,k),(sx,sy,sz)) —
     /// pos_stage = (pos[i]*sx, pos[j]*sy, pos[k]*sz). Défaut identité.
     axis_map: Arc<RwLock<([usize; 3], [f64; 3])>>,
@@ -158,6 +161,7 @@ impl PsnReceiver {
             last_packet_ms: Arc::new(AtomicU64::new(u64::MAX)),
             epoch: Instant::now(),
             tracker_map: Arc::new(RwLock::new(HashMap::new())),
+            tracker_last_seen: Arc::new(RwLock::new(HashMap::new())),
             axis_map: Arc::new(RwLock::new(([0, 1, 2], [1.0, 1.0, 1.0]))),
         }
     }
@@ -202,6 +206,7 @@ impl PsnReceiver {
         let last_packet_ms = self.last_packet_ms.clone();
         let epoch = self.epoch;
         let tracker_map = self.tracker_map.clone();
+        let tracker_seen = self.tracker_last_seen.clone();
         let axis_map = self.axis_map.clone();
         let handle = std::thread::spawn(move || {
             let mut buf = [0u8; 65535];
@@ -214,7 +219,17 @@ impl PsnReceiver {
                             .unwrap_or_else(|e| e.into_inner())
                             .clone();
                         let (order, signs) = *axis_map.read().unwrap_or_else(|e| e.into_inner());
-                        for (tracker_id, pos) in parse_psn_packet(&buf[..n]) {
+                        let now_ms = epoch.elapsed().as_millis() as u64;
+                        let parsed = parse_psn_packet(&buf[..n]);
+                        {
+                            let mut seen = tracker_seen
+                                .write()
+                                .unwrap_or_else(|e| e.into_inner());
+                            for (tracker_id, _) in &parsed {
+                                seen.insert(*tracker_id, now_ms);
+                            }
+                        }
+                        for (tracker_id, pos) in parsed {
                             if let Some(&obj) = map.get(&tracker_id) {
                                 on_position(
                                     obj,
@@ -260,6 +275,27 @@ impl PsnReceiver {
             return None;
         }
         Some(self.epoch.elapsed().as_millis() as u64 - last)
+    }
+
+    /// Âge de la dernière trame d'un tracker (ms) — `None` si jamais vu.
+    pub fn tracker_age_ms(&self, tracker_id: u32) -> Option<u64> {
+        let seen = self
+            .tracker_last_seen
+            .read()
+            .unwrap_or_else(|e| e.into_inner());
+        seen.get(&tracker_id)
+            .map(|t| self.epoch.elapsed().as_millis() as u64 - t)
+    }
+
+    /// Reverse map objet → tracker — la confidence view résout la
+    /// fraîcheur par objet.
+    pub fn tracker_of_object(&self, obj: usize) -> Option<u32> {
+        self.tracker_map
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .find(|(_, o)| **o == obj)
+            .map(|(t, _)| *t)
     }
 
     pub fn is_running(&self) -> bool {

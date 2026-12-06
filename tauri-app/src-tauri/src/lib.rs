@@ -46,7 +46,7 @@ use commands::merge_commands::{
 use commands::network::discover_osc_targets;
 use commands::osc::{
     get_emitted_positions, get_last_osc_message, get_last_show_cmd_age, get_last_timecode_age,
-    get_manual_position, get_manual_positions, get_object_states, get_osc_armed,
+    get_confidence_view, get_manual_position, get_manual_positions, get_object_states, get_osc_armed,
     get_osc_receiver_port, get_perceptual_metrics, get_pos_tape, get_psn_health, osc_add_mapping,
     osc_clear_mappings, osc_get_all_values, osc_get_value, osc_in_stats, osc_list_mappings,
     osc_remove_mapping, osc_set_in_enabled, osc_set_mapping_enabled, osc_suppress_in,
@@ -582,6 +582,7 @@ pub fn stagespace_invoke_handler<R: tauri::Runtime>(invoke: tauri::ipc::Invoke<R
         set_psn_config,
         get_psn_health,
         get_object_states,
+        get_confidence_view,
         get_emitted_positions,
         get_manual_position,
         get_manual_positions,

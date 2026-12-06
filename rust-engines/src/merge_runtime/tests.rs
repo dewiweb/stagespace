@@ -2065,3 +2065,40 @@ fn test_inertial_vortex_captures_and_liberates_at_merge() {
         "libération : l'objet rejoint la base à x=4, y≈0 — final={fp:?}"
     );
 }
+
+/// B1.4 — le control_since lazy : la source qui change ré-arme le
+/// timestamp, les objets disparus sont purgés, la stable conserve.
+#[test]
+fn control_since_tracks_source_transitions() {
+    let sender = OscSender::new(OscProfile::GenericCartesian, "127.0.0.1".to_string(), 7000);
+    let rt = MergeRuntime::new("127.0.0.1".to_string(), 7000, sender, 60.0).unwrap();
+    rt.set_osc_ids(vec![1]);
+    // État initial : obj 0 = manual.
+    rt.set_manual_position(0, [1.0, 0.0, 0.0]);
+    let srcs = rt.object_control_sources();
+    assert_eq!(srcs.get(&0).map(String::as_str), Some("manual"));
+    let since1 = rt.control_since_ms();
+    assert_eq!(since1.get(&0).map(|(s, _)| s.as_str()), Some("manual"));
+
+    // Park prime sur manual — la transition ré-arme le timestamp.
+    rt.park_object(0);
+    let srcs = rt.object_control_sources();
+    assert_eq!(srcs.get(&0).map(String::as_str), Some("park"));
+    let since2 = rt.control_since_ms();
+    assert_eq!(since2.get(&0).map(|(s, _)| s.as_str()), Some("park"));
+    // Le since park est reparti à zéro (frais) — strictement plus petit
+    // qu'une lecture ultérieure ne le serait.
+    std::thread::sleep(std::time::Duration::from_millis(15));
+    rt.object_control_sources(); // re-poll — la source stable NE ré-arme pas
+    let since3 = rt.control_since_ms();
+    let ms3 = since3.get(&0).map(|(_, ms)| *ms).unwrap_or(0);
+    assert!(ms3 >= 10, "le since d'une source stable vieillit: {ms3}");
+
+    // Unpark → retour manual = nouvelle transition, nouveau timestamp.
+    rt.unpark_object(0);
+    rt.object_control_sources();
+    let since4 = rt.control_since_ms();
+    assert_eq!(since4.get(&0).map(|(s, _)| s.as_str()), Some("manual"));
+    let ms4 = since4.get(&0).map(|(_, ms)| *ms).unwrap_or(u64::MAX);
+    assert!(ms4 < ms3 + 5, "la transition a ré-armé: {ms4} vs {ms3}");
+}

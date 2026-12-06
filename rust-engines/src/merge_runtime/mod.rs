@@ -235,6 +235,11 @@ pub struct MergeRuntime {
     /// Objets pilotés par flux PSN — posés par set_psn_config, lus pour
     /// la source-de-contrôle (PSN > manuel dans la priorité).
     psn_objects: Arc<RwLock<HashSet<usize>>>,
+    /// Depuis-quand du contrôle — `(source observée, depuis)` par objet,
+    /// mis à jour paresseusement à chaque lecture `object_control_sources` :
+    /// la source qui change ré-arme le timestamp. Granularité = cadence de
+    /// poll opérateur (~1s) — largement assez fin pour "depuis quand".
+    control_since: Arc<RwLock<std::collections::HashMap<usize, (String, Instant)>>>,
     /// Auto-venue : (scale, offset) appliqués UNIQUEMENT au payload OSC
     /// — l'espace interne reste canonique (anchors, zones, kinematics,
     /// last_out). None = passthrough.
@@ -397,6 +402,7 @@ impl MergeRuntime {
             held_objects: Arc::new(RwLock::new(HashSet::new())),
             release_fades: Arc::new(RwLock::new(HashMap::new())),
             psn_objects: Arc::new(RwLock::new(HashSet::new())),
+            control_since: Arc::new(RwLock::new(std::collections::HashMap::new())),
             venue_map: Arc::new(RwLock::new(None)),
             perceptual: Arc::new(RwLock::new(PerceptualMetrics::default())),
             distance_reality: Arc::new(RwLock::new(None)),

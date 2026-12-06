@@ -581,7 +581,37 @@ impl MergeRuntime {
             };
             out.insert(obj, src.to_string());
         }
+        // Maintenance lazy du depuis-quand : la source qui change ré-arme
+        // le timestamp ; les objets disparus de la lecture sont purgés.
+        {
+            let mut since = self
+                .control_since
+                .write()
+                .unwrap_or_else(|e| e.into_inner());
+            let now = std::time::Instant::now();
+            since.retain(|obj, _| out.contains_key(obj));
+            for (obj, src) in &out {
+                match since.get(obj) {
+                    Some((cur, _)) if cur == src => {}
+                    _ => {
+                        since.insert(*obj, (src.clone(), now));
+                    }
+                }
+            }
+        }
         out
+    }
+
+    /// Depuis-quand du contrôle par objet — `(source, elapsed_ms)` lu
+    /// paresseusement : la map est maintenue par `object_control_sources`,
+    /// appeler celui-ci d'abord (ce que fait le poll GUI).
+    pub fn control_since_ms(&self) -> HashMap<usize, (String, u64)> {
+        self.control_since
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .map(|(obj, (src, t0))| (*obj, (src.clone(), t0.elapsed().as_millis() as u64)))
+            .collect()
     }
 
     /// Handle partagé des dernières positions émises — injecté dans le

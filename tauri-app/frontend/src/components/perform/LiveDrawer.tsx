@@ -7,6 +7,7 @@ import { GlobalTransformSurface } from '../show/GlobalTransformSurface';
 import { Slider } from '../ui/Slider';
 import { NodeParamsPanel } from '../panels/NodeParamsPanel';
 import { OscMappingsPanel } from './OscMappingsPanel';
+import { ConfidencePanel } from './ConfidencePanel';
 import { useGraphStore } from '../../store/useGraphStore';
 import { usePoseStore } from '../../store/usePoseStore';
 import { useMoveEditorStore } from '../../store/useMoveEditorStore';
@@ -64,7 +65,7 @@ export const LiveDrawer: React.FC = () => {
   const current = useMoveEditorStore((s) => s.current);
 
 
-  type Scope = 'params' | 'playback' | 'tracks' | 'audio' | 'global' | 'osc';
+  type Scope = 'params' | 'playback' | 'tracks' | 'audio' | 'global' | 'osc' | 'confidence';
   const [scope, setScope] = React.useState<Scope | null>(null);
 
   const slot = moveSlots.find((s) => s.id === editingSlotId);
@@ -163,6 +164,8 @@ export const LiveDrawer: React.FC = () => {
           'Mappings OSC entrants (fader→param) + learn')}
         {scopeBtn('global', <><Globe size={12} className="inline -mt-0.5" /> Global transform</>, false,
           'Global transform — merge scope, affecte TOUS les moves live')}
+        {scopeBtn('confidence', <>Conf</>, false,
+          'Confidence view — qui pilote chaque objet, depuis quand, fraîcheur tracker')}
 
         {!slot && playingSlots.length === 0 && (
           <span className="text-gray-400 text-xs ml-2">
@@ -218,6 +221,7 @@ export const LiveDrawer: React.FC = () => {
 
       {/* ── Drawer GLOBAL — scope merge : affecte TOUS les moves live ── */}
       {scope === 'osc' && <OscMappingsPanel />}
+      {scope === 'confidence' && <ConfidencePanel />}
 
       {scope === 'global' && (
         <div className="border-t border-stagespace-border px-4 py-2 max-h-[42vh] overflow-y-auto">

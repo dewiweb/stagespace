@@ -424,6 +424,50 @@ pub async fn get_object_states(
     Ok(lock_or_recover(&state.merge_runtime).object_control_sources())
 }
 
+/// Confidence view (B1.4) — état par objet : qui pilote (source),
+/// depuis quand (ms écoulées), avec quelle fraîcheur (PSN uniquement :
+/// âge de la dernière trame du tracker mappé — les autres sources sont
+/// internes, vivantes par construction ou statiques).
+#[derive(serde::Serialize)]
+pub struct ConfidenceEntry {
+    pub source: String,
+    pub since_ms: u64,
+    /// Âge de la trame tracker (ms) — présent seulement pour les objets
+    /// pilotés PSN. `null` ailleurs : la fraîcheur n'y a pas de sens.
+    pub freshness_ms: Option<u64>,
+}
+
+#[tauri::command]
+pub async fn get_confidence_view(
+    state: State<'_, AppState>,
+) -> Result<std::collections::HashMap<usize, ConfidenceEntry>, IpcError> {
+    let rt = lock_or_recover(&state.merge_runtime);
+    // object_control_sources maintient le control_since (lazy) — la
+    // lecture se fait toujours dans cet ordre.
+    let sources = rt.object_control_sources();
+    let since = rt.control_since_ms();
+    let psn = &state.psn_receiver;
+    let mut out = std::collections::HashMap::new();
+    for (obj, src) in sources {
+        let freshness_ms = if src == "psn" {
+            psn.tracker_of_object(obj)
+                .and_then(|t| psn.tracker_age_ms(t))
+        } else {
+            None
+        };
+        let since_ms = since.get(&obj).map(|(_, ms)| *ms).unwrap_or(0);
+        out.insert(
+            obj,
+            ConfidenceEntry {
+                source: src,
+                since_ms,
+                freshness_ms,
+            },
+        );
+    }
+    Ok(out)
+}
+
 /// Positions réellement émises en OSC par objet — le côté "commanded" de
 /// la confidence view (ce que le renderer a reçu, pas ce qu'on croit
 /// avoir envoyé).

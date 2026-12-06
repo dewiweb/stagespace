@@ -16,6 +16,16 @@
   means it stopped. The TC lock measures the *continuous stream*,
   deliberately distinct from the OSC chip which stamps any punctual
   command.
+- **Confidence view** (LiveDrawer, scope `Conf`): the per-object readout
+  of the control model — *why is this object where it is*. Each row
+  shows the track, **what drives it** (park / psn / hold / freeze /
+  manual / move / track, in the palette used everywhere), **since when**
+  (the control source re-arms its clock on every transition), and for
+  PSN-driven objects **the tracker freshness** — the age of the last
+  frame of *that* tracker, not just the global stream. A stalled tracker
+  reads orange past 1 s, red past 2 s: the object is holding a ghost
+  position, and it shows before it bites.
+
 - **Park**: a hand-held object escapes recalls — **PARKED** chip
   (StatusBar + conduite). `park` survives panic by design.
 - **Confirmations**: every destructive action (delete slot/template,
