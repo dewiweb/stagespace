@@ -122,7 +122,7 @@ compose pas encore confortablement — le reste est de l'édition.*
 
 | # | Item | Taille | Notes |
 |---|------|--------|-------|
-| A-TRAJ | Bibliothèque de trajectoires cataloguées — la galerie existe, pas le métier : tags, aperçu, organisation | M | |
+| ~~A-TRAJ~~ ✅ | **Bibliothèque de trajectoires** — **livré au code (7 déc.)** — le métier ajouté à la galerie : **tags** perceptuels/usage sur les 56 presets (vocabulaire contrôlé, ratchet testé — la catégorie dit la structure, les tags disent la qualité), **aperçu** sparkline par carte échantillonné offline via `sample_compiled_trajectories` (cache module, double projection top+front — un helix ne passe plus pour un cercle), **organisation** : browser modal recherche nom/description/tags + chips catégories dénombrées, remplace le `<select>` à plat du picker. **Reste : éprouvé owner** | ~~M~~ | |
 | A-DIST | Distance reality layer — l'amplitude réelle vs la position dessinée | M | |
 | A-PERC | Perceptual meters — ce que le public perçoit, pas ce que le moteur calcule | M-L | |
 | A-VENUE | **Auto-venue adaptation** — remapping d'un show sur une géométrie de salle différente. Le « differentiator #1 » du plan spatial | L | |

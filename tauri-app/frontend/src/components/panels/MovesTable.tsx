@@ -4,6 +4,7 @@ import { CircleDot, Play, Square, RefreshCw, Pencil, SlidersHorizontal, X, Star,
 import { useGraphStore } from '../../store/useGraphStore';
 import { useMoveEditorStore } from '../../store/useMoveEditorStore';
 import { SHAPE_PRESETS } from '../../utils/shapePresets';
+import { PresetBrowser } from './PresetBrowser';
 import { detectSlotPreset } from '../../utils/detectPreset';
 import { useModalGuardOn } from '../../utils/modalGuard';
 import Modal from '../ui/Modal';
@@ -148,12 +149,6 @@ export default function MovesTable() {
   const [pendingDeleteSlot, setPendingDeleteSlot] = React.useState<{ id: string; name: string } | null>(null);
   // Menu clic-droit sur une ligne — Duplicate/Delete (édition).
   const [slotCtxMenu, setSlotCtxMenu] = React.useState<{ x: number; y: number; slot: (typeof moveSlots)[number] } | null>(null);
-
-  // Templates basiques pour le dropdown — trajectoires simples + layers,
-  // on exclut physics/spline/reactive (réglages spécifiques, moins "one-click")
-  const basicTemplates = SHAPE_PRESETS.filter((p) =>
-    ['orbits', 'gestures', 'shaped', 'transitions', 'layers'].includes(p.category),
-  );
 
   // Setlist info
   const nextSetlistSlotId = currentSetlistIndex >= 0 && currentSetlistIndex + 1 < setlistOrder.length
@@ -355,19 +350,7 @@ export default function MovesTable() {
 
                     {/* Template (dropdown) */}
                     <td className="px-2 py-1.5" onClick={() => selectSlotForEditing(slot.id)}>
-                      {isSelected ? (
-                        <select
-                          autoFocus
-                          value={slot.templateId}
-                          onChange={(e) => { selectSlotForEditing(slot.id); setSlotTemplate(slot.id, e.target.value); setEditingTemplateFor(null); }}
-                          onBlur={() => setEditingTemplateFor(null)}
-                          className="bg-gray-900 text-white text-xs px-1 py-0.5 rounded border border-stagespace-accent/60 w-full"
-                        >
-                          {basicTemplates.map((p) => (
-                            <option key={p.id} value={p.id}>{p.name}</option>
-                          ))}
-                        </select>
-                      ) : (
+                      {isSelected ? null : (
                         <button
                           onClick={() => { selectSlotForEditing(slot.id); setEditingTemplateFor(slot.id); }}
                           className="text-stagespace-accent hover:text-stagespace-info text-xs font-mono px-1 py-0.5 rounded hover:bg-stagespace-accent/15 transition-colors"
@@ -635,6 +618,17 @@ export default function MovesTable() {
       )}
 
       {/* ═══ Delete confirmation ═══ */}
+      {editingTemplateFor && (
+        <PresetBrowser
+          currentId={moveSlots.find((sl) => sl.id === editingTemplateFor)?.templateId}
+          onPick={(presetId) => {
+            selectSlotForEditing(editingTemplateFor);
+            setSlotTemplate(editingTemplateFor, presetId);
+            setEditingTemplateFor(null);
+          }}
+          onClose={() => setEditingTemplateFor(null)}
+        />
+      )}
       {pendingDeleteSlot && (
         <ConfirmModal
           title="Delete the move"

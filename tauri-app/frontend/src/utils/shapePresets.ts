@@ -7,6 +7,13 @@ export interface ShapePreset {
   icon: string;
   description: string;
   category: 'orbits' | 'gestures' | 'shaped' | 'transitions' | 'physics' | 'layers' | 'spline' | 'reactive' | 'smalley';
+  /// Tags perceptuels/usage — le métier de la bibliothèque (A-TRAJ) :
+  /// la catégorie dit la STRUCTURE, les tags disent la qualité de
+  /// mouvement et l'usage scénique. Vocabulaire contrôlé : rotating,
+  /// linear, vertical, swaying, organic, chaotic, calm, energetic,
+  /// symmetric, cascading, expanding, converging, bouncing, chasing,
+  /// rhythmic, geometric.
+  tags: string[];
   build: (nObjects: number) => { nodes: Node[]; edges: Edge[] };
 }
 
@@ -116,6 +123,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '◯',
     description: 'Circular orbit around center',
     category: 'orbits',
+    tags: ['rotating', 'calm', 'symmetric'],
     build: (n) => baseFlow('Circular', { n_objects: n, radius: 2.0, speed: 1.0, plane: 'xz', phase_offset: true }, n),
   },
   {
@@ -124,6 +132,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '⬭',
     description: 'Elliptical orbit with independent axes',
     category: 'orbits',
+    tags: ['rotating', 'calm'],
     build: (n) => baseFlow('Elliptical', { n_objects: n, a: 3.0, b: 1.5, speed: 1.0, plane: 'xz', phase_offset: true }, n),
   },
   {
@@ -132,6 +141,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '🌀',
     description: 'Spiral that expands/contracts over time',
     category: 'orbits',
+    tags: ['rotating', 'expanding'],
     build: (n) => baseFlow('Spiral', { n_objects: n, radius: 0.5, speed: 1.0, expansion: 1.0, plane: 'xz', phase_offset: true }, n, 6.0),
   },
   {
@@ -140,6 +150,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '∞',
     description: 'Lemniscate / figure-8 pattern',
     category: 'orbits',
+    tags: ['rotating', 'symmetric', 'geometric'],
     build: (n) => baseFlow('Figure8', { n_objects: n, scale: 2.5, speed: 1.0, plane: 'xz', phase_offset: true }, n),
   },
   {
@@ -148,6 +159,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '✦',
     description: 'Lissajous curve (3:2 harmonic ratio)',
     category: 'orbits',
+    tags: ['rotating', 'geometric', 'rhythmic'],
     build: (n) => baseFlow('Lissajous', { n_objects: n, a: 3.0, b: 2.0, delta: 1.5708, scale: 2.0, phase_offset: true }, n, 8.0),
   },
   {
@@ -156,6 +168,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '🧬',
     description: '3D helix with vertical movement',
     category: 'orbits',
+    tags: ['rotating', 'vertical'],
     build: (n) => baseFlow('Helix', { n_objects: n, radius: 2.0, height: 3.0, turns: 2.0, speed: 1.0, phase_offset: true }, n, 6.0),
   },
   {
@@ -164,6 +177,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '✿',
     description: 'Rose curve with 4 petals',
     category: 'orbits',
+    tags: ['rotating', 'geometric', 'symmetric'],
     build: (n) => baseFlow('RoseCurve', { n_objects: n, radius: 2.5, n_petals: 4, speed: 1.0, plane: 'xy', phase_offset: true }, n, 8.0),
   },
   {
@@ -172,6 +186,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '─',
     description: 'Linear interpolation back-and-forth',
     category: 'gestures',
+    tags: ['linear', 'calm', 'geometric'],
     build: (n) => baseFlow('Linear', { n_objects: n, start: [-2.5, 0, 0], end: [2.5, 0, 0] }, n),
   },
   {
@@ -180,6 +195,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '〰',
     description: 'Traveling wave across objects (stadium wave)',
     category: 'gestures',
+    tags: ['cascading', 'rhythmic', 'energetic'],
     build: (n) => baseFlow('Wave', { n_objects: n, amplitude: 1.5, frequency: 1.0, speed: 1.0, axis: 'y', spread: 4.0, phase_offset: true }, n, 4.0),
   },
   {
@@ -188,6 +204,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '∿',
     description: 'Sinusoidal sway on one axis — gentle periodic breathing',
     category: 'gestures',
+    tags: ['swaying', 'calm', 'organic'],
     build: (n) => baseFlow('Oscillation', { n_objects: n, amplitude: 1.5, frequency: 1.0, axis: 'y', phase_offset: true }, n),
   },
   {
@@ -196,6 +213,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '◠',
     description: 'Gravity swing with damping — natural decelerating arc',
     category: 'gestures',
+    tags: ['swaying', 'organic', 'calm'],
     build: (n) => baseFlow('Pendulum', { n_objects: n, length: 2.0, gravity: 9.81, initial_angle: 0.7, damping: 0.03, phase_offset: true }, n, 6.0),
   },
   {
@@ -204,6 +222,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '≈',
     description: 'Perlin noise wander — organic non-repeating drift',
     category: 'gestures',
+    tags: ['organic', 'calm', 'chaotic'],
     build: (n) => baseFlow('PerlinNoise', { n_objects: n, intensity: 1.2, smoothness: 0.5, seed: 42 }, n, 8.0),
   },
   {
@@ -212,6 +231,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '▦',
     description: 'Static grid formation with slow rotation — held positions',
     category: 'gestures',
+    tags: ['calm', 'symmetric', 'geometric'],
     build: (n) => baseFlow('Formation', { n_objects: n, shape: 'grid', radius: 2.0, rotate: 0.15, elevation: 0.0 }, n),
   },
   {
@@ -220,6 +240,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '◎',
     description: 'Orbit radius grows from center over time — eased intro effect',
     category: 'transitions',
+    tags: ['rotating', 'expanding'],
     build: (n) => baseFlow('TimeFalloff', { start_time: 0.0, end_time: 2.5, radius: 2.5, curve: 'ease_out', plane: 'xz' }, n, 6.0),
   },
   {
@@ -228,6 +249,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '◉',
     description: 'Eccentric orbit — collapses toward origin opposite the attractor point',
     category: 'transitions',
+    tags: ['rotating', 'converging', 'energetic'],
     build: (n) => baseFlow('PointDistanceFalloff', { center: [2.0, 0, 0], max_distance: 4.0, radius: 2.0, curve: 'ease_in_out', plane: 'xz' }, n, 5.0),
   },
 
@@ -239,6 +261,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '↻',
     description: 'Circle with rotation modifier — tilted orbit',
     category: 'shaped',
+    tags: ['rotating', 'geometric'],
     build: (n) => baseFlow('Circular',
       { n_objects: n, radius: 2.0, speed: 1.0, plane: 'xz', phase_offset: true }, n, 4.0,
       [{ type: 'Rotate', position: { x: 480, y: 180 }, params: { angleX: 0.5, angleY: 0, angleZ: 0.3 } }],
@@ -250,6 +273,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '⇄',
     description: 'Circle shifted in space — off-center orbit',
     category: 'shaped',
+    tags: ['rotating', 'geometric'],
     build: (n) => baseFlow('Circular',
       { n_objects: n, radius: 1.5, speed: 1.0, plane: 'xz', phase_offset: true }, n, 4.0,
       [{ type: 'Offset', position: { x: 480, y: 180 }, params: { x: 2.0, y: 0, z: 1.0 } }],
@@ -261,6 +285,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '⤢',
     description: 'Circle scaled non-uniformly — stretched orbit',
     category: 'shaped',
+    tags: ['rotating', 'geometric'],
     build: (n) => baseFlow('Circular',
       { n_objects: n, radius: 1.5, speed: 1.0, plane: 'xz', phase_offset: true }, n, 4.0,
       [{ type: 'Scale', position: { x: 480, y: 180 }, params: { x: 1.5, y: 1.0, z: 0.5 } }],
@@ -272,6 +297,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '∿',
     description: 'Circle with LFO breathing effect on Y axis',
     category: 'shaped',
+    tags: ['rotating', 'vertical', 'rhythmic'],
     build: (n) => baseFlow('Circular',
       { n_objects: n, radius: 2.0, speed: 1.0, plane: 'xz', phase_offset: true }, n, 4.0,
       [{ type: 'LFO', position: { x: 480, y: 180 }, params: { waveform: 'sine', frequency: 0.5, amplitude: 0.8, axis: 'y', phase: 0 } }],
@@ -283,6 +309,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '⇋',
     description: 'Circle mirrored across XZ plane — symmetrical Y',
     category: 'shaped',
+    tags: ['rotating', 'symmetric'],
     build: (n) => baseFlow('Circular',
       { n_objects: n, radius: 2.0, speed: 1.0, plane: 'xy', phase_offset: true }, n, 4.0,
       [{ type: 'Mirror', position: { x: 480, y: 180 }, params: { plane: 'xz', offset: 0.0 } }],
@@ -294,6 +321,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '⇶',
     description: 'Circle with phase shift — wave-like cascade between objects',
     category: 'shaped',
+    tags: ['rotating', 'cascading'],
     build: (n) => baseFlow('Circular',
       { n_objects: n, radius: 2.0, speed: 1.0, plane: 'xz', phase_offset: false }, n, 4.0,
       [{ type: 'PhaseShift', position: { x: 480, y: 180 }, params: { shift: 0.1 } }],
@@ -305,6 +333,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '✲',
     description: 'Circle with organic noise — less mechanical movement',
     category: 'shaped',
+    tags: ['rotating', 'organic'],
     build: (n) => baseFlow('Circular',
       { n_objects: n, radius: 2.0, speed: 1.0, plane: 'xz', phase_offset: true }, n, 4.0,
       [{ type: 'Jitter', position: { x: 480, y: 180 }, params: { intensity: 0.3, frequency: 2.0, seed: 42 } }],
@@ -316,6 +345,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '⬚',
     description: 'Circle constrained to a bounding box — safety for venue limits',
     category: 'shaped',
+    tags: ['rotating', 'calm'],
     build: (n) => baseFlow('Circular',
       { n_objects: n, radius: 3.0, speed: 1.0, plane: 'xz', phase_offset: true }, n, 4.0,
       [{ type: 'Clamp', position: { x: 480, y: 180 }, params: { min_x: -2, max_x: 2, min_y: -2, max_y: 2, min_z: -2, max_z: 2 } }],
@@ -327,6 +357,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '🔗',
     description: 'Circle → Rotate → Offset → Output — chained modifiers',
     category: 'shaped',
+    tags: ['rotating', 'geometric'],
     build: (n) => baseFlow('Circular',
       { n_objects: n, radius: 1.5, speed: 1.0, plane: 'xz', phase_offset: true }, n, 4.0,
       [
@@ -341,6 +372,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '◐',
     description: 'One-sided motion — objects on the +X side animate, others hold; tilted',
     category: 'transitions',
+    tags: ['linear', 'cascading'],
     build: (n) => baseFlow('DirectionalFalloff',
       { direction: [1, 0, 0], max_distance: 3.0, radius: 2.0, curve: 'ease_in_out', plane: 'xz' }, n, 4.0,
       [{ type: 'Rotate', position: { x: 480, y: 180 }, params: { angleX: 0, angleY: 0, angleZ: 0.35 } }],
@@ -355,6 +387,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '⊕',
     description: 'Blend circle and figure-8 with Mix node (50% each)',
     category: 'layers',
+    tags: ['rotating', 'geometric'],
     build: (n) => binaryComposite('Mix', { blend: 0.5 },
       'Circular', { n_objects: n, radius: 2.0, speed: 1.0, plane: 'xz', phase_offset: true },
       'Figure8', { n_objects: n, scale: 2.0, speed: 1.0, plane: 'xz', phase_offset: true },
@@ -367,6 +400,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '⊕',
     description: 'Blend circle and spiral — orbit that breathes',
     category: 'layers',
+    tags: ['rotating', 'expanding'],
     build: (n) => binaryComposite('Mix', { blend: 0.3 },
       'Circular', { n_objects: n, radius: 2.0, speed: 1.0, plane: 'xz', phase_offset: true },
       'Spiral', { n_objects: n, radius: 0.5, speed: 1.0, expansion: 1.0, plane: 'xz', phase_offset: true },
@@ -379,6 +413,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '→',
     description: 'Circle for 4s, then spiral — temporal chaining (hard cut)',
     category: 'layers',
+    tags: ['rotating', 'expanding'],
     build: (n) => binaryComposite('Sequence', {},
       'Circular', { n_objects: n, radius: 2.0, speed: 1.0, plane: 'xz', phase_offset: true },
       'Spiral', { n_objects: n, radius: 0.5, speed: 1.0, expansion: 1.0, plane: 'xz', phase_offset: true },
@@ -391,6 +426,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '⇆',
     description: 'Circle then spiral with 1s smooth crossfade transition',
     category: 'layers',
+    tags: ['rotating', 'expanding'],
     build: (n) => binaryComposite('Crossfade', { fade_duration: 1.0 },
       'Circular', { n_objects: n, radius: 2.0, speed: 1.0, plane: 'xz', phase_offset: true },
       'Spiral', { n_objects: n, radius: 0.5, speed: 1.0, expansion: 1.0, plane: 'xz', phase_offset: true },
@@ -403,6 +439,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '⊞',
     description: 'First half on circle, second half on linear — partition tracks',
     category: 'layers',
+    tags: ['rotating', 'linear'],
     build: (n) => binaryComposite('Group', {},
       'Circular', { n_objects: Math.ceil(n / 2), radius: 2.0, speed: 1.0, plane: 'xz', phase_offset: true },
       'Linear', { n_objects: Math.floor(n / 2), start: [-2, 0, 0], end: [2, 0, 0] },
@@ -415,6 +452,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '⊕',
     description: 'Blend a stable orbit with flocking — controlled disorder (70% circle)',
     category: 'layers',
+    tags: ['rotating', 'chaotic', 'energetic'],
     build: (n) => binaryComposite('Mix', { blend: 0.7 },
       'Circular', { n_objects: n, radius: 2.0, speed: 1.0, plane: 'xz', phase_offset: true },
       'Swarm', { n_objects: n, separation: 0.3, alignment: 0.5, cohesion: 0.3, max_speed: 0.4, seed: 42 },
@@ -427,6 +465,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '⇆',
     description: 'Chase then settle into circling — pursuit crossfades to orbit',
     category: 'layers',
+    tags: ['chasing', 'rotating', 'energetic'],
     build: (n) => binaryComposite('Crossfade', { fade_duration: 1.5 },
       'Follow', { n_objects: n, mode: 'pursue', speed: 1.5, distance: 0.4, lookahead: 0.5, responsiveness: 0.12,
         target_radius: 1.5, target_speed: 0.5, init_radius: 1.0, bounds: 3.0, containment: 0.5, seed: 42 },
@@ -444,6 +483,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: ' spline',
     description: 'Objects follow a Catmull-Rom spline through control points',
     category: 'spline',
+    tags: ['organic', 'geometric'],
     build: (n) => {
       const objects = makeNode('Objects', { x: 50, y: 250 }, { n_objects: n });
       const duration = makeNode('Duration', { x: 50, y: 80 }, { duration: 6.0 });
@@ -476,6 +516,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '✂',
     description: 'Follow only a section of the drawn path (15%–85%)',
     category: 'spline',
+    tags: ['organic', 'geometric'],
     build: (n) => {
       const objects = makeNode('Objects', { x: 50, y: 250 }, { n_objects: n });
       const duration = makeNode('Duration', { x: 50, y: 80 }, { duration: 6.0 });
@@ -508,6 +549,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '⧉',
     description: 'Drawn path shifted in space — parallel trajectory',
     category: 'spline',
+    tags: ['organic', 'geometric'],
     build: (n) => {
       const objects = makeNode('Objects', { x: 50, y: 250 }, { n_objects: n });
       const duration = makeNode('Duration', { x: 50, y: 80 }, { duration: 6.0 });
@@ -544,6 +586,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '🐦',
     description: 'Boids flocking — separation, alignment, cohesion',
     category: 'physics',
+    tags: ['chaotic', 'organic', 'energetic', 'clustered'],
     build: (n) => baseFlow('Swarm',
       { n_objects: n, separation: 0.3, alignment: 0.5, cohesion: 0.3, max_speed: 0.5, seed: 42 }, n, 8.0),
   },
@@ -553,6 +596,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '⚽',
     description: 'Bouncing objects in a spherical container',
     category: 'physics',
+    tags: ['bouncing', 'energetic', 'chaotic'],
     build: (n) => baseFlow('Bouncing',
       { n_objects: n, container: 'sphere', container_size: 2.5, restitution: 0.95, gravity: 0.5, seed: 42 }, n, 8.0),
   },
@@ -562,6 +606,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '🌀',
     description: 'Spring physics pulling objects toward a target point',
     category: 'physics',
+    tags: ['swaying', 'organic', 'converging'],
     build: (n) => baseFlow('Spring',
       { n_objects: n, target: [0, 1, 0], stiffness: 3.0, damping_coef: 0.5, seed: 42 }, n, 6.0),
   },
@@ -571,6 +616,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '〰',
     description: 'Objects advected by a procedural vector field (vortex/sink/flow/noise) — perpetual organic drift',
     category: 'physics',
+    tags: ['organic', 'rotating', 'chaotic'],
     build: (n) => baseFlow('VectorField',
       { n_objects: n, field: 'vortex', strength: 0.5, center: [0, 0, 0], radius: 0.6,
         swirl: 0, direction: [1, 0, 0], noise_scale: 1.5, wander: 0.15,
@@ -583,6 +629,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '⊙',
     description: 'Objects converge from outer radius to center with easing',
     category: 'transitions',
+    tags: ['converging', 'energetic'],
     build: (n) => baseFlow('Converge',
       { n_objects: n, start_radius: 3.0, end_radius: 0.5, easing: 'ease_in_out' }, n, 4.0),
   },
@@ -592,6 +639,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '🛰',
     description: 'Objects orbit a roaming target — satellite ring chasing a leader',
     category: 'physics',
+    tags: ['chasing', 'rotating', 'organic'],
     build: (n) => baseFlow('Follow',
       { n_objects: n, mode: 'orbit', speed: 1.2, distance: 1.5, orbit_speed: 0.6, orbit_dir: 1,
         responsiveness: 0.15, target_radius: 1.2, target_speed: 0.5, target_z: 0,
@@ -603,6 +651,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '🎯',
     description: 'Pack chases a moving target with anticipation (lookahead)',
     category: 'physics',
+    tags: ['chasing', 'energetic', 'organic'],
     build: (n) => baseFlow('Follow',
       { n_objects: n, mode: 'pursue', speed: 1.5, distance: 0.4, lookahead: 0.5,
         responsiveness: 0.12, target_radius: 1.5, target_speed: 0.5, target_z: 0,
@@ -614,6 +663,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '💨',
     description: 'Objects flee a roaming target inside bounds — scatter and regroup',
     category: 'physics',
+    tags: ['chaotic', 'energetic', 'organic'],
     build: (n) => baseFlow('Follow',
       { n_objects: n, mode: 'evade', speed: 1.4, distance: 0.3, lookahead: 0.4,
         responsiveness: 0.15, target_radius: 1.5, target_speed: 0.4, target_z: 0,
@@ -625,6 +675,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '📍',
     description: 'Glide to the target and settle — soft landing, no overshoot',
     category: 'physics',
+    tags: ['converging', 'calm', 'organic'],
     build: (n) => baseFlow('Follow',
       { n_objects: n, mode: 'arrive', speed: 1.8, distance: 0.25, arrive_radius: 0.8,
         responsiveness: 0.12, target_radius: 1.5, target_speed: 0.4, target_z: 0,
@@ -636,6 +687,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '🧲',
     description: 'Mutual repulsion inside a container — self-organizing spread',
     category: 'physics',
+    tags: ['organic', 'chaotic', 'expanding'],
     build: (n) => baseFlow('Avoidance',
       { n_objects: n, repulsion_radius: 0.6, repulsion_strength: 1.5, damping: 0.9,
         container_size: 2.0, seed: 42 }, n, 8.0),
@@ -649,6 +701,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '🎵',
     description: 'Circle synchronized to detected BPM',
     category: 'reactive',
+    tags: ['rotating', 'rhythmic', 'energetic'],
     build: (n) => baseFlow('BPM',
       { n_objects: n, bpm: 120, radius: 2.0, plane: 'xz' }, n, 4.0),
   },
@@ -658,6 +711,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '🔊',
     description: 'Circle whose radius reacts to audio amplitude',
     category: 'reactive',
+    tags: ['rotating', 'rhythmic', 'expanding'],
     build: (n) => baseFlow('AudioAmplitude',
       { n_objects: n, amplitude: 0.5, radius: 1.5, band: 'rms', plane: 'xz' }, n, 4.0),
   },
@@ -667,6 +721,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '💓',
     description: 'Orbit radius breathes with the bass band — tilted audio-driven pulse',
     category: 'reactive',
+    tags: ['rotating', 'rhythmic', 'energetic'],
     build: (n) => baseFlow('AudioAmplitudeFalloff',
       { band: 'bass', min_val: 0.15, max_val: 1.0, curve: 'ease_out', radius: 2.5, plane: 'xz' }, n, 4.0,
       [{ type: 'Rotate', position: { x: 480, y: 180 }, params: { angleX: 0.25, angleY: 0, angleZ: 0 } }],
@@ -683,6 +738,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '🌀',
     description: 'Smalley — swirling : rotation dense et virevoltante autour du centre',
     category: 'smalley',
+    tags: ['rotating', 'energetic', 'chaotic'],
     build: (n) => baseFlow('Spiral', { n_objects: n, radius: 1.2, speed: 2.2, expansion: 0.6, plane: 'xz', phase_offset: true }, n, 6.0),
   },
   {
@@ -691,6 +747,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '🐦',
     description: 'Smalley — flocking : essaim cohérent, mouvement collectif vivant',
     category: 'smalley',
+    tags: ['organic', 'chaotic', 'clustered'],
     build: (n) => baseFlow('Swarm', { n_objects: n, separation: 0.4, alignment: 0.7, cohesion: 0.6, max_speed: 0.5, seed: 42 }, n, 8.0),
   },
   {
@@ -699,6 +756,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '🎯',
     description: 'Smalley — loom : la source grandit et approche — accent émotionnel #1',
     category: 'smalley',
+    tags: ['expanding', 'energetic'],
     build: (n) => baseFlow('Converge', { n_objects: n, target: [0, 0, -1.5], speed: 0.8, spring: 0.5 }, n, 5.0),
   },
   {
@@ -707,6 +765,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '🍃',
     description: 'Smalley — drifting : dérive lente et inattendue, hors-attention',
     category: 'smalley',
+    tags: ['organic', 'calm'],
     build: (n) => baseFlow('PerlinNoise', { n_objects: n, intensity: 0.6, smoothness: 0.2, seed: 7 }, n, 10.0),
   },
   {
@@ -715,6 +774,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '🌪',
     description: 'Smalley — turbulence : agitation chaotique à haute intensité',
     category: 'smalley',
+    tags: ['chaotic', 'energetic'],
     build: (n) => baseFlow('PerlinNoise', { n_objects: n, intensity: 2.5, smoothness: 0.8, seed: 99 }, n, 6.0),
   },
   {
@@ -723,6 +783,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '💥',
     description: 'Smalley — scatter : dispersion rebondissante, énergie explosive',
     category: 'smalley',
+    tags: ['expanding', 'bouncing', 'energetic'],
     build: (n) => baseFlow('Bouncing', { n_objects: n, gravity: 6.0, bounce: 0.7, initial_height: 3.0, spread: 2.0 }, n, 5.0),
   },
   {
@@ -731,6 +792,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '👥',
     description: 'Smalley — shadowing : poursuite orbitale, la source traque sa cible',
     category: 'smalley',
+    tags: ['chasing', 'rotating'],
     build: (n) => baseFlow('Follow', { n_objects: n, mode: 'orbit', speed: 1.4, distance: 1.2, orbit_speed: 0.8, orbit_dir: 1, responsiveness: 0.15 }, n, 8.0),
   },
   {
@@ -739,6 +801,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     icon: '🏹',
     description: 'Smalley — elastic : traction-rebond, énergie de rappel',
     category: 'smalley',
+    tags: ['bouncing', 'swaying', 'energetic'],
     build: (n) => baseFlow('Spring', { n_objects: n, stiffness: 2.5, damping: 0.3, target: [1.5, 0, -1.0] }, n, 5.0),
   },
 ];
