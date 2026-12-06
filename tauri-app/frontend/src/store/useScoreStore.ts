@@ -313,6 +313,13 @@ interface ScoreState extends ScoreDoc {
   /// un "make unique" — le clip suit désormais le move cloné).
   retargetClip: (id: string, ref: ScoreClipRef) => void;
   moveClip: (id: string, startMs: number) => void;
+  /// Ripple edit — toggle façon DAW : quand actif, déplacer un clip
+  /// décale du même delta tous les clips qui COMMENCENT à sa position
+  /// d'origine ou après (les voisins suivent, le trou ne se crée pas).
+  /// Resize et déplacement groupé ne ripplent pas (v1 — à affiner à
+  /// l'usage).
+  rippleMode: boolean;
+  setRippleMode: (on: boolean) => void;
   resizeClip: (id: string, durationMs: number | undefined) => void;
   setClipRepeat: (id: string, repeatEveryMs: number | undefined) => void;
   /// Fades du clip — `undefined` = retour à l'héritage du slot.
@@ -495,10 +502,12 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
   ...emptyDoc(),
   selectedClipId: null,
   selClipIds: [],
+  rippleMode: false,
   selGlobalLane: null,
   selectClip: (id) => set({ selectedClipId: id, selGlobalLane: null }),
   selectGlobalLane: (laneId) => set({ selGlobalLane: laneId, selectedClipId: null }),
   clearScoreSelection: () => set({ selectedClipId: null, selGlobalLane: null, selClipIds: [] }),
+  setRippleMode: (on) => set({ rippleMode: on }),
   toggleClipMulti: (id) =>
     set((s) => {
       const has = s.selClipIds.includes(id);
@@ -564,9 +573,27 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
       clips: s.clips.map((c) => (c.id === id ? { ...c, ref } : c)),
     })),
   moveClip: (id, startMs) =>
-    set((s) => ({
-      clips: s.clips.map((c) => (c.id === id ? { ...c, startMs: Math.max(0, startMs) } : c)),
-    })),
+    set((s) => {
+      const before = s.clips.find((c) => c.id === id);
+      const snappedStart = Math.max(0, Math.min(s.durationMs, startMs));
+      if (!before || !s.rippleMode) {
+        return { clips: s.clips.map((c) => (c.id === id ? { ...c, startMs: snappedStart } : c)) };
+      }
+      // Ripple : le delta net décale tous les clips commençant à la
+      // position d'origine ou après (sauf le déplacé — déjà écrit).
+      const delta = snappedStart - before.startMs;
+      if (delta === 0) return {};
+      const origin = before.startMs;
+      return {
+        clips: s.clips.map((c) => {
+          if (c.id === id) return { ...c, startMs: snappedStart };
+          if (c.startMs >= origin) {
+            return { ...c, startMs: Math.max(0, Math.min(s.durationMs, c.startMs + delta)) };
+          }
+          return c;
+        }),
+      };
+    }),
   resizeClip: (id, durationMs) =>
     set((s) => ({
       clips: s.clips.map((c) => (c.id === id ? { ...c, durationMs } : c)),

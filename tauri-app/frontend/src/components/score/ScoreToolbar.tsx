@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useScoreStore } from '../../store/useScoreStore';
 import type { ScoreClipDoc } from '../../store/useScoreStore';
 import ContextMenu, { type ContextMenuItem } from '../ui/ContextMenu';
 import { effectiveTrackIds } from '../../utils/scoreResolve';
@@ -20,6 +21,8 @@ export const ScoreToolbar: React.FC<{
   onToggleFollow: (clipId: string) => void;
 }> = ({ selClip, cursorMs, onSplit, onDuplicate, onDelete, onDetachLane, onMakeUnique, onFlattenCue, onToggleFollow }) => {
   const [detachMenu, setDetachMenu] = useState<{ x: number; y: number } | null>(null);
+  const rippleMode = useScoreStore((st) => st.rippleMode);
+  const setRippleMode = useScoreStore((st) => st.setRippleMode);
   const eff = selClip ? effectiveTrackIds(selClip) : [];
   const isSlot = selClip?.ref.type === 'slot';
   const isCue = selClip?.ref.type === 'cue';
@@ -46,6 +49,13 @@ export const ScoreToolbar: React.FC<{
   return (
     <div className="flex items-center gap-1 px-2 py-0.5 border-b border-gray-800 bg-gray-900/60">
       <span className="text-[9px] text-gray-600 uppercase mr-1">clip</span>
+      <button
+        onClick={() => setRippleMode(!rippleMode)}
+        className={`px-1.5 py-0.5 text-[10px] rounded ${rippleMode ? 'bg-stagespace-accent text-gray-950' : 'bg-gray-800 text-gray-400 hover:text-gray-200'}`}
+        title="ripple edit — déplacer un clip décale tous les suivants du même delta"
+      >
+        ripple
+      </button>
       <button
         className={btn}
         disabled={!canSplit}

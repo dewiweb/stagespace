@@ -133,6 +133,24 @@ does depends on what you touch:
   range — copying a speed profile onto a scale curve stays sane);
   **undo** steps back through the edits of that curve.
 
+## Clip editing — the full verbs
+
+Beyond drag/resize (and `S` to split at the cursor, duplicated from the
+toolbar), the timeline carries the standard editing grammar:
+
+- **Ctrl+C / Ctrl+V** — copy/paste clips. Paste lands at the cursor:
+  the first copied clip goes there, the others keep their relative
+  offsets. Copies are deep — reference, fades, curves — and fully
+  independent (like duplicate, not aliases).
+- **Shift+click** accumulates a multi-selection (white ring on every
+  member; the last clicked stays the "primary" the params panel edits).
+  Dragging any member moves the whole group by the same delta; Ctrl+C
+  copies the group; Delete removes it.
+- **ripple** (toolbar toggle, DAW-style) — while active, moving a clip
+  shifts every clip starting at its original position or later by the
+  same delta: no hole opens, no overlap is created. Move-only in v1 —
+  resize and group drags don't ripple yet.
+
 ## Recording — the sequencer listens too
 
 ![The recorder round-trip — improvisation becomes editable score](../diagrams/recorder-roundtrip.svg)
