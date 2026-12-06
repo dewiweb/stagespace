@@ -17,6 +17,7 @@ use tauri::State;
 /// Charge la partition de clips (stoppe la lecture, reset le curseur).
 /// Les clips sont triés par start — le lecteur les consomme en ordre.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn score_timeline_load(
     clips: Vec<ScoreClip>,
     duration_ms: u64,
@@ -24,6 +25,7 @@ pub async fn score_timeline_load(
     modulation_curves: HashMap<String, Vec<ScoreKeyframe>>,
     object_curves: HashMap<usize, HashMap<String, Vec<ScoreKeyframe>>>,
     spatial_fx_curves: HashMap<String, Vec<ScoreKeyframe>>,
+    curve_end_modes: Option<HashMap<String, crate::commands::score::types::CurveEnd>>,
     state: State<'_, AppState>,
 ) -> Result<(), IpcError> {
     let sh = Shared::from_state(&state);
@@ -65,6 +67,7 @@ pub async fn score_timeline_load(
     tl.modulation_curves = mods;
     tl.object_curves = objs;
     tl.spatial_fx_curves = sfx;
+    tl.curve_end_modes = curve_end_modes.unwrap_or_default();
     tl.duration_ms = duration_ms;
     Ok(())
 }
@@ -113,6 +116,7 @@ pub async fn score_timeline_update(
     modulation_curves: HashMap<String, Vec<ScoreKeyframe>>,
     object_curves: HashMap<usize, HashMap<String, Vec<ScoreKeyframe>>>,
     spatial_fx_curves: HashMap<String, Vec<ScoreKeyframe>>,
+    curve_end_modes: Option<HashMap<String, crate::commands::score::types::CurveEnd>>,
     dead_clip_ids: Vec<String>,
     state: State<'_, AppState>,
 ) -> Result<(), IpcError> {
@@ -184,6 +188,7 @@ pub async fn score_timeline_update(
         tl.modulation_curves = mods;
         tl.object_curves = objs;
         tl.spatial_fx_curves = sfx;
+        tl.curve_end_modes = curve_end_modes.unwrap_or_default();
         tl.duration_ms = duration_ms;
         playing
     };

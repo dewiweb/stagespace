@@ -7,6 +7,7 @@
 /// backend au play — le ghost rend exactement la même math (bissection
 /// 40 itérations, mêmes clamps) via scoreCurveMath.
 import React, { useRef, useState } from 'react';
+import { useScoreStore, type CurveTarget } from '../../store/useScoreStore';
 import type { ScoreKeyframe, ScoreInterp } from '../../store/useScoreStore';
 import type { ParamDef } from './scoreParams';
 import { useElementSize } from './useElementSize';
@@ -39,7 +40,7 @@ export const CurveEditor: React.FC<{
   param: ParamDef;
   onCurve: (kfs: ScoreKeyframe[] | undefined) => void;
   /// Cible undo (clip/lane + param) — active le bouton undo score-scoped.
-  undoTarget?: import('../../store/useScoreStore').CurveTarget;
+  undoTarget?: CurveTarget;
 }> = ({ kfs, endMs, param: p, onCurve, undoTarget }) => {
   const end = endMs;
   const [wrapRef, measured] = useElementSize<HTMLDivElement>();
@@ -357,6 +358,9 @@ export const CurveEditor: React.FC<{
         {undoTarget && (
           <UndoButton target={undoTarget} />
         )}
+        {undoTarget?.kind === 'lane' && (
+          <EndModeButton target={undoTarget} />
+        )}
       </div>
       <button
         onClick={() => setSnapOn(!snapOn)}
@@ -376,14 +380,11 @@ export const CurveEditor: React.FC<{
 /// direct. La pile est module-level (pas de re-render sur push) : la
 /// profondeur se relit au clic, pas en continu — le bouton est toujours
 /// actif, l'undo vide est un no-op.
-const UndoButton: React.FC<{ target: import('../../store/useScoreStore').CurveTarget }> = ({ target }) => (
+const UndoButton: React.FC<{ target: CurveTarget }> = ({ target }) => (
   <button
     onClick={() => {
-      void import('../../store/useScoreStore').then((m) => {
-        if (m.useScoreStore.getState().curveUndoDepth(target) > 0) {
-          m.useScoreStore.getState().curveUndo(target);
-        }
-      });
+      const st = useScoreStore.getState();
+      if (st.curveUndoDepth(target) > 0) st.curveUndo(target);
     }}
     className="px-1 py-0.5 text-[9px] rounded bg-gray-800/60 text-gray-500 hover:text-gray-200"
     title="défaire la dernière édition de cette courbe"
@@ -391,3 +392,31 @@ const UndoButton: React.FC<{ target: import('../../store/useScoreStore').CurveTa
     undo
   </button>
 );
+
+
+/// Toggle hold/release d'une courbe de lane — end-mode backend (S-END) :
+/// hold = la valeur finale est réécrite à chaque tick à vie (la courbe
+/// pilote le paramètre pour toujours, écrasant la reprise opérateur) ;
+/// release = passé le dernier keyframe la courbe se tait, le paramètre
+/// est relâché — la dernière valeur persiste jusqu'à réécriture.
+const EndModeButton: React.FC<{ target: CurveTarget }> = ({ target }) => {
+  const mode = useScoreStore((st) =>
+    target.kind === 'lane' ? (st.curveEndModes?.[`${target.laneId}:${target.paramId}`] ?? 'hold') : 'hold',
+  );
+  if (target.kind !== 'lane') return null;
+  return (
+    <button
+      onClick={() =>
+        useScoreStore.getState().setCurveEndMode(target.laneId, target.paramId, mode === 'release' ? 'hold' : 'release')
+      }
+      className={`px-1 py-0.5 text-[9px] rounded ${
+        mode === 'release' ? 'bg-stagespace-accent text-gray-950' : 'bg-gray-800/60 text-gray-500 hover:text-gray-200'
+      }`}
+      title={mode === 'release'
+        ? 'release — la courbe relâche le paramètre après son dernier point (clic pour hold)'
+        : 'hold — la courbe pilote le paramètre à vie (clic pour release)'}
+    >
+      {mode === 'release' ? 'rel' : 'hold'}
+    </button>
+  );
+};

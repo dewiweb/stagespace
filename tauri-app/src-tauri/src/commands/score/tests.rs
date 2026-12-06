@@ -605,6 +605,7 @@ fn eval_curves_writes_per_move_and_global_scopes() {
             modulation: &modulation,
             object: &object_curves,
             spatial_fx: &spatial_fx_curves,
+            end_modes: &HashMap::new(),
         },
         &osc_source,
     );
@@ -729,4 +730,30 @@ fn curve_bezier_extreme_handles_never_panic() {
         let v = sample_curve(&kfs, t);
         assert!(v.is_some());
     }
+}
+
+/// S-END — end-mode des courbes de lanes : release relâche le paramètre
+/// passé le dernier keyframe, hold réécrit la valeur finale à vie.
+#[test]
+fn curve_end_release_silences_after_last_keyframe() {
+    use super::curves::sample_curve_ended;
+    use super::types::{CurveEnd, ScoreKeyframe};
+    let kf = |t: u64, v: f64| ScoreKeyframe {
+        t,
+        v,
+        interp: Default::default(),
+        tin: None,
+        tout: None,
+    };
+    let kfs = vec![kf(0, 0.0), kf(1000, 2.0)];
+    // Avant/pendant la courbe — identique dans les deux modes.
+    assert_eq!(sample_curve_ended(&kfs, 500, CurveEnd::Release), Some(1.0));
+    assert_eq!(sample_curve_ended(&kfs, 1000, CurveEnd::Release), Some(2.0));
+    // Après le dernier keyframe : hold conserve, release se tait.
+    assert_eq!(sample_curve_ended(&kfs, 1001, CurveEnd::Hold), Some(2.0));
+    assert_eq!(sample_curve_ended(&kfs, 99999, CurveEnd::Hold), Some(2.0));
+    assert_eq!(sample_curve_ended(&kfs, 1001, CurveEnd::Release), None);
+    assert_eq!(sample_curve_ended(&kfs, 99999, CurveEnd::Release), None);
+    // Exactement au dernier point — pas encore relâché (> strict).
+    assert_eq!(sample_curve_ended(&kfs, 1000, CurveEnd::Release), Some(2.0));
 }

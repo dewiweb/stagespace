@@ -86,6 +86,25 @@ pub(crate) fn sample_curve(kfs: &[ScoreKeyframe], t_ms: u64) -> Option<f64> {
     }
 }
 
+/// Variante end-aware — `Release` passé le dernier keyframe = la courbe
+/// se tait (`None` : plus d'écriture, le paramètre est relâché à la
+/// main opérateur / aux autres couches). Avant la fin, strictement
+/// identique à `sample_curve`. `Hold` = toujours le comportement legacy.
+pub(crate) fn sample_curve_ended(
+    kfs: &[ScoreKeyframe],
+    t_ms: u64,
+    end: crate::commands::score::types::CurveEnd,
+) -> Option<f64> {
+    if end == crate::commands::score::types::CurveEnd::Release {
+        if let Some(last) = kfs.last() {
+            if t_ms > last.t {
+                return None;
+            }
+        }
+    }
+    sample_curve(kfs, t_ms)
+}
+
 /// Écrit une valeur de courbe sur un MacroState — même convention de
 /// noms que `audio_param_overrides` (`offset_*` et `shift_*` acceptés
 /// pour les axes, comme la traduction du signal graph). Valable pour
@@ -196,6 +215,8 @@ pub(crate) struct AbsCurves<'a> {
     pub(crate) object: &'a HashMap<usize, HashMap<String, Vec<ScoreKeyframe>>>,
     /// Lane SPATIALFX — `ksmooth`, `zone:<i>:<field>`, `mod:<key>:<field>`.
     pub(crate) spatial_fx: &'a HashMap<String, Vec<ScoreKeyframe>>,
+    /// End-modes `<lane>:<param>` — absent = Hold (legacy).
+    pub(crate) end_modes: &'a HashMap<String, crate::commands::score::types::CurveEnd>,
 }
 
 /// Écrit une valeur de courbe SPATIALFX — patch en place des tables
@@ -306,6 +327,18 @@ fn eval_spatial_fx_param(rt: &stagespace_engines::MergeRuntime, param: &str, v: 
     }
 }
 
+/// End-mode d'une courbe de lane — clé `<lane>:<param>`, Hold si absent.
+fn end_of(
+    modes: &HashMap<String, crate::commands::score::types::CurveEnd>,
+    lane: &str,
+    param: &str,
+) -> crate::commands::score::types::CurveEnd {
+    modes
+        .get(&format!("{lane}:{param}"))
+        .copied()
+        .unwrap_or_default()
+}
+
 pub(crate) fn eval_curves(
     cursor_ms: u64,
     targets: &HashMap<String, CurveTarget>,
@@ -349,14 +382,17 @@ pub(crate) fn eval_curves(
         }
     }
     for (param, kfs) in abs.global_fx {
-        if let Some(v) = sample_curve(kfs, cursor_ms) {
+        if let Some(v) = sample_curve_ended(kfs, cursor_ms, end_of(abs.end_modes, "globalfx", param))
+        {
             write_macro_param(master, param, v);
         }
     }
     if !abs.spatial_fx.is_empty() {
         let rt = lock_or_recover(merge);
         for (param, kfs) in abs.spatial_fx {
-            if let Some(v) = sample_curve(kfs, cursor_ms) {
+            if let Some(v) =
+                sample_curve_ended(kfs, cursor_ms, end_of(abs.end_modes, "spatialfx", param))
+            {
                 eval_spatial_fx_param(&rt, param, v);
             }
         }
@@ -371,8 +407,11 @@ pub(crate) fn eval_curves(
         // persiste, comme une position manuelle posée à la main.
         let mut pos_writes: HashMap<usize, [Option<f64>; 3]> = HashMap::new();
         for (obj, params) in abs.object {
+            let obj_lane = format!("obj-{obj}");
             for (param, kfs) in params {
-                if let Some(v) = sample_curve(kfs, cursor_ms) {
+                if let Some(v) =
+                    sample_curve_ended(kfs, cursor_ms, end_of(abs.end_modes, &obj_lane, param))
+                {
                     if param == "depth" {
                         rt.set_track_depth(*obj, v);
                     } else if let Some(axis) = param.strip_prefix("pos.") {
@@ -411,7 +450,9 @@ pub(crate) fn eval_curves(
         let map = osc_source.read().unwrap_or_else(|e| e.into_inner()).clone();
         let mut vals = lock_or_recover(&map);
         for (name, kfs) in abs.modulation {
-            if let Some(v) = sample_curve(kfs, cursor_ms) {
+            if let Some(v) =
+                sample_curve_ended(kfs, cursor_ms, end_of(abs.end_modes, "modulation", name))
+            {
                 vals.insert(name.clone(), vec![v]);
             }
         }

@@ -258,6 +258,23 @@ pub struct ActiveMove {
     pub curve: Option<CurveTarget>,
 }
 
+/// End-mode d'une courbe de lane absolue — ce qui se passe après le
+/// dernier keyframe. `Hold` (défaut, rétrocompatible) : la valeur finale
+/// est réécrite à chaque tick, pour toujours — la courbe pilote le
+/// paramètre à vie et écrase toute reprise de main opérateur à 50ms.
+/// `Release` : passé le dernier keyframe la courbe se tait — le
+/// paramètre est RELÂCHÉ, l'opérateur (ou une autre couche) reprend la
+/// main sans lutte. La dernière valeur écrite persiste jusqu'à ce qu'on
+/// la réécrive — release n'est pas un snap retour (un snap est un saut,
+/// l'ennemi en live). Analogie console : release/peg-out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CurveEnd {
+    #[default]
+    Hold,
+    Release,
+}
+
 /// État de la timeline dans AppState — partition de clips + horloge.
 #[derive(Default)]
 pub struct ScoreTimeline {
@@ -299,6 +316,11 @@ pub struct ScoreTimeline {
     /// d'une zone (calculée live par le merge) — elles réécrivent la
     /// DÉFINITION de la contrainte.
     pub spatial_fx_curves: HashMap<String, Vec<ScoreKeyframe>>,
+    /// End-modes des courbes de lanes absolues — clé `<lane>:<param>`
+    /// (lane = `globalfx`/`modulation`/`spatialfx`/`obj-<obj_index>`).
+    /// Absent = Hold (rétrocompatible). Ne concerne PAS les courbes de
+    /// clips — un clip mort n'évalue plus rien, la question n'existe pas.
+    pub curve_end_modes: HashMap<String, CurveEnd>,
     /// Moves score actifs : `move_id → ActiveMove` (miroir publié par
     /// le scheduler après chaque événement). Sert au hot-swap
     /// (`score_timeline_update` préserve les moves des clips inchangés),

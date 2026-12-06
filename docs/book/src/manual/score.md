@@ -132,6 +132,14 @@ does depends on what you touch:
   curve onto any other curve (values clamped to the target parameter's
   range — copying a speed profile onto a scale curve stays sane);
   **undo** steps back through the edits of that curve.
+- **hold / rel** (lane curves only) — the end mode. `hold` (default)
+  rewrites the final value every tick forever: the curve pilots the
+  parameter for life, overriding any operator takeover within 50 ms.
+  `rel` (release) silences the curve past its last keyframe: the
+  parameter is released to live control — the last written value
+  persists until something else writes it. Release is not a snap back
+  (a snap is a jump — the enemy live); it is the console release,
+  for curves. Clip curves don't need it: a dead clip evaluates nothing.
 
 ## Clip editing — the full verbs
 

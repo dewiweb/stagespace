@@ -249,6 +249,10 @@ export interface ScoreDoc {
   /// la clé). Les courbes réécrivent la définition des contraintes —
   /// jamais l'influence positionnelle (calculée par le merge).
   spatialFxCurves?: Record<string, ScoreKeyframe[]>;
+  /// End-modes des courbes de lanes — `<laneId>:<param>` → hold/release.
+  /// Absent = hold (legacy). Release : passé le dernier keyframe la
+  /// courbe se tait — le paramètre est relâché à la main opérateur.
+  curveEndModes?: Record<string, 'hold' | 'release'>;
   /// Region de boucle transport [start, end) — rebouclage hard-wrap
   /// de la partition entière (distinct du clip repeat). Les deux
   /// ensemble ou aucun.
@@ -282,6 +286,7 @@ const emptyDoc = (): ScoreDoc => ({
   modulationCurves: {},
   objectCurves: {},
   spatialFxCurves: {},
+  curveEndModes: {},
   markers: [],
 });
 
@@ -337,6 +342,9 @@ interface ScoreState extends ScoreDoc {
   /// reste au graphe de clips ; les courbes ont la leur (bouton éditeur).
   curveUndo: (target: CurveTarget) => void;
   curveUndoDepth: (target: CurveTarget) => number;
+  /// End-mode d'une courbe de lane (hold/release) — voir CurveEnd côté
+  /// backend. Clé `<laneId>:<param>` en namespace FRONTEND (obj-<trackId>).
+  setCurveEndMode: (laneId: string, paramId: string, mode: 'hold' | 'release') => void;
   removeClip: (id: string) => void;
   /// Copie matérielle du clip (distinct du repeat : un vrai clip
   /// indépendant, éditable séparément — sa couverture peut ensuite
@@ -496,6 +504,31 @@ function writeLaneCurveRaw(
   if (keyframes === undefined) delete curves[paramId];
   else curves[paramId] = keyframes;
   useScoreStore.setState({ [field]: curves });
+}
+
+/// End-modes wire — conversion namespace : les lanes objet frontend
+/// (`obj-<trackId>`) deviennent `obj-<obj_index>` côté backend (même
+/// règle que objectCurves dans scoreResolve). Les lanes globales
+/// passent telles quelles. Track non patchée → entrée skippée.
+function curveEndModesWire(
+  modes: Record<string, 'hold' | 'release'> | undefined,
+  manualOscIds: number[],
+): Record<string, 'hold' | 'release'> {
+  const out: Record<string, 'hold' | 'release'> = {};
+  for (const [key, mode] of Object.entries(modes ?? {})) {
+    const sep = key.indexOf(':');
+    const lane = key.slice(0, sep);
+    const param = key.slice(sep + 1);
+    if (lane.startsWith('obj-')) {
+      const trackId = Number(lane.replace(/^obj-/, ''));
+      const obj = manualOscIds.indexOf(trackId);
+      if (obj < 0) continue;
+      out[`obj-${obj}:${param}`] = mode;
+    } else {
+      out[key] = mode;
+    }
+  }
+  return out;
 }
 
 export const useScoreStore = create<ScoreState>()((set, get) => ({
@@ -667,6 +700,14 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
     }
   },
   curveUndoDepth: (target) => curveUndoCount(target),
+  setCurveEndMode: (laneId, paramId, mode) =>
+    set((s) => {
+      const modes = { ...(s.curveEndModes ?? {}) };
+      const key = `${laneId}:${paramId}`;
+      if (mode === 'hold') delete modes[key]; // hold = défaut, pas d'entrée
+      else modes[key] = mode;
+      return { curveEndModes: modes };
+    }),
   removeClip: (id) => set((s) => ({ clips: s.clips.filter((c) => c.id !== id) })),
   duplicateClip: (id) =>
     set((s) => {
@@ -796,6 +837,7 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
       const { clips, errors, objectCurves } = await resolveScoreClips(s);
       errors.forEach((e) => toast.warning(e));
       if (clips.length === 0) { toast.error('Score : aucun clip résolvable'); return; }
+      const endModesWire = curveEndModesWire(s.curveEndModes, (await import('./useGraphStore')).useGraphStore.getState().manualOscIds);
       lastResolvedClips = new Map(clips.map((c) => [c.id, JSON.stringify(c)]));
       // Seek courant = base du curseur (le backend spanne les clips à cheval).
       await invoke('score_timeline_load', {
@@ -806,6 +848,7 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
         modulationCurves: s.laneStates?.[MODULATION_LANE]?.muted ? {} : (s.modulationCurves ?? {}),
         spatialFxCurves: s.laneStates?.[SPATIALFX_LANE]?.muted ? {} : (s.spatialFxCurves ?? {}),
         objectCurves,
+        curveEndModes: endModesWire,
       });
       // `load` remet le curseur backend à 0 — on re-pose le seek pour
       // que play démarre depuis le curseur courant (play-from-cursor).
@@ -833,6 +876,7 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
       const { resolveScoreClips } = await import('../utils/scoreResolve');
       const { clips, errors, objectCurves } = await resolveScoreClips(s);
       errors.forEach((e) => toast.warning(e));
+      const endModesWire = curveEndModesWire(s.curveEndModes, (await import('./useGraphStore')).useGraphStore.getState().manualOscIds);
       const next = new Map(clips.map((c) => [c.id, JSON.stringify(c)]));
       // dead = id disparu OU contenu modifié — le backend ne tue que
       // les moves de ces clips ; les inchangés survivent (hot-swap).
@@ -846,6 +890,7 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
         modulationCurves: s.laneStates?.[MODULATION_LANE]?.muted ? {} : (s.modulationCurves ?? {}),
         spatialFxCurves: s.laneStates?.[SPATIALFX_LANE]?.muted ? {} : (s.spatialFxCurves ?? {}),
         objectCurves,
+        curveEndModes: endModesWire,
         deadClipIds: dead,
       });
       lastResolvedClips = next;

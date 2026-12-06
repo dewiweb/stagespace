@@ -110,6 +110,7 @@ pub(crate) fn spawn_score_thread(
         modulation_curves,
         object_curves,
         spatial_fx_curves,
+        curve_end_modes,
         lane_active,
         curve_targets,
     ) = {
@@ -148,6 +149,7 @@ pub(crate) fn spawn_score_thread(
             tl.modulation_curves.clone(),
             tl.object_curves.clone(),
             tl.spatial_fx_curves.clone(),
+            tl.curve_end_modes.clone(),
             lane_active,
             curve_targets,
         )
@@ -245,6 +247,7 @@ pub(crate) fn spawn_score_thread(
                                 modulation: &modulation_curves,
                                 object: &object_curves,
                                 spatial_fx: &spatial_fx_curves,
+                                end_modes: &curve_end_modes,
                             },
                             &osc_source,
                         );
@@ -300,6 +303,7 @@ pub(crate) fn spawn_score_thread(
                             modulation: &modulation_curves,
                             object: &object_curves,
                             spatial_fx: &spatial_fx_curves,
+                            end_modes: &curve_end_modes,
                         },
                         &osc_source,
                     );
@@ -331,6 +335,7 @@ pub(crate) fn spawn_score_thread(
                                     modulation: &modulation_curves,
                                     object: &object_curves,
                                     spatial_fx: &spatial_fx_curves,
+                                    end_modes: &curve_end_modes,
                                 },
                                 &osc_source,
                             );
@@ -392,6 +397,7 @@ pub(crate) fn spawn_score_thread(
                                     modulation: &modulation_curves,
                                     object: &object_curves,
                                     spatial_fx: &spatial_fx_curves,
+                                    end_modes: &curve_end_modes,
                                 },
                                 &osc_source,
                             );
