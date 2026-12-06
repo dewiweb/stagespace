@@ -69,7 +69,7 @@ const ScoreView: React.FC = () => {
   const spatialFxCurves = useScoreStore((s) => s.spatialFxCurves);
   const objectCurves = useScoreStore((s) => s.objectCurves);
   const pendingSlotIds = useScoreStore((s) => s.pendingSlotIds);
-  const { addClip, moveClip, resizeClip, removeClip, duplicateClip, splitClip, setDurationMs, setClipRepeat, setClipFades, setClipCurve, setClipTrackIds, setLaneCurve, setLoop, playScore, stopScore, seekScore, toggleLaneMute, setLaneMode, selectClip, selectGlobalLane, clearScoreSelection, retargetClip, addMarker, moveMarker, renameMarker, removeMarker, setSnapMs } =
+  const { addClip, moveClip, resizeClip, removeClip, duplicateClip, splitClip, copyClips, pasteClips, setDurationMs, setClipRepeat, setClipFades, setClipCurve, setClipTrackIds, setLaneCurve, setLoop, playScore, stopScore, seekScore, toggleLaneMute, setLaneMode, selectClip, selectGlobalLane, clearScoreSelection, retargetClip, addMarker, moveMarker, renameMarker, removeMarker, setSnapMs } =
     useScoreStore.getState();
   const markers = useScoreStore((s) => s.markers);
   const snapMs = useScoreStore((s) => s.snapMs);
@@ -248,6 +248,18 @@ const ScoreView: React.FC = () => {
         e.preventDefault();
         splitClip(selected, displayCursor);
       }
+      // Ctrl+C/V — copier/coller de clips. Coller au curseur : le
+      // premier clip copié atterrit là, les autres gardent leur offset.
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'c' || e.key === 'C') && selected) {
+        if (isModalOpen() || isTextEntryTarget(e.target)) return;
+        e.preventDefault();
+        copyClips([selected]);
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'v' || e.key === 'V')) {
+        if (isModalOpen() || isTextEntryTarget(e.target)) return;
+        e.preventDefault();
+        pasteClips(displayCursor);
+      }
       // ── Transport & règle (verbes séquenceur) ──
       if (isModalOpen() || isTextEntryTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       const nudge = snapMs > 0 ? snapMs : 1000;
@@ -289,7 +301,7 @@ const ScoreView: React.FC = () => {
     };
     window.addEventListener('keydown', h, true);
     return () => window.removeEventListener('keydown', h, true);
-  }, [selected, removeClip, splitClip, displayCursor, clearScoreSelection, snapMs, loopStartMs, loopEndMs, durationMs, markers, seekScore, setLoop, addMarker]);
+  }, [selected, removeClip, splitClip, copyClips, pasteClips, displayCursor, clearScoreSelection, snapMs, loopStartMs, loopEndMs, durationMs, markers, seekScore, setLoop, addMarker]);
 
   const addToLane = (ref: ScoreClipDoc['ref'], opts?: { durationMs?: number; trackIds?: number[]; repeatEveryMs?: number }) => {
     addClip(ref, picker?.startMs ?? displayCursor, opts);

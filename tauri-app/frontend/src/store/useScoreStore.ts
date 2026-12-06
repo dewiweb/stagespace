@@ -340,6 +340,16 @@ interface ScoreState extends ScoreDoc {
   /// courbes sont re-découpées (t relatif clip). Slots seulement —
   /// cues/markers sont des événements instantanés insécables.
   splitClip: (id: string, ms: number) => void;
+  /// Copie les clips demandés dans le clipboard interne (structure
+  /// complète : ref, fades, courbes, lanes relatives). Multi-clip : les
+  /// positions relatives entre eux sont préservées.
+  copyClips: (ids: string[]) => void;
+  /// Colle le clipboard — le premier clip copié atterrit à `atMs`
+  /// (playhead au moment du geste), les autres gardent leur décalage
+  /// relatif. Coller duplique — les copies sont de vrais clips
+  /// indépendants (comme duplicateClip, pas des aliases).
+  pasteClips: (atMs: number) => void;
+  clipboardCount: () => number;
   setLoop: (startMs: number | undefined, endMs: number | undefined) => void;
   setDurationMs: (ms: number) => void;
   /// Marqueurs de règle — repères nommés (navigation, sections).
@@ -400,6 +410,10 @@ let chasePlayPending = false;
 const CHASE_DEADBAND_MS = 80;
 /// Préférence de snap (ms) — persistée comme tcChase (geste UI).
 const SCORE_SNAP_KEY = 'stagespace.score.snap_ms';
+
+/// Clipboard clips — module-level : copier/coller n'est pas une donnée
+/// de partition, ne doit ni persister ni trigger de re-render.
+let clipClipboard: ScoreClipDoc[] = [];
 
 /// ── Undo score-scoped des courbes ───────────────────────────────
 /// Pile par cible (clip+param / lane+param) — module-level, pas dans le
@@ -614,6 +628,36 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
       };
       return { clips: [...s.clips, copy] };
     }),
+  copyClips: (ids) => {
+    const s = useScoreStore.getState();
+    // Triés par startMs — le premier définit l'ancre temporelle du paste.
+    clipClipboard = s.clips
+      .filter((c) => ids.includes(c.id))
+      .sort((a, b) => a.startMs - b.startMs)
+      .map((c) => ({
+        ...c,
+        ...(c.trackIds !== undefined ? { trackIds: [...c.trackIds] } : {}),
+        ...(c.curves !== undefined
+          ? { curves: Object.fromEntries(Object.entries(c.curves).map(([k, v]) => [k, v.map((kk) => ({ ...kk }))])) }
+          : {}),
+      }));
+  },
+  pasteClips: (atMs) =>
+    set((s) => {
+      if (clipClipboard.length === 0) return {};
+      const anchor = clipClipboard[0].startMs;
+      const copies: ScoreClipDoc[] = clipClipboard.map((c) => ({
+        ...c,
+        ...(c.trackIds !== undefined ? { trackIds: [...c.trackIds] } : {}),
+        ...(c.curves !== undefined
+          ? { curves: Object.fromEntries(Object.entries(c.curves).map(([k, v]) => [k, v.map((kk) => ({ ...kk }))])) }
+          : {}),
+        id: uid(),
+        startMs: Math.min(s.durationMs, Math.max(0, atMs + (c.startMs - anchor))),
+      }));
+      return { clips: [...s.clips, ...copies] };
+    }),
+  clipboardCount: () => clipClipboard.length,
   splitClip: (id, ms) =>
     set((s) => {
       const c = s.clips.find((x) => x.id === id);
