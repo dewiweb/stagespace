@@ -17,8 +17,9 @@
  * - drag vide          → pan caméra                 (ctrl)
  * - drag vide          → marquee UNION              (shift) — tranche 3
  * - drag handle        → translation de la formation désignée — tranche 4b
- * - ctrl+drag          → rotation yaw du noun à étendue — tranche 4c
- * - alt+drag           → échelle du noun à étendue — tranche 4c
+ * - facettes handle/centroïde → rotation/échelle du noun à étendue
+ *                        (arrêté owner 5 déc. — option A ; ctrl/alt retirés :
+ *                         collisions WM Linux + pan caméra, morts à l'éprouvé)
  * - drag zone          → translation du centre — tranche 4c (les zones
  *                        partagent la grammaire des objets, arrêté owner)
  * - ctrl/alt+drag sur objet SEUL → mort (case vide assumée — pas de pivot
@@ -43,10 +44,7 @@ export type SpineTarget =
   // locked = provenance non-manipulable (park/freeze/psn — arrêté owner) :
   // le drag est refusé en le disant, les taps (sélection/release) restent
   // — désigner n'est pas manipuler.
-  // inMultiSelection — résolu par le hook au press : l'objet est membre
-  // d'une multi-sélection. Seule cette étendue donne un pivot aux verbes
-  // rotation/échelle (arrêté owner — un point seul n'a pas de pivot).
-  | { kind: 'object'; index: number; locked?: boolean; inMultiSelection?: boolean }
+  | { kind: 'object'; index: number; locked?: boolean }
   // Isobarycentre de la multi-sélection (arrêté owner 5 déc.) — la
   // constellation expose son centroïde comme la formation le sien :
   // même grammaire, drag = translation rigide de toute la sélection.
@@ -252,27 +250,6 @@ export class GestureSpine {
     }
     if (g.target.kind === 'centroid' && g.target.facet === 'scale') {
       return { kind: 'scale', objectIndex: -1, effect: { type: 'begin-scale', objectIndex: -1 } };
-    }
-    // Verbes à étendue (tranche 4c) — ctrl = rotation yaw, alt = échelle,
-    // un seul modificateur à la fois (les combinaisons restent des cases
-    // vides). Polymorphes : même geste sur handle (formation) ou objet
-    // membre d'une multi-sélection (constellation). Un objet SEUL n'a
-    // pas de pivot naturel — case vide assumée (arrêté owner).
-    if (g.ctrl && !g.shift && !g.alt) {
-      if (g.target.kind === 'handle') {
-        return { kind: 'rotate', objectIndex: null, effect: { type: 'begin-rotate', objectIndex: null } };
-      }
-      if (g.target.kind === 'object' && g.target.inMultiSelection) {
-        return { kind: 'rotate', objectIndex: g.target.index, effect: { type: 'begin-rotate', objectIndex: g.target.index } };
-      }
-    }
-    if (g.alt && !g.ctrl && !g.shift) {
-      if (g.target.kind === 'handle') {
-        return { kind: 'scale', objectIndex: null, effect: { type: 'begin-scale', objectIndex: null } };
-      }
-      if (g.target.kind === 'object' && g.target.inMultiSelection) {
-        return { kind: 'scale', objectIndex: g.target.index, effect: { type: 'begin-scale', objectIndex: g.target.index } };
-      }
     }
     if (g.target.kind === 'centroid' && !g.ctrl && !g.shift && !g.alt) {
       // Translation rigide de la constellation — le centroïde est le

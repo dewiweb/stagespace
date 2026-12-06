@@ -291,55 +291,41 @@ describe('GestureSpine — robustesse', () => {
   });
 });
 
-describe('GestureSpine — verbes à étendue (tranche 4c)', () => {
-  const OBJ_MULTI = { kind: 'object', index: 3, inMultiSelection: true } as const;
-
-  it('ctrl+drag handle → begin-rotate formation (objectIndex null)', () => {
+describe('GestureSpine — verbes à étendue : facettes seules (arrêté 5 déc.)', () => {
+  it('ctrl+drag handle → mort (les verbes sont aux facettes — ctrl est sans objet)', () => {
     const s = new GestureSpine();
     s.press(100, 100, HANDLE, { ctrl: true, shift: false, alt: false }, 0);
-    expect(s.move(100 + TAP_SLOP_PX, 100)).toEqual([{ type: 'begin-rotate', objectIndex: null }]);
-    expect(s.move(120, 100)).toEqual([{ type: 'drag-delta', dx: 14, dy: 0 }]);
-    expect(types(s.release(120, 100, 300))).toEqual(['end-drag']);
+    expect(s.move(150, 100)).toEqual([]);
+    expect(s.release(150, 100, 300)).toEqual([]);
   });
 
-  it('alt+drag handle → begin-scale formation', () => {
+  it('alt+drag handle → mort (collision WM Linux — alt ne doit rien signifier)', () => {
     const s = new GestureSpine();
     s.press(100, 100, HANDLE, { ctrl: false, shift: false, alt: true }, 0);
-    expect(s.move(100 + TAP_SLOP_PX, 100)).toEqual([{ type: 'begin-scale', objectIndex: null }]);
+    expect(s.move(150, 100)).toEqual([]);
+    expect(s.release(150, 100, 300)).toEqual([]);
   });
 
-  it('ctrl+drag objet membre de la multi-sélection → begin-rotate constellation', () => {
-    const s = new GestureSpine();
-    s.press(100, 100, OBJ_MULTI, { ctrl: true, shift: false, alt: false }, 0);
-    expect(s.move(100 + TAP_SLOP_PX, 100)).toEqual([{ type: 'begin-rotate', objectIndex: 3 }]);
-  });
-
-  it('alt+drag objet membre de la multi-sélection → begin-scale constellation', () => {
-    const s = new GestureSpine();
-    s.press(100, 100, OBJ_MULTI, { ctrl: false, shift: false, alt: true }, 0);
-    expect(s.move(100 + TAP_SLOP_PX, 100)).toEqual([{ type: 'begin-scale', objectIndex: 3 }]);
-  });
-
-  it('ctrl+drag objet HORS multi-sélection → mort (pas de pivot pour un point seul)', () => {
+  it('ctrl+drag objet membre de multi-sélection → mort (un ctrl+tap-release qui dérape ne fait rien)', () => {
     const s = new GestureSpine();
     s.press(100, 100, OBJ, { ctrl: true, shift: false, alt: false }, 0);
     expect(s.move(150, 100)).toEqual([]);
     expect(s.release(150, 100, 300)).toEqual([]);
   });
 
-  it('combinaison ctrl+alt+drag handle → mort (un seul modificateur à la fois)', () => {
+  it('drag facette rotate — identité figée sans aucun modificateur', () => {
+    const s = new GestureSpine();
+    s.press(100, 100, { kind: 'handle', facet: 'rotate' }, { ctrl: false, shift: false, alt: false }, 0);
+    expect(s.move(100 + TAP_SLOP_PX, 100)).toEqual([{ type: 'begin-rotate', objectIndex: null }]);
+    expect(s.move(130, 100)).toEqual([{ type: 'drag-delta', dx: 24, dy: 0 }]);
+    expect(types(s.release(130, 100, 300))).toEqual(['end-drag']);
+  });
+
+  it('combinaison ctrl+alt+drag handle → mort', () => {
     const s = new GestureSpine();
     s.press(100, 100, HANDLE, { ctrl: true, shift: false, alt: true }, 0);
     expect(s.move(150, 100)).toEqual([]);
     expect(s.release(150, 100, 300)).toEqual([]);
-  });
-
-  it('ctrl lâché en cours de rotation ne re-arbitre pas — la rotation reste rotation', () => {
-    const s = new GestureSpine();
-    s.press(100, 100, HANDLE, { ctrl: true, shift: false, alt: false }, 0);
-    expect(s.move(100 + TAP_SLOP_PX, 100)).toEqual([{ type: 'begin-rotate', objectIndex: null }]);
-    // ctrl relâché — le geste continue en rotation (identité figée au seuil)
-    expect(s.move(130, 100)).toEqual([{ type: 'drag-delta', dx: 24, dy: 0 }]);
   });
 
   it('drag zone plain → begin-zone-drag avec id, deltas, end-drag', () => {

@@ -230,7 +230,7 @@ export function useInputSpine({
           : { kind: 'scale-formation', slotId };
       } else {
         // Constellation — la multi-sélection entière (l'objet saisi en est
-        // membre par construction de inMultiSelection). Baseline figée :
+        // membre par construction de la sélection). Baseline figée :
         // position manuelle si elle existe, sinon position émise live,
         // sinon position du mesh (conversion three → backend). Écrire en
         // absolu depuis cette baseline à chaque delta — pas de dérive.
@@ -634,7 +634,6 @@ export function useInputSpine({
           kind: 'object',
           index: objIdx,
           locked: LOCKED_PROVENANCES.has(prov),
-          inMultiSelection: st.manipSelection.size > 1 && st.manipSelection.has(objIdx),
         };
       } else {
         // Proxy trajectoire (tranche 4d) — avant la zone : la ligne est
