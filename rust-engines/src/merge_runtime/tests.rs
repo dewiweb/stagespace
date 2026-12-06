@@ -2102,3 +2102,88 @@ fn control_since_tracks_source_transitions() {
     let ms4 = since4.get(&0).map(|(_, ms)| *ms).unwrap_or(u64::MAX);
     assert!(ms4 < ms3 + 5, "la transition a ré-armé: {ms4} vs {ms3}");
 }
+
+// ─── A-DIST — distance reality : la maths perceptuelle ───
+
+#[test]
+fn reality_exaggeration_pushes_far_objects_only() {
+    use crate::merge_runtime::emit::apply_distance_reality;
+    // Lointain (r=4) — exagéré vers l'extérieur (échelle perçue Zahorik).
+    let mut eff = crate::SpatialChannels::default();
+    let out = apply_distance_reality(
+        nalgebra::Vector3::new(4.0, 0.0, 0.0),
+        4.0,
+        &mut eff,
+        (0.4, 0.0, 0.0),
+    );
+    assert!(
+        out.norm() > 4.0,
+        "un objet lointain doit être poussé : {}",
+        out.norm()
+    );
+    // Proche (r=0.5) — plancher r=1 : jamais aspiré vers le centre.
+    let mut eff2 = crate::SpatialChannels::default();
+    let out2 = apply_distance_reality(
+        nalgebra::Vector3::new(0.5, 0.0, 0.0),
+        0.5,
+        &mut eff2,
+        (0.4, 0.0, 0.0),
+    );
+    assert!(
+        (out2.norm() - 0.5).abs() < 1e-9,
+        "un objet proche ne doit pas bouger : {}",
+        out2.norm()
+    );
+}
+
+#[test]
+fn reality_gain_decays_monotonically_with_distance() {
+    use crate::merge_runtime::emit::apply_distance_reality;
+    let gain_at = |r: f64| {
+        let mut eff = crate::SpatialChannels::default();
+        apply_distance_reality(nalgebra::Vector3::zeros(), r, &mut eff, (0.0, 0.15, 0.0));
+        eff.gain.unwrap()
+    };
+    let (g1, g2, g3) = (gain_at(1.0), gain_at(2.0), gain_at(4.0));
+    assert!(
+        g1 > g2 && g2 > g3,
+        "gain monotone décroissant : {g1}/{g2}/{g3}"
+    );
+    // Modèle 1/(1+a·r) exact : r=2, a=0.15 → 1/1.3.
+    assert!(
+        (g2 - 1.0 / 1.3).abs() < 1e-9,
+        "modèle en champ libre : {g2}"
+    );
+}
+
+#[test]
+fn reality_air_loss_decays_presence_not_absent_channel() {
+    use crate::merge_runtime::emit::apply_distance_reality;
+    // Presence existante — décroît avec la distance.
+    let mut eff = crate::SpatialChannels {
+        presence: Some(0.8),
+        ..Default::default()
+    };
+    apply_distance_reality(nalgebra::Vector3::zeros(), 3.0, &mut eff, (0.0, 0.0, 0.02));
+    let p = eff.presence.unwrap();
+    assert!(
+        p < 0.8 && (p - 0.8 * (-0.06f64).exp()).abs() < 1e-9,
+        "air-EQ : {p}"
+    );
+    // Pas de presence amont — le layer ne doit pas en INVENTER une.
+    let mut eff2 = crate::SpatialChannels::default();
+    apply_distance_reality(nalgebra::Vector3::zeros(), 3.0, &mut eff2, (0.0, 0.0, 0.02));
+    assert!(eff2.presence.is_none(), "pas de presence inventée");
+}
+
+#[test]
+fn reality_distance_channel_carries_canonical_radius() {
+    use crate::merge_runtime::emit::apply_distance_reality;
+    let mut eff = crate::SpatialChannels::default();
+    apply_distance_reality(nalgebra::Vector3::zeros(), 5.5, &mut eff, (0.1, 0.1, 0.1));
+    assert_eq!(
+        eff.distance,
+        Some(5.5),
+        "le canal distance porte r brut (DRR renderer)"
+    );
+}

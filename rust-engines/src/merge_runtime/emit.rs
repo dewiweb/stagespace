@@ -6,6 +6,36 @@
 use super::frame_helpers::OscFlow;
 use super::*;
 
+/// Réalité-distance — transformation pure, extraite pour test (A-DIST).
+/// Couplage perceptuel position → payload :
+/// - **exagération** `ex` : la distance perçue compresse (~×0.7 Zahorik) —
+///   pousser les objets lointains pour retrouver l'échelle dessinée.
+///   Plancher r=1 : un objet proche n'est jamais aspiré vers le centre.
+/// - **gain** `ga` : atténuation 1/(1+a·r) — modèle en champ libre
+///   simplifié, monotone décroissant.
+/// - **air** `al` : présence ×e^(−air·r) — absorption HF de l'air.
+/// - **distance** : r brut vers le canal distance (le renderer en fait
+///   le DRR/reverb-send — c'est lui qui connaît sa salle).
+///
+/// `r` = norme canonique (avant venue mapping) — la réalité se mesure
+/// dans l'espace de composition, pas dans le payload transformé.
+/// Retourne (position transformée, canaux enrichis).
+pub(super) fn apply_distance_reality(
+    send_pos: nalgebra::Vector3<f64>,
+    r: f64,
+    eff: &mut SpatialChannels,
+    reality: (f64, f64, f64),
+) -> nalgebra::Vector3<f64> {
+    let (ex, ga, al) = reality;
+    let out = send_pos * r.max(1.0).powf(ex);
+    eff.distance = Some(r);
+    eff.gain = Some(eff.gain.unwrap_or(1.0) / (1.0 + ga * r));
+    if let Some(p) = eff.presence {
+        eff.presence = Some(p * (-al * r).exp());
+    }
+    out
+}
+
 /// Émet la frame vers le renderer : le sink est locké pour la frame
 /// entière (les sends par objet sont non-bloquants ~µs, et un set_sink
 /// mid-show ne peut pas swaper en plein milieu d'une frame).
@@ -186,20 +216,8 @@ pub(super) fn emit_osc_frame(
                             .unwrap_or(*pos);
                         let mut eff_out = effective;
                         if let Some((ex, ga, al)) = reality {
-                            // Exagération géométrique — la
-                            // distance perçue compresse ~×0.7 :
-                            // pousser les objets lointains pour
-                            // retrouver l'échelle perçue.
-                            send_pos *= r.max(1.0).powf(ex);
                             let eff = eff_out.get_or_insert_with(Default::default);
-                            // distance → DRR renderer (reverb)
-                            eff.distance = Some(r);
-                            // gain 1/(1+a·r) — atténuation
-                            eff.gain = Some(eff.gain.unwrap_or(1.0) / (1.0 + ga * r));
-                            // presence e^(-air·r) — air-EQ
-                            if let Some(p) = eff.presence {
-                                eff.presence = Some(p * (-al * r).exp());
-                            }
+                            send_pos = apply_distance_reality(send_pos, r, eff, (ex, ga, al));
                         }
                         // Dynamique spatiale — le compresseur
                         // spatial global (k<1 resserre le champ).
