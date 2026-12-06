@@ -108,7 +108,7 @@ compose pas encore confortablement — le reste est de l'édition.*
 
 | # | Item | Taille | Notes |
 |---|------|--------|-------|
-| S-CRV | **Outils courbes** — le plus gros morceau. Backend interp linear/step/smooth prêt mais CurveEditor reste basique : tangentes/bezier, marquee/multi-select de points, snap grille, copier/coller entre courbes, undo score-scoped. Décision au démarrage : custom canvas vs `react-timeline-editor` | L | |
+| ~~S-CRV~~ ✅ | **Outils courbes** — **livré au code (6 déc., `340e263`)** — custom canvas arrêté (react-timeline-editor ne fait pas bezier). Bezier évalué par bissection backend + miroir frontend exact, tangentes smooth auto + drag colinéaire, marquee/multi-select groupé, snap togglable, copy/paste clampé, undo score-scoped par cible. **Reste : éprouvé owner au ressenti** (signes/sensibilités) | ~~L~~ | |
 | S-EDT | **Édition de clips complétion** — copy/paste, multi-select + déplacement groupé, ripple edit (split/duplicate déjà faits) | M | |
 | S-REC | **Record→tracks** — la rehearsal tape devient un mode d'enregistrement du séquenceur : conversion tape → clips sur lanes objets. Ferme la duplication tape/séquenceur | M | |
 | ~~S-POS~~ | ~~**Clips position/park/throw**~~ — **✅ livré (audit 5 déc.)** — `ScoreClipPayload::Throw/Park/Pose` dans `score/types.rs`, exécution réelle dans le scheduler (`rt.throw_object`, même chemin que `/stagespace/throw`), picker par familles (poses goto + park + throw) avec paramètres éditables dans l'inspector | — | |
