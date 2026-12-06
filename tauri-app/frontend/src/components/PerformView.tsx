@@ -64,6 +64,7 @@ export const PerformView: React.FC = () => {
   // Source-de-contrôle par track (badges pads) + solo actif — même
   // sémantique que l'ex-RunView : objectStates keyed par obj_index.
   const objectStates = useGraphStore((s) => s.objectStates);
+  const slotFades = useGraphStore((s) => s.slotFades);
   const manualOscIds = useGraphStore((s) => s.manualOscIds);
   const soloSavedIds = useGraphStore((s) => s.soloSavedIds);
   const movements = useGraphStore((s) => s.movements);
@@ -138,6 +139,10 @@ export const PerformView: React.FC = () => {
     const oscNum = slot.oscIndex || moveSlots.indexOf(slot) + 1;
     const parkedTracks = slot.trackIds.filter((t) => srcOf(t) === 'park');
     const heldTracks = slot.trackIds.filter((t) => srcOf(t) === 'hold');
+    // « You are holding this object » — la reprise manuelle et le tracking
+    // doivent se lire sur le pad (étude B : indicateur de position manuelle).
+    const manualTracks = slot.trackIds.filter((t) => srcOf(t) === 'manual');
+    const psnTracks = slot.trackIds.filter((t) => srcOf(t) === 'psn');
     return (
       <SlotTile
         key={slot.id}
@@ -150,6 +155,9 @@ export const PerformView: React.FC = () => {
         canSolo={playingCount > 1}
         parkedTracks={parkedTracks}
         heldTracks={heldTracks}
+        manualTracks={manualTracks}
+        psnTracks={psnTracks}
+        fadeState={slotFades[slot.id]}
         isSelected={editingSlotId === slot.id}
         onSelect={() => selectSlotForEditing(editingSlotId === slot.id ? null : slot.id)}
         onPlay={() => void playSlot(slot.id)}

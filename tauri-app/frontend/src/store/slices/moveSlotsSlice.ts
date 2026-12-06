@@ -29,6 +29,13 @@ export interface MoveSlotsSlice {
   slotInspectSeq: number;
   /// Slot IDs avec une activation en cours (anti double-clic, non persisté)
   pendingPlays: string[];
+  /// Fondu en cours par slot — `{ dir, until }` non persisté. Le pad doit
+  /// montrer la transition : un fade-out laisse le pad visuellement arrêté
+  /// (movementId clearé immédiatement) alors que le son bouge encore —
+  /// c'est exactement l'état "fading" des consoles. Posé au dispatch des
+  /// actions UI ; les fades lancés par OSC/console ne passent pas par le
+  /// store et restent invisibles ici (limite documentée).
+  slotFades: Record<string, { dir: 'in' | 'out'; until: number }>;
   /// Slots stoppés par le dernier solo — restore candidat (unsolo).
   soloSavedIds: string[];
 
@@ -132,6 +139,7 @@ export const createMoveSlotsSlice: StateCreator<MoveSlotsStore, [], [], MoveSlot
   editingSlotId: null,
   slotInspectSeq: 0,
   pendingPlays: [],
+  slotFades: {},
   soloSavedIds: [],
 
   ...createSlotCrudMethods(set, get),

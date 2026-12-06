@@ -17,6 +17,43 @@ import {
 
 type CreatorArgs = Parameters<StateCreator<MoveSlotsStore, [], [], MoveSlotsSlice>>;
 
+/// Timers de purge des slotFades — un par slot, ré-armé si le fade est
+/// superseded (re-play pendant un fade-out : le 'in' remplace le 'out').
+const _slotFadeTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function setSlotFade(
+  set: CreatorArgs[0],
+  id: string,
+  dir: 'in' | 'out',
+  duration: number,
+) {
+  if (_slotFadeTimers.has(id)) {
+    clearTimeout(_slotFadeTimers.get(id)!);
+    _slotFadeTimers.delete(id);
+  }
+  if (duration <= 0) {
+    set((s) => {
+      if (!(id in s.slotFades)) return {};
+      const next = { ...s.slotFades };
+      delete next[id];
+      return { slotFades: next };
+    });
+    return;
+  }
+  set((s) => ({
+    slotFades: { ...s.slotFades, [id]: { dir, until: Date.now() + duration * 1000 } },
+  }));
+  _slotFadeTimers.set(id, setTimeout(() => {
+    _slotFadeTimers.delete(id);
+    set((s) => {
+      if (!(id in s.slotFades)) return {};
+      const next = { ...s.slotFades };
+      delete next[id];
+      return { slotFades: next };
+    });
+  }, duration * 1000 + 100));
+}
+
 export const createSlotPlaybackMethods = (set: CreatorArgs[0], get: CreatorArgs[1]): Pick<MoveSlotsSlice, 'playSlot' | 'stopSlot' | 'stopSlotWithFade' | 'goAllSlots' | 'stopAllSlots' | 'editSlotGraph' | 'saveEditorToSlot' | 'goToNextMove' | 'syncSlotMovements'> => ({
   playSlot: async (id) => {
     const found = get().moveSlots.find((s) => s.id === id);
@@ -84,6 +121,7 @@ export const createSlotPlaybackMethods = (set: CreatorArgs[0], get: CreatorArgs[
       set((s) => ({
         pendingPlays: s.pendingPlays.filter((pid) => pid !== id),
       }));
+      setSlotFade(set, id, 'in', slot.fadeIn ?? 0);
       saveSlotsToStorage(get().moveSlots);
       feLog(`[playSlot] DONE slot=${id} movementId=${movementId}`);
       // Fire-and-forget : le movementId est déjà setté sur le slot,
@@ -136,6 +174,7 @@ export const createSlotPlaybackMethods = (set: CreatorArgs[0], get: CreatorArgs[
       saveSlotsToStorage(newSlots);
       return { moveSlots: newSlots };
     });
+    setSlotFade(set, id, 'out', 0);
   },
 
   stopSlotWithFade: async (id, fadeDuration) => {
@@ -159,6 +198,7 @@ export const createSlotPlaybackMethods = (set: CreatorArgs[0], get: CreatorArgs[
     // tout de suite pour permettre de re-jouer pendant le fade, et marquer
     // l'id comme "en fade" pour que syncSlotMovements ne le flagge pas orphelin.
     markFading(movementId, fadeDuration);
+    setSlotFade(set, id, 'out', fadeDuration);
     set((s) => {
       const newSlots = s.moveSlots.map((sl) =>
         sl.id === id ? { ...sl, movementId: null, lastMovementId: sl.movementId ?? sl.lastMovementId } : sl

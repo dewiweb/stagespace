@@ -51,6 +51,8 @@ export const SOURCE_BADGE: Record<string, string> = {
   park: 'bg-pink-800',
   hold: 'bg-cyan-800',
   freeze: 'bg-pink-800',
+  manual: 'bg-orange-800',
+  psn: 'bg-purple-800',
 };
 
 /// Bouton d'action fort (park/attention) — même teinte que

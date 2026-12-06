@@ -34,7 +34,13 @@ interface SlotTileProps {
   /// Badges jeu (density pad) — source-de-contrôle par track du slot.
   parkedTracks?: number[];
   heldTracks?: number[];
+  manualTracks?: number[];
+  psnTracks?: number[];
   isSolo?: boolean;
+  /// Fondu en cours — la tuile montre la transition (pulse) au lieu
+  /// d'un état binaire : un fade-out laisse le son vivant alors que le
+  /// movementId est déjà clearé. `dir` colore le sens de la transition.
+  fadeState?: { dir: 'in' | 'out'; until: number };
 }
 
 export const SlotTile: React.FC<SlotTileProps> = (p) => {
@@ -58,6 +64,9 @@ export const SlotTile: React.FC<SlotTileProps> = (p) => {
   };
 
   if (density === 'pad') {
+    // Fading visible tant que `until` n'est pas passé — la purge du store
+    // re-rend à expiration, le garde ici couvre le jour de latence.
+    const fading = p.fadeState != null && p.fadeState.until > Date.now();
     return (
       <div
         onPointerDown={() => {
@@ -101,7 +110,7 @@ export const SlotTile: React.FC<SlotTileProps> = (p) => {
           isPlaying
             ? 'bg-stagespace-live/25 border-stagespace-live/60 text-stagespace-live'
             : 'bg-gray-800/80 border-gray-700 text-gray-200 hover:bg-gray-700/80'
-        } ${p.isSelected ? 'ring-2 ring-inset ring-stagespace-accent/80' : ''}`}
+        } ${fading ? (p.fadeState!.dir === 'in' ? 'animate-pulse border-stagespace-live' : 'animate-pulse border-stagespace-warning') : ''} ${p.isSelected ? 'ring-2 ring-inset ring-stagespace-accent/80' : ''}`}
         role="button"
         aria-label={`slot ${oscNum} ${slot.name} ${isPlaying ? 'stop' : 'play'}`}
         title={`OSC: /stagespace/slot ${oscNum} · slot/stop ${oscNum} · solo ${oscNum}`}
@@ -119,6 +128,12 @@ export const SlotTile: React.FC<SlotTileProps> = (p) => {
           {p.heldTracks && p.heldTracks.length > 0 && (
             <span className={`text-[9px] ${SOURCE_BADGE.hold} px-1 rounded`} title={`Hold : ${p.heldTracks.join(', ')}`}>H</span>
           )}
+          {p.manualTracks && p.manualTracks.length > 0 && (
+            <span className={`text-[9px] ${SOURCE_BADGE.manual} px-1 rounded`} title={`Manuel — vous tenez cet objet : ${p.manualTracks.join(', ')}`}>M</span>
+          )}
+          {p.psnTracks && p.psnTracks.length > 0 && (
+            <span className={`text-[9px] ${SOURCE_BADGE.psn} px-1 rounded`} title={`Tracké PSN : ${p.psnTracks.join(', ')}`}>T</span>
+          )}
         </div>
         {canSolo && p.onSolo && (
           <button
@@ -135,7 +150,7 @@ export const SlotTile: React.FC<SlotTileProps> = (p) => {
             title={`Tracks : ${slot.trackIds.join(', ')}${isPlaying ? '' : ' — tap = play, hold ≥350ms = momentary'}`}
           >
             {formatTrackIds(slot.trackIds, p.parkedTracks ?? [])}
-            {isPlaying ? ' · LIVE' : ' · hold=bump'}
+            {fading ? (p.fadeState!.dir === 'in' ? ' · fade in' : ' · fade out') : isPlaying ? ' · LIVE' : ' · hold=bump'}
           </div>
         </div>
         {/* Strip nom — zone de SÉLECTION visuellement distincte du corps

@@ -11,4 +11,12 @@ pads `#n` (= stable `oscIndex` — doesn't change on reordering).
   drawer — touching it never affects the transport
 - **S** = solo · `/stagespace/slot <n>` · `/solo` · `/unsolo` from the console
 - Per-slot fades (configured in the Playback scope)
-- Control-source badges per track: **P** parked, **H** held
+- **Fading states** — a pad in transition pulses instead of showing a
+  binary state: `fade in` (live-colored) while the sound rises,
+  `fade out` (amber) while it falls. Critical for fade-out: the pad's
+  move link is released immediately (re-play is possible at once) but
+  the sound keeps moving — the pulse is what tells the truth. Fades
+  fired from an OSC console don't pass through the UI and don't pulse.
+- Control-source badges per track: **P** parked, **H** held,
+  **M** manual (you are holding this object — operator takeover),
+  **T** tracked (external PSN tracker drives it)
