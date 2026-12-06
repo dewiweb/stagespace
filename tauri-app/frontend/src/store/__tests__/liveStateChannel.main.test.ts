@@ -30,6 +30,7 @@ describe('live:state — fenêtre principale', () => {
       'get_perceptual_metrics',
       'get_parked_objects',
       'get_last_show_cmd_age',
+      'get_last_timecode_age',
     ]) {
       expect(cmds, `missing poll invoke ${c}`).toContain(c);
     }

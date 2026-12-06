@@ -17,12 +17,7 @@ export interface PerfSlice {
   refreshObjectStates: () => Promise<void>;
   /// Santé des flux — PSN running/age, armé, âge du dernier show-cmd
   /// (inclut le timecode) en secondes. Bandeau permanent P1.3.
-  flowHealth: {
-    psnRunning: boolean;
-    psnAge: number | null;
-    armed: boolean;
-    showCmdAgeS: number | null;
-  };
+  flowHealth: FlowHealth;
   refreshFlowHealth: () => Promise<void>;
   /// Positions réellement émises par objet (ce que le renderer a reçu) —
   /// confidence view : le "commanded" vs l'intention GUI.
@@ -56,16 +51,17 @@ export const createPerfSlice: StateCreator<PerfSlice, [], [], PerfSlice> = (set)
       if (states != null) set({ objectStates: states });
     } catch { /* non critique */ }
   },
-  flowHealth: { psnRunning: false, psnAge: null, armed: true, showCmdAgeS: null },
+  flowHealth: { psnRunning: false, psnAge: null, armed: true, showCmdAgeS: null, tcAgeS: null },
   refreshFlowHealth: async () => {
     try {
-      const [[psnRunning, psnAge], armed, showCmdAgeS] = await Promise.all([
+      const [[psnRunning, psnAge], armed, showCmdAgeS, tcAgeS] = await Promise.all([
         invoke<[boolean, number | null]>('get_psn_health'),
         invoke<boolean>('get_osc_armed'),
         invoke<number | null>('get_last_show_cmd_age'),
+        invoke<number | null>('get_last_timecode_age'),
       ]);
       if (psnRunning != null && armed != null)
-        set({ flowHealth: { psnRunning, psnAge, armed, showCmdAgeS } });
+        set({ flowHealth: { psnRunning, psnAge, armed, showCmdAgeS, tcAgeS: tcAgeS ?? null } });
     } catch { /* non critique */ }
   },
   emittedPositions: {},
@@ -115,9 +111,21 @@ export const createPerfSlice: StateCreator<PerfSlice, [], [], PerfSlice> = (set)
 // broadcaste l'état santé complet, les fenêtres détachées écoutent au
 // lieu de poller (N fenêtres ≠ N×1500ms d'IPC). Vit au niveau module,
 // jamais gaté sur playback : park/manual/psn lisibles à l'arrêt.
+/// Santé des flux — une seule définition, partagée slice/payload :
+/// la duplication inline dérivait à chaque champ ajouté.
+export type FlowHealth = {
+  psnRunning: boolean;
+  psnAge: number | null;
+  armed: boolean;
+  showCmdAgeS: number | null;
+  /// Âge (s) du dernier timecode entrant — le lock TC mesure un flux
+  /// continu, distinct des commandes ponctuelles de showCmdAgeS.
+  tcAgeS: number | null;
+};
+
 export type LiveStatePayload = {
   objectStates: Record<number, string>;
-  flowHealth: { psnRunning: boolean; psnAge: number | null; armed: boolean; showCmdAgeS: number | null };
+  flowHealth: FlowHealth;
   emittedPositions: Record<number, [number, number, number]>;
   perceptual: { legibility_deg_s: Record<number, number>; looming_ms: number; vection: number };
   parked: number[];

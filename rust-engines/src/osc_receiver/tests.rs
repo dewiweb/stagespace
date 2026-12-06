@@ -588,3 +588,35 @@ fn test_decode_errors_counted() {
     assert!(wait_until(|| r.stats().decode_errors >= 1));
     r.stop();
 }
+
+#[test]
+fn test_timecode_stamps_lock_timestamp() {
+    // B1.1 — le lock TC mesure le flux timecode continu, distinct du
+    // voyant console (toute commande /stagespace/*).
+    let mut r = OscReceiver::new(0);
+    r.start().unwrap();
+    let port = r.port;
+
+    assert!(r.last_timecode_age().is_none());
+
+    // Une commande show quelconque ne doit PAS compter pour le lock TC.
+    send_udp("/stagespace/status", vec![], port);
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(
+        r.last_timecode_age().is_none(),
+        "une commande non-timecode ne doit pas tamponner le lock"
+    );
+
+    send_udp("/stagespace/timecode", vec![OscType::Float(12.5)], port);
+    assert!(wait_until(|| r.last_timecode_age().is_some()));
+    let age = r.last_timecode_age().unwrap();
+    assert!(age < 1.0, "le lock doit être frais juste après réception : {age}");
+
+    // Forme string HH:MM:SS:FF aussi.
+    send_udp(
+        "/stagespace/timecode",
+        vec![OscType::String("00:00:01:10".into())],
+        port,
+    );
+    assert!(wait_until(|| r.last_timecode_age().is_some()));
+}

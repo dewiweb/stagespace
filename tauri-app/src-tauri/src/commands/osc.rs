@@ -293,6 +293,12 @@ pub async fn get_last_show_cmd_age(state: State<'_, AppState>) -> Result<Option<
     Ok(lock_or_recover(&state.osc_receiver).last_show_cmd_age())
 }
 
+/// Âge (s) du dernier `/stagespace/timecode` reçu — voyant TC lock.
+#[tauri::command]
+pub async fn get_last_timecode_age(state: State<'_, AppState>) -> Result<Option<f64>, IpcError> {
+    Ok(lock_or_recover(&state.osc_receiver).last_timecode_age())
+}
+
 /// Dernier message OSC reçu hors `/stagespace/` — pour le learn :
 /// le frontend poll pendant que l'opérateur bouge son fader.
 #[tauri::command]

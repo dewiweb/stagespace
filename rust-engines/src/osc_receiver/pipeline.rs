@@ -141,6 +141,12 @@ pub(crate) fn handle_show_command(msg: &OscMessage, src: std::net::SocketAddr, s
                 .last_show_rx
                 .lock()
                 .unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+            if matches!(cmd, ShowCommand::Timecode(_)) {
+                *shared
+                    .last_timecode_rx
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+            }
             if let Some(socket) = socket.as_ref() {
                 let ack = OscPacket::Message(OscMessage {
                     addr: "/stagespace/ack".to_string(),

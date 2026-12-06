@@ -141,6 +141,20 @@ export const StatusBar: React.FC = () => {
           {flowHealth.psnAge != null && flowHealth.psnAge < 2000 ? 'PSN ●' : 'PSN ✕'}
         </span>
       )}
+      {flowHealth.tcAgeS != null && (
+        <span
+          className={`px-1.5 py-0.5 rounded font-bold flex-shrink-0 border ${
+            flowHealth.tcAgeS < 1
+              ? STATUS_TONES.tracking
+              : `${STATUS_TONES.warning} animate-pulse`
+          }`}
+          title={flowHealth.tcAgeS < 1
+            ? `Timecode locked — dernière trame il y a ${flowHealth.tcAgeS.toFixed(2)}s`
+            : `Timecode perdu — dernière trame il y a ${flowHealth.tcAgeS.toFixed(1)}s`}
+        >
+          {flowHealth.tcAgeS < 1 ? 'TC ●' : 'TC ✕'}
+        </span>
+      )}
       {flowHealth.showCmdAgeS != null && flowHealth.showCmdAgeS < 10 && (
         <span
           className={`px-1.5 py-0.5 rounded font-bold flex-shrink-0 border ${STATUS_TONES.osc}`}

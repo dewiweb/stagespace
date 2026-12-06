@@ -16,7 +16,7 @@ import type { LiveStatePayload } from '../slices/perfSlice';
 
 const payload: LiveStatePayload = {
   objectStates: { 0: 'park', 1: 'move', 2: 'psn' },
-  flowHealth: { psnRunning: true, psnAge: 120, armed: false, showCmdAgeS: 3.2 },
+  flowHealth: { psnRunning: true, psnAge: 120, armed: false, showCmdAgeS: 3.2, tcAgeS: 0.4 },
   emittedPositions: { 0: [1, 2, 0], 1: [0, 0, 0], 2: [-3, 1, 0.5] },
   perceptual: { legibility_deg_s: { 1: 4.2 }, looming_ms: 1.1, vection: 0.3 },
   parked: [0],

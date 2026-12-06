@@ -74,6 +74,9 @@ struct Shared {
     show_sink: Arc<Mutex<Option<ShowSink>>>,
     /// Dernier `/stagespace/*` reçu — voyant "console connectée" côté UI.
     last_show_rx: Arc<Mutex<Option<Instant>>>,
+    /// Âge du dernier `/stagespace/timecode` — distinct de last_show_rx :
+    /// le lock TC mesure un flux continu, pas une commande ponctuelle.
+    last_timecode_rx: Arc<Mutex<Option<Instant>>>,
     /// 4 dernières adresses ayant envoyé une commande `/stagespace/` —
     /// reçoivent ack + feedback de cue.
     controllers: Arc<Mutex<Vec<std::net::SocketAddr>>>,
@@ -117,6 +120,7 @@ impl OscReceiver {
                 thread_running: Arc::new(AtomicBool::new(false)),
                 show_sink: Arc::new(Mutex::new(None)),
                 last_show_rx: Arc::new(Mutex::new(None)),
+                last_timecode_rx: Arc::new(Mutex::new(None)),
                 controllers: Arc::new(Mutex::new(Vec::new())),
                 reply_socket: Arc::new(Mutex::new(None)),
                 media_sync: Arc::new(Mutex::new(None)),
@@ -195,6 +199,7 @@ impl OscReceiver {
         new_receiver.shared.media_sync = self.shared.media_sync.clone();
         new_receiver.shared.timecode_fps = self.shared.timecode_fps.clone();
         new_receiver.shared.last_show_rx = self.shared.last_show_rx.clone();
+        new_receiver.shared.last_timecode_rx = self.shared.last_timecode_rx.clone();
         // Learn capture (revue F5) : une adresse apprise doit survivre au
         // rebind — sinon l'opérateur perd sa source en cours d'apprentissage.
         new_receiver.shared.last_rx = self.shared.last_rx.clone();
@@ -317,6 +322,17 @@ impl OscReceiver {
     pub fn last_show_cmd_age(&self) -> Option<f64> {
         self.shared
             .last_show_rx
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .map(|t| t.elapsed().as_secs_f64())
+    }
+
+    /// Âge en secondes du dernier `/stagespace/timecode` reçu — None si
+    /// jamais aucun. Voyant "TC lock" : un flux timecode vivant vieillit
+    /// de moins d'une seconde entre deux trames.
+    pub fn last_timecode_age(&self) -> Option<f64> {
+        self.shared
+            .last_timecode_rx
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .map(|t| t.elapsed().as_secs_f64())
