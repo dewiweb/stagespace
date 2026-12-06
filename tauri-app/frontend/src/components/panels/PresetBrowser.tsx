@@ -1,6 +1,7 @@
 import React from 'react';
 import { SHAPE_PRESETS, type ShapePreset } from '../../utils/shapePresets';
 import { PresetSparkline } from './PresetSparkline';
+import { PresetMeters } from './PresetMeters';
 
 /// Bibliothèque de trajectoires (A-TRAJ) — le métier au-delà de la
 /// galerie : recherche sur nom/description/tags, filtre par catégorie,
@@ -112,6 +113,7 @@ export const PresetBrowser: React.FC<{
                     <span key={t} className="text-[9px] px-1 rounded bg-gray-800 text-gray-400">{t}</span>
                   ))}
                 </div>
+                <PresetMeters preset={p} />
               </div>
             </button>
           ))}

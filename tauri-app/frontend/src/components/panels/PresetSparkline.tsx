@@ -1,40 +1,13 @@
 import React from 'react';
-import { safeInvoke as invoke } from '../../utils/tauri';
-import { prepareGraphForSave } from '../nodeParamSchema';
 import type { ShapePreset } from '../../utils/shapePresets';
+import { samplePreset, type PresetPaths } from './presetSampling';
 
-/// Aperçu de trajectoire (A-TRAJ) — sparkline SVG échantillonné offline
-/// via `sample_compiled_trajectories` (le backend compile+sample+jette,
-/// aucun move ne tourne). Double projection top (X/Y) + front (X/Z) —
-/// une seule proj aplatit les mouvements verticaux (un helix passerait
-/// pour un cercle). Cache module-level : le graphe d'un preset ne change
-/// jamais, on ne re-sample pas à chaque ouverture du browser.
+/// Aperçu de trajectoire (A-TRAJ) — sparkline SVG double projection
+/// top (X/Y) + front (X/Z) — une seule proj aplatit les mouvements
+/// verticaux (un helix passerait pour un cercle). Le sampling offline
+/// est partagé avec les meters (presetSampling — une passe backend).
 
-type Paths = Array<{ track_index: number; points: Array<[number, number, number, number]> }>;
-const cache = new Map<string, Promise<Paths>>();
-
-function samplePreset(preset: ShapePreset): Promise<Paths> {
-  let p = cache.get(preset.id);
-  if (!p) {
-    const { nodes, edges } = preset.build(2);
-    const graphData = prepareGraphForSave(nodes, edges);
-    const durationNode = nodes.find((n) => (n as { data?: { type?: string } }).data?.type === 'Duration');
-    const duration = Number((durationNode as { data?: { params?: { duration?: number } } } | undefined)?.data?.params?.duration ?? 4.0);
-    p = invoke<Paths>('sample_compiled_trajectories', {
-      graphJson: graphData,
-      trackIndices: [0, 1],
-      nSamples: 48,
-      duration,
-    }).catch((e) => {
-      // Un échec ne doit pas empoisonner le cache — retry à la prochaine
-      // ouverture (backend pas prêt, bridge en compile…).
-      cache.delete(preset.id);
-      throw e;
-    });
-    cache.set(preset.id, p);
-  }
-  return p;
-}
+type Paths = PresetPaths;
 
 /// Projette les paths en polylignes SVG — une échelle GLOBALE partagée
 /// entre les deux vues (les proportions relatives restent vraies).

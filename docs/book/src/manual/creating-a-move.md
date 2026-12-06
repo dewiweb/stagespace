@@ -23,3 +23,19 @@ full catalogue (50+ shapes), not a flat dropdown:
 The category says how the shape is *built*; the tags say how it *feels*
 and what it's *for* — that's the difference between a gallery and a
 library.
+
+### Perceptual meters
+
+Every card also reads what the audience will actually perceive — not
+what the engine computes:
+
+- **angular speed at the sweet spot** (°/s) — the cardinal parameter of
+  motion perception: below ~2°/s movement is imperceptible (MAMA),
+  beyond ~30°/s the spatial image blurs. The chip is colored by band.
+  The same metric move reads differently at different sizes — a fast
+  orbit close in is a slow orbit far out.
+- **loom** — shown when something approaches the listener at meaningful
+  speed (≥0.3 m/s). The loom is the only spatial gesture with a proven
+  emotional signature: approach is systematically overestimated.
+- **vection** — shown when the whole field co-rotates around the
+  listener: powerful self-motion illusion, to be dosed.
