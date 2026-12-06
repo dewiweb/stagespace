@@ -11,10 +11,9 @@ describe('copy/paste de clips', () => {
 
   const mkClip = (id: string, startMs: number) => ({
     id,
-    ref: { type: 'slot' as const, oscIndex: 1 },
+    ref: { type: 'slot' as const, slotId: 's1' },
     startMs,
     durationMs: 1000,
-    lane: 'slot-1',
   });
 
   it('paste au curseur — le premier clip copié atterrit là, offsets préservés', () => {

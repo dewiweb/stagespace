@@ -109,7 +109,7 @@ compose pas encore confortablement — le reste est de l'édition.*
 | # | Item | Taille | Notes |
 |---|------|--------|-------|
 | ~~S-CRV~~ ✅ | **Outils courbes** — **livré au code (6 déc., `340e263`)** — custom canvas arrêté (react-timeline-editor ne fait pas bezier). Bezier évalué par bissection backend + miroir frontend exact, tangentes smooth auto + drag colinéaire, marquee/multi-select groupé, snap togglable, copy/paste clampé, undo score-scoped par cible. **Reste : éprouvé owner au ressenti** (signes/sensibilités) | ~~L~~ | |
-| S-EDT | **Édition de clips complétion** — copy/paste, multi-select + déplacement groupé, ripple edit (split/duplicate déjà faits) | M | |
+| ~~S-EDT~~ ✅ | **Édition de clips complétion** — **livré au code (6 déc.)** — copy/paste profond Ctrl+C/V au curseur (offsets relatifs préservés), multi-select shift+clic + déplacement groupé + copy/delete multi-aware, ripple edit en toggle DAW (move-only v1). **Reste : éprouvé owner + ripple resize/grouped à affiner à l'usage** | ~~M~~ | |
 | S-REC | **Record→tracks** — la rehearsal tape devient un mode d'enregistrement du séquenceur : conversion tape → clips sur lanes objets. Ferme la duplication tape/séquenceur | M | |
 | ~~S-POS~~ | ~~**Clips position/park/throw**~~ — **✅ livré (audit 5 déc.)** — `ScoreClipPayload::Throw/Park/Pose` dans `score/types.rs`, exécution réelle dans le scheduler (`rt.throw_object`, même chemin que `/stagespace/throw`), picker par familles (poses goto + park + throw) avec paramètres éditables dans l'inspector | — | |
 | S-END | End-mode des courbes (hold/revert — réutiliser `end_mode`) | S | |

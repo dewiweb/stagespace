@@ -67,7 +67,9 @@ pub fn cmd_activate_move(args: &[&str]) -> Result<String, String> {
         Some("follow") => AnchorMode::Follow,
         Some("pose") => AnchorMode::Pose,
         Some(other) => {
-            return Err(format!("anchor inconnu '{other}' — origin|current|follow|pose"))
+            return Err(format!(
+                "anchor inconnu '{other}' — origin|current|follow|pose"
+            ))
         }
     };
     let anchor_target = match opts.get("target") {
