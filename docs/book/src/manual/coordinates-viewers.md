@@ -17,3 +17,78 @@
 - **Visualiseurs** settings: *Focus* dims objects outside the edited move
   (instead of hiding them) · *Fantômes* shows resting objects at their
   origin and the selected pose's targets as ghosts.
+
+## Direct manipulation — the interaction grammar
+
+There are no modes: what a gesture means depends on **what you touch**,
+never on an armed state. Camera and content share nothing.
+
+### Camera
+
+| Gesture | Action |
+|---|---|
+| drag on empty space | orbit |
+| ctrl+drag on empty space | pan |
+| mouse wheel | zoom |
+
+### Objects
+
+| Gesture | Action |
+|---|---|
+| tap an object | select it (exclusive) |
+| shift+tap | accumulate selection |
+| tap empty space | deselect all |
+| drag an object | move it — the object becomes a **manual override** and freezes there |
+| ctrl+tap an object | release the manual override — the object **glides back** to its stream over ~1 s instead of snapping |
+| shift+drag on empty space | marquee — selects every object inside the rectangle, in union with the current selection |
+
+Drag a parked/frozen/tracker-driven object and nothing happens — but the
+viewer tells you why: what is impossible is always said, never silently
+inert.
+
+### The multi-selection centroid
+
+As soon as the marquee (or shift+tap accumulation) holds **two or more
+objects**, a small **cyan octahedron** appears at their barycenter — the
+selection's handle, visible only while the selection lives:
+
+- **drag the body** — rigid translation of the whole constellation
+  (relative positions preserved, every member becomes a manual override)
+
+### Formations — a move as a manipulable body
+
+Tap an object driven by a move — or tap the **trajectory line** itself —
+and the move's formation is *designated*: an **orange octahedron** handle
+appears at the formation's barycenter, tracking it even while the move
+plays. The handle edits the move's transform (it writes the move macros,
+not manual overrides — the formation stays alive).
+
+### The faceted handle — one instrument, three verbs
+
+Both octahedra (cyan for the selection, orange for the formation) carry
+the same three facets. Everything is measured **around the pivot you
+hold**:
+
+| Facet | Gesture | Verb |
+|---|---|---|
+| **body** (octahedron) | drag | translation — camera-facing plane |
+| **ring** (white circle) | drag circularly around it | rotation — grab at 3 o'clock, lead to 6 o'clock = 90° |
+| **end knobs** (white dots) | drag outward / inward | scale — pull away to expand, push in to shrink |
+
+Rotation is yaw around the vertical axis through the centroid; scale is
+uniform around the centroid. Finer control (pitch, roll, per-axis scale,
+numeric entry) lives in the Inspector's transform panels.
+
+### Zones
+
+Zones share the objects' grammar: **drag a zone's surface to move it**.
+Resize and rotation are numeric (Zone inspector).
+
+### The Jeu surface — press-and-hold
+
+In the Jeu (live) surface, objects are usually in motion and grabbing
+one by accident is costly: the drag **arms only after a ~300 ms press**.
+A fast accidental touch-and-drag does nothing at all — no displacement,
+no selection. The object tints as soon as you press, so an accidental
+grab is visible before it has any consequence. Everywhere else the drag
+is immediate.

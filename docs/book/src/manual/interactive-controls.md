@@ -15,9 +15,11 @@ Beyond buttons, several direct controls on the surfaces:
 - **LiveDrawer** (bottom of the Jeu view): scoped panels — Params /
   Playback / Tracks / Audio of the selected move + OSC IN mappings +
   Global transform — the canvas stays visible while tweaking (no modal).
-- **Manipulate / Transform** (3D viewer toolbar, manipulate mode):
+- **Transform** (3D viewer toolbar, always available):
   **global** merge macros (speed, scale, shift, rotation, radius, height —
   affects all live moves) + *clear overrides* of manual positions.
+  Direct manipulation of objects, selections and formations in the 3D
+  viewer is documented in [Coordinates & viewers](coordinates-viewers.md).
 - **OVERRIDE chip** (StatusBar, all surfaces): a dragged object is
   **held manually** (merge-priority, it stays frozen) — the chip lists
   every manual/hold/freeze override and lets you **release** each one
