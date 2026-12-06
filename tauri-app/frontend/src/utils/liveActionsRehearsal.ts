@@ -17,12 +17,21 @@ export function doRehearsal(action: string, from?: string) {
   logAction('doRehearsal', from);
   const s = rehearsalState;
   switch (action) {
-    case 'record':
+    case 'record': {
       s.recording = true;
       s.t0 = Date.now();
       s.entries = [];
-      toast.info('Score REC — capture du busking en cours');
+      // Overdub : si la partition joue, l'enregistrement est syncé sur
+      // elle — les entrées horodatées (relatives au record) tombent à
+      // anchor + t, exactement où l'opérateur les a jouées. Limitation
+      // v1 assumée : un seek en cours d'enregistrement désaligne.
+      const sc0 = useScoreStore.getState();
+      s.anchorMs = sc0.playing ? sc0.cursorMs : null;
+      toast.info(s.anchorMs != null
+        ? 'Score REC — overdub sur la partition en cours'
+        : 'Score REC — capture du busking en cours');
       break;
+    }
     case 'stop': {
       const wasRecording = s.recording;
       s.recording = false;
@@ -43,7 +52,10 @@ export function doRehearsal(action: string, from?: string) {
       // La prise s'ajoute en fin de partition — une section de plus,
       // éditable immédiatement (déliage, quantize, retarget…).
       const sc = useScoreStore.getState();
-      const base = sc.durationMs > 0 ? sc.durationMs + 500 : 0;
+      // Overdub (ancre au record) ou append en fin de partition.
+      const base = s.anchorMs ?? (sc.durationMs > 0 ? sc.durationMs + 500 : 0);
+      const overdub = s.anchorMs != null;
+      s.anchorMs = null;
       let end = base;
       for (const c of take.clips) {
         sc.addClip(c.ref, base + c.startMs, {
@@ -71,11 +83,11 @@ export function doRehearsal(action: string, from?: string) {
           mergeKfs(laneId, param, kfs, sc.objectCurves?.[laneId]);
         }
       }
-      sc.setDurationMs(end + 1000);
+      if (end + 1000 > sc.durationMs) sc.setDurationMs(end + 1000);
       const skippedNote = take.skipped.length
         ? ` — ${take.skipped.length} action(s) ignorée(s) : ${take.skipped.slice(0, 3).join(', ')}${take.skipped.length > 3 ? '…' : ''}`
         : '';
-      toast.info(`Prise matérialisée — ${take.clips.length} clip(s) dans la partition${skippedNote}`);
+      toast.info(`Prise matérialisée — ${take.clips.length} clip(s) ${overdub ? 'en overdub aligné' : 'en fin de partition'}${skippedNote}`);
       break;
     }
     case 'play':

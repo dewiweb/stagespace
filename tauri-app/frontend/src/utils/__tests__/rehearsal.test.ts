@@ -24,6 +24,7 @@ describe('rehearsal — recorder → clips Score', () => {
     clearInvokeCalls();
     rehearsalState.recording = false;
     rehearsalState.entries = [];
+    rehearsalState.anchorMs = null;
     useScoreStore.getState().clearScore();
     useGraphStore.setState({ moveSlots: [slot('s1', 1), slot('s2', 2)], manualOscIds: [1, 2] } as never);
   });
@@ -52,6 +53,47 @@ describe('rehearsal — recorder → clips Score', () => {
     expect(calls).toContain('score_timeline_load');
     expect(calls).toContain('score_timeline_play');
     expect(calls).not.toContain('score_play');
+  });
+
+  it('overdub — partition en lecture : la prise se matérialise à l\'ancre curseur', async () => {
+    // Partition existante de 60s en lecture au curseur 20s.
+    useScoreStore.setState({ durationMs: 60000, playing: true, cursorMs: 20000 });
+    rehearsalState.anchorMs = null;
+    doRehearsal('record');
+    expect(rehearsalState.anchorMs).toBe(20000);
+    doSlot(1);
+    doRehearsal('stop');
+    await settle(50);
+    const clips = useScoreStore.getState().clips;
+    expect(clips).toHaveLength(1);
+    // Le clip atterrit à l'ancre + epsilon wall-clock (qq ms entre
+    // record et doSlot), PAS en fin de partition (60.5s).
+    expect(clips[0].startMs).toBeGreaterThanOrEqual(20000);
+    expect(clips[0].startMs).toBeLessThan(20500);
+    // La durée n'est pas raccourcie — la partition reste à 60s.
+    expect(useScoreStore.getState().durationMs).toBe(60000);
+  });
+
+  it('overdub — matériel au-delà de la fin : la partition s\'étend quand même', async () => {
+    useScoreStore.setState({ durationMs: 500, playing: true, cursorMs: 100 });
+    doRehearsal('record');
+    doSlot(1);
+    await settle(1200); // prise d'1,2s — fin de matériel ≈ 1300+1000 > 500
+    doRehearsal('stop');
+    await settle(50);
+    expect(useScoreStore.getState().durationMs).toBeGreaterThan(500);
+  });
+
+  it('hors lecture — append en fin de partition comme avant', async () => {
+    useScoreStore.setState({ durationMs: 60000, playing: false, cursorMs: 0 });
+    doRehearsal('record');
+    expect(rehearsalState.anchorMs).toBeNull();
+    doSlot(1);
+    doRehearsal('stop');
+    await settle(50);
+    const clips = useScoreStore.getState().clips;
+    expect(clips[0].startMs).toBeGreaterThanOrEqual(60500);
+    expect(clips[0].startMs).toBeLessThan(61000);
   });
 
   it('clear vide la partition score', () => {

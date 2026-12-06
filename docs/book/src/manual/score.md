@@ -157,7 +157,12 @@ toolbar), the timeline carries the standard editing grammar:
 
 `record` (Rec tab, or `/stagespace/rehearsal`) captures live busking —
 slot plays, GOs, solos, gestures, drags, macros — as timestamped typed
-references. On `stop`, the take is **materialized as clips and curves**
+references. Two placements, no mode toggle: recording **while the score
+plays** is an overdub — the take materializes at the cursor position
+captured at record time, aligned with what you heard (limitation: seeking
+mid-take misaligns); recording with the transport stopped appends the take
+at the end of the score as a new section. On `stop`, the take is
+**materialized as clips and curves**
 appended to the partition:
 
 - paired slot play/stop become bounded clips; cues, panics, stop-alls

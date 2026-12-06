@@ -36,7 +36,11 @@ export const rehearsalState: {
   recording: boolean;
   t0: number;
   entries: RecEntry[];
-} = { recording: false, t0: 0, entries: [] };
+  /// Ancre overdub — curseur de la partition au moment du record si
+  /// elle jouait : la prise se matérialise LÀ (alignée sur ce que
+  /// l'opérateur entendait), pas en fin de partition. null = append.
+  anchorMs: number | null;
+} = { recording: false, t0: 0, entries: [], anchorMs: null };
 
 export function rec(name: string, args: number[] = [], ref?: RecRef) {
   if (rehearsalState.recording)
