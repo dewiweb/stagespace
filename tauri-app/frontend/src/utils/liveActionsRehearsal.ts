@@ -6,6 +6,7 @@ import { safeInvoke as invoke } from './tauri';
 import { rehearsalState, logAction } from './liveActionsShared';
 import { recordingToScore } from './recordingToScore';
 import { useScoreStore, GLOBALFX_LANE, SPATIALFX_LANE } from '../store/useScoreStore';
+import type { ScoreKeyframe } from '../store/useScoreStore';
 
 /** /stagespace/record <start|stop> · /stagespace/rehearsal <play|clear> —
  *  Recorder du séquenceur : capture la session busking (commandes
@@ -52,8 +53,8 @@ export function doRehearsal(action: string, from?: string) {
         end = Math.max(end, base + c.startMs + (c.durationMs ?? 0));
       }
       const mergeKfs = (
-        lane: string, param: string, kfs: { t: number; v: number; interp?: 'linear'|'step'|'smooth' }[],
-        cur: Record<string, { t: number; v: number; interp?: 'linear'|'step'|'smooth' }[]> | undefined,
+        lane: string, param: string, kfs: ScoreKeyframe[],
+        cur: Record<string, ScoreKeyframe[]> | undefined,
       ) => {
         const existing = cur?.[param] ?? [];
         sc.setLaneCurve(lane, param, [...existing, ...kfs.map((k) => ({ ...k, t: k.t + base }))]);

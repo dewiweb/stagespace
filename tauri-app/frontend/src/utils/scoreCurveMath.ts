@@ -26,6 +26,28 @@ export function sampleKfs(kfs: ScoreKeyframe[] | undefined, t: number): number |
       const s = f * f * (3 - 2 * f);
       return a.v + (b.v - a.v) * s;
     }
+    case 'bezier': {
+      // Miroir exact de cubic_bezier_eval (commands/score/curves.rs) —
+      // bissection 40 itérations, clamps identiques : le ghost editor et
+      // le backend évaluent la même chose au bit près.
+      if (!a.tout || !b.tin) return a.v + (b.v - a.v) * f;
+      const span = b.t - a.t;
+      const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
+      const p0x = a.t, p0y = a.v;
+      const p1x = a.t + clamp(a.tout[0], 0, span), p1y = a.v + a.tout[1];
+      const p2x = b.t + clamp(b.tin[0], -span, 0), p2y = b.v + b.tin[1];
+      const p3x = b.t, p3y = b.v;
+      const cubic = (c0: number, c1: number, c2: number, c3: number, u: number) => {
+        const w = 1 - u;
+        return w * w * w * c0 + 3 * w * w * u * c1 + 3 * w * u * u * c2 + u * u * u * c3;
+      };
+      let lo = 0, hi = 1;
+      for (let it = 0; it < 40; it++) {
+        const midU = (lo + hi) / 2;
+        if (cubic(p0x, p1x, p2x, p3x, midU) < t) lo = midU; else hi = midU;
+      }
+      return cubic(p0y, p1y, p2y, p3y, (lo + hi) / 2);
+    }
     default: return a.v + (b.v - a.v) * f;
   }
 }

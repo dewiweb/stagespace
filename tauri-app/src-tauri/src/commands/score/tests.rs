@@ -184,16 +184,22 @@ fn curve_samples_linear_between_keyframes() {
             t: 0,
             v: 1.0,
             interp: ScoreInterp::Linear,
+            tin: None,
+            tout: None,
         },
         ScoreKeyframe {
             t: 4_000,
             v: 2.0,
             interp: ScoreInterp::Linear,
+            tin: None,
+            tout: None,
         },
         ScoreKeyframe {
             t: 8_000,
             v: 0.0,
             interp: ScoreInterp::Linear,
+            tin: None,
+            tout: None,
         },
     ];
     // Bords : clamp avant le premier / après le dernier point.
@@ -212,7 +218,9 @@ fn curve_samples_linear_between_keyframes() {
             &[ScoreKeyframe {
                 t: 500,
                 v: 3.0,
-                interp: ScoreInterp::Linear
+                interp: ScoreInterp::Linear,
+                tin: None,
+                tout: None,
             }],
             0
         ),
@@ -229,11 +237,15 @@ fn curve_samples_step_and_smooth_interps() {
             t: 0,
             v: 1.0,
             interp: ScoreInterp::Step,
+            tin: None,
+            tout: None,
         },
         ScoreKeyframe {
             t: 4_000,
             v: 3.0,
             interp: ScoreInterp::Step,
+            tin: None,
+            tout: None,
         },
     ];
     assert_eq!(sample_curve(&step, 1_999), Some(1.0));
@@ -245,11 +257,15 @@ fn curve_samples_step_and_smooth_interps() {
             t: 0,
             v: 0.0,
             interp: ScoreInterp::Smooth,
+            tin: None,
+            tout: None,
         },
         ScoreKeyframe {
             t: 4_000,
             v: 4.0,
             interp: ScoreInterp::Smooth,
+            tin: None,
+            tout: None,
         },
     ];
     assert_eq!(sample_curve(&smooth, 2_000), Some(2.0));
@@ -301,11 +317,15 @@ fn eval_curves_writes_per_move_and_global_scopes() {
                 t: 0,
                 v: 1.0,
                 interp: ScoreInterp::Linear,
+                tin: None,
+                tout: None,
             },
             ScoreKeyframe {
                 t: 2_000,
                 v: 3.0,
                 interp: ScoreInterp::Linear,
+                tin: None,
+                tout: None,
             },
         ],
     );
@@ -317,11 +337,15 @@ fn eval_curves_writes_per_move_and_global_scopes() {
                 t: 0,
                 v: 1.0,
                 interp: ScoreInterp::Linear,
+                tin: None,
+                tout: None,
             },
             ScoreKeyframe {
                 t: 2_000,
                 v: 1.8,
                 interp: ScoreInterp::Linear,
+                tin: None,
+                tout: None,
             },
         ],
     );
@@ -332,11 +356,15 @@ fn eval_curves_writes_per_move_and_global_scopes() {
                 t: 0,
                 v: 0.0,
                 interp: ScoreInterp::Linear,
+                tin: None,
+                tout: None,
             },
             ScoreKeyframe {
                 t: 2_000,
                 v: 8.0,
                 interp: ScoreInterp::Linear,
+                tin: None,
+                tout: None,
             },
         ],
     );
@@ -359,11 +387,15 @@ fn eval_curves_writes_per_move_and_global_scopes() {
                 t: 0,
                 v: 0.0,
                 interp: ScoreInterp::Linear,
+                tin: None,
+                tout: None,
             },
             ScoreKeyframe {
                 t: 4_000,
                 v: 4.0,
                 interp: ScoreInterp::Linear,
+                tin: None,
+                tout: None,
             },
         ],
     );
@@ -378,11 +410,15 @@ fn eval_curves_writes_per_move_and_global_scopes() {
                 t: 0,
                 v: 0.0,
                 interp: ScoreInterp::Linear,
+                tin: None,
+                tout: None,
             },
             ScoreKeyframe {
                 t: 4_000,
                 v: 1.0,
                 interp: ScoreInterp::Linear,
+                tin: None,
+                tout: None,
             },
         ],
     )]);
@@ -420,11 +456,15 @@ fn eval_curves_writes_per_move_and_global_scopes() {
                         t: 0,
                         v: 1.0,
                         interp: ScoreInterp::Linear,
+                        tin: None,
+                        tout: None,
                     },
                     ScoreKeyframe {
                         t: 4_000,
                         v: 0.0,
                         interp: ScoreInterp::Linear,
+                        tin: None,
+                        tout: None,
                     },
                 ],
             ),
@@ -434,6 +474,8 @@ fn eval_curves_writes_per_move_and_global_scopes() {
                     t: 0,
                     v: 60.0,
                     interp: ScoreInterp::Step,
+                    tin: None,
+                    tout: None,
                 }],
             ),
             (
@@ -442,6 +484,8 @@ fn eval_curves_writes_per_move_and_global_scopes() {
                     t: 0,
                     v: 7.0,
                     interp: ScoreInterp::Step,
+                    tin: None,
+                    tout: None,
                 }],
             ),
             (
@@ -451,11 +495,15 @@ fn eval_curves_writes_per_move_and_global_scopes() {
                         t: 0,
                         v: 0.0,
                         interp: ScoreInterp::Linear,
+                        tin: None,
+                        tout: None,
                     },
                     ScoreKeyframe {
                         t: 4_000,
                         v: 4.0,
                         interp: ScoreInterp::Linear,
+                        tin: None,
+                        tout: None,
                     },
                 ],
             ),
@@ -502,6 +550,8 @@ fn eval_curves_writes_per_move_and_global_scopes() {
                 t: 0,
                 v: 0.9,
                 interp: ScoreInterp::Step,
+                tin: None,
+                tout: None,
             }],
         ),
         (
@@ -510,6 +560,8 @@ fn eval_curves_writes_per_move_and_global_scopes() {
                 t: 0,
                 v: 3.0,
                 interp: ScoreInterp::Step,
+                tin: None,
+                tout: None,
             }],
         ),
         (
@@ -518,6 +570,8 @@ fn eval_curves_writes_per_move_and_global_scopes() {
                 t: 0,
                 v: 0.0,
                 interp: ScoreInterp::Step,
+                tin: None,
+                tout: None,
             }],
         ),
         (
@@ -526,6 +580,8 @@ fn eval_curves_writes_per_move_and_global_scopes() {
                 t: 0,
                 v: 5.0,
                 interp: ScoreInterp::Step,
+                tin: None,
+                tout: None,
             }],
         ),
         (
@@ -534,6 +590,8 @@ fn eval_curves_writes_per_move_and_global_scopes() {
                 t: 0,
                 v: 4.0,
                 interp: ScoreInterp::Step,
+                tin: None,
+                tout: None,
             }],
         ),
     ]);
@@ -584,4 +642,91 @@ fn eval_curves_writes_per_move_and_global_scopes() {
         Some(stagespace_engines::zones::ZoneEffect::Repel { strength: 5.0 })
     );
     assert!((rt.modulations()[0].scale - 4.0).abs() < 1e-9);
+}
+
+#[test]
+fn curve_samples_bezier() {
+    // Segment bezier : a(0,0) tout=[+4000,+0] (tangente horizontale en
+    // sortie — ease-out), b(8000, 1) tin=[-4000, 0] (ease-in) → courbe
+    // en S : mi-parcours temporel ≈ 0.5 mais le départ est plus lent
+    // qu'une rampe linéaire au premier quart.
+    let kfs = vec![
+        ScoreKeyframe {
+            t: 0,
+            v: 0.0,
+            interp: ScoreInterp::Bezier,
+            tin: None,
+            tout: Some([4000.0, 0.0]),
+        },
+        ScoreKeyframe {
+            t: 8_000,
+            v: 1.0,
+            interp: ScoreInterp::Bezier,
+            tin: Some([-4000.0, 0.0]),
+            tout: None,
+        },
+    ];
+    let mid = sample_curve(&kfs, 4_000).unwrap();
+    assert!(
+        (mid - 0.5).abs() < 0.02,
+        "S symétrique : milieu ≈ 0.5, got {mid}"
+    );
+    let q1 = sample_curve(&kfs, 2_000).unwrap();
+    assert!(
+        q1 < 0.2,
+        "ease-out au départ : premier quart bien sous la rampe linéaire (0.25), got {q1}"
+    );
+    // Extrémités exactes.
+    assert_eq!(sample_curve(&kfs, 0), Some(0.0));
+    assert_eq!(sample_curve(&kfs, 8_000), Some(1.0));
+}
+
+#[test]
+fn curve_bezier_fallback_without_handles() {
+    // interp bezier déclaré mais poignées absentes → linéaire, jamais
+    // de trou ni de panic (shows corrompus / écrits à la main).
+    let kfs = vec![
+        ScoreKeyframe {
+            t: 0,
+            v: 0.0,
+            interp: ScoreInterp::Bezier,
+            tin: None,
+            tout: None,
+        },
+        ScoreKeyframe {
+            t: 8_000,
+            v: 1.0,
+            interp: ScoreInterp::Bezier,
+            tin: None,
+            tout: None,
+        },
+    ];
+    let mid = sample_curve(&kfs, 4_000).unwrap();
+    assert!((mid - 0.5).abs() < 1e-9, "fallback linéaire, got {mid}");
+}
+
+#[test]
+fn curve_bezier_extreme_handles_never_panic() {
+    // Poignées hostiles (dt hors span, dv énorme) — clampées à la span,
+    // évaluation bornée, jamais de panic sur données importées.
+    let kfs = vec![
+        ScoreKeyframe {
+            t: 0,
+            v: 0.0,
+            interp: ScoreInterp::Bezier,
+            tin: None,
+            tout: Some([999_999.0, 500.0]),
+        },
+        ScoreKeyframe {
+            t: 8_000,
+            v: 1.0,
+            interp: ScoreInterp::Bezier,
+            tin: Some([-999_999.0, -500.0]),
+            tout: None,
+        },
+    ];
+    for t in [0, 1_000, 4_000, 7_999, 8_000] {
+        let v = sample_curve(&kfs, t);
+        assert!(v.is_some());
+    }
 }

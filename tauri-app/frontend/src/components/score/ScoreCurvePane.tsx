@@ -214,6 +214,7 @@ export const ScoreCurvePane: React.FC<{
       return (
         <CurveEditor
           kfs={globalFxCurves?.[p.id]}
+          undoTarget={{ kind: 'lane', laneId: GLOBALFX_LANE, paramId: p.id }}
           endMs={durationMs}
           param={p}
           onCurve={(kfs) => setLaneCurve(GLOBALFX_LANE, p.id, kfs)}
@@ -231,6 +232,7 @@ export const ScoreCurvePane: React.FC<{
       return (
         <CurveEditor
           kfs={modulationCurves?.[p.id]}
+          undoTarget={{ kind: 'lane', laneId: MODULATION_LANE, paramId: p.id }}
           endMs={durationMs}
           param={p}
           onCurve={(kfs) => setLaneCurve(MODULATION_LANE, p.id, kfs)}
@@ -242,6 +244,7 @@ export const ScoreCurvePane: React.FC<{
       return (
         <CurveEditor
           kfs={spatialFxCurves?.[p.id]}
+          undoTarget={{ kind: 'lane', laneId: SPATIALFX_LANE, paramId: p.id }}
           endMs={durationMs}
           param={p}
           onCurve={(kfs) => setLaneCurve(SPATIALFX_LANE, p.id, kfs)}
@@ -253,6 +256,7 @@ export const ScoreCurvePane: React.FC<{
       return (
         <CurveEditor
           kfs={objectCurves?.[selObjLane]?.[p.id]}
+          undoTarget={{ kind: 'lane', laneId: selObjLane, paramId: p.id }}
           endMs={durationMs}
           param={p}
           onCurve={(kfs) => setLaneCurve(selObjLane, p.id, kfs)}
@@ -276,6 +280,7 @@ export const ScoreCurvePane: React.FC<{
       return (
         <CurveEditor
           kfs={selClip.curves?.[p.id]}
+          undoTarget={{ kind: 'clip', clipId: selClip.id, paramId: p.id }}
           endMs={selClip.durationMs ?? 10_000}
           param={p}
           onCurve={(kfs) => setClipCurve(selClip.id, p.id, kfs)}

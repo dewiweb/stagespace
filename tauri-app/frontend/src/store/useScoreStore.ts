@@ -170,7 +170,7 @@ export interface ScoreClipDoc {
 /// (segment [ce point → suivant)). 'linear' = défaut (rétrocompatible),
 /// 'step' maintient la valeur, 'smooth' = smoothstep ease in/out.
 /// Miroir de `ScoreInterp` côté backend (commands/score/types.rs).
-export type ScoreInterp = 'linear' | 'step' | 'smooth';
+export type ScoreInterp = 'linear' | 'step' | 'smooth' | 'bezier';
 
 /// Un point d'une courbe : `t` en ms (relatif au début du clip pour
 /// les courbes clip-scoped, absolu partition pour les courbes de
@@ -179,7 +179,16 @@ export interface ScoreKeyframe {
   t: number;
   v: number;
   interp?: ScoreInterp;
+  /// Poignées bezier [dt_ms, dv] — offsets relatifs au point.
+  /// tin : entrante (dt ≤ 0), tout : sortante (dt ≥ 0).
+  tin?: [number, number];
+  tout?: [number, number];
 }
+
+/// Cible d'une courbe — clip ou lane, pour la pile undo.
+export type CurveTarget =
+  | { kind: 'clip'; clipId: string; paramId: string }
+  | { kind: 'lane'; laneId: string; paramId: string };
 
 /// Lanes occupées par un clip — slot : ses objets ; cue/stopAll/panic
 /// (barrières d'état globales) : la lane conductor — leur couverture
@@ -316,6 +325,11 @@ interface ScoreState extends ScoreDoc {
   /// `modulation` → valeur nommée dans la map OSC) — `t` absolu
   /// partition, évaluée backend au play.
   setLaneCurve: (laneId: string, paramId: string, keyframes: ScoreKeyframe[] | undefined) => void;
+  /// Undo des éditions de courbes — pile unique score-scoped : chaque
+  /// setClipCurve/setLaneCurve pousse l'état AVANT. Ctrl+Z du séquenceur
+  /// reste au graphe de clips ; les courbes ont la leur (bouton éditeur).
+  curveUndo: (target: CurveTarget) => void;
+  curveUndoDepth: (target: CurveTarget) => number;
   removeClip: (id: string) => void;
   /// Copie matérielle du clip (distinct du repeat : un vrai clip
   /// indépendant, éditable séparément — sa couverture peut ensuite
@@ -386,6 +400,75 @@ let chasePlayPending = false;
 const CHASE_DEADBAND_MS = 80;
 /// Préférence de snap (ms) — persistée comme tcChase (geste UI).
 const SCORE_SNAP_KEY = 'stagespace.score.snap_ms';
+
+/// ── Undo score-scoped des courbes ───────────────────────────────
+/// Pile par cible (clip+param / lane+param) — module-level, pas dans le
+/// state : la pile n'est pas une donnée de partition, elle ne doit ni
+/// persister ni trigger de re-render. Cap à 100 entrées par cible.
+type CurveKfs = ScoreKeyframe[] | undefined;
+const curveUndoStacks = new Map<string, CurveKfs[]>();
+
+function targetKey(t: CurveTarget): string {
+  return t.kind === 'clip' ? `clip:${t.clipId}:${t.paramId}` : `lane:${t.laneId}:${t.paramId}`;
+}
+
+function readCurveAt(s: { clips: ScoreClipDoc[]; globalFxCurves?: Record<string, ScoreKeyframe[]>; modulationCurves?: Record<string, ScoreKeyframe[]>; spatialFxCurves?: Record<string, ScoreKeyframe[]>; objectCurves?: Record<string, Record<string, ScoreKeyframe[]>> }, t: CurveTarget): CurveKfs {
+  if (t.kind === 'clip') {
+    return s.clips.find((c) => c.id === t.clipId)?.curves?.[t.paramId];
+  }
+  if (t.laneId.startsWith('obj-')) return s.objectCurves?.[t.laneId]?.[t.paramId];
+  const field =
+    t.laneId === GLOBALFX_LANE ? s.globalFxCurves
+    : t.laneId === MODULATION_LANE ? s.modulationCurves
+    : t.laneId === SPATIALFX_LANE ? s.spatialFxCurves
+    : undefined;
+  return field?.[t.paramId];
+}
+
+function pushCurveUndo(s: Parameters<typeof readCurveAt>[0], t: CurveTarget) {
+  const key = targetKey(t);
+  const stack = curveUndoStacks.get(key) ?? [];
+  stack.push(readCurveAt(s, t));
+  if (stack.length > 100) stack.shift();
+  curveUndoStacks.set(key, stack);
+}
+
+function popCurveUndo(t: CurveTarget): CurveKfs | null {
+  const stack = curveUndoStacks.get(targetKey(t));
+  if (!stack || stack.length === 0) return null;
+  return stack.pop() as CurveKfs;
+}
+
+function curveUndoCount(t: CurveTarget): number {
+  return curveUndoStacks.get(targetKey(t))?.length ?? 0;
+}
+
+/// Écriture lane brute pour l'undo — même routing que setLaneCurve,
+/// sans repousser sur la pile.
+function writeLaneCurveRaw(
+  s: ReturnType<typeof useScoreStore.getState>,
+  laneId: string,
+  paramId: string,
+  keyframes: CurveKfs,
+) {
+  if (laneId.startsWith('obj-')) {
+    const lane = { ...(s.objectCurves?.[laneId] ?? {}) };
+    if (keyframes === undefined) delete lane[paramId];
+    else lane[paramId] = keyframes;
+    useScoreStore.setState({ objectCurves: { ...(s.objectCurves ?? {}), [laneId]: lane } });
+    return;
+  }
+  const field =
+    laneId === GLOBALFX_LANE ? 'globalFxCurves'
+    : laneId === MODULATION_LANE ? 'modulationCurves'
+    : laneId === SPATIALFX_LANE ? 'spatialFxCurves'
+    : null;
+  if (!field) return;
+  const curves = { ...((s as unknown as Record<string, Record<string, ScoreKeyframe[]> | undefined>)[field] ?? {}) };
+  if (keyframes === undefined) delete curves[paramId];
+  else curves[paramId] = keyframes;
+  useScoreStore.setState({ [field]: curves });
+}
 
 export const useScoreStore = create<ScoreState>()((set, get) => ({
   ...emptyDoc(),
@@ -458,17 +541,21 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
       clips: s.clips.map((c) => (c.id === id ? { ...c, fadeInMs, fadeOutMs } : c)),
     })),
   setClipCurve: (id, paramId, keyframes) =>
-    set((s) => ({
-      clips: s.clips.map((c) => {
-        if (c.id !== id) return c;
-        const curves = { ...(c.curves ?? {}) };
-        if (keyframes === undefined) delete curves[paramId];
-        else curves[paramId] = [...keyframes].sort((a, b) => a.t - b.t);
-        return { ...c, curves };
-      }),
-    })),
+    set((s) => {
+      pushCurveUndo(s, { kind: 'clip', clipId: id, paramId });
+      return {
+        clips: s.clips.map((c) => {
+          if (c.id !== id) return c;
+          const curves = { ...(c.curves ?? {}) };
+          if (keyframes === undefined) delete curves[paramId];
+          else curves[paramId] = [...keyframes].sort((a, b) => a.t - b.t);
+          return { ...c, curves };
+        }),
+      };
+    }),
   setLaneCurve: (laneId, paramId, keyframes) =>
     set((s) => {
+      pushCurveUndo(s, { kind: 'lane', laneId, paramId });
       if (laneId.startsWith('obj-')) {
         // Lane objet — map imbriquée laneId → param → keyframes.
         const lane = { ...(s.objectCurves?.[laneId] ?? {}) };
@@ -492,6 +579,28 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
       else curves[paramId] = [...keyframes].sort((a, b) => a.t - b.t);
       return { [field]: curves };
     }),
+  curveUndo: (target) => {
+    const entry = popCurveUndo(target);
+    if (!entry) return;
+    // Réécrit l'état AVANT par le même chemin que l'édition — mais sans
+    // repousser sur la pile (d'où le write direct ici, pas le setter).
+    const s = useScoreStore.getState();
+    if (target.kind === 'clip') {
+      const { clipId, paramId } = target;
+      useScoreStore.setState({
+        clips: s.clips.map((c) => {
+          if (c.id !== clipId) return c;
+          const curves = { ...(c.curves ?? {}) };
+          if (entry === undefined) delete curves[paramId];
+          else curves[paramId] = entry;
+          return { ...c, curves };
+        }),
+      });
+    } else {
+      writeLaneCurveRaw(s, target.laneId, target.paramId, entry);
+    }
+  },
+  curveUndoDepth: (target) => curveUndoCount(target),
   removeClip: (id) => set((s) => ({ clips: s.clips.filter((c) => c.id !== id) })),
   duplicateClip: (id) =>
     set((s) => {

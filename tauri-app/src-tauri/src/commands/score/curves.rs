@@ -9,6 +9,36 @@ use std::collections::HashMap;
 use std::str::FromStr;
 use std::sync::{Arc, Mutex};
 
+/// Cubique de Bézier en espace (t, v) — résout x(u) = t par bissection
+/// (40 itérations ≈ 1e-12 de précision paramétrique, coût négligeable au
+/// tick du scheduler) puis retourne y(u). Les dt des poignées sont
+/// clampés à la span du segment : x reste quasi-monotone, la bissection
+/// converge toujours — et même dans un cas pathologique importé, le
+/// résultat reste une évaluation visuellement correcte, jamais un panic.
+fn cubic_bezier_eval(
+    p0: (f64, f64),
+    p1: (f64, f64),
+    p2: (f64, f64),
+    p3: (f64, f64),
+    t: f64,
+) -> f64 {
+    fn cubic(a: f64, b: f64, c: f64, d: f64, u: f64) -> f64 {
+        let w = 1.0 - u;
+        w * w * w * a + 3.0 * w * w * u * b + 3.0 * w * u * u * c + u * u * u * d
+    }
+    let (mut lo, mut hi) = (0.0f64, 1.0f64);
+    for _ in 0..40 {
+        let mid = (lo + hi) / 2.0;
+        if cubic(p0.0, p1.0, p2.0, p3.0, mid) < t {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let u = (lo + hi) / 2.0;
+    cubic(p0.1, p1.1, p2.1, p3.1, u)
+}
+
 /// Échantillonne une courbe (keyframes triés par t) — interpolation
 /// linéaire, clamp aux bornes avant/après. `None` = courbe vide.
 pub(crate) fn sample_curve(kfs: &[ScoreKeyframe], t_ms: u64) -> Option<f64> {
@@ -35,6 +65,21 @@ pub(crate) fn sample_curve(kfs: &[ScoreKeyframe], t_ms: u64) -> Option<f64> {
                     a.v + (b.v - a.v) * s
                 }
                 ScoreInterp::Linear => a.v + (b.v - a.v) * f,
+                // bezier : les deux poignées du segment (tout de a,
+                // tin de b) — sinon fallback linéaire, jamais de trou.
+                ScoreInterp::Bezier => match (a.tout, b.tin) {
+                    (Some(tout), Some(tin)) => {
+                        let span = (b.t - a.t) as f64;
+                        cubic_bezier_eval(
+                            (a.t as f64, a.v),
+                            (a.t as f64 + tout[0].clamp(0.0, span), a.v + tout[1]),
+                            (b.t as f64 + tin[0].clamp(-span, 0.0), b.v + tin[1]),
+                            (b.t as f64, b.v),
+                            t_ms as f64,
+                        )
+                    }
+                    _ => a.v + (b.v - a.v) * f,
+                },
             };
             Some(v)
         }

@@ -163,6 +163,9 @@ pub enum ScoreInterp {
     Linear,
     Step,
     Smooth,
+    /// Cubique de Bézier — les poignées `tin`/`tout` des keyframes
+    /// pilotent la tangente. Segment évalué en résolvant x(u)=t.
+    Bezier,
 }
 
 /// Un keyframe de courbe — `t` en ms. Relatif au début du clip pour
@@ -174,6 +177,14 @@ pub struct ScoreKeyframe {
     pub v: f64,
     #[serde(default)]
     pub interp: ScoreInterp,
+    /// Poignée entrante `[dt_ms, dv]` — offset relatif au point (dt ≤ 0,
+    /// vers la gauche). Utilisée avec la `tout` du keyframe précédent
+    /// quand le segment est en interp bezier.
+    #[serde(default)]
+    pub tin: Option<[f64; 2]>,
+    /// Poignée sortante `[dt_ms, dv]` — offset relatif (dt ≥ 0).
+    #[serde(default)]
+    pub tout: Option<[f64; 2]>,
 }
 
 /// Un clip posé sur la timeline — `track` = la lane d'appartenance :

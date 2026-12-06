@@ -111,6 +111,28 @@ curve editor for that context.
 **The operator stays sovereign**: parked or manually-positioned objects
 win over what the score writes — automation never fights a hand.
 
+## Editing curves — the curve editor
+
+Click empty space to place a keyframe, drag points to move them,
+right-click to delete. The full grammar, modeless — what the gesture
+does depends on what you touch:
+
+- **Click a point** selects it (shift-click accumulates) — selection
+  reveals the interpolation picker: **lin / step / smth / bez** per
+  keyframe.
+- **Shift+drag on empty space** marquee-selects a rectangle of points;
+  dragging any selected point moves the whole group together.
+- **bezier** gives the keyframe tangent handles (auto-created smooth,
+  third-of-span horizontal). Drag a handle to shape the curve — the
+  opposite handle pivots to stay collinear at its own length, the
+  classic smooth-tangent behavior. The curve is evaluated as a true
+  cubic bezier in time×value space — the editor renders exactly what
+  the backend will play, down to the same clamping.
+- **snap** toggles the 50 ms grid; **copier/coller** copies the whole
+  curve onto any other curve (values clamped to the target parameter's
+  range — copying a speed profile onto a scale curve stays sane);
+  **undo** steps back through the edits of that curve.
+
 ## Recording — the sequencer listens too
 
 ![The recorder round-trip — improvisation becomes editable score](../diagrams/recorder-roundtrip.svg)
