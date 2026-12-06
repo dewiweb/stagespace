@@ -2,8 +2,12 @@
 
 ## Welcome
 
-On first launch, STAGESPACE offers to load the **example show** or to
-start from scratch. The show lexicon is displayed right away — remember
+On first launch, STAGESPACE offers to load an **example show** or to
+start from scratch. Several reproducible example shows ship with the
+app (`examples/` — full-feature, theatre, club, acousmatic…) — they are
+the fastest discovery path: each exercises a different part of the
+engine and can be loaded again anytime from the welcome modal or
+*File → Load Show…*. The show lexicon is displayed right away — remember
 these 4 words:
 
 | Term | Meaning |

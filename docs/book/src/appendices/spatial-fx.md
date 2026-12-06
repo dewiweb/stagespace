@@ -148,6 +148,10 @@ themselves, blended by the same influence:
 | `rail` | Magnetic guidance along `direction` — cancels the proportion `strength` (0–1) of the object's **perpendicular** velocity component; motion channels along the axis |
 | `turbulence` | Seeded buffet — displacement fluttering in space and time, pure deterministic function of `(pos, t)`; `scale` = spatial frequency, `speed` = gust rate (0 = frozen field), `seed` picks the field |
 
+On `strength` scrubbing in the inspector: `rail` is bounded to **1**
+(the backend clamps it — 1 already means full channeling), every other
+effect scrubs up to **10**, with free numeric entry beyond either way.
+
 Four properties define their character:
 
 - **They are memoryless.** The displacement is a pure function of the
@@ -172,14 +176,69 @@ Two consequences of memorylessness, both verified behavior:
   `vortex` does not orbit a static object either — it rotates its position
   once. What animates is *moving* objects: a trajectory crossing a vortex
   zone emerges distorted, because every point along it is deflected
-  afresh. Sustained orbital/expulsive behavior is the subject of the
-  inertial force-field milestone (see the 1.0.0 design note), which adds
-  integrated velocity — deliberately a different mechanism.
+  afresh. Sustained orbital behavior is the subject of the
+  inertial force field — delivered in 1.0.0 as `vortex_inertial`,
+  documented in D.4.4 below, deliberately a different mechanism.
 - **`wind`/`rail`/`turbulence` are memoryless too, but not position-only.**
   Wind and rail read the object's *measured* velocity (the same kinematic
   measurement feeding modulations), turbulence reads time — yet none of
   them integrates anything. Same positions, same velocities and same time
   always produce the same frame: deterministic by construction.
+
+## D.4.4 The inertial vortex — a level-2 force field
+
+`vortex_inertial` is physically a different kind of thing from every
+effect above. The effects of D.4.3 are **memoryless displacements** —
+they offset positions. The inertial vortex is a **force field**: objects
+inside the zone carry an integrated *inertial velocity* of their own,
+and the field shapes that velocity every frame. An object entering the
+zone keeps its momentum (the measured velocity seeds the inertial state
+— no jump at capture), the field then curves its path into an orbit, and
+the orbit **persists** even if the driving move ends. It is the first
+level-2 field — the difference is not quantitative, it is categorical:
+the zone no longer deflects trajectories, it *captures* objects.
+
+### Behavior — what you see
+
+- **Capture**: an object crossing the zone does not just distort — it
+  winds into an orbit around the zone center and keeps orbiting. A
+  static object inside the zone starts moving (unlike every memoryless
+  effect, which leaves static objects frozen at their displaced point).
+- **Release**: because the move's own motion keeps carrying the object
+  (see `coupling`), an object whose trajectory leads out of the zone
+  escapes naturally — the field lets go, the momentum it accumulated
+  carries on and dissipates. Capture and release are continuous — that
+  musicality is the point of the mechanism.
+- **Vertical motion is damped**, the whirl lives in the horizontal
+  plane; **speed is capped** (15 units/s internally) so nothing can
+  ever run away live.
+
+### Parameters
+
+| Parameter | Meaning |
+|---|---|
+| `strength` | **Angular velocity** of the rotation in rad/s — the target orbital speed grows with the radius (`v = strength × r`), so the field rotates rigidly like a whirlpool, not like a rigid disk |
+| `radius` | Target orbit radius in meters — objects relax toward the orbit at this distance from the center (at a pace proportional to the gap, never rigidly) |
+| `swirl` | Inward spiral drift, proportional to strength — `0` = closed circular orbit, positive values make the orbit a slow spiral toward the center |
+| `coupling` κ ∈ [0, 1] | How much the object's own move keeps carrying it inside the field. **1 = full additive composition** — rotation superimposes on the move's translation (cycloid paths, natural release when the trajectory exits). **0 = total capture** — the move is forgotten, the field owns the object entirely |
+
+### What it respects
+
+Like all positional effects, the field only acts on engine-driven
+positions — a manually held, parked or frozen object is authoritative
+and cannot be captured. Zones never fight the operator.
+
+### Tuning notes
+
+- Strength is scrubbed up to **10** in the inspector (free entry beyond)
+  — at 1 rad/s an orbit takes ~6 s, at 3 the capture reads as dramatic
+  within a second. Internal cursors (entrainment rate, radial gain,
+  speed cap) are constants in `rust-engines/src/zones.rs` — the
+  user-facing ones are the four parameters above.
+- `coupling` is the musical knob: at 1 the move and the field *dialogue*
+  (the object traces cycloids and escapes when its time comes), at 0 the
+  field is a tractor beam. Intermediate values dose how much the carrier
+  survives inside the whirl.
 
 ## D.5 Kinematic modulations — movement playing the console
 
@@ -247,7 +306,9 @@ and for anything that moves objects.
   `✕ new zone` to exit). `✎` on a zone row loads it into the form; while
   editing, the position fields follow the zone's 3D moves. `⌖` re-places
   the center by clicking in the 3D view (a box translates, keeping its
-  size). `Edit zones` enables direct move/resize in 3D. The Add button
+  size). Zones can be **dragged directly in the 3D view** to move them;
+  resizing and rotation stay numeric — the inspector fields cover them
+  precisely. The Add button
   stays disabled until the zone is valid — center parseable, plus at least
   one channel *or* one effect — and the hint says exactly what is missing.
   `clear all` and every `×` go through a confirmation.
