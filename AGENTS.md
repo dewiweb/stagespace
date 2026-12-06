@@ -5,6 +5,20 @@
 Stagespace is a real-time spatial trajectory engine for OSC-controlled audio sources.
 Architecture: Rust engines + Tauri shell + React/TypeScript frontend.
 
+## Session continuity — context budget is NOT a constraint
+
+**Never treat context size or remaining token budget as a reason to defer,
+rush, or wrap up work.** At end of context, a memory/summary is created
+automatically and the work continues directly in a follow-up session within
+the same chat — the handoff is seamless by design. Therefore:
+
+- Do NOT warn about "session endings", recommend "fresh sessions", or
+  consign work to a next session because of token budget.
+- Do NOT compress or skip verification, tests, or documentation to fit a
+  perceived budget.
+- Plan the work by its own logic (roadmap order, tranche size, quality
+  gates) — the continuity mechanism handles the rest.
+
 ## Repository Layout
 
 ```
