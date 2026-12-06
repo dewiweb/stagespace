@@ -121,6 +121,22 @@ export async function buildSlotActivation(
       }
     : null;
 
+  // Refus-dit : un anchor:follow dont la cible n'est pas dans le mapping
+  // courant se dégraderait silencieusement en orbite statique — l'opérateur
+  // doit le savoir au moment où il lance (la conversion cible→null a lieu
+  // plus bas, dans le payload).
+  if (
+    (slot.anchorMode ?? 'origin') === 'follow' &&
+    slot.anchorTarget != null &&
+    ctx.manualOscIds.indexOf(slot.anchorTarget) < 0
+  ) {
+    void import('./toast-helpers').then(({ toast }) =>
+      toast.warning(
+        `anchor:follow — track ${slot.anchorTarget} hors du mapping courant : le move orbitera son origine statique`,
+      ),
+    );
+  }
+
   return {
     request: {
       movement_id: movementId,

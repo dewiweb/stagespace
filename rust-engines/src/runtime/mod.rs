@@ -790,6 +790,14 @@ impl Runtime {
             // Snapshot de la position_fn pris sous le lock signal à chaque
             // frame — garantit l'appariement compile↔compile (audit swap).
 
+            // AnchorMode::Follow — dernière position lue avec succès sur la
+            // cible. Sticky : si la cible cesse d'émettre (move arrêté,
+            // track perdue), l'orbite se fige là où la cible a été vue la
+            // dernière fois au lieu de sauter vers l'origine statique —
+            // un saut de centre en live est exactement ce que les modes
+            // d'ancrage existent pour éviter (B1.2, validé end-to-end).
+            let mut last_follow_pos: Option<nalgebra::Vector3<f64>> = None;
+
             while running.load(Ordering::SeqCst) {
                 let elapsed = start.elapsed();
                 let t_real = elapsed.as_secs_f64();
@@ -1048,17 +1056,31 @@ impl Runtime {
                 // AnchorMode::Follow — l'origine suit la dernière position
                 // émise de la track cible à chaque frame (orbit autour
                 // d'un objet qui bouge). Fallback : origin statique.
-                let move_origin = anchor_follow_arc
+                let move_origin = match *anchor_follow_arc
                     .read()
                     .unwrap_or_else(|e| e.into_inner())
-                    .and_then(|t| {
-                        last_positions_arc
+                {
+                    Some(t) => {
+                        let read = last_positions_arc
                             .read()
                             .unwrap_or_else(|e| e.into_inner())
                             .get(&t)
-                            .map(|p| nalgebra::Vector3::new(p[0], p[1], p[2]))
-                    })
-                    .unwrap_or_else(|| *origin_arc.lock().unwrap_or_else(|e| e.into_inner()));
+                            .map(|p| nalgebra::Vector3::new(p[0], p[1], p[2]));
+                        match read {
+                            Some(p) => {
+                                last_follow_pos = Some(p);
+                                p
+                            }
+                            // Cible momentanément introuvable — sticky :
+                            // la dernière position connue plutôt que le
+                            // saut vers l'origine statique. Jamais vue →
+                            // origine statique (spawn avant première émission).
+                            None => last_follow_pos
+                                .unwrap_or_else(|| *origin_arc.lock().unwrap_or_else(|e| e.into_inner())),
+                        }
+                    }
+                    None => *origin_arc.lock().unwrap_or_else(|e| e.into_inner()),
+                };
                 // Matrice de rotation — ordre canonique `euler_rotation`
                 // (X→Y→Z), identique au modifier sub-graph et au merge.
                 let rot_matrix = crate::spatial_transform::euler_rotation(

@@ -17,7 +17,7 @@ use osc::{
     cmd_osc_in, cmd_osc_inject, cmd_osc_listen, cmd_osc_map, cmd_osc_maps, cmd_osc_suppress,
     cmd_osc_unmap, cmd_osc_validate, cmd_osc_values,
 };
-use sample::{cmd_perf, cmd_sample, cmd_templates};
+use sample::{cmd_perf, cmd_positions, cmd_sample, cmd_templates, cmd_wait};
 
 use std::io::Write;
 
@@ -43,6 +43,8 @@ pub fn dispatch(input: &str) -> Result<String, String> {
         "diagnose" => cmd_diagnose(rest),
         "list-moves" | "moves" => cmd_list_moves(rest),
         "sample" => cmd_sample(rest),
+        "positions" => cmd_positions(rest),
+        "wait" => cmd_wait(rest),
         "set-macros" | "macros" => cmd_set_macros(rest),
         "set-merge-strategy" | "merge-strategy" => cmd_set_merge_strategy(rest),
         "set-move-speed" | "move-speed" => cmd_set_move_speed(rest),

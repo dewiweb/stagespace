@@ -447,6 +447,43 @@ assert_contains "MergeRuntime header" "$OUT" "MergeRuntime:"
 assert_contains "fps field" "$OUT" "fps:"
 assert_contains "active_moves field" "$OUT" "active_moves: 1"
 
+# ═══════════════════════════════════════════════════════════════
+# TEST 26 : AnchorMode::Follow end-to-end (B1.2)
+# ═══════════════════════════════════════════════════════════════
+# Le suiveur orbite la cible EN MOUVEMENT : la distance suiveur→cible
+# reste constante au rayon orbital (0.5) pendant que la cible parcourt
+# sa propre orbite — sans follow elle oscillerait entre 0 et 1.
+# Puis cible arrêtée : l'orbite se fige sur la DERNIÈRE position connue
+# (pas de saut vers l'origine statique — continuité live).
+echo "── Test 26: anchor follow end-to-end ──"
+run_cli "activate-move circle --tracks 1 --name cible --duration 8; activate-move circle --tracks 2 --anchor follow --target 1 --name suiveur --duration 4; wait 1.5; positions; stop-move cible-1; wait 1; positions; wait 1.2; positions; wait 1.2; positions; stop-all"
+assert_exit_ok "follow scenario exits 0"
+# Une seule invocation — l'état CLI est par processus. Parsing stateful :
+# 1er bloc positions = pré-stop (obj0+obj1) → distance follow ≈ rayon 0.5 ;
+# blocs suivants = post-stop (obj1 seul) → rayon-depuis-origine max > 0.6
+# (orbite figée sur la dernière position connue de la cible, elle-même à
+# ~0.5 de l'origine — une orbite recentrée sur l'origine plafonnerait à 0.5).
+eval $(echo "$OUT" | awk '
+  /^obj 0:/ && !seen0 { x0=$3; z0=$5; seen0=1 }
+  /^obj 1:/ {
+    if (!seen1) { dx=$3-x0; dz=$5-z0; dist=sqrt(dx*dx+dz*dz); seen1=1 }
+    else { r=sqrt($3*$3+$5*$5); if (r>maxr) maxr=r }
+  }
+  END { printf "DIST=%.3f MAXR=%.3f\n", dist, maxr }
+')
+awk -v d="$DIST" 'BEGIN{exit !(d>0.40 && d<0.60)}' \
+  && { echo "$PASS_STR follow distance ~0.5 (got $DIST)"; PASS=$((PASS+1)); } \
+  || { echo "$FAIL_STR follow distance ~0.5 (got $DIST)"; FAIL=$((FAIL+1)); }
+awk -v r="$MAXR" 'BEGIN{exit !(r>0.6)}' \
+  && { echo "$PASS_STR sticky follow — orbite figée hors origine (max r=$MAXR)"; PASS=$((PASS+1)); } \
+  || { echo "$FAIL_STR sticky follow — orbite figée hors origine (max r=$MAXR)"; FAIL=$((FAIL+1)); }
+
+# Refus-dit : target hors mapping → activation refusée explicitement
+run_cli "activate-move circle --tracks 2 --anchor follow --target 99"
+assert_contains "unmapped target refused" "$OUT" "hors de la liste OSC"
+run_cli "stop-all"
+
+
 echo ""
 echo "═══════════════════════════════════════════════════════════════"
 echo "Results: $PASS passed, $FAIL failed"

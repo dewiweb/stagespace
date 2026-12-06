@@ -127,3 +127,51 @@ pub fn cmd_templates(_args: &[&str]) -> Result<String, String> {
     }
     Ok(out)
 }
+
+/// Positions live émises — dernière position connue par objet (canonique
+/// pré-pp, manuelles incluses). Usage: positions [--obj N]
+/// Sert à la validation end-to-end des comportements en flux (follow,
+/// throws, zones) — ce que `sample` (trajectoire offline) ne voit pas.
+pub fn cmd_positions(args: &[&str]) -> Result<String, String> {
+    let opts = parse_args(args);
+    let state = cli_state::state();
+    let mr = state
+        .shared
+        .merge_runtime
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+
+    if let Some(o) = opts.get("obj") {
+        let obj: usize = o.parse().map_err(|_| format!("obj '{o}' invalide"))?;
+        return match mr.last_position(obj) {
+            Some(p) => Ok(format!("obj {obj}: {:.4} {:.4} {:.4}", p[0], p[1], p[2])),
+            None => Err(format!("obj {obj} — aucune position connue")),
+        };
+    }
+
+    let handle = mr.last_positions_handle();
+    let map = handle.read().unwrap_or_else(|e| e.into_inner());
+    if map.is_empty() {
+        return Ok("# aucune position émise".to_string());
+    }
+    let mut keys: Vec<usize> = map.keys().copied().collect();
+    keys.sort_unstable();
+    let mut out = String::new();
+    for k in keys {
+        let p = map[&k];
+        out.push_str(&format!("obj {k}: {:.4} {:.4} {:.4}\n", p[0], p[1], p[2]));
+    }
+    Ok(out.trim_end().to_string())
+}
+
+/// Attend N secondes — scripting de validations temporelles (follow,
+/// fades, zones) : le temps réel est l'ingrédient que `;` ne séquence pas.
+/// Usage: wait 1.5
+pub fn cmd_wait(args: &[&str]) -> Result<String, String> {
+    let secs: f64 = args
+        .first()
+        .and_then(|s| s.parse().ok())
+        .ok_or("Usage: wait <seconds>")?;
+    std::thread::sleep(std::time::Duration::from_secs_f64(secs.max(0.0)));
+    Ok(format!("waited {secs}s"))
+}

@@ -2,7 +2,7 @@
 
 use crate::cli_state;
 use crate::graph_presets;
-use stagespace_engines::{LoopMode, MergeStrategy, PlayDirection};
+use stagespace_engines::{AnchorMode, LoopMode, MergeStrategy, PlayDirection};
 use stagespace_tauri::commands::merge_commands::{remove_move_now, spawn_move, MoveSpec};
 use std::str::FromStr;
 
@@ -10,7 +10,7 @@ use super::helpers::{osc_ids_to_indices, parse_args, parse_track_list};
 
 pub fn cmd_activate_move(args: &[&str]) -> Result<String, String> {
     if args.is_empty() {
-        return Err("Usage: activate-move <template> [--tracks 1,2,3] [--duration 4] [--preview] [--name name]".to_string());
+        return Err("Usage: activate-move <template> [--tracks 1,2,3] [--duration 4] [--preview] [--name name] [--anchor origin|current|follow|pose] [--target track_id]".to_string());
     }
 
     let template = args[0];
@@ -58,6 +58,35 @@ pub fn cmd_activate_move(args: &[&str]) -> Result<String, String> {
     // MoveSpec.origin → move_transform).
     let origin = state.compute_centroid(&track_indices);
 
+    // Anchor — même boundary que le frontend : l'opérateur nomme un
+    // track_id, le wire attend l'obj_index dans all_osc_ids.
+    let anchor_mode = match opts.get("anchor").map(|s| s.as_str()) {
+        None => AnchorMode::default(),
+        Some("origin") => AnchorMode::Origin,
+        Some("current") => AnchorMode::Current,
+        Some("follow") => AnchorMode::Follow,
+        Some("pose") => AnchorMode::Pose,
+        Some(other) => {
+            return Err(format!("anchor inconnu '{other}' — origin|current|follow|pose"))
+        }
+    };
+    let anchor_target = match opts.get("target") {
+        None => None,
+        Some(t) => {
+            let track: u32 = t
+                .parse()
+                .map_err(|_| format!("target '{t}' invalide — un track_id"))?;
+            match all_osc_ids.iter().position(|&id| id == track) {
+                Some(idx) => Some(idx as u32),
+                None => {
+                    return Err(format!(
+                        "target track {track} hors de la liste OSC {all_osc_ids:?} — follow refusé (cible introuvable)"
+                    ))
+                }
+            }
+        }
+    };
+
     // La liste globale du merge = TOUTES les tracks connues (pas le
     // sous-ensemble du move) — sinon track_indices (index dans all_osc_ids)
     // pointerait hors bornes ou sur les mauvaises tracks. Set AVANT le spawn :
@@ -89,8 +118,8 @@ pub fn cmd_activate_move(args: &[&str]) -> Result<String, String> {
         animation_state: None,
         signal_graph: None,
         end_mode: stagespace_engines::EndMode::default(),
-        anchor_mode: stagespace_engines::AnchorMode::default(),
-        anchor_target: None,
+        anchor_mode,
+        anchor_target,
         anchor_pose: None,
         clear_manual_positions: false,
     };
