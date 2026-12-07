@@ -10,4 +10,11 @@ export type PluginManifest = { id: string, name: string, version: string, author
  * Capacités host demandées (audio, osc_in…) — deny par défaut, aucune
  * n'est accordée en ABI v1.
  */
-capabilities: Array<string>, };
+capabilities: Array<string>, 
+/**
+ * Icône SVG lue depuis le `icon.svg` du bundle au chargement —
+ * jamais désérialisée du manifeste JSON (la source de vérité est le
+ * fichier, pas un champ qu'un auteur pourrait écrire à la main) mais
+ * sérialisée vers le frontend pour le rendu palette (D5).
+ */
+icon_svg: string | null, };

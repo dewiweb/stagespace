@@ -20,6 +20,7 @@ const lemniscateManifest: PluginManifest = {
     { key: 'speed', type: 'number', default: 1.0, min: -5, max: 5, step: 0.05, label: null, options: null, live: true },
   ],
   capabilities: [],
+  icon_svg: null,
 };
 
 const report = {

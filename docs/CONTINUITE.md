@@ -13,27 +13,19 @@ Séquenceur composable, boxing axe A). L'ordre strict mène désormais à la
 |------|------|
 | D1 — watchdog/supervisor | ✅ **clos par audit** (`ae079d0`) — déjà implémenté au-delà du spec |
 | D2 — OSC mapping enrichi | ✅ **livré** (`7bc098d`) — voir ci-dessous |
-| **D5 — plugins** | 🔄 **PROCHAIN ITEM — audit à peine commencé** |
+| D5 — plugins | ✅ **livré** — icône bundle, tests rendu, CI wasm, section AGENTS.md |
+| **Dette active épuisée** | 🔄 **D4/D6 gelés — vérifier l'ordre roadmap au-delà de la dette** |
 | D4 — DSL authoring | ❄️ gelé « pas avant un cas d'usage réel » |
 | D6 — per-object post-FX | ❄️ gelé en attente de décision |
 
-## D5 — ce qui reste à faire (taille S)
+## Prochaine position — dette active épuisée
 
-Trois volets d'après la ligne roadmap (`PLUGINS_WASM`) :
-
-1. **Icône palette** — les plugins n'ont pas d'icône distincte dans la
-   palette de nodes. Le fichier pertinent :
-   `tauri-app/frontend/src/components/editor/NodePalette.tsx`
-   (audit commencé : aucune trace d'icone plugin — vérifier comment les
-   nodes natifs rendent leurs icônes et comment un node plugin est
-   distingué, probablement via le type `plugin:<name>`)
-2. **Tests de rendu palette/params** — couverture de test pour le rendu
-   des nodes plugins dans la palette et leurs paramètres dans
-   l'inspector
-3. **Job CI wasm** — `.github/workflows/ci.yml` n'a AUCUNE trace de
-   build wasm (vérifié par grep) — il faut un job qui compile
-   `plugin-examples/lemniscate` en wasm32-unknown-unknown pour casser
-   la régression côté guest SDK
+D1/D2/D5 livrés. D4 (« pas avant un cas d'usage réel ») et D6 (en attente
+de décision) sont gelés par décision — la dette active est épuisée. À la
+reprise : relire `docs/ROADMAP.md` pour ce qui suit la section dette dans
+l'ordre strict du document (la roadmap continue au-delà — phases/tiers
+éventuels non encore rasés), et confirmer avec l'owner si la fin de la
+dette active change l'ordre de lecture.
 
 ## D2 — livré cette session (référence)
 

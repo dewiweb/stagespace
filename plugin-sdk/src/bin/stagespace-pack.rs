@@ -136,7 +136,9 @@ fn main() {
 
     // stagespace-pack manifest.json module.wasm [-o out.ssx]
     if args.len() < 3 || args[1].starts_with('-') {
-        eprintln!("usage: stagespace-pack manifest.json module.wasm [-o out.ssx]");
+        eprintln!(
+            "usage: stagespace-pack manifest.json module.wasm [-o out.ssx] [--icon icon.svg]"
+        );
         eprintln!("       stagespace-pack --check manifest.json");
         exit(2);
     }
@@ -174,6 +176,28 @@ fn main() {
         ));
     }
 
+    // Icône optionnelle — affichée dans la palette de nodes (D5). Validée
+    // minimalement : le contenu doit ressembler à du SVG/XML, le rendu
+    // frontend en <img> data-uri ne craint pas le contenu arbitraire.
+    let icon_svg: Option<String> = match args.iter().position(|a| a == "--icon") {
+        Some(i) => match args.get(i + 1) {
+            Some(v) => {
+                let raw = match std::fs::read_to_string(v) {
+                    Ok(s) => s,
+                    Err(e) => fail(format!("cannot read {v}: {e}")),
+                };
+                if !raw.trim_start().starts_with('<') {
+                    fail(format!(
+                        "{v} does not look like SVG/XML (must start with '<')"
+                    ));
+                }
+                Some(raw)
+            }
+            None => fail("--icon requires a path"),
+        },
+        None => None,
+    };
+
     let file = match std::fs::File::create(&out_path) {
         Ok(f) => f,
         Err(e) => fail(format!("cannot create {}: {e}", out_path.display())),
@@ -189,6 +213,11 @@ fn main() {
         zip.start_file("module.wasm", opts)
             .map_err(|e| e.to_string())?;
         zip.write_all(&wasm).map_err(|e| e.to_string())?;
+        if let Some(svg) = &icon_svg {
+            zip.start_file("icon.svg", opts)
+                .map_err(|e| e.to_string())?;
+            zip.write_all(svg.as_bytes()).map_err(|e| e.to_string())?;
+        }
         zip.finish().map_err(|e| e.to_string())?;
         Ok(())
     };

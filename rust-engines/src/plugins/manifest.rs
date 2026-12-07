@@ -85,6 +85,13 @@ pub struct PluginManifest {
     /// n'est accordée en ABI v1.
     #[serde(default)]
     pub capabilities: Vec<String>,
+    /// Icône SVG lue depuis le `icon.svg` du bundle au chargement —
+    /// jamais désérialisée du manifeste JSON (la source de vérité est le
+    /// fichier, pas un champ qu'un auteur pourrait écrire à la main) mais
+    /// sérialisée vers le frontend pour le rendu palette (D5).
+    #[serde(skip_deserializing, default)]
+    #[ts(type = "string | null")]
+    pub icon_svg: Option<String>,
 }
 
 /// Types de paramètres rendus par `NodeParamField` côté frontend.

@@ -95,6 +95,37 @@ npm run test:watch       # Watch mode
 npx tsc -b               # Type check (build mode — `tsc --noEmit` is vacuous on the solution-style root tsconfig)
 ```
 
+### WASM plugins (.ssx)
+
+Third-party node types ship as `.ssx` bundles (zip: `manifest.json` +
+`module.wasm` + optional `icon.svg`) loaded at runtime — no app rebuild.
+
+- **Host** — `rust-engines/src/plugins/` (wasmtime, registry, loader).
+  Tests: `cargo test --lib plugin_tests` (WAT modules inline, no wasm32
+  toolchain needed) — the committed fixture
+  `rust-engines/tests/fixtures/lemniscate.ssx` proves the real pipeline
+  (`real_ssx_fixture_executes`).
+- **ABI** — v1: engines only, zero-import sandbox, static buffers
+  (`plugin_params_ptr`/`plugin_result_ptr`/`plugin_position`, fuel +
+  memory caps). v2 adds `kind: "modifier" | "composite"` with upstreams
+  passed via `plugin_inputs_ptr` (no host callback). Full spec:
+  `docs/design/PLUGINS_WASM.md`.
+- **Guest SDK** — `plugin-sdk/` (`stagespace_plugin!(fn)` macro, zero
+  native deps) + `stagespace-pack` packer:
+  `cargo build --manifest-path plugin-sdk/Cargo.toml --features packer --bin stagespace-pack`
+- **Examples** — `plugin-examples/{lemniscate,morph,wobble}`:
+  `cargo build --release --target wasm32-unknown-unknown --manifest-path plugin-examples/<name>/Cargo.toml`
+  then `stagespace-pack manifest.json target/wasm32-unknown-unknown/release/<name>.wasm -o <name>.ssx [--icon icon.svg]`.
+  The lemniscate example carries an `icon.svg` (rendered in the node
+  palette) — refresh the committed fixture copy after repacking.
+- **CI** — job `plugin-examples-wasm` builds all examples for wasm32 and
+  validates the manifests, so the guest SDK cannot bit-rot behind the
+  precompiled fixtures.
+- **Runtime folder** — users drop `.ssx` files in the plugins dir shown
+  in the palette (scan is UI-triggered, errors surface as toasts);
+  `import_plugin` validates before copying (duplicate-id refusal,
+  symlink protection).
+
 ### Full verification (run before committing)
 
 ```bash

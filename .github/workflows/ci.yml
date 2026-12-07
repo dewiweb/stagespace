@@ -175,6 +175,47 @@ jobs:
       - name: E2E CLI workflow tests
         run: bash tests/e2e_cli_test.sh
 
+  # ─── Plugin examples (wasm32 guest) — anti-bit-rot du SDK côté guest :
+  # les fixtures .ssx sont commitées précompilées, donc une cassure du SDK
+  # ou des exemples ne serait jamais détectée sans ce job (D5).
+  plugin-examples-wasm:
+    name: Plugin examples (wasm32)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install Rust toolchain + wasm32 target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            plugin-sdk/target
+            plugin-examples/lemniscate/target
+            plugin-examples/morph/target
+            plugin-examples/wobble/target
+          key: plugin-wasm-${{ runner.os }}-${{ hashFiles('plugin-sdk/Cargo.toml', 'plugin-examples/**/Cargo.lock') }}
+
+      - name: Build example plugins (wasm32-unknown-unknown)
+        run: |
+          for ex in lemniscate morph wobble; do
+            echo "── $ex ──"
+            cargo build --release --target wasm32-unknown-unknown               --manifest-path "plugin-examples/$ex/Cargo.toml"
+          done
+
+      - name: Validate manifests (stagespace-pack --check)
+        run: |
+          cargo build --manifest-path plugin-sdk/Cargo.toml --features packer --bin stagespace-pack
+          for ex in lemniscate morph wobble; do
+            ./plugin-sdk/target/debug/stagespace-pack --check "plugin-examples/$ex/manifest.json"
+          done
+
   docs:
     name: Docs
     runs-on: ubuntu-22.04

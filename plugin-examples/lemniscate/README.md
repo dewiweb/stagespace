@@ -8,7 +8,7 @@ SDK → wasm32 → `.ssx` → STAGESPACE runtime pipeline.
 ```bash
 cargo build --release --target wasm32-unknown-unknown
 ../../plugin-sdk/target/debug/stagespace-pack manifest.json \
-    target/wasm32-unknown-unknown/release/lemniscate.wasm -o lemniscate.ssx
+    target/wasm32-unknown-unknown/release/lemniscate.wasm -o lemniscate.ssx --icon icon.svg
 ```
 
 ## Usage
@@ -26,4 +26,7 @@ Params: `scale` (size), `aspect` (z stretching, √2 by default),
 
 The `lemniscate.ssx` bundle is also committed as a test fixture in
 `rust-engines/tests/fixtures/` — the `real_ssx_fixture_executes` test
-proves the pipeline without a wasm32 toolchain in CI.
+proves the pipeline end to end. The optional `icon.svg` (two-circle
+figure-∞) is bundled with `--icon` and shown in the node palette. CI
+builds all example plugins for wasm32 (job `plugin-examples-wasm`) so
+the guest SDK cannot bit-rot behind the precompiled fixtures.

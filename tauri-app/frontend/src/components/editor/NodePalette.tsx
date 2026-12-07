@@ -192,6 +192,14 @@ export const NodePalette: React.FC<NodePaletteProps> = (p) => {
                           e.currentTarget.style.background = 'transparent';
                         }}
                       >
+                        {m.icon_svg && (
+                          <img
+                            src={`data:image/svg+xml;utf8,${encodeURIComponent(m.icon_svg)}`}
+                            alt=""
+                            className="w-4 h-4 flex-shrink-0"
+                            title={`${m.name} — icône du bundle`}
+                          />
+                        )}
                         <span className="truncate">{m.name}</span>
                         {m.kind !== 'engine' && (
                           <span

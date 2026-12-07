@@ -94,6 +94,7 @@ mod tests {
             description: None,
             params: vec![],
             capabilities: vec![],
+            icon_svg: None,
         }
     }
 
@@ -258,6 +259,83 @@ mod tests {
         let reg = PluginRegistry::new().expect("registry");
         let plugin = load_bundle_bytes(reg.wasm_engine(), &bytes).expect("load_bundle_bytes");
         assert_eq!(plugin.manifest.id, "zipped");
+    }
+
+    /// Variante avec icône — la palette (D5) lit le svg embarqué.
+    fn make_ssx_with_icon(manifest_json: &str, wasm: &[u8], icon: Option<&str>) -> Vec<u8> {
+        let mut buf = Cursor::new(Vec::new());
+        {
+            let mut zip = zip::ZipWriter::new(&mut buf);
+            let opts = zip::write::SimpleFileOptions::default();
+            zip.start_file("manifest.json", opts).unwrap();
+            zip.write_all(manifest_json.as_bytes()).unwrap();
+            zip.start_file("module.wasm", opts).unwrap();
+            zip.write_all(wasm).unwrap();
+            if let Some(svg) = icon {
+                zip.start_file("icon.svg", opts).unwrap();
+                zip.write_all(svg.as_bytes()).unwrap();
+            }
+            zip.finish().unwrap();
+        }
+        buf.into_inner()
+    }
+
+    #[test]
+    fn bundle_icon_svg_flows_into_manifest() {
+        let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><circle r=\"8\"/></svg>";
+        let bytes = make_ssx_with_icon(
+            &serde_json::to_string(&manifest("iconned")).unwrap(),
+            ECHO_WAT.as_bytes(),
+            Some(svg),
+        );
+        let reg = PluginRegistry::new().expect("registry");
+        let plugin = load_bundle_bytes(reg.wasm_engine(), &bytes).expect("load");
+        assert_eq!(plugin.manifest.icon_svg.as_deref(), Some(svg));
+    }
+
+    #[test]
+    fn bundle_without_icon_is_none_not_error() {
+        let bytes = make_ssx_with_icon(
+            &serde_json::to_string(&manifest("plain")).unwrap(),
+            ECHO_WAT.as_bytes(),
+            None,
+        );
+        let reg = PluginRegistry::new().expect("registry");
+        let plugin = load_bundle_bytes(reg.wasm_engine(), &bytes).expect("load");
+        // Un bundle sans icône est parfaitement valide — la palette
+        // affiche le nom seul, comportement historique.
+        assert!(plugin.manifest.icon_svg.is_none());
+    }
+
+    #[test]
+    fn bundle_non_svg_icon_is_ignored() {
+        // Contenu arbitraire (pas du markup) — ignoré, pas d'erreur : le
+        // plugin reste chargeable, simplement sans icône.
+        let bytes = make_ssx_with_icon(
+            &serde_json::to_string(&manifest("badicon")).unwrap(),
+            ECHO_WAT.as_bytes(),
+            Some("definitely not svg"),
+        );
+        let reg = PluginRegistry::new().expect("registry");
+        let plugin = load_bundle_bytes(reg.wasm_engine(), &bytes).expect("load");
+        assert!(plugin.manifest.icon_svg.is_none());
+    }
+
+    #[test]
+    fn manifest_json_cannot_inject_icon() {
+        // Le champ est skip_deserializing — un auteur écrivant icon_svg
+        // dans son manifest.json ne passe pas : la source de vérité est
+        // le fichier du bundle.
+        let mut m = manifest("inject");
+        // serde_json::Value manipulation — le manifest helper retourne
+        // la struct, on sérialise puis on injecte le champ à la main.
+        let mut v = serde_json::to_value(&m).unwrap();
+        v["icon_svg"] = json!("<svg>injected</svg>");
+        let bytes = make_ssx_with_icon(&v.to_string(), ECHO_WAT.as_bytes(), None);
+        let reg = PluginRegistry::new().expect("registry");
+        let plugin = load_bundle_bytes(reg.wasm_engine(), &bytes).expect("load");
+        assert!(plugin.manifest.icon_svg.is_none());
+        m.id = "inject".into();
     }
 
     #[test]

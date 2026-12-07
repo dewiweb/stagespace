@@ -37,6 +37,11 @@ const MAX_BUNDLE_BYTES: u64 = 64 * 1024 * 1024;
 /// déclaratif (256 KB très large), le module wasm ≤ 16 MB.
 const MAX_MANIFEST_BYTES: u64 = 256 * 1024;
 const MAX_WASM_BYTES: u64 = 16 * 1024 * 1024;
+/// Cap de l'icône SVG optionnelle — une icône de palette est typiquement
+/// < 5 KB ; 64 KB laisse très large. Le rendu frontend se fait en `<img>`
+/// data-uri : le SVG n'est jamais interprété en contexte document, pas
+/// d'exécution de script possible quel que soit le contenu.
+const MAX_ICON_BYTES: u64 = 64 * 1024;
 /// Cap mémoire linéaire du module — l'ABI n'a besoin que des buffers
 /// statiques (~64 KB). Un `memory.grow` n'est pas bridé par le fuel :
 /// sans borne un plugin peut commiter des GiB de RAM host en une
@@ -99,6 +104,26 @@ pub fn load_bundle_bytes(
     };
 
     let module = validate_module(engine, &wasm_bytes, manifest.abi_version)?;
+
+    // Icône optionnelle — un bundle sans icon.svg est parfaitement valide,
+    // la palette affiche alors le nom seul (comportement historique).
+    let icon_svg = match archive.by_name("icon.svg") {
+        Ok(entry) => {
+            let mut s = String::new();
+            entry
+                .take(MAX_ICON_BYTES)
+                .read_to_string(&mut s)
+                .map_err(PluginError::Io)?;
+            if s.trim_start().starts_with('<') {
+                Some(s)
+            } else {
+                None
+            }
+        }
+        Err(_) => None,
+    };
+    let mut manifest = manifest;
+    manifest.icon_svg = icon_svg;
 
     Ok(Arc::new(Plugin {
         manifest,
