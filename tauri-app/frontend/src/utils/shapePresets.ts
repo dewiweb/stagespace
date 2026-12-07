@@ -1,4 +1,5 @@
 import type { Node, Edge } from '@xyflow/react';
+import type { NodeParamValue } from '../components/nodeParamSchema';
 import { MarkerType } from '@xyflow/react';
 
 export interface ShapePreset {
@@ -23,7 +24,7 @@ const uid = (prefix: string) => `${prefix}-${Date.now()}-${idCounter++}`;
 const makeNode = (
   type: string,
   position: { x: number; y: number },
-  params: Record<string, any> = {},
+  params: Record<string, NodeParamValue> = {},
 ): Node => ({
   id: uid(type),
   type: 'custom',
@@ -44,10 +45,10 @@ const makeEdge = (from: string, to: string, fromPort = 'out', toPort = 'in'): Ed
 
 const baseFlow = (
   engineType: string,
-  engineParams: Record<string, any>,
+  engineParams: Record<string, NodeParamValue>,
   nObjects: number,
   duration: number = 4.0,
-  extraNodes: { type: string; position: { x: number; y: number }; params?: Record<string, any> }[] = [],
+  extraNodes: { type: string; position: { x: number; y: number }; params?: Record<string, NodeParamValue> }[] = [],
   extraEdges: { from: string; to: string; fromPort?: string; toPort?: string }[] = [],
 ): { nodes: Node[]; edges: Edge[] } => {
   const objects = makeNode('Objects', { x: 50, y: 250 }, { n_objects: nObjects });
@@ -82,11 +83,11 @@ const baseFlow = (
 
 const binaryComposite = (
   compositeType: string,
-  compositeParams: Record<string, any>,
+  compositeParams: Record<string, NodeParamValue>,
   engineAType: string,
-  engineAParams: Record<string, any>,
+  engineAParams: Record<string, NodeParamValue>,
   engineBType: string,
-  engineBParams: Record<string, any>,
+  engineBParams: Record<string, NodeParamValue>,
   nObjects: number,
   duration: number = 4.0,
 ): { nodes: Node[]; edges: Edge[] } => {

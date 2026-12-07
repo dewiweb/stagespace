@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { type Edge, MarkerType } from '@xyflow/react';
 import type { GraphNode } from '../components/nodeParamSchema';
+import type { NodeParamValue } from '../components/nodeParamSchema';
 import type { NodeType } from '../types/generated/NodeType';
 import { safeInvoke as invoke } from '../utils/tauri';
 import { safeSetItem, safeParseStoredJson } from '../utils/safeStorage';
@@ -14,7 +15,7 @@ import { useGraphStore } from './useGraphStore';
 let nodeCounter = 0;
 const genId = (type: string) => `${type.toLowerCase()}-signal-${Date.now()}-${nodeCounter++}`;
 
-const makeNode = (type: NodeType, position: { x: number; y: number }, params: Record<string, any> = {}): GraphNode => ({
+const makeNode = (type: NodeType, position: { x: number; y: number }, params: Record<string, NodeParamValue> = {}): GraphNode => ({
   id: genId(type),
   type: 'custom',
   position,
@@ -75,7 +76,7 @@ interface SignalGraphState {
 
   setNodes: (nodes: GraphNode[]) => void;
   setEdges: (edges: Edge[]) => void;
-  updateNodeData: (id: string, data: Partial<Record<string, any>>) => void;
+  updateNodeData: (id: string, data: Partial<GraphNode['data']>) => void;
   /// Bascule le contexte d'édition — charge le graphe de modulation du
   /// slot (ou le global) dans le store.
   setContext: (slotId: string | null, slotGraph?: { nodes: GraphNode[]; edges: Edge[] } | null) => void;

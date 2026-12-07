@@ -34,9 +34,18 @@ export default tseslint.config(
           destructuredArrayIgnorePattern: '^_',
         },
       ],
-      // Dette existante (~490 sites : React Flow node.data, accès cross-slice
-      // Zustand). En warn le temps de la migration typée — les nouvelles
-      // erreurs restent bloquantes en CI.
+      // Ratchet post-migration (C2) : la production est à zéro `any` explicite
+      // — la règle est bloquante pour le garder ainsi. Les fixtures de test
+      // gardent le warn (override ci-dessous) : un mock partiel y est souvent
+      // légitime.
+      '@typescript-eslint/no-explicit-any': 'error',
+    },
+  },
+  {
+    // Fixtures de test — `as any` y est le prix honnête des mocks partiels
+    // (un tiers du type suffit à tester le comportement visé).
+    files: ['**/__tests__/**', '**/*.test.ts', '**/*.test.tsx', '**/test/**'],
+    rules: {
       '@typescript-eslint/no-explicit-any': 'warn',
     },
   },

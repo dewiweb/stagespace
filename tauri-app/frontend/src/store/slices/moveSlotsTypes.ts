@@ -11,6 +11,8 @@ import type { Move, TrackAssignment, AudioMod } from '../useMoveEditorStore';
 import { safeSetItem, safeParseStoredJson, debouncedSetItem } from '../../utils/safeStorage';
 import { throttleTrailingKeyed } from '../../utils/throttle';
 import { SHAPE_PRESETS } from '../../utils/shapePresets';
+import type { ObjectsGraphStore } from './objectsNodeSync';
+import type { HolProject } from '../types';
 
 /// Extrait la duration d'un graphe (node Duration) — fallback 4.0s
 export function extractDuration(nodes: GraphNode[]): number {
@@ -27,11 +29,11 @@ const _warnedTrackIds = new Set<string>();
 /// ATTENTION : ne JAMAIS deviner `tid - 1` quand l'id est introuvable — ça mappe
 /// silencieusement sur la mauvaise track en live. On skip + on warn une fois.
 /// (exporté — réutilisé par drawModeSlice)
-export function computeTrackIndices(trackIds: number[], holProject: any, manualOscIds: number[]): number[] {
+export function computeTrackIndices(trackIds: number[], holProject: HolProject | null | undefined, manualOscIds: number[]): number[] {
   const indices: number[] = [];
   if (holProject) {
     trackIds.forEach((tid) => {
-      const idx = holProject.tracks.findIndex((t: any) => t.id === tid);
+      const idx = holProject.tracks.findIndex((t) => t.id === tid);
       if (idx >= 0) indices.push(idx);
       else if (!_warnedTrackIds.has(`hol:${tid}`)) {
         _warnedTrackIds.add(`hol:${tid}`);
@@ -150,7 +152,7 @@ export function defaultMacros(): MoveMacros {
 /// pour édition : on met à jour l'affichage du graphe du slot sans créer
 /// de node Objects dans un graphe qui n'en a pas. Partage le cœur avec
 /// syncObjectsNode (objectsNodeSync.ts).
-export function syncObjectsNodeNoHotSwap(get: () => any) {
+export function syncObjectsNodeNoHotSwap(get: () => ObjectsGraphStore) {
   syncObjectsGraphNodes(get);
 }
 
@@ -186,18 +188,19 @@ const AUDIO_MOD_TARGETS = new Set(['speed', 'scale', 'radius_scale', 'height_off
 // Les enums Rust rejettent tout variant inconnu — un mod invalide persisté
 // (show étranger, donnée corrompue) ferait échouer TOUT le payload
 // activate_move. On filtre ici : un mod inexécutable ne doit pas briquer le move.
-function isValidAudioMod(m: any): boolean {
+function isValidAudioMod(m: unknown): boolean {
   if (!m || typeof m !== 'object') return false;
-  const src = m.source;
+  const mod = m as { source?: unknown; target?: unknown };
+  const src = mod.source;
   const srcOk = typeof src === 'string'
     ? AUDIO_MOD_SOURCES.has(src)
-    : !!src && typeof src === 'object' && typeof src.spectrum_band === 'number';
-  return srcOk && AUDIO_MOD_TARGETS.has(m.target);
+    : !!src && typeof src === 'object' && typeof (src as { spectrum_band?: unknown }).spectrum_band === 'number';
+  return srcOk && AUDIO_MOD_TARGETS.has(mod.target as string);
 }
 
 let invalidModsWarned = false;
 
-export function normalizeSlot(s: any): MoveSlot {
+export function normalizeSlot(s: Partial<MoveSlot>): MoveSlot {
   const rawMods = Array.isArray(s.audioMods) ? s.audioMods : [];
   const audioMods = rawMods.filter(isValidAudioMod);
   if (audioMods.length !== rawMods.length && !invalidModsWarned) {
@@ -220,11 +223,16 @@ export function normalizeSlot(s: any): MoveSlot {
     isPreview: s.isPreview ?? false,
     endMode: s.endMode ?? 'revert',
     anchorMode: s.anchorMode ?? 'origin',
-  };
+  } as MoveSlot;
+  // Le cast ci-dessus est la frontière de désérialisation : le spread
+  // porte les champs d'identité (id, name, graphJson — présents dans
+  // tout slot écrit depuis la v1), les overrides complètent les champs
+  // ajoutés au schéma depuis. La validation runtime vit dans les ?? et
+  // isValidAudioMod, pas dans le type statique (donnée legacy par nature).
 }
 
 export function loadSlotsFromStorage(): MoveSlot[] {
-  const slots = safeParseStoredJson<any[]>(SLOTS_STORAGE_KEY, []);
+  const slots = safeParseStoredJson<Partial<MoveSlot>[]>(SLOTS_STORAGE_KEY, []);
   if (!Array.isArray(slots)) return [];
   // Backfill : les slots pré-oscIndex prennent leur position (index+1).
   return slots.map(normalizeSlot).map((s, i) => (s.oscIndex ? s : { ...s, oscIndex: i + 1 }));

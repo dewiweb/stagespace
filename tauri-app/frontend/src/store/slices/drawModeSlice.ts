@@ -1,5 +1,7 @@
 import { StateCreator } from 'zustand';
 import type { GraphNode } from '../../components/nodeParamSchema';
+import type { Edge } from '@xyflow/react';
+import type { HolProject } from '../types';
 import { simplifyPoints, computeCentroid } from '../utils/geometryUtils';
 import { feLog } from '../../utils/tauri';
 import { toast } from '../../utils/toast-helpers';
@@ -72,9 +74,9 @@ export interface DrawModeSlice {
 // finalizeDrawing accède à nodes, edges, isPlaying, updateGraphLive, holProject, manualOscIds via get()
 type DrawModeStore = DrawModeSlice & {
   nodes: GraphNode[];
-  edges: any[];
+  edges: Edge[];
   updateGraphLive: (fadeDuration?: number) => Promise<void>;
-  holProject: any;
+  holProject: HolProject | null;
   manualOscIds: number[];
   selectedTrackIds: Set<number>;
   // Dépendances move-slots — sync du graphJson du slot édité après

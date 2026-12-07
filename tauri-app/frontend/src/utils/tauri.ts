@@ -58,7 +58,7 @@ export function silentCatch(e: unknown): void {
   }
 }
 
-export async function safeInvoke<T = any>(cmd: string, args?: Record<string, any>): Promise<T> {
+export async function safeInvoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   if (!checkTauri()) {
     throw new Error(`Tauri not available: invoke("${cmd}") called in browser mode`);
   }
@@ -82,7 +82,7 @@ export function feLog(message: string): void {
   }
 }
 
-export async function safeListen<T = any>(
+export async function safeListen<T = unknown>(
   event: string,
   handler: (payload: { payload: T }) => void,
 ): Promise<() => void> {

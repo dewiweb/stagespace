@@ -1,5 +1,6 @@
 import { type Edge } from '@xyflow/react';
 import type { GraphNode } from '../components/nodeParamSchema';
+import type { NodeParamValue } from '../components/nodeParamSchema';
 
 /// Extrait les modulations actives d'un graphe signal : un chip par
 /// SignalOut — `target ← source` où source est le générateur en tête de
@@ -14,7 +15,7 @@ export interface ModChip {
   outId: string;
 }
 
-type Params = Record<string, any>;
+type Params = Record<string, NodeParamValue>;
 
 const GENERATOR_LABEL: Record<string, (p: Params) => string> = {
   SignalLfo: (p) => `LFO ${p.frequency ?? '?'}Hz`,

@@ -149,8 +149,8 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
     try {
       await setOscInPort(port);
       setOscInStatus(`Listening on port ${port}`);
-    } catch (e: any) {
-      setOscInStatus(`Error: ${e?.message ?? e}`);
+    } catch (e: unknown) {
+      setOscInStatus(`Error: ${e instanceof Error ? e.message : String(e)}`);
     }
   };
 

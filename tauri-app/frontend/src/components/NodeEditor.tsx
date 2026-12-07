@@ -312,7 +312,7 @@ export const NodeEditor: React.FC = () => {
 
   // Track l'origine du fil quand on commence une connexion — type + node +
   // handle : le wire-drop→quick-add en a besoin pour filtrer et câbler.
-  const onConnectStart = useCallback((_: any, params: OnConnectStartParams) => {
+  const onConnectStart = useCallback((_: unknown, params: OnConnectStartParams) => {
     connectedThisDrop.current = false;
     const sourceNode = displayNodes.find((n) => n.id === params.nodeId);
     if (sourceNode && (params.handleType === 'source' || params.handleType === 'target')) {
@@ -449,7 +449,7 @@ export const NodeEditor: React.FC = () => {
   }, [connectingFrom, displayNodes, displayEdges, plugins, pluginKindOf, removeByIds, insert]);
 
   // Double-clic sur un node MoveRef → sélectionner le move et switcher vers le tab sub-graph
-  const onNodeDoubleClick = useCallback((_: any, node: GraphNode) => {
+  const onNodeDoubleClick = useCallback((_: unknown, node: GraphNode) => {
     const nodeType = node.data.type as NodeType;
     if (nodeType !== 'MoveRef') return;
     const moveId = node.data.params?.move_id as string;
@@ -532,10 +532,11 @@ export const NodeEditor: React.FC = () => {
   /// endpoint lâché sur le pane = "arracher le cable" (Max/plugdata) →
   /// supprimer l'edge ; lâché ailleurs → restore implicite React Flow.
   const onReconnectEnd = useCallback(
-    (event: any, edge: Edge) => {
+    (event: unknown, edge: Edge) => {
       setConnectingFrom(null);
       if (connectedThisDrop.current) return;
-      const el = event?.target as HTMLElement | null;
+      // React Flow type cet event unknown — c'est un MouseEvent à runtime.
+      const el = (event as MouseEvent | null)?.target as HTMLElement | null;
       if (el?.closest?.('.react-flow__pane')) {
         removeByIds(new Set(), new Set([edge.id]));
       }

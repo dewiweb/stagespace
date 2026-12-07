@@ -49,7 +49,7 @@ export interface HolProjectSlice {
 // syncObjectsNode accède à nodes, updateNodeData, addNode via get()
 type HolProjectStore = HolProjectSlice & {
   nodes: GraphNode[];
-  updateNodeData: (id: string, data: Partial<Record<string, any>>) => void;
+  updateNodeData: (id: string, data: Partial<GraphNode['data']>) => void;
   addNode: (node: GraphNode) => void;
   // Pour sync inverse : mettre à jour le slot édité quand selectedTrackIds change
   editingSlotId: string | null;
@@ -130,7 +130,7 @@ export const createHolProjectSlice: StateCreator<HolProjectStore, [], [], HolPro
         console.error('[importHol] Failed to push track positions:', e);
         toast.warning(`Track positions not sent to backend — Barycenter/origin may be wrong: ${e}`);
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Failed to import .hol project:', error);
       throw error;
     }

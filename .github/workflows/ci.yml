@@ -246,10 +246,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Bloquant : les erreurs font échouer le job. La dette `no-explicit-any`
-      # (~470 sites : React Flow node.data, accès cross-slice Zustand) est en
-      # warn dans eslint.config.js le temps de la migration typée — les warnings
-      # restent visibles dans les annotations sans casser le gate.
+      # Bloquant : les erreurs font échouer le job. no-explicit-any est en
+      # error pour la production depuis la migration C2 (zéro site) — les
+      # fixtures de test gardent le warn par design (mocks partiels).
       - name: ESLint
         run: npm run lint
 

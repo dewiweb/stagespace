@@ -4,6 +4,7 @@ import type { GraphNode } from '../../components/nodeParamSchema';
 import type { HolProject } from '../types/index';
 import { createSlotCrudMethods } from './moveSlotsCrud';
 import { createSlotPlaybackMethods } from './moveSlotsPlayback';
+import type { MovementInfo } from '../../types/generated/MovementInfo';
 import {
   loadSlotsFromStorage,
   loadSetlistFromStorage,
@@ -102,9 +103,14 @@ export type MoveSlotsStore = MoveSlotsSlice & {
   // Dépendances
   holProject: HolProject | null;
   manualOscIds: number[];
-  movements: any[];
+  movements: MovementInfo[];
   nodes: GraphNode[];
   edges: Edge[];
+  // Consommés par syncObjectsNodeNoHotSwap (sync visuel du node Objects) —
+  // le store combiné les porte à runtime, la déclaration suit le pattern
+  // des dépendances cross-slice (cf. HolProjectStore).
+  updateNodeData: (id: string, data: Partial<GraphNode['data']>) => void;
+  addNode: (node: GraphNode) => void;
   setNodes: (nodes: GraphNode[]) => void;
   setEdges: (edges: Edge[]) => void;
   stopMovement: (movementId: string) => Promise<void>;

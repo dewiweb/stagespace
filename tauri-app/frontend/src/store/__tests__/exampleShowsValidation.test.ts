@@ -9,7 +9,6 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { useGraphStore, resetStore, setInvokeResponse } from './testHelpers';
-import type { NodeType } from '../../types/generated/NodeType';
 // L'union générée est la source de vérité — on la matérialise en Set via
 // un import type-only impossible à énumérer, donc on dérive la liste du
 // PARAM_SCHEMA + nodes structurels connus.

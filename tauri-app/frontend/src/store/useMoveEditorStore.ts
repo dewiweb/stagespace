@@ -5,6 +5,7 @@ import { toast } from '../utils/toast-helpers';
 import { throttleTrailing } from '../utils/throttle';
 import { safeSetItem, safeParseStoredJson } from '../utils/safeStorage';
 import type { MoveMacros } from './slices/moveSlotsSlice';
+import type { GraphJson } from '../types/generated/GraphJson';
 
 // ── Types miroir du backend ──
 
@@ -52,7 +53,7 @@ export interface Move {
   assignments: TrackAssignment[];
   phase_spread: number;
   audio_mods: AudioMod[];
-  graph_json?: any;
+  graph_json?: GraphJson;
   fade_in: number;
   fade_out: number;
 }
@@ -425,8 +426,8 @@ export const useMoveEditorStore = create<MoveEditorStore>((set, get) => {
     } else {
       // Move sans graph_json (legacy) — utiliser le graphe par défaut
       const def = defaultAnimation();
-      graphStore.setNodes(JSON.parse(JSON.stringify(def.graph_json.nodes)));
-      graphStore.setEdges(JSON.parse(JSON.stringify(def.graph_json.edges)));
+      graphStore.setNodes(JSON.parse(JSON.stringify(def.graph_json!.nodes)));
+      graphStore.setEdges(JSON.parse(JSON.stringify(def.graph_json!.edges)));
       set({ current: { ...anim, id: projectedId, graph_json: def.graph_json } });
     }
 

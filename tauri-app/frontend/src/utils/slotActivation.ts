@@ -60,7 +60,7 @@ export async function buildSlotActivation(
   // rejette (track_indices.len() != osc_ids.len()).
   const resolvedTids = slot.trackIds.filter((tid) =>
     ctx.holProject
-      ? ctx.holProject.tracks.some((t: any) => t.id === tid)
+      ? ctx.holProject.tracks.some((t) => t.id === tid)
       : ctx.manualOscIds.includes(tid),
   );
   if (trackIndices.length === 0) {

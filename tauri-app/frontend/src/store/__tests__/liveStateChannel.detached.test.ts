@@ -27,7 +27,7 @@ const payload: LiveStatePayload = {
   setlistIndex: 1,
   soloSavedIds: ['s1', 's2'],
   slotMovements: { s1: 'mv-live-1', s2: null },
-  movements: [{ id: 'mv-live-1', name: 'Spiral', is_active: true }],
+  movements: [{ id: 'mv-live-1', name: 'Spiral', is_preview: false, is_playing: true, track_count: 1, osc_ids: [1] }],
 };
 
 describe('live:state — fenêtre détachée (?view=run)', () => {

@@ -118,7 +118,7 @@ export function useObjects3D({ sceneRef, nObjects, sceneReady }: UseObjects3DPar
     for (let i = 0; i < Math.min(currentCount, nObjects); i++) {
       const mesh = current[i];
       const labelId = labelFor(i);
-      const label = mesh.children.find((c: any) => c.isCSS2DObject) as CSS2DObject | undefined;
+      const label = mesh.children.find((c) => (c as { isCSS2DObject?: boolean }).isCSS2DObject) as CSS2DObject | undefined;
       if (label && label.element) {
         const newText = `#${labelId}`;
         if (label.element.textContent !== newText) {

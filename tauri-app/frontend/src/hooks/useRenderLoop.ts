@@ -17,14 +17,14 @@ import type { OfflineFormationCentroid } from '../utils/formationVisual';
 function hideMeshAndLabels(mesh: THREE.Mesh) {
   mesh.visible = false;
   mesh.children.forEach((child) => {
-    if ((child as any).isCSS2DObject) child.visible = false;
+    if ((child as { isCSS2DObject?: boolean }).isCSS2DObject) child.visible = false;
   });
 }
 
 function showMeshAndLabels(mesh: THREE.Mesh) {
   mesh.visible = true;
   mesh.children.forEach((child) => {
-    if ((child as any).isCSS2DObject) child.visible = true;
+    if ((child as { isCSS2DObject?: boolean }).isCSS2DObject) child.visible = true;
   });
 }
 
@@ -268,7 +268,7 @@ export function useRenderLoop({
         const storeState0 = useGraphStore.getState();
         const globalPos = storeState0.movementPositions['global'];
         // Mettre à jour l'objet debug (pas de set() React)
-        const dp = (window as any).__debugPerf;
+        const dp = window.__debugPerf;
         if (dp) {
           dp.renderFps = fps;
           dp.renderStutter = renderStutterCount;
@@ -992,7 +992,7 @@ export function useRenderLoop({
       labelRenderer.render(scene, camera);
       const t2 = performance.now();
       // Mettre à jour debugPerf avec le timing
-      const dp = (window as any).__debugPerf;
+      const dp = window.__debugPerf;
       if (dp) {
         dp.glMs = t1 - t0;
         dp.labelMs = t2 - t1;

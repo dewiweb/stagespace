@@ -173,7 +173,7 @@ export const useMovementPositionsListener = () => {
     // Debounce : la saisie clavier produit un invoke par keystroke sinon.
     const t = setTimeout(() => {
       invoke('set_osc_output', { address: oscAddress, port: oscPort, profile: oscProfile })
-        .catch((e: any) => {
+        .catch((e: unknown) => {
           console.error('Failed to set OSC output:', e);
           // Zéro OSC sortant = show silencieux — l'utilisateur DOIT le voir.
           toast.error(`OSC output config failed — no positions will be sent: ${e}`);
@@ -200,9 +200,9 @@ export const useMovementPositionsListener = () => {
     // Debounce : manualOscIds change à chaque keystroke dans le champ.
     const t = setTimeout(() => {
       // Utiliser les track ids du hol project si disponible, sinon manualOscIds
-      const globalIds = holProject?.tracks?.map((t: any) => t.id) ?? manualOscIds;
+      const globalIds = holProject?.tracks?.map((t) => t.id) ?? manualOscIds;
       invoke('set_global_osc_ids', { oscIds: globalIds })
-        .catch((e: any) => {
+        .catch((e: unknown) => {
           console.error('Failed to set global osc ids:', e);
           // Sans mapping track→osc_id, le MergeRuntime n'émet rien — critique.
           toast.error(`OSC track mapping failed — output may be silent: ${e}`);
@@ -221,7 +221,10 @@ export const useMovementPositionsListener = () => {
     let ipcLastPerf = performance.now();
     let ipcMaxDelta = 0;
     let ipcLastTime = performance.now();
-    const unlisten = listen('global-positions', (event: any) => {
+    const unlisten = listen<{
+      time: number;
+      positions: Array<[number, [number, number, number]]>;
+    }>('global-positions', (event) => {
       const now = performance.now();
       const delta = now - ipcLastTime;
       if (delta > ipcMaxDelta) ipcMaxDelta = delta;
@@ -229,7 +232,7 @@ export const useMovementPositionsListener = () => {
       ipcFrameCount++;
       if (now - ipcLastPerf > 2000) {
         const ipcFps = ipcFrameCount / ((now - ipcLastPerf) / 1000);
-        const dp = (window as any).__debugPerf;
+        const dp = window.__debugPerf;
         if (dp) {
           dp.ipcFps = ipcFps;
           dp.ipcMaxGap = ipcMaxDelta;
@@ -238,10 +241,7 @@ export const useMovementPositionsListener = () => {
         ipcMaxDelta = 0;
         ipcLastPerf = now;
       }
-      const { positions } = event.payload as {
-        time: number;
-        positions: Array<[number, [number, number, number]]>;
-      };
+      const { positions } = event.payload;
       // Les positions sont déjà mergées + transformées par le MergeRuntime.
       // On les stocke sous un pseudo-movement-id "global" pour compat avec le render loop.
       setMovementPositions(

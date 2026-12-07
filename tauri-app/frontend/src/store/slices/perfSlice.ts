@@ -2,6 +2,8 @@ import { StateCreator } from 'zustand';
 import { safeInvoke as invoke } from '../../utils/tauri';
 import { isDetachedWindow, safeParseStoredJson } from '../../utils/safeStorage';
 import type { PerfStatsResponse } from '../../types/generated/PerfStatsResponse';
+import type { MovementInfo } from '../../types/generated/MovementInfo';
+import type { MoveSlot } from './moveSlotsTypes';
 
 /// Payload complet de `get_perf_stats` — généré depuis Rust (ts-rs).
 /// Inclut les champs liveness (isRunning, threadDied…) en plus des métriques.
@@ -158,7 +160,7 @@ export type LiveStatePayload = {
   /// broadcast : sans eux la 3D détachée affiche "No move running" par-
   /// dessus des positions qui arrivent pourtant (movements n'est jamais
   /// re-fetché côté détachée — pas de poll backend).
-  movements: { id: string; name: string; is_active: boolean }[];
+  movements: MovementInfo[];
 };
 
 /// Poll santé complet — écrit perfSlice + showStatusStore locaux, puis
@@ -238,7 +240,7 @@ async function pollLive(broadcast: boolean) {
   payload.setlistIndex = g.currentSetlistIndex;
   payload.soloSavedIds = g.soloSavedIds;
   payload.slotMovements = Object.fromEntries(g.moveSlots.map((s) => [s.id, s.movementId]));
-  payload.movements = g.movements.map((m: any) => ({ id: m.id, name: m.name, is_active: m.is_active ?? true }));
+  payload.movements = g.movements;
   const { emit } = await import('@tauri-apps/api/event');
   void emit('live:state', payload).catch(() => {});
 }
@@ -257,7 +259,7 @@ if (isDetachedWindow()) {
           flowHealth: p.flowHealth,
           emittedPositions: p.emittedPositions,
           perceptual: p.perceptual,
-          movements: (p.movements ?? []) as any,
+          movements: p.movements ?? [],
           manualPositions: p.manualPositions,
           trackPositions: p.trackPositions,
           currentSetlistIndex: p.setlistIndex,
@@ -289,7 +291,7 @@ if (isDetachedWindow()) {
     if (e.key === 'stagespace-cuelist') {
       void import('../useCuelistStore').then((cs) => cs.useCuelistStore.getState().loadFromStorage());
     } else if (e.key === 'stagespace-move-slots') {
-      const slots = safeParseStoredJson<any[]>('stagespace-move-slots', []);
+      const slots = safeParseStoredJson<Partial<MoveSlot>[]>('stagespace-move-slots', []);
       // normalizeSlot comme loadSlotsFromStorage — un slot persisté par
       // une vieille version sans oscIndex casserait les lookups doSolo/
       // doSlot (revue M6).

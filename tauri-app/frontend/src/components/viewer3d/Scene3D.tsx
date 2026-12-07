@@ -7,7 +7,7 @@ import { TriangleAlert } from 'lucide-react';
 import { debugPerf } from '../../utils/debugPerf';
 
 // Exposer debugPerf sur window pour le render loop et le listener IPC
-(window as any).__debugPerf = debugPerf;
+window.__debugPerf = debugPerf;
 import { ViewerToolbar } from './ViewerToolbar';
 import { ViewerStatusBar } from './ViewerStatusBar';
 import { ViewerToolPalette } from './ViewerToolPalette';
@@ -103,7 +103,7 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
       mv.osc_ids?.forEach((oscId: number) => {
         let idx: number;
         if (holProj) {
-          idx = holProj.tracks.findIndex((t: any) => t.id === oscId);
+          idx = holProj.tracks.findIndex((t) => t.id === oscId);
         } else {
           idx = manualOscIds.indexOf(oscId);
         }

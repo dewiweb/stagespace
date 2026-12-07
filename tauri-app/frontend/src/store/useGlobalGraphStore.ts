@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { type Edge, MarkerType } from '@xyflow/react';
 import type { GraphNode } from '../components/nodeParamSchema';
+import type { NodeParamValue } from '../components/nodeParamSchema';
 import type { NodeType } from '../types/generated/NodeType';
 import { safeInvoke as invoke } from '../utils/tauri';
 import { safeSetItem, safeParseStoredJson } from '../utils/safeStorage';
@@ -13,7 +14,7 @@ import { stripFrames } from '../utils/frameNode';
 let nodeCounter = 0;
 const genId = (type: string) => `${type.toLowerCase()}-global-${Date.now()}-${nodeCounter++}`;
 
-const makeNode = (type: NodeType, position: { x: number; y: number }, params: Record<string, any> = {}): GraphNode => ({
+const makeNode = (type: NodeType, position: { x: number; y: number }, params: Record<string, NodeParamValue> = {}): GraphNode => ({
   id: genId(type),
   type: 'custom',
   position,
@@ -72,7 +73,7 @@ interface GlobalGraphState {
 
   setNodes: (nodes: GraphNode[]) => void;
   setEdges: (edges: Edge[]) => void;
-  updateNodeData: (id: string, data: Partial<Record<string, any>>) => void;
+  updateNodeData: (id: string, data: Partial<GraphNode['data']>) => void;
   toggleEnabled: () => void;
 
   // Compiler et pousser le graph global au backend

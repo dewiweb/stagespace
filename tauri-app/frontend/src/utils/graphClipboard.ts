@@ -37,8 +37,8 @@ interface ClipboardEnvelope {
   payload: unknown;
 }
 
-const isVec3 = (p: any): p is [number, number, number] =>
-  Array.isArray(p) && p.length >= 3 && p.slice(0, 3).every((v: any) => Number.isFinite(v));
+const isVec3 = (p: unknown): p is [number, number, number] =>
+  Array.isArray(p) && p.length >= 3 && p.slice(0, 3).every((v) => Number.isFinite(v));
 
 export function serializeClipboard(kind: ClipboardKind, payload: unknown): string {
   return JSON.stringify({ app: CLIPBOARD_APP, v: CLIPBOARD_VERSION, kind, payload });
@@ -47,15 +47,16 @@ export function serializeClipboard(kind: ClipboardKind, payload: unknown): strin
 /// Parse l'enveloppe seule — la validation de la payload est par kind
 /// (parseGraphClipboard / parseSplineClipboard / parsePositionClipboard).
 function parseEnvelope(text: string): ClipboardEnvelope | null {
-  let json: any;
+  let json: unknown;
   try {
     json = JSON.parse(text);
   } catch {
     return null;
   }
-  if (json?.app !== CLIPBOARD_APP || json?.v !== CLIPBOARD_VERSION) return null;
-  if (json.kind !== 'graph' && json.kind !== 'spline' && json.kind !== 'position') return null;
-  return json as ClipboardEnvelope;
+  const env = json as Partial<ClipboardEnvelope> | null;
+  if (env?.app !== CLIPBOARD_APP || env?.v !== CLIPBOARD_VERSION) return null;
+  if (env.kind !== 'graph' && env.kind !== 'spline' && env.kind !== 'position') return null;
+  return env as ClipboardEnvelope;
 }
 
 export function serializeGraphClipboard(payload: GraphClipboardPayload): string {
@@ -67,17 +68,22 @@ export function serializeGraphClipboard(payload: GraphClipboardPayload): string 
 export function parseGraphClipboard(text: string): GraphClipboardPayload | null {
   const env = parseEnvelope(text);
   if (env?.kind !== 'graph') return null;
-  const payload = env.payload as any;
+  const payload = env.payload as { nodes?: unknown; edges?: unknown } | null;
   if (!payload || !Array.isArray(payload.nodes)) return null;
   if (payload.nodes.length === 0 || payload.nodes.length > 500) return null;
-  const okNode = (n: any) =>
-    typeof n?.id === 'string' && typeof n?.data?.type === 'string' &&
-    typeof n?.position?.x === 'number' && typeof n?.position?.y === 'number';
+  const okNode = (n: unknown) => {
+    const node = n as { id?: unknown; data?: { type?: unknown }; position?: { x?: unknown; y?: unknown } } | null;
+    return typeof node?.id === 'string' && typeof node?.data?.type === 'string' &&
+      typeof node?.position?.x === 'number' && typeof node?.position?.y === 'number';
+  };
   if (!payload.nodes.every(okNode)) return null;
   const edges = Array.isArray(payload.edges) ? payload.edges : [];
-  const okEdge = (e: any) => typeof e?.source === 'string' && typeof e?.target === 'string';
+  const okEdge = (e: unknown) => {
+    const edge = e as { source?: unknown; target?: unknown } | null;
+    return typeof edge?.source === 'string' && typeof edge?.target === 'string';
+  };
   if (!edges.every(okEdge)) return null;
-  return { nodes: payload.nodes, edges };
+  return { nodes: payload.nodes as GraphNode[], edges: edges as Edge[] };
 }
 
 // ─── Splines (control points dessinés à la main) ───
@@ -104,7 +110,7 @@ export function serializeSplineClipboard(payload: SplineClipboardPayload): strin
 export function parseSplineClipboard(text: string): SplineClipboardPayload | null {
   const env = parseEnvelope(text);
   if (env?.kind !== 'spline') return null;
-  const payload = env.payload as any;
+  const payload = env.payload as { points?: unknown; closed?: unknown } | null;
   if (!payload || !Array.isArray(payload.points)) return null;
   if (payload.points.length < 2 || payload.points.length > 1000) return null;
   if (!payload.points.every(isVec3)) return null;
@@ -130,7 +136,7 @@ export function serializePositionClipboard(pos: [number, number, number]): strin
 export function parsePositionClipboard(text: string): [number, number, number] | null {
   const env = parseEnvelope(text);
   if (env?.kind !== 'position') return null;
-  const pos = (env.payload as any)?.pos;
+  const pos = (env.payload as { pos?: unknown } | null)?.pos;
   return isVec3(pos) ? [pos[0], pos[1], pos[2]] : null;
 }
 

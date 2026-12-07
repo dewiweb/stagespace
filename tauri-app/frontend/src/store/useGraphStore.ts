@@ -69,7 +69,7 @@ interface GraphState
   /// Reconnexion d'une edge existante (drag de son endpoint) — remplace
   /// l'edge et applique "un input = une edge". Atomique, une entrée d'historique.
   reconnectEdge: (oldEdgeId: string, connection: Connection) => void;
-  updateNodeData: (id: string, data: Partial<Record<string, any>>) => void;
+  updateNodeData: (id: string, data: Partial<GraphNode['data']>) => void;
   setNodes: (nodes: GraphNode[]) => void;
   setEdges: (edges: Edge[]) => void;
 
@@ -332,14 +332,14 @@ export const useGraphStore = create<GraphState>()((...a) => {
     autoSaveToEditingSlot();
     const editingSlotId = get().editingSlotId as string | null;
     if (editingSlotId) {
-      const slot = get().moveSlots?.find((s: any) => s.id === editingSlotId);
+      const slot = get().moveSlots?.find((s) => s.id === editingSlotId);
       if (slot?.movementId) {
         // Hot-swap avec un léger debounce — timer dédié (hotSwapTimer),
         // ne pas réutiliser dragSaveTimer (auto-save ≠ hot-swap).
         if (hotSwapTimer) clearTimeout(hotSwapTimer);
         hotSwapTimer = setTimeout(() => {
           hotSwapTimer = null;
-          get().updateGraphLive?.(0.3).catch((e: any) => {
+          get().updateGraphLive?.(0.3).catch((e: unknown) => {
             console.error('[updateNodeData] debounced hot-swap failed:', e);
           });
         }, 200);
@@ -383,10 +383,10 @@ export const useGraphStore = create<GraphState>()((...a) => {
 
       if (editingSlotMovementId && allMovementIds.has(editingSlotMovementId)) {
         // Extraire la duration du graphe courant
-        const durNode = nodes.find((n: any) => n.data.type === 'Duration');
+        const durNode = nodes.find((n) => n.data.type === 'Duration');
         const duration = durNode?.data?.params?.duration ?? 4.0;
         // Récupérer les osc_ids et track_indices du slot édité
-        const editingSlot = moveSlots?.find((s: any) => s.id === editingSlotId);
+        const editingSlot = moveSlots?.find((s) => s.id === editingSlotId);
         const oscIds = editingSlot?.trackIds ?? [];
         // n_objects ≥ 1 côté backend : à 0 track le hot-swap est voué à
         // l'échec et chaque caller (updateNodeData, undo, assign...) le
@@ -410,18 +410,18 @@ export const useGraphStore = create<GraphState>()((...a) => {
           duration,
           oscIds,
           trackIndices,
-        }).catch((e: any) => {
+        }).catch((e: unknown) => {
           console.error(`Hot-swap failed for movement ${editingSlotMovementId}:`, e);
-          toast.error('Live update failed: ' + e);
+          toast.error('Live update failed: ' + (e instanceof Error ? e.message : String(e)));
         });
       }
       set({ graphCompileVersion: get().graphCompileVersion + 1 });
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Live update failed:', error);
-      toast.error('Live update failed: ' + (error?.message ?? String(error)));
+      toast.error('Live update failed: ' + (error instanceof Error ? error.message : String(error)));
       // La pill StatusBar/Toolbar persiste l'erreur après le toast —
       // un hot-swap raté silencieux = graphe UI ≠ graphe runtime.
-      set({ compileError: String(error?.message ?? error), status: 'error' });
+      set({ compileError: error instanceof Error ? error.message : String(error), status: 'error' });
     }
   },
 

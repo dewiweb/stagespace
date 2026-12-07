@@ -1,5 +1,5 @@
 import type { NodeType } from '../types/generated/NodeType';
-import type { Node } from '@xyflow/react';
+import type { Node, Edge } from '@xyflow/react';
 import { isValidConnection as isValidConnectionExported, NODE_SPECS, specOf } from '../utils/connectionRules';
 import { stripFrames } from '../utils/frameNode';
 import type { NodeCategory } from '../types/generated/NodeCategory';
@@ -106,8 +106,8 @@ export const SIGNAL_ONLY_NODES: Set<NodeType> = new Set(
 
 /// Défaut de création d'un param — `default_json` du spec (parsé), sinon
 /// fallback par type.
-function defaultForParam(p: ParamSpec): unknown {
-  if (p.default_json != null) return JSON.parse(p.default_json);
+function defaultForParam(p: ParamSpec): NodeParamValue {
+  if (p.default_json != null) return JSON.parse(p.default_json) as NodeParamValue;
   switch (p.kind) {
     case 'number':
       return p.min ?? 0;
@@ -123,8 +123,8 @@ function defaultForParam(p: ParamSpec): unknown {
   }
 }
 
-export function getDefaultParams(type: NodeType): Record<string, any> {
-  const params: Record<string, any> = {};
+export function getDefaultParams(type: NodeType): Record<string, NodeParamValue> {
+  const params: Record<string, NodeParamValue> = {};
   for (const p of specOf(type).params) {
     params[p.key] = defaultForParam(p);
   }
@@ -155,7 +155,7 @@ export function getValidTargetTypes(from: NodeType): NodeType[] {
  * Garantit que tous les params du schema sont présents, même si non-modifiés.
  * Utilisé avant la sauvegarde d'un cue pour éviter les valeurs manquantes.
  */
-export function mergeDefaultParams(type: NodeType, currentParams: Record<string, any>): Record<string, any> {
+export function mergeDefaultParams(type: NodeType, currentParams: Record<string, NodeParamValue>): Record<string, NodeParamValue> {
   const defaults = getDefaultParams(type);
   return { ...defaults, ...currentParams };
 }
@@ -166,14 +166,14 @@ export function mergeDefaultParams(type: NodeType, currentParams: Record<string,
  * Les frames (annotation UI-only) sont filtrés — le NodeType Rust est
  * un enum fermé, 'Frame' ferait échouer la désérialisation.
  */
-export function prepareGraphForSave(nodes: any[], edges: any[]) {
+export function prepareGraphForSave(nodes: GraphNode[], edges: Edge[]) {
   const { nodes: kept, edges: keptEdges } = stripFrames(nodes, edges);
   return {
     nodes: kept.map((n) => ({
       ...n,
       data: {
         ...n.data,
-        params: mergeDefaultParams(n.data?.type, n.data?.params ?? {}),
+        params: n.data?.type ? mergeDefaultParams(n.data.type, n.data?.params ?? {}) : n.data?.params,
       },
     })),
     edges: [...keptEdges],

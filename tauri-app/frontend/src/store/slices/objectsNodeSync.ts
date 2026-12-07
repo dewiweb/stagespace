@@ -21,7 +21,7 @@ export const OBJECT_ENGINE_TYPES = new Set<string>([
 export interface ObjectsGraphStore {
   nodes: GraphNode[];
   selectedTrackIds: Set<number>;
-  updateNodeData: (id: string, data: Partial<Record<string, any>>) => void;
+  updateNodeData: (id: string, data: Partial<GraphNode['data']>) => void;
   addNode: (node: GraphNode) => void;
 }
 
