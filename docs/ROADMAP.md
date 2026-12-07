@@ -135,7 +135,7 @@ compose pas encore confortablement — le reste est de l'édition.*
 
 | # | Item | Taille | Origine |
 |---|------|--------|---------|
-| D1 | `PositionBuffer::read_stale` + watchdog crash worker — différés explicitement en P1 | M | ROADMAP_GRAPH_GLOBAL |
+| ~~D1~~ ✅ | ~~`PositionBuffer::read_stale` + watchdog crash worker~~ — **clos par audit (8 déc.)** : `read_stale` est un non-item tranché par le design lui-même (le buffer garde la dernière frame, la lecture stale est implicite). Le watchdog est livré **bien au-delà du spec** : détection zombie dans la boucle merge (frame count gelé, grace allongée premier-write, retrait honorant end_mode hold), superviseur backend dédié `supervisor.rs` (audit C5/C7) — réaper réel des workers zombies (stop + retrait avec test d'identité Arc — un id réutilisé n'est jamais tué par erreur), events `move-stale-killed` + `active-moves-update`, **restart du thread merge** sans dépendre du frontend (backoff 2 s, `merge-restarted`/`-failed`). Tests dédiés `supervisor_tests.rs` | — | ROADMAP_GRAPH_GLOBAL |
 | D2 | OSC mapping : destination `modparam:`, matching multi-segments `#`, valeurs dérivées delta/velocity | M | ROADMAP_GRAPH_GLOBAL |
 | ~~D3~~ | ~~Learn-by-demonstration pour le mapping OSC~~ — **✅ livré (audit 5 déc.)** : mode learn dans `OscMappingsPanel` (« bouge le fader, l'adresse se remplit toute seule », `learnAddOscMapping`). ⚠️ si l'intention originelle visait autre chose qu'un learn d'adresse classique (démonstration de valeurs ?), reformuler l'item | — | ROADMAP_GRAPH_GLOBAL |
 | D4 | Shapes de zones additionnelles (cylindre, half-space) + zones temporelles — **si un cas d'usage réel émerge, pas avant** | M | ROADMAP_GRAPH_GLOBAL P4 |
