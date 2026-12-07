@@ -27,6 +27,7 @@ import {
   doUnsolo,
 } from '../utils/liveActions';
 import { useScoreStore } from '../store/useScoreStore';
+import { useModalGuardOn } from '../utils/modalGuard';
 import { effectiveTrackIds } from '../utils/scoreResolve';
 import { detachLaneFromClip, makeClipUnique } from '../utils/scoreDetach';
 import { flattenCueClip, reportFlatten } from '../utils/scoreFlatten';
@@ -100,20 +101,19 @@ export const MenuBar: React.FC = () => {
   const tcChaseEnabled = useCuelistStore((s) => s.tcChaseEnabled);
   const [armed, setArmed] = useOscArmed();
 
-  // Clic dehors / Esc ferment le menu ouvert.
+  // Clic dehors ferme le menu ouvert. Esc est délégué au modalGuard —
+  // le menu ouvert est enregistré dans la stack comme n'importe quel
+  // overlay : sans ça, Esc fermait le menu ET paniquait le spectacle
+  // (roadtrip F1 — les deux listeners tiraient sur le même keydown).
+  useModalGuardOn(openMenu !== null, () => setOpenMenu(null));
   React.useEffect(() => {
     if (!openMenu) return;
     const onDown = (e: MouseEvent) => {
       if (barRef.current && !barRef.current.contains(e.target as Node)) setOpenMenu(null);
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenMenu(null);
-    };
     window.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey);
     };
   }, [openMenu]);
 
@@ -482,6 +482,10 @@ export const MenuBar: React.FC = () => {
       label: 'Help',
       entries: [
         { label: 'Keyboard shortcuts', shortcut: '?', onClick: () => setShortcutsOpen(true) },
+        // Les shows exemples sont le matériel d'apprentissage — le manuel
+        // les promet rechargeables « anytime from the welcome modal » ;
+        // sans cette entrée ils étaient inaccessibles après le premier run.
+        { label: 'Example shows…', onClick: () => setActiveAppModal('welcome') },
         {
           label: 'Documentation',
           onClick: () => {

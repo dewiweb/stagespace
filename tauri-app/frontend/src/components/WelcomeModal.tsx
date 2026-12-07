@@ -3,14 +3,14 @@ import Modal from './ui/Modal';
 import { useGraphStore } from '../store/useGraphStore';
 import { toast } from '../utils/toast-helpers';
 import { safeGetItem, safeSetItem } from '../utils/safeStorage';
-// Bundled at build time — the example show lives at the repo root and is
-// also exercised by utils/__tests__/exampleShow.test.ts.
-import rawExampleShow from '../../../../examples/full-feature-show.hfg?raw';
+import { EXAMPLE_SHOWS, readExampleShow } from '../utils/exampleShows';
 
 const WELCOMED_KEY = 'stagespace-welcomed';
 
-/// First run = flag absent. The modal offers the bundled example show
+/// First run = flag absent. The modal offers the bundled example shows
 /// (slots + cues + OSC config) over starting from the default Circle graph.
+/// Rouvrable anytime via Help → Example shows… — les shows scénarisés sont
+/// le matériel d'apprentissage, pas un artefact one-shot du premier run.
 export function shouldShowWelcome(): boolean {
   return safeGetItem(WELCOMED_KEY) === null;
 }
@@ -21,25 +21,29 @@ function markWelcomed(): void {
 
 export const WelcomeModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const loadShowEnvelope = useGraphStore((s) => s.loadShowEnvelope);
+  const [loadingFile, setLoadingFile] = React.useState<string | null>(null);
 
   const close = () => {
     markWelcomed();
     onClose();
   };
 
-  const loadExample = async () => {
+  const loadExample = async (file: string, title: string) => {
+    if (loadingFile) return; // un chargement à la fois — double-clic impossible
+    setLoadingFile(file);
     try {
-      await loadShowEnvelope(JSON.parse(rawExampleShow));
-      toast.success('Example show loaded — press ▶ on a move to hear it');
+      await loadShowEnvelope(await readExampleShow(file));
+      toast.success(`${title} loaded — press ▶ on a move to hear it`);
+      close();
     } catch (e) {
       console.error('Example show failed to apply:', e);
       toast.error(`Example show failed to load: ${e}`);
+      setLoadingFile(null);
     }
-    close();
   };
 
   return (
-    <Modal title="Welcome to STAGESPACE" onClose={close} closeOnOverlay={false}>
+    <Modal title="Welcome to STAGESPACE" onClose={close} closeOnOverlay={false} widthClass="max-w-md">
       <div className="px-5 py-4 space-y-4">
         <p className="text-gray-300 text-xs leading-relaxed">
           The nodal generative trajectory engine for live spatial audio.
@@ -60,20 +64,49 @@ export const WelcomeModal: React.FC<{ onClose: () => void }> = ({ onClose }) => 
             </div>
           ))}
         </div>
-        <div className="flex gap-2">
-          <button
-            onClick={loadExample}
-            className="flex-1 px-3 py-2 rounded bg-stagespace-accent hover:opacity-90 text-white text-xs font-semibold transition-colors"
-          >
-            Load the example show
-          </button>
-          <button
-            onClick={close}
-            className="flex-1 px-3 py-2 rounded bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-medium transition-colors border border-gray-700"
-          >
-            Start empty
-          </button>
+        {/* Picker — chaque show est un univers d'apprentissage distinct :
+            le nouvel utilisateur choisit celui qui ressemble à son métier. */}
+        <div>
+          <div className="text-gray-400 text-xs font-semibold uppercase tracking-wider mb-1.5">
+            Load an example show
+          </div>
+          <div className="space-y-1 max-h-56 overflow-y-auto pr-0.5" data-testid="example-show-list">
+            {EXAMPLE_SHOWS.map((show) => {
+              const loading = loadingFile === show.file;
+              return (
+                <button
+                  key={show.file}
+                  onClick={() => void loadExample(show.file, show.title)}
+                  disabled={loadingFile !== null}
+                  className={`w-full text-left px-2.5 py-1.5 rounded border transition-colors ${
+                    loading
+                      ? 'border-stagespace-accent bg-stagespace-accent/15'
+                      : 'border-gray-700/60 bg-gray-800/40 hover:border-stagespace-accent/60 hover:bg-stagespace-accent/10'
+                  } ${loadingFile && !loading ? 'opacity-50' : ''}`}
+                >
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-xs font-semibold text-gray-200 flex-1 truncate">
+                      {loading ? 'Loading… ' : ''}{show.title}
+                    </span>
+                    <span className="text-xs font-mono text-gray-500 flex-shrink-0">
+                      {show.tracks} trk
+                    </span>
+                  </div>
+                  <div className="text-xs text-gray-500 leading-snug mt-0.5">{show.blurb}</div>
+                  <div className="text-xs font-mono text-gray-600 mt-0.5">
+                    {show.slots} moves · {show.cues} cues
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
+        <button
+          onClick={close}
+          className="w-full px-3 py-2 rounded bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-medium transition-colors border border-gray-700"
+        >
+          Start empty
+        </button>
         <p className="text-gray-400 text-xs">
           Press <kbd className="px-1 rounded bg-gray-800 border border-gray-700 font-mono">?</kbd> anytime for
           keyboard shortcuts · set your OSC destination in the toolbar.

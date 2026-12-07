@@ -97,4 +97,35 @@ describe('shows exemples — validation au chargement (C1)', () => {
       expect(Array.isArray(envelope.cues)).toBe(true);
     }
   });
+
+  // Anti-pourriture du catalogue du welcome modal — les compteurs affichés
+  // dans le picker (utils/exampleShows.ts) doivent refléter le contenu
+  // réel des fichiers, sinon le menteur c'est l'UI.
+  it('le catalogue du welcome modal reflète le contenu réel des shows', async () => {
+    const { EXAMPLE_SHOWS } = await import('../../utils/exampleShows');
+    // Couverture exhaustive dans les deux sens : chaque fichier livré est
+    // dans le picker, chaque entrée du picker pointe un fichier livré.
+    expect(EXAMPLE_SHOWS.map((s) => s.file).sort()).toEqual([...SHOWS].sort());
+    for (const def of EXAMPLE_SHOWS) {
+      const envelope = readShow(def.file) as {
+        slots?: unknown[];
+        cues?: unknown[];
+        tracks?: { manualOscIds?: unknown[] } | unknown[];
+      };
+      expect(envelope.slots?.length, `${def.file} slots`).toBe(def.slots);
+      expect(envelope.cues?.length, `${def.file} cues`).toBe(def.cues);
+      // Tracks : schéma v2 = tracks.manualOscIds ; conduite-epilogue est un
+      // artefact ancien (tracks en liste) — la vérité transverse stable est
+      // le nombre de trackIds distincts référencés par les slots.
+      const distinctTracks = new Set(
+        (envelope.slots ?? []).flatMap((s) =>
+          ((s as { trackIds?: number[] }).trackIds ?? [])),
+      );
+      const manualCount = Array.isArray(envelope.tracks)
+        ? 0
+        : (envelope.tracks?.manualOscIds?.length ?? 0);
+      const effective = manualCount || distinctTracks.size;
+      expect(effective, `${def.file} tracks`).toBe(def.tracks);
+    }
+  });
 });

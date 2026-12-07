@@ -93,6 +93,43 @@ Remote UI est une feature documentée du produit : un utilisateur distant ne
 peut pas sauvegarder, et le message est indéchiffrable. Attendu : fallback
 téléchargement `.hfg`, ou au minimum un message en langage utilisateur.
 
+## Erratum et résolutions (2026-12-07, soir)
+
+**Erratum méthodologique sur F2.** Une partie du parcours a testé une dist
+**périmée** : le dev bridge servait un build d'avant les commits du
+navigateur de trajectoires (`330b3da`, `df8b59d`). Sur le main actuel, le
+navigateur **existe et s'ouvre** — le finding n'était pas « absent du
+produit » mais « hit-target trop étroit » : seul le petit texte du bouton
+template ouvrait la bibliothèque, la cellule entière sélectionnait la ligne.
+Leçon consignée : rebuild + reload avant toute conclusion UX sur bridge.
+
+**Résolu ce jour :**
+
+- **F1 — corrigé.** `MenuBar` et `ContextMenu` s'enregistrent désormais dans
+  la stack modalGuard (l'infrastructure existait, seuls ces overlays ne
+  l'utilisaient pas) — Escape ferme l'overlay le plus haut, jamais deux
+  couches à la fois, et ne tombe plus sur PANIC. `PresetBrowser`
+  s'auto-enregistre au passage. Régression verrouillée par
+  `menuEscape.test.tsx` (4 tests).
+- **F2 — corrigé.** Trois accès au navigateur de trajectoires : cellule
+  template de la table élargie (toute la cellule ouvre), ligne « Template ›
+  browse » en tête de la section Params de l'inspecteur — avec, pour les
+  moves **composites**, compteur d'engines visible et confirmation avant
+  remplacement du graphe entier (les chips de l'inspecteur ne font que
+  naviguer entre engines, le pick de template remplace tout — le faux modèle
+  mental est désamorcé).
+- **F7 — corrigé.** Le welcome modal propose désormais le choix parmi les
+  **6 shows livrés** (feature tour + 5 shows scénarisés : SILLAGE, ORBE,
+  TRAVERSE, GRID, EPILOGUE) avec titre, description et compteurs honnêtes —
+  vérifiés contre le contenu réel par le test C1 étendu. Chargement lazy
+  par show (chunks séparés). Et le manuel devient vrai : les shows sont
+  rechargeables anytime via **Help → Example shows…** — ils étaient
+  inaccessibles après le premier run.
+
+**Toujours ouverts :** F3 (verrou OSC triple toast), F4 (mélange de langues),
+F5 (« Untitled move »), F6 (conflits de tracks silencieux), F8 (scan sans
+progression), F9 (save impossible en Remote UI).
+
 ## Limites d'environnement — PAS des bugs produit
 
 - **v0.9.0 affiché** — la dist du dev bridge datait de 24 minutes avant le

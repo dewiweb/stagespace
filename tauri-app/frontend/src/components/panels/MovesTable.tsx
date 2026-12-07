@@ -348,13 +348,17 @@ export default function MovesTable() {
                       )}
                     </td>
 
-                    {/* Template (dropdown) */}
-                    <td className="px-2 py-1.5" onClick={() => selectSlotForEditing(slot.id)}>
+                    {/* Template — toute la cellule ouvre la bibliothèque
+                        (roadtrip F2 : le manuel promet « clicking a slot's
+                        template name » — le bouton de 66px était raté par
+                        un clic au centre de la cellule, qui ne sélectionnait
+                        que le slot). Le nom reste l'affordance visuelle. */}
+                    <td className="px-2 py-1.5"
+                        onClick={() => { selectSlotForEditing(slot.id); setEditingTemplateFor(slot.id); }}
+                        title="Browse the trajectory library">
                       {isSelected ? null : (
                         <button
-                          onClick={() => { selectSlotForEditing(slot.id); setEditingTemplateFor(slot.id); }}
                           className="text-stagespace-accent hover:text-stagespace-info text-xs font-mono px-1 py-0.5 rounded hover:bg-stagespace-accent/15 transition-colors"
-                          title="Changer de template"
                         >
                           {preset?.name ?? (slot.graphJson?.nodes?.length ? 'Custom' : slot.templateId)}
                         </button>

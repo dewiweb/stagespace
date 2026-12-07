@@ -5,7 +5,7 @@ import { useGraphStore, NodeType } from '../store/useGraphStore';
 import { useCuelistStore } from '../store/useCuelistStore';
 import { usePoseStore } from '../store/usePoseStore';
 import { TrackGrid } from './TrackGrid';
-import { PARAM_SCHEMA, NODE_DESCRIPTIONS, type ParamDef, type NodeParamValue, type GraphNodeData } from './nodeParamSchema';
+import { PARAM_SCHEMA, NODE_DESCRIPTIONS, ENGINE_TYPES, type ParamDef, type NodeParamValue, type GraphNodeData } from './nodeParamSchema';
 import { NodeParamsPanel } from './panels/NodeParamsPanel';
 import ZoneInspector from './panels/ZoneInspector';
 import ModulationInspector from './panels/ModulationInspector';
@@ -15,6 +15,9 @@ import PoseInspector from './panels/PoseInspector';
 import { InspectorHeader } from './ui/InspectorHeader';
 import { ParamInput } from './ParamInput';
 import { silentCatch } from '../utils/tauri';
+import { detectSlotPreset } from '../utils/detectPreset';
+import { PresetBrowser } from './panels/PresetBrowser';
+import { ConfirmModal } from './ui/ConfirmModal';
 import { graphHasStatefulEngine, STATEFUL_PLAYBACK_HINT } from '../utils/graphMigration';
 
 // ── Section repliable ──
@@ -41,7 +44,7 @@ function Section({ title, icon, defaultOpen = true, badge, badgeColor = 'gray', 
 import Slider from './ui/Slider';
 import { GlobalTransformSurface } from './show/GlobalTransformSurface';
 import { AudioModList } from './AudioModControls';
-import { Zap, AudioLines, Hexagon, SlidersHorizontal, Play, CircleDot, X, Square, ChevronRight, TriangleAlert, Check } from 'lucide-react';
+import { Zap, AudioLines, Hexagon, SlidersHorizontal, Play, CircleDot, X, Square, ChevronRight, TriangleAlert, Check, Library } from 'lucide-react';
 import { PORT_TEXT_COLORS } from '../utils/connectionRules';
 
 export default function Inspector() {
@@ -77,6 +80,25 @@ export default function Inspector() {
   // (hot-swap / update_animation_state), ce badge rend ce scope visible.
   const editingSlot = useGraphStore((s) => s.moveSlots.find((sl) => sl.id === editingSlotId) ?? null);
   const editingIsLive = !!editingSlot?.movementId;
+  const setSlotTemplate = useGraphStore((s) => s.setSlotTemplate);
+  // Bibliothèque de trajectoires ouverte depuis la ligne Template de la
+  // section Params — même instance que la MovesTable, modal auto-protégé.
+  const [templateBrowserOpen, setTemplateBrowserOpen] = React.useState(false);
+  // Pick en attente de confirmation — re-templater un move COMPOSITE
+  // (plusieurs engines) remplace le graphe entier, pas seulement l'engine
+  // édité : les chips de l'inspecteur créent un faux modèle mental
+  // « je ne change que cet engine » — la confirmation rétablit la vérité
+  // de la portée avant l'action destructive.
+  const [pendingTemplatePick, setPendingTemplatePick] = React.useState<string | null>(null);
+  // Engines du graphe édité — compteur affiché dans la ligne Template et
+  // déclencheur de la confirmation (> 1 = composite).
+  const editingEngineCount = React.useMemo(() => {
+    if (!editingSlot?.graphJson?.nodes) return 0;
+    return editingSlot.graphJson.nodes.filter((n) => {
+      const t = (n.data as { type?: string } | undefined)?.type;
+      return !!t && ENGINE_TYPES.has(t as NodeType);
+    }).length;
+  }, [editingSlot]);
   // Engine à état dans le graphe édité (canvas OU snapshot du slot) →
   // direction backward/pingpong et phase spread interdits (même règle
   // que le guard backend — le grisage évite le contrôle mort + le toast).
@@ -300,6 +322,26 @@ export default function Inspector() {
                 (même composant que le drawer Params de Perform : le graphe
                 n'est plus une boîte noire en mode Simple) */}
             <Section title="Params" icon={<SlidersHorizontal size={12} />}>
+              {/* Template — la promesse du manuel (« clicking a slot's
+                  template name opens the trajectory browser ») tenue ici
+                  aussi : la puce inspecteur est un sélecteur de node, pas
+                  un lien template — sans cette ligne, aucun chemin ne mène
+                  à la bibliothèque depuis l'inspecteur (roadtrip F2). */}
+              {editingSlot && (
+                <button
+                  onClick={() => setTemplateBrowserOpen(true)}
+                  className="w-full flex items-center gap-2 px-2 py-1.5 mb-1 rounded border border-gray-700/60 bg-gray-800/40 hover:border-stagespace-accent/60 hover:bg-stagespace-accent/10 transition-colors text-left"
+                  title="Browse the trajectory library — previews, perceptual tags, categories"
+                >
+                  <Library size={12} className="text-stagespace-accent flex-shrink-0" />
+                  <span className="text-xs text-gray-400">Template</span>
+                  <span className="text-xs font-mono text-stagespace-accent flex-1 truncate">
+                    {detectSlotPreset(editingSlot.graphJson)?.name ?? (editingSlot.graphJson?.nodes?.length ? 'Custom' : editingSlot.templateId)}
+                    {editingEngineCount > 1 ? ` · ${editingEngineCount} engines` : ''}
+                  </span>
+                  <span className="text-xs text-gray-500">browse ›</span>
+                </button>
+              )}
               <NodeParamsPanel
                 nodes={nodes}
                 live={editingIsLive}
@@ -517,6 +559,43 @@ export default function Inspector() {
           </button>
         </div>
       </div>
+
+      {/* Bibliothèque de trajectoires — ouverte depuis la ligne Template.
+          onPick protégé : un move composite (plusieurs engines) exige la
+          confirmation car le pick remplace le graphe ENTIER, pas seulement
+          l'engine dont les params sont affichés. */}
+      {templateBrowserOpen && editingSlot && (
+        <PresetBrowser
+          onPick={(presetId) => {
+            setTemplateBrowserOpen(false);
+            if (editingEngineCount > 1) {
+              setPendingTemplatePick(presetId);
+            } else {
+              setSlotTemplate(editingSlot.id, presetId);
+            }
+          }}
+          onClose={() => setTemplateBrowserOpen(false)}
+        />
+      )}
+      {pendingTemplatePick && editingSlot && (
+        <ConfirmModal
+          title="Replace the whole move?"
+          message={
+            <>
+              <span className="font-semibold text-white">{editingSlot.name}</span> is a composite
+              move — its graph carries {editingEngineCount} engines chained together. Applying a
+              template replaces the <span className="text-white font-semibold">entire graph</span>,
+              not just the engine whose params you are editing.
+            </>
+          }
+          confirmLabel="Replace move"
+          onConfirm={() => {
+            if (editingSlot) setSlotTemplate(editingSlot.id, pendingTemplatePick);
+            setPendingTemplatePick(null);
+          }}
+          onCancel={() => setPendingTemplatePick(null)}
+        />
+      )}
     </div>
   );
 }

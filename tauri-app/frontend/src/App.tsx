@@ -672,8 +672,12 @@ function AppMain() {
       {/* Toast notifications — erreurs backend, alerts OSC, etc. */}
       <ToastContainer />
 
-      {/* Premier lancement — show d'exemple ou départ vide */}
-      {showWelcome && <WelcomeModal onClose={() => setShowWelcome(false)} />}
+      {/* Premier lancement — show d'exemple ou départ vide. Rouvrable
+          depuis Help → Example shows… : les shows scénarisés sont le
+          matériel d'apprentissage, accessibles au-delà du premier run. */}
+      {(showWelcome || activeAppModal === 'welcome') && (
+        <WelcomeModal onClose={() => { setShowWelcome(false); setActiveAppModal(null); }} />
+      )}
 
       {/* Aide raccourcis — `?` key ou menu Help */}
       {shortcutsOpen && <ShortcutsModal />}

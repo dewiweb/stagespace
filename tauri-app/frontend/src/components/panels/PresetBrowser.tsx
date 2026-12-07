@@ -2,6 +2,7 @@ import React from 'react';
 import { SHAPE_PRESETS, type ShapePreset } from '../../utils/shapePresets';
 import { PresetSparkline } from './PresetSparkline';
 import { PresetMeters } from './PresetMeters';
+import { useModalGuard } from '../../utils/modalGuard';
 
 /// Bibliothèque de trajectoires (A-TRAJ) — le métier au-delà de la
 /// galerie : recherche sur nom/description/tags, filtre par catégorie,
@@ -41,13 +42,11 @@ export const PresetBrowser: React.FC<{
   const [query, setQuery] = React.useState('');
   const [category, setCategory] = React.useState<string | null>(null);
 
-  React.useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  // Auto-enregistré dans la stack modalGuard — Esc ferme la bibliothèque
+  // via closeTopModal, jamais le panic. L'overlay ne dépend plus d'un
+  // guard chez chaque consommateur (MovesTable, Inspector…) : ouvert
+  // depuis n'importe où, il est sûr (même classe que roadtrip F1).
+  useModalGuard(onClose);
 
   const filtered = filterPresets(SHAPE_PRESETS, query, category);
 

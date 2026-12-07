@@ -98,8 +98,8 @@ interface MoveEditorStore {
   // Modal applicative pilotée par la menubar (settings/about/new-show
   // confirm) — un seul champ plutôt qu'un booléen par modale ; montée au
   // niveau App pour survivre à tout démontage de la menubar.
-  activeAppModal: 'settings' | 'about' | 'new-show' | 'load-path' | null;
-  setActiveAppModal: (m: 'settings' | 'about' | 'new-show' | 'load-path' | null) => void;
+  activeAppModal: 'settings' | 'about' | 'new-show' | 'load-path' | 'welcome' | null;
+  setActiveAppModal: (m: 'settings' | 'about' | 'new-show' | 'load-path' | 'welcome' | null) => void;
   /// B7 — « stop & load ? » : chemin du show dont le chargement a été
   /// refusé par la garde playback. La modale propose d'arrêter les moves
   /// puis de retenter — le refus sec laissait l'opérateur deviner.

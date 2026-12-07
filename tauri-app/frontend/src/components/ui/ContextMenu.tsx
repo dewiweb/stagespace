@@ -1,5 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
+import { useModalGuard } from '../../utils/modalGuard';
 
 export type ContextMenuItem =
   | { separator: true }
@@ -41,20 +42,20 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ x, y, items, onClose, 
     });
   }, [x, y, items.length]);
 
+  // Enregistré dans la stack modalGuard tant que monté : Esc ferme le menu
+  // via closeTopModal — jamais le panic (même classe de bug que le menu
+  // applicatif, roadtrip F1). Le listener keydown manuel devient inutile.
+  useModalGuard(onClose);
+
   React.useEffect(() => {
     const onDown = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as globalThis.Node)) onClose();
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
     // Capture : un clic sur le canvas ReactFlow en dessous ne doit pas
     // démarrer un drag avant la fermeture.
     window.addEventListener('mousedown', onDown, true);
-    window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('mousedown', onDown, true);
-      window.removeEventListener('keydown', onKey);
     };
   }, [onClose]);
 
