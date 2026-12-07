@@ -4,16 +4,42 @@
 use super::*;
 
 pub(crate) fn match_address(pattern: &str, addr: &str) -> Option<Vec<String>> {
+    let pat: Vec<&str> = pattern.split('/').filter(|s| !s.is_empty()).collect();
+    let adr: Vec<&str> = addr.split('/').filter(|s| !s.is_empty()).collect();
     let mut captures = Vec::new();
-    let mut p = pattern.split('/').filter(|s| !s.is_empty());
-    let mut a = addr.split('/').filter(|s| !s.is_empty());
-    loop {
-        match (p.next(), a.next()) {
-            (None, None) => return Some(captures),
-            (Some("*"), Some(seg)) => captures.push(seg.to_string()),
-            (Some(ps), Some(as_)) if ps == as_ => {}
-            _ => return None,
-        }
+    if match_segments(&pat, &adr, &mut captures) {
+        Some(captures)
+    } else {
+        None
+    }
+}
+
+/// Matching récursif segment par segment — `*` capture exactement un
+/// segment, `#` matche zéro ou plusieurs segments (D2, wildcard
+/// hiérarchique non capturant : les indices des captures `*` ne
+/// dérivent pas). Invariant de rollback : sur retour `false`,
+/// `captures` est inchangé — le backtracking de `#` ne laisse pas de
+/// captures orphelines.
+fn match_segments(pat: &[&str], adr: &[&str], captures: &mut Vec<String>) -> bool {
+    match pat.first() {
+        None => adr.is_empty(),
+        Some(&"#") => (0..=adr.len()).any(|n| match_segments(&pat[1..], &adr[n..], captures)),
+        Some(&"*") => match adr.first() {
+            None => false,
+            Some(seg) => {
+                captures.push((*seg).to_string());
+                if match_segments(&pat[1..], &adr[1..], captures) {
+                    true
+                } else {
+                    captures.pop();
+                    false
+                }
+            }
+        },
+        Some(lit) => match adr.first() {
+            Some(seg) if seg == lit => match_segments(&pat[1..], &adr[1..], captures),
+            _ => false,
+        },
     }
 }
 
@@ -251,8 +277,47 @@ pub(crate) fn dispatch_message(addr: &str, args: Vec<f64>, shared: &Shared) {
             .messages_matched
             .fetch_add(1, Ordering::Relaxed);
 
+        // Aspect de la source (D2) — dérivation sur la valeur brute par
+        // rapport au message précédent de ce mapping. Premier message :
+        // delta/vélocité = 0 (pas de référence, pas de saut en aval).
+        // dt nul ou négatif (rafale de bundle) → vélocité 0, jamais d'inf.
+        let raw: &[f64] = &args;
+        let aspect;
+        let source_values: &[f64] = match mapping.source {
+            MappingSource::Value => raw,
+            MappingSource::Delta | MappingSource::Velocity => {
+                let now = Instant::now();
+                let mut st = shared
+                    .aspect_state
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                let entry = st
+                    .entry(mapping.address.clone())
+                    .or_insert_with(|| (Vec::new(), now));
+                let (prev, prev_t) = &*entry;
+                let dt = now.duration_since(*prev_t).as_secs_f64();
+                aspect = raw
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &v)| {
+                        let delta = v - prev.get(i).copied().unwrap_or(v);
+                        if mapping.source == MappingSource::Delta || dt <= 0.0 {
+                            delta
+                        } else {
+                            delta / dt
+                        }
+                    })
+                    .collect::<Vec<_>>();
+                *entry = (raw.to_vec(), now);
+                &aspect
+            }
+        };
+
         // deadzone → affine → clamp
-        let mut values: Vec<f64> = args.iter().map(|&v| mapping.transform.apply(v)).collect();
+        let mut values: Vec<f64> = source_values
+            .iter()
+            .map(|&v| mapping.transform.apply(v))
+            .collect();
 
         // Lissage one-pole (état conservé par adresse de mapping)
         if mapping.transform.smooth > 0.0 {
@@ -347,6 +412,38 @@ pub(crate) fn route_destination(
                         .write()
                         .unwrap_or_else(|e| e.into_inner())
                         .insert(obj, [values[0], values[1], values[2]]);
+                    true
+                }
+                _ => false,
+            }
+        }
+        MappingDestination::ModulationParam { rule, field } => {
+            match (&targets.channel_modulations, values.first()) {
+                (Some(table), Some(&v)) => {
+                    let mut guard = table.write().unwrap_or_else(|e| e.into_inner());
+                    // Résolution par identité stable d'abord, puis par nom
+                    // propre non vide (première occurrence) — l'opérateur
+                    // adresse `modparam:<id>` ou `modparam:<nom>`, l'id
+                    // gagne toujours en cas de collision.
+                    let Some(pos) = guard.iter().position(|m| m.id == *rule).or_else(|| {
+                        guard
+                            .iter()
+                            .position(|m| !m.name.is_empty() && m.name == *rule)
+                    }) else {
+                        return false;
+                    };
+                    // Copy-on-write — même mécanique que
+                    // `update_modulation_by_id` : édition en place par
+                    // identité stable, les autres règles ne dérivent pas.
+                    let mut rules = (**guard).clone();
+                    let m = &mut rules[pos];
+                    match field {
+                        ModParamField::Scale => m.scale = v,
+                        ModParamField::Offset => m.offset = v,
+                        ModParamField::Min => m.min = v,
+                        ModParamField::Max => m.max = v,
+                    }
+                    *guard = Arc::new(rules);
                     true
                 }
                 _ => false,

@@ -13,6 +13,7 @@ fn channel_mapping(addr: &str, ch: SpatialChannel, obj: ObjectRef) -> OscMapping
         },
         transform: Transform::default(),
         enabled: true,
+        source: MappingSource::Value,
     }
 }
 
@@ -126,6 +127,7 @@ fn test_macro_routing() {
             ..Default::default()
         },
         enabled: true,
+        source: MappingSource::Value,
     })
     .unwrap();
     r.handle_message("/ctl/scale", vec![0.75]);
@@ -193,6 +195,7 @@ fn test_position_routing() {
         },
         transform: Transform::default(),
         enabled: true,
+        source: MappingSource::Value,
     })
     .unwrap();
     r.handle_message("/spacemouse/pos", vec![1.0, 2.0, 3.0]);
@@ -212,6 +215,7 @@ fn test_disabled_mapping_not_routed() {
         destination: MappingDestination::Handler { name: "h".into() },
         transform: Transform::default(),
         enabled: false,
+        source: MappingSource::Value,
     })
     .unwrap();
     r.handle_message("/x", vec![1.0]);
@@ -257,6 +261,7 @@ fn test_smoothing_converges() {
             ..Default::default()
         },
         enabled: true,
+        source: MappingSource::Value,
     })
     .unwrap();
     r.handle_message("/jitter", vec![0.0]);
@@ -356,6 +361,7 @@ fn test_out_of_range_object_index_rejected() {
         },
         transform: Transform::default(),
         enabled: true,
+        source: MappingSource::Value,
     })
     .unwrap();
 
@@ -517,6 +523,7 @@ fn test_real_socket_udp_routing() {
         },
         transform: Transform::default(),
         enabled: true,
+        source: MappingSource::Value,
     })
     .unwrap();
     r.add_mapping(channel_mapping(
@@ -689,4 +696,252 @@ fn test_media_timecode_emission() {
         OscType::String(smp) => assert_eq!(smp, "00:00:12:15"),
         other => panic!("arg1 string attendu, got {other:?}"),
     }
+}
+
+// ── D2 : matching # multi-segments ──
+
+#[test]
+fn test_match_hash_terminal() {
+    // # terminal : zéro ou plusieurs segments, non capturant.
+    assert!(match_address("/mixer/#", "/mixer").is_some());
+    assert!(match_address("/mixer/#", "/mixer/bus").is_some());
+    assert!(match_address("/mixer/#", "/mixer/bus/3/gain").is_some());
+    // Zéro capture — les indices des * ne dérivent pas.
+    assert_eq!(match_address("/mixer/#", "/mixer/bus/3").unwrap().len(), 0);
+    // Hors préfixe : pas de match.
+    assert!(match_address("/mixer/#", "/other/bus").is_none());
+}
+
+#[test]
+fn test_match_hash_mid_pattern() {
+    // # milieu de pattern : backtracking jusqu'à la queue littérale.
+    assert!(match_address("/a/#/gain", "/a/gain").is_some());
+    assert!(match_address("/a/#/gain", "/a/bus/3/gain").is_some());
+    assert!(match_address("/a/#/gain", "/a/bus/3/freq").is_none());
+}
+
+#[test]
+fn test_match_hash_preserves_star_captures() {
+    // La capture * reste indexée sur les seules étoiles — # n'en crée pas.
+    let c = match_address("/track/*/#/gain", "/track/7/bus/2/gain").unwrap();
+    assert_eq!(c, vec!["7".to_string()]);
+    // Étoile après le # — le backtracking la positionne correctement.
+    let c = match_address("/a/#/b/*", "/a/x/y/b/9").unwrap();
+    assert_eq!(c, vec!["9".to_string()]);
+    // Rollback : un échec complet ne laisse aucune capture orpheline.
+    assert!(match_address("/a/#/b/*", "/a/x/y/c/9").is_none());
+}
+
+// ── D2 : destination modparam ──
+
+fn mod_table_with_rule() -> (
+    Arc<RwLock<Arc<Vec<crate::kinematics::ChannelModulation>>>>,
+    String,
+) {
+    let rule = crate::kinematics::ChannelModulation::new(
+        crate::kinematics::KinematicSource::Speed,
+        SpatialChannel::Gain,
+        1.0,
+    );
+    let id = rule.id.clone();
+    (Arc::new(RwLock::new(Arc::new(vec![rule]))), id)
+}
+
+#[test]
+fn test_modparam_routing_patches_rule_in_place() {
+    let r = recv();
+    let (table, rule_id) = mod_table_with_rule();
+    r.set_targets(OscInTargets {
+        channel_modulations: Some(table.clone()),
+        ..Default::default()
+    });
+    r.add_mapping(OscMapping {
+        address: "/ctl/modscale".into(),
+        destination: MappingDestination::ModulationParam {
+            rule: rule_id.clone(),
+            field: ModParamField::Scale,
+        },
+        transform: Transform::default(),
+        enabled: true,
+        source: MappingSource::Value,
+    })
+    .unwrap();
+    r.handle_message("/ctl/modscale", vec![2.5]);
+    let guard = table.read().unwrap_or_else(|e| e.into_inner());
+    assert_eq!(guard[0].scale, 2.5);
+    // L'identité est préservée — même règle, même id.
+    assert_eq!(guard[0].id, rule_id);
+}
+
+#[test]
+fn test_modparam_unknown_rule_is_not_routed() {
+    let r = recv();
+    let (table, _id) = mod_table_with_rule();
+    r.set_targets(OscInTargets {
+        channel_modulations: Some(table.clone()),
+        ..Default::default()
+    });
+    r.add_mapping(OscMapping {
+        address: "/ctl/modx".into(),
+        destination: MappingDestination::ModulationParam {
+            rule: "inexistant".into(),
+            field: ModParamField::Offset,
+        },
+        transform: Transform::default(),
+        enabled: true,
+        source: MappingSource::Value,
+    })
+    .unwrap();
+    r.handle_message("/ctl/modx", vec![9.0]);
+    let guard = table.read().unwrap_or_else(|e| e.into_inner());
+    // Rien n'a été patché — la règle réelle garde son offset d'origine.
+    assert_eq!(guard[0].offset, 0.0);
+}
+
+#[test]
+fn test_modparam_min_max_fields() {
+    let r = recv();
+    let (table, rule_id) = mod_table_with_rule();
+    r.set_targets(OscInTargets {
+        channel_modulations: Some(table.clone()),
+        ..Default::default()
+    });
+    for (field, addr, v) in [
+        (ModParamField::Min, "/ctl/min", 0.2),
+        (ModParamField::Max, "/ctl/max", 4.0),
+    ] {
+        r.add_mapping(OscMapping {
+            address: addr.into(),
+            destination: MappingDestination::ModulationParam {
+                rule: rule_id.clone(),
+                field,
+            },
+            transform: Transform::default(),
+            enabled: true,
+            source: MappingSource::Value,
+        })
+        .unwrap();
+        r.handle_message(addr, vec![v]);
+    }
+    let guard = table.read().unwrap_or_else(|e| e.into_inner());
+    assert_eq!(guard[0].min, 0.2);
+    assert_eq!(guard[0].max, 4.0);
+}
+
+// ── D2 : aspects delta / velocity ──
+
+#[test]
+fn test_delta_aspect_routes_variation_not_value() {
+    let r = recv();
+    r.add_mapping(OscMapping {
+        address: "/enc/1".into(),
+        destination: MappingDestination::Handler { name: "enc".into() },
+        transform: Transform::default(),
+        enabled: true,
+        source: MappingSource::Delta,
+    })
+    .unwrap();
+    // Premier message : pas de référence — delta 0, pas de saut.
+    r.handle_message("/enc/1", vec![0.5]);
+    assert_eq!(r.get_last_value("enc"), Some(vec![0.0]));
+    // Variation +0.3 — c'est elle qui est routée, pas la valeur 0.8.
+    r.handle_message("/enc/1", vec![0.8]);
+    let v = r.get_last_value("enc").unwrap();
+    assert!(
+        (v[0] - 0.3).abs() < 1e-9,
+        "delta +0.3 attendu, got {}",
+        v[0]
+    );
+    // Variation négative.
+    r.handle_message("/enc/1", vec![0.6]);
+    let v = r.get_last_value("enc").unwrap();
+    assert!(
+        (v[0] + 0.2).abs() < 1e-9,
+        "delta négatif attendu, got {}",
+        v[0]
+    );
+}
+
+#[test]
+fn test_velocity_aspect_is_delta_over_dt() {
+    let r = recv();
+    r.add_mapping(OscMapping {
+        address: "/jog/1".into(),
+        destination: MappingDestination::Handler { name: "jog".into() },
+        transform: Transform::default(),
+        enabled: true,
+        source: MappingSource::Velocity,
+    })
+    .unwrap();
+    r.handle_message("/jog/1", vec![0.0]);
+    assert_eq!(r.get_last_value("jog"), Some(vec![0.0]));
+    // Deux messages rapprochés — la vélocité est positive et finie.
+    r.handle_message("/jog/1", vec![0.5]);
+    let v = r.get_last_value("jog").unwrap();
+    assert!(
+        v[0] > 0.0 && v[0].is_finite(),
+        "vélocité positive finie, got {}",
+        v[0]
+    );
+    // Valeur constante → vélocité nulle (delta 0).
+    r.handle_message("/jog/1", vec![0.5]);
+    assert_eq!(r.get_last_value("jog"), Some(vec![0.0]));
+}
+
+#[test]
+fn test_aspect_transform_applies_to_derivative() {
+    let r = recv();
+    r.add_mapping(OscMapping {
+        address: "/enc/scaled".into(),
+        destination: MappingDestination::Handler {
+            name: "encs".into(),
+        },
+        transform: Transform {
+            scale: 10.0,
+            ..Default::default()
+        },
+        enabled: true,
+        source: MappingSource::Delta,
+    })
+    .unwrap();
+    r.handle_message("/enc/scaled", vec![1.0]);
+    r.handle_message("/enc/scaled", vec![1.1]);
+    // Le transform s'applique À l'aspect : 0.1 × 10 = 1.0.
+    let v = r.get_last_value("encs").unwrap();
+    assert!(
+        (v[0] - 1.0).abs() < 1e-9,
+        "scale sur le delta, got {}",
+        v[0]
+    );
+}
+
+#[test]
+fn test_modparam_resolves_by_name_when_no_id_match() {
+    let r = recv();
+    let (table, _id) = mod_table_with_rule();
+    // Nom propre donné à la règle — l'opérateur l'adresse par son nom.
+    {
+        let mut guard = table.write().unwrap_or_else(|e| e.into_inner());
+        let mut rules = (**guard).clone();
+        rules[0].name = "monologue".to_string();
+        *guard = Arc::new(rules);
+    }
+    r.set_targets(OscInTargets {
+        channel_modulations: Some(table.clone()),
+        ..Default::default()
+    });
+    r.add_mapping(OscMapping {
+        address: "/ctl/byname".into(),
+        destination: MappingDestination::ModulationParam {
+            rule: "monologue".into(),
+            field: ModParamField::Scale,
+        },
+        transform: Transform::default(),
+        enabled: true,
+        source: MappingSource::Value,
+    })
+    .unwrap();
+    r.handle_message("/ctl/byname", vec![3.0]);
+    let guard = table.read().unwrap_or_else(|e| e.into_inner());
+    assert_eq!(guard[0].scale, 3.0);
 }

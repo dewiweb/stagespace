@@ -195,6 +195,24 @@ pub enum MappingDestination {
     },
     /// Position manuelle d'un objet — nécessite au moins 3 valeurs (x, y, z)
     Position { object: ObjectRef },
+    /// Paramètre d'une règle de modulation cinématique (P2) — pilotage
+    /// live des règles par OSC (D2) : scale/offset/min/max patchés en
+    /// place dans la table partagée, adressage par identité stable de
+    /// la règle (jamais positionnel — les tables se réinstallent).
+    ModulationParam { rule: String, field: ModParamField },
+}
+
+/// Champ modulable d'une règle cinématique — le quatuor de la loi
+/// `scale·x + offset` bornée. `listener` n'est pas modulable par OSC
+/// (vecteur 3D, hors scope d'un mapping scalaire).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ModParamField {
+    Scale,
+    Offset,
+    Min,
+    Max,
 }
 
 impl MappingDestination {
@@ -215,8 +233,34 @@ impl MappingDestination {
                 format!("channel:{channel:?}:{}", obj(object))
             }
             MappingDestination::Position { object } => format!("position:{}", obj(object)),
+            MappingDestination::ModulationParam { rule, field } => {
+                let f = match field {
+                    ModParamField::Scale => "scale",
+                    ModParamField::Offset => "offset",
+                    ModParamField::Min => "min",
+                    ModParamField::Max => "max",
+                };
+                format!("modparam:{rule}:{f}")
+            }
         }
     }
+}
+
+/// Aspect de la source routé par le mapping (D2) — la valeur brute
+/// est le comportement historique. `Delta` = variation depuis le
+/// message précédent de la même adresse (encodeurs relatifs, jog) ;
+/// `Velocity` = delta/dt en unités par seconde (la vitesse du geste
+/// pilote, pas sa position). Le transform (scale/offset/bornes/smooth)
+/// s'applique À l'aspect choisi — le lissage `smooth` est la réponse
+/// au bruit de la vélocité instantanée.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum MappingSource {
+    #[default]
+    Value,
+    Delta,
+    Velocity,
 }
 
 /// Mapping OSC → destination avec transform.
@@ -224,13 +268,18 @@ impl MappingDestination {
 #[ts(export)]
 pub struct OscMapping {
     /// Adresse OSC — `*` matche exactement un segment (capturé pour
-    /// [`ObjectRef::Wildcard`])
+    /// [`ObjectRef::Wildcard`]), `#` matche zéro ou plusieurs segments
+    /// (wildcard hiérarchique, non capturant — les indices de capture
+    /// des `*` ne dérivent pas).
     pub address: String,
     pub destination: MappingDestination,
     #[serde(default)]
     pub transform: Transform,
     #[serde(default = "default_enabled")]
     pub enabled: bool,
+    /// Aspect routé — absent = value (rétrocompat des shows persistés).
+    #[serde(default)]
+    pub source: MappingSource,
 }
 
 fn default_enabled() -> bool {
@@ -252,6 +301,9 @@ pub struct OscInTargets {
     pub macros: Option<Arc<MacroState>>,
     pub object_channels: Option<SharedChannels>,
     pub manual_positions: Option<SharedPositions>,
+    /// Table des règles de modulation cinématique (copy-on-write) —
+    /// le routing `modparam` la patche en place, même Arc que le merge.
+    pub channel_modulations: Option<Arc<RwLock<Arc<Vec<crate::kinematics::ChannelModulation>>>>>,
 }
 
 impl std::fmt::Debug for OscInTargets {

@@ -90,8 +90,8 @@ pub use logging::{
 };
 pub use merge_runtime::{MergeRuntime, MergeStrategy, MoveState};
 pub use osc_receiver::{
-    MacroTarget, MappingDestination, ObjectRef, OscInStatsSnapshot, OscInTargets, OscMapping,
-    OscReceiver, Transform,
+    MacroTarget, MappingDestination, MappingSource, ModParamField, ObjectRef, OscInStatsSnapshot,
+    OscInTargets, OscMapping, OscReceiver, Transform,
 };
 pub use osc_sender::{OscProfile, OscSender, SpatialChannel, SpatialChannels};
 pub use plugins::{PluginEngine, PluginError, PluginManifest, PluginRegistry};

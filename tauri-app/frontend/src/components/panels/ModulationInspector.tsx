@@ -118,6 +118,12 @@ export default function ModulationInspector({ modulationId }: { modulationId: st
           no name — no score
         </div>
       )}
+      <div
+        className="px-3 py-1 text-stagespace-osc/70 text-[10px] font-mono border-b border-gray-700/50 select-all"
+        title="OSC IN — adresse de destination pour piloter scale/offset/min/max de cette règle (panneau OSC mappings). L'id stable fonctionne toujours ; le nom propre aussi une fois renseigné."
+      >
+        osc → modparam:{mod.name.trim() || mod.id}:scale
+      </div>
 
       <div className="flex-1 overflow-y-auto">
         <Section title="Rule">

@@ -2,10 +2,13 @@ import React from 'react';
 import { useGraphStore } from '../../store/useGraphStore';
 import { safeInvoke, silentCatch } from '../../utils/tauri';
 import { toast } from '../../utils/toast-helpers';
+import type { MappingSource } from '../../types/generated/MappingSource';
 
 /// Liste + création des mappings OSC IN — destination texte
-/// (`handler:name`, `macro:scale`, `channel:gain:3`, `position:2`) +
-/// LEARN : bouge le fader, l'adresse se remplit toute seule.
+/// (`handler:name`, `macro:scale`, `channel:gain:3`, `position:2`,
+/// `modparam:<rule>:<field>`) + aspect de la source (valeur, delta ou
+/// vélocité du geste) + LEARN : bouge le fader, l'adresse se remplit
+/// toute seule.
 export const OscMappingsPanel: React.FC = () => {
   const oscMappings = useGraphStore((s) => s.oscMappings);
   const addOscMapping = useGraphStore((s) => s.addOscMapping);
@@ -13,6 +16,7 @@ export const OscMappingsPanel: React.FC = () => {
   const setOscMappingEnabled = useGraphStore((s) => s.setOscMappingEnabled);
   const learnAddOscMapping = useGraphStore((s) => s.learnAddOscMapping);
   const [dest, setDest] = React.useState('');
+  const [aspect, setAspect] = React.useState<MappingSource>('value');
   const [transform, setTransform] = React.useState('');
   const [addr, setAddr] = React.useState('');
   const [learning, setLearning] = React.useState(false);
@@ -58,6 +62,10 @@ export const OscMappingsPanel: React.FC = () => {
     }
     if (m.kind === 'macro') return `macro:${(d as { name: string }).name}`;
     if (m.kind === 'position') return `position:${(d as { object: unknown }).object}`;
+    if (m.kind === 'modulation_param') {
+      const c = d as { rule: string; field: string };
+      return `modparam:${c.rule}:${c.field}`;
+    }
     return `handler:${(d as { name: string }).name}`;
   };
 
@@ -91,6 +99,14 @@ export const OscMappingsPanel: React.FC = () => {
               {liveValues[m.address].map((v) => v.toFixed(2)).join(' ')}
             </span>
           )}
+          {(m.source ?? 'value') !== 'value' && (
+            <span
+              className="text-stagespace-modulation text-[9px] font-bold uppercase"
+              title={m.source === 'delta' ? 'Delta — la variation est routée, pas la valeur' : 'Vélocité — la vitesse du geste est routée'}
+            >
+              {m.source === 'delta' ? 'Δ' : 'Δ/t'}
+            </span>
+          )}
           <span className="text-gray-400">→</span>
           <span className="text-gray-200">{describe(m.destination)}</span>
           <button
@@ -98,6 +114,7 @@ export const OscMappingsPanel: React.FC = () => {
               setAddr(m.address);
               setDest(describe(m.destination));
               setTransform(describeTransform(m.transform));
+              setAspect(m.source ?? 'value');
             }}
             className="text-gray-500 hover:text-stagespace-osc px-1"
             title="Edit — pré-remplit le formulaire (Add remplace à même adresse)"
@@ -125,9 +142,19 @@ export const OscMappingsPanel: React.FC = () => {
         <input
           value={dest}
           onChange={(e) => setDest(e.target.value)}
-          placeholder="channel:gain:3 | macro:scale | handler:hp"
+          placeholder="channel:gain:3 | macro:scale | modparam:rule:scale"
           className="flex-1 bg-gray-900 border border-gray-700 rounded px-2 py-1.5 text-gray-200 font-mono"
         />
+        <select
+          value={aspect}
+          onChange={(e) => setAspect(e.target.value as MappingSource)}
+          className="bg-gray-900 border border-gray-700 rounded px-1 py-1.5 text-gray-300"
+          title="Aspect routé — valeur brute, variation (delta) ou vitesse du geste (vélocité)"
+        >
+          <option value="value">val</option>
+          <option value="delta">Δ delta</option>
+          <option value="velocity">Δ/t vélo</option>
+        </select>
         <input
           value={transform}
           onChange={(e) => setTransform(e.target.value)}
@@ -137,7 +164,7 @@ export const OscMappingsPanel: React.FC = () => {
         <button
           onClick={() => {
             if (!addr.trim() || !dest.trim()) { toast.warning('Address + destination required'); return; }
-            void addOscMapping(addr.trim(), dest.trim(), transform.trim() || null);
+            void addOscMapping(addr.trim(), dest.trim(), transform.trim() || null, aspect);
             setAddr('');
           }}
           className="px-3 py-1.5 rounded bg-stagespace-accent text-gray-950 font-semibold"

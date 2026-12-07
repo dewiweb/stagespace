@@ -550,7 +550,7 @@ mod tests {
 
     #[test]
     fn test_cue_phase4_fields_roundtrip() {
-        use crate::osc_receiver::{MappingDestination, ObjectRef, Transform};
+        use crate::osc_receiver::{MappingDestination, MappingSource, ObjectRef, Transform};
         use crate::osc_sender::SpatialChannel;
         use crate::zones::ZoneShape;
 
@@ -593,6 +593,7 @@ mod tests {
                 },
                 transform: Transform::default(),
                 enabled: true,
+                source: MappingSource::Value,
             }]),
             zones: Some(vec![Zone {
                 id: crate::zones::gen_zone_id(),

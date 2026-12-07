@@ -71,6 +71,7 @@ impl MergeRuntime {
             macros: Some(self.macros.clone()),
             object_channels: Some(self.object_channels.clone()),
             manual_positions: Some(self.manual_positions.clone()),
+            channel_modulations: Some(self.channel_modulations.clone()),
         }
     }
 

@@ -8,6 +8,8 @@ import type { OscInStatsSnapshot } from '../../types/generated/OscInStatsSnapsho
 import type { MacroTarget } from '../../types/generated/MacroTarget';
 import type { SpatialChannel } from '../../types/generated/SpatialChannel';
 import type { ObjectRef } from '../../types/generated/ObjectRef';
+import type { MappingSource } from '../../types/generated/MappingSource';
+import type { ModParamField } from '../../types/generated/ModParamField';
 
 export type { MappingDestination, OscMapping };
 export type OscTransform = Transform;
@@ -46,6 +48,14 @@ export function parseDestination(spec: string): MappingDestination {
     const object: ObjectRef = parts[1].startsWith('*') ? parts[1] : parseInt(parts[1], 10);
     return { kind: 'position', object };
   }
+  // modparam:<rule>:<field> — pilote scale/offset/min/max d'une règle de
+  // modulation cinématique, adressée par id stable ou par nom propre.
+  if (parts[0] === 'modparam' && parts[1] && parts[2]) {
+    const field = parts[2].toLowerCase() as ModParamField;
+    if (['scale', 'offset', 'min', 'max'].includes(field)) {
+      return { kind: 'modulation_param', rule: parts[1], field };
+    }
+  }
   return { kind: 'handler', name: spec };
 }
 
@@ -76,6 +86,8 @@ export function describeDestination(d: MappingDestination): string {
       return `channel:${d.channel}:${d.object}`;
     case 'position':
       return `position:${d.object}`;
+    case 'modulation_param':
+      return `modparam:${d.rule}:${d.field}`;
   }
 }
 
@@ -84,7 +96,7 @@ export interface OscSlice {
   oscMappings: Map<string, OscMapping>;
   oscValues: Map<string, number[]>;
   setOscValues: (values: Map<string, number[]> | ((prev: Map<string, number[]>) => Map<string, number[]>)) => void;
-  addOscMapping: (address: string, destination: string, transform: string | null) => Promise<void>;
+  addOscMapping: (address: string, destination: string, transform: string | null, source?: MappingSource) => Promise<void>;
   removeOscMapping: (address: string) => Promise<void>;
   setOscMappingEnabled: (address: string, enabled: boolean) => Promise<void>;
   listOscMappings: () => Promise<Array<OscMapping>>;
@@ -108,12 +120,13 @@ export const createOscSlice: StateCreator<OscSlice, [], [], OscSlice> = (set, ge
   setOscValues: (values) =>
     set({ oscValues: typeof values === 'function' ? values(get().oscValues) : values }),
 
-  addOscMapping: async (address, destination, transform) => {
+  addOscMapping: async (address, destination, transform, source) => {
     const mapping: OscMapping = {
       address,
       destination: parseDestination(destination),
       transform: parseTransform(transform),
       enabled: true,
+      source: source ?? 'value',
     };
     await invoke('osc_add_mapping', { mapping });
     const mappings = await get().listOscMappings();

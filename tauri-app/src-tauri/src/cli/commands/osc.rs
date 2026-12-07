@@ -3,7 +3,8 @@
 use crate::cli_state;
 use crate::graph_presets;
 use stagespace_engines::{
-    LoopMode, MacroTarget, MappingDestination, ObjectRef, OscMapping, SpatialChannel, Transform,
+    LoopMode, MacroTarget, MappingDestination, ModParamField, ObjectRef, OscMapping,
+    SpatialChannel, Transform,
 };
 use std::str::FromStr;
 
@@ -520,11 +521,28 @@ fn parse_destination(s: &str) -> Result<MappingDestination, String> {
         ["position", obj] => Ok(MappingDestination::Position {
             object: parse_object_ref(obj)?,
         }),
+        ["modparam", rule, field] => {
+            let field = match field.to_lowercase().as_str() {
+                "scale" => ModParamField::Scale,
+                "offset" => ModParamField::Offset,
+                "min" => ModParamField::Min,
+                "max" => ModParamField::Max,
+                other => {
+                    return Err(format!(
+                        "Invalid modparam field '{other}' — expected scale|offset|min|max"
+                    ))
+                }
+            };
+            Ok(MappingDestination::ModulationParam {
+                rule: (*rule).to_string(),
+                field,
+            })
+        }
         [name] => Ok(MappingDestination::Handler {
             name: (*name).to_string(),
         }),
         _ => Err(format!(
-            "Invalid destination '{s}' — expected handler:NAME | macro:NAME | channel:CH:OBJ | position:OBJ"
+            "Invalid destination '{s}' — expected handler:NAME | macro:NAME | channel:CH:OBJ | position:OBJ | modparam:RULE:FIELD"
         )),
     }
 }
@@ -555,6 +573,9 @@ fn describe_mapping(m: &OscMapping) -> String {
         }
         MappingDestination::Position { object } => {
             format!("position:{}", describe_object(object))
+        }
+        MappingDestination::ModulationParam { rule, field } => {
+            format!("modparam:{rule}:{field:?}").to_lowercase()
         }
     };
     let t = &m.transform;
@@ -617,6 +638,7 @@ pub fn cmd_osc_map(args: &[&str]) -> Result<String, String> {
         destination,
         transform,
         enabled: !opts.contains_key("disabled"),
+        source: stagespace_engines::MappingSource::Value,
     };
     let desc = describe_mapping(&mapping);
 

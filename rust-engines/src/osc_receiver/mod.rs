@@ -42,6 +42,10 @@ pub(crate) use types::{MAX_BUNDLE_DEPTH, MAX_FEEDBACK_KEYS};
 
 // ─── Receiver ───────────────────────────────────────────────────────────────
 
+/// Mémoire de dérivation des aspects delta/velocity — (valeurs brutes,
+/// instant) du message précédent, par adresse de mapping.
+type AspectState = HashMap<String, (Vec<f64>, Instant)>;
+
 /// État partagé entre l'API du receiver et son thread socket.
 #[derive(Clone)]
 struct Shared {
@@ -55,6 +59,9 @@ struct Shared {
     /// capture pour le "learn" : brancher un fader en bougeant une fois.
     last_rx: Arc<Mutex<Option<LastRx>>>,
     smooth_state: Arc<Mutex<HashMap<String, Vec<f64>>>>,
+    /// État de dérivation des aspects delta/velocity (D2) — dernières
+    /// valeurs brutes + instant, par adresse de mapping.
+    aspect_state: Arc<Mutex<AspectState>>,
     targets: Arc<RwLock<OscInTargets>>,
     in_enabled: Arc<AtomicBool>,
     suppress_until: Arc<Mutex<Option<Instant>>>,
@@ -112,6 +119,7 @@ impl OscReceiver {
                 last_by_address: Arc::new(Mutex::new(HashMap::new())),
                 last_rx: Arc::new(Mutex::new(None)),
                 smooth_state: Arc::new(Mutex::new(HashMap::new())),
+                aspect_state: Arc::new(Mutex::new(HashMap::new())),
                 targets: Arc::new(RwLock::new(OscInTargets::default())),
                 in_enabled: Arc::new(AtomicBool::new(true)),
                 suppress_until: Arc::new(Mutex::new(None)),
@@ -415,6 +423,7 @@ impl OscReceiver {
             },
             transform: Transform::default(),
             enabled: true,
+            source: MappingSource::Value,
         })
     }
 
