@@ -31,8 +31,8 @@ pub async fn score_timeline_load(
     let sh = Shared::from_state(&state);
     let mut tl = lock_or_recover(&state.score_timeline);
     tl.generation += 1;
-    tl.started_at = None;
-    tl.seek_ms = 0;
+    tl.master_mut().started_at = None;
+    tl.master_mut().seek_ms = 0;
     // Load = reset complet : les moves score du doc précédent sont
     // coupés net (un nouveau doc ne doit pas hériter de l'ancien).
     kill_score_moves(&sh, &mut tl, true);
@@ -124,16 +124,17 @@ pub async fn score_timeline_update(
     let tl_arc = state.score_timeline.clone();
     let playing = {
         let mut tl = lock_or_recover(&tl_arc);
-        let playing = tl.started_at.is_some();
+        let playing = tl.master().started_at.is_some();
         // Le thread courant meurt ≤50 ms — avant les kills pour que ses
         // derniers événements ne puissent pas re-remplir `tl.active`.
         tl.generation += 1;
         // Rebase du curseur vivant : seek_ms devient la base du prochain
         // cycle (started_at reposé au spawn).
-        if let Some(t0) = tl.started_at {
-            tl.seek_ms += t0.elapsed().as_millis() as u64;
+        if let Some(t0) = tl.master().started_at {
+            tl.master_mut().seek_ms += t0.elapsed().as_millis() as u64;
         }
-        tl.seek_ms = tl.seek_ms.min(duration_ms);
+        let v = tl.master().seek_ms.min(duration_ms);
+        tl.master_mut().seek_ms = v;
         // Kills : moves des clips morts + balayage sc-* non trackés.
         let dead: HashSet<&str> = dead_clip_ids.iter().map(String::as_str).collect();
         let kills: Vec<String> = tl
@@ -211,12 +212,12 @@ pub async fn score_timeline_stop(state: State<'_, AppState>) -> Result<(), IpcEr
     {
         let mut tl = lock_or_recover(&tl_arc);
         tl.generation += 1;
-        tl.started_at = None;
-        tl.clock_rate = 1.0; // le slew meurt avec le transport
-                             // Stop = comme dans les autres modes : les moves que le score a
-                             // spawnés sont désactivés selon leurs fades et end_mode déclarés
-                             // (honor_end_mode — un `hold` écrit sa position tenue). Les
-                             // moves opérateur ne sont pas touchés (dual authority).
+        tl.master_mut().started_at = None;
+        tl.master_mut().clock_rate = 1.0; // le slew meurt avec le transport
+                                          // Stop = comme dans les autres modes : les moves que le score a
+                                          // spawnés sont désactivés selon leurs fades et end_mode déclarés
+                                          // (honor_end_mode — un `hold` écrit sa position tenue). Les
+                                          // moves opérateur ne sont pas touchés (dual authority).
         kill_score_moves(&sh, &mut tl, false);
     }
     let st = timeline_state(&lock_or_recover(&tl_arc));
@@ -235,9 +236,9 @@ pub async fn score_timeline_seek(ms: u64, state: State<'_, AppState>) -> Result<
     let playing = {
         let mut tl = lock_or_recover(&tl_arc);
         // Clamp à la durée — un seek hors partition n'a pas de sens.
-        tl.seek_ms = ms.min(tl.duration_ms);
-        tl.clock_rate = 1.0; // locate franc = reprise de sync fraîche
-        let playing = tl.started_at.is_some();
+        tl.master_mut().seek_ms = ms.min(tl.duration_ms);
+        tl.master_mut().clock_rate = 1.0; // locate franc = reprise de sync fraîche
+        let playing = tl.master().started_at.is_some();
         if playing {
             // Tue le thread courant AVANT les kills — sinon ses
             // derniers événements re-rempliraient `tl.active`.
@@ -277,15 +278,15 @@ pub async fn score_timeline_set_rate(
     let tl_arc = state.score_timeline.clone();
     {
         let mut tl = lock_or_recover(&tl_arc);
-        if tl.started_at.is_none() {
+        if tl.master().started_at.is_none() {
             return Ok(()); // arrêté — no-op documenté
         }
         // Ré-ancrage atomique : la position courante devient la nouvelle
         // base — continuité exacte du curseur au changement de taux.
         let pos = cursor_now_ms(&tl);
-        tl.seek_ms = pos;
-        tl.started_at = Some(std::time::Instant::now());
-        tl.clock_rate = rate;
+        tl.master_mut().seek_ms = pos;
+        tl.master_mut().started_at = Some(std::time::Instant::now());
+        tl.master_mut().clock_rate = rate;
     }
     let st = timeline_state(&lock_or_recover(&tl_arc));
     emit_ui(&state.event_sink, "score-timeline", st);
@@ -312,7 +313,7 @@ pub async fn score_timeline_set_loop(
     state: State<'_, AppState>,
 ) -> Result<(), IpcError> {
     let mut tl = lock_or_recover(&state.score_timeline);
-    tl.loop_region = match (start_ms, end_ms) {
+    tl.master_mut().loop_region = match (start_ms, end_ms) {
         (Some(s), Some(e)) if e > s => Some((s, e)),
         (None, None) => None,
         _ => {

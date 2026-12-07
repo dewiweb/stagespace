@@ -764,18 +764,19 @@ fn curve_end_release_silences_after_last_keyframe() {
 fn cursor_now_ms_respects_clock_rate() {
     // La dérivation canonique : seek + elapsed × rate. À rate 2 le
     // curseur avance deux fois plus vite que l'horloge murale.
-    let mut tl = ScoreTimeline {
-        seek_ms: 1000,
-        started_at: Some(std::time::Instant::now()),
-        ..Default::default()
-    };
+    let mut tl = ScoreTimeline::default();
+    {
+        let m = tl.master_mut();
+        m.seek_ms = 1000;
+        m.started_at = Some(std::time::Instant::now());
+    }
     let base = super::types::cursor_now_ms(&tl);
     assert!(
         (1000..=1010).contains(&base),
         "base immédiate ≈ seek : {base}"
     );
     std::thread::sleep(std::time::Duration::from_millis(100));
-    tl.clock_rate = 2.0;
+    tl.master_mut().clock_rate = 2.0;
     // 100 ms murales × 2 = ~200 ms de partition au-delà du seek.
     let pos = super::types::cursor_now_ms(&tl);
     assert!(
@@ -790,17 +791,21 @@ fn rate_reanchor_preserves_cursor_exactly() {
     // courante, started_at = now) ne déplace JAMAIS le curseur — pas
     // de saut, pas d'événement loupé ni re-tiré. C'est toute la
     // différence avec le scrub violent.
-    let mut tl = ScoreTimeline {
-        seek_ms: 500,
-        started_at: Some(std::time::Instant::now()),
-        ..Default::default()
-    };
+    let mut tl = ScoreTimeline::default();
+    {
+        let m = tl.master_mut();
+        m.seek_ms = 500;
+        m.started_at = Some(std::time::Instant::now());
+    }
     std::thread::sleep(std::time::Duration::from_millis(60));
     let before = super::types::cursor_now_ms(&tl);
     // Ré-ancrage — les mêmes opérations que score_timeline_set_rate.
-    tl.seek_ms = before;
-    tl.started_at = Some(std::time::Instant::now());
-    tl.clock_rate = 1.15;
+    {
+        let m = tl.master_mut();
+        m.seek_ms = before;
+        m.started_at = Some(std::time::Instant::now());
+        m.clock_rate = 1.15;
+    }
     let after = super::types::cursor_now_ms(&tl);
     assert!(
         after.abs_diff(before) <= 2,
@@ -907,9 +912,10 @@ fn scheduler_slews_without_stream_interruption() {
     {
         let mut tl = lock_or_recover(&sh.score_timeline);
         let pos = super::types::cursor_now_ms(&tl);
-        tl.seek_ms = pos;
-        tl.started_at = Some(std::time::Instant::now());
-        tl.clock_rate = 2.0;
+        let m = tl.master_mut();
+        m.seek_ms = pos;
+        m.started_at = Some(std::time::Instant::now());
+        m.clock_rate = 2.0;
     }
 
     // Phase 2 — le stream doit continuer SANS trou (le thread n'a pas

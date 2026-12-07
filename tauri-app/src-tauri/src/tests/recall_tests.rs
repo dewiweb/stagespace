@@ -539,7 +539,7 @@ mod recall_tests {
         // sa composition (ses propres clips StopAll ne se tuent pas).
         {
             let mut tl = sh.score_timeline.lock().unwrap();
-            tl.started_at = Some(std::time::Instant::now());
+            tl.master_mut().started_at = Some(std::time::Instant::now());
         }
         let gen0 = sh.score_timeline.lock().unwrap().generation;
         deactivate_all_arc(0.5, true, &sh).unwrap();
@@ -549,7 +549,10 @@ mod recall_tests {
                 tl.generation, gen0,
                 "stopAll ne doit pas invalider le score"
             );
-            assert!(tl.started_at.is_some(), "stopAll laisse le transport score");
+            assert!(
+                tl.master().started_at.is_some(),
+                "stopAll laisse le transport score"
+            );
         }
         deactivate_all_arc(0.5, false, &sh).unwrap();
         let tl = sh.score_timeline.lock().unwrap();
@@ -558,7 +561,10 @@ mod recall_tests {
             gen0 + 1,
             "le panic invalide la lecture score"
         );
-        assert!(tl.started_at.is_none(), "le panic ferme le transport score");
+        assert!(
+            tl.master().started_at.is_none(),
+            "le panic ferme le transport score"
+        );
     }
 
     #[test]

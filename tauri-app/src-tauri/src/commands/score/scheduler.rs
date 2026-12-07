@@ -123,11 +123,11 @@ pub(crate) fn spawn_score_thread(
     ) = {
         let mut tl = lock_or_recover(tl_arc);
         if !timeline_has_content(&tl) {
-            tl.started_at = None;
+            tl.master_mut().started_at = None;
             return Err(IpcError::validation("score timeline empty"));
         }
         tl.generation += 1;
-        tl.started_at = Some(Instant::now());
+        tl.master_mut().started_at = Some(Instant::now());
         // Seeding hot-swap : un move hérité ne repart que s'il est
         // encore enregistré dans `movements` (mort entre-temps → skip).
         let movements = lock_or_recover(&sh.movements);
@@ -150,7 +150,7 @@ pub(crate) fn spawn_score_thread(
         }
         (
             tl.generation,
-            tl.seek_ms,
+            tl.master().seek_ms,
             tl.clips.clone(),
             tl.global_fx_curves.clone(),
             tl.modulation_curves.clone(),
@@ -231,7 +231,7 @@ pub(crate) fn spawn_score_thread(
                         if tl.generation != gen {
                             return;
                         }
-                        tl.loop_region
+                        tl.master().loop_region
                     };
                     if lp.map(|(_, e)| t >= e).unwrap_or(false) {
                         break;
@@ -321,7 +321,7 @@ pub(crate) fn spawn_score_thread(
                     );
                     emit_score_tc(&sh, cursor());
                 }
-                let lp = lock_or_recover(&tl_arc).loop_region;
+                let lp = lock_or_recover(&tl_arc).master().loop_region;
                 match lp {
                     Some((lstart, lend)) if lend > lstart => {
                         // Attendre la borne de boucle (les événements peuvent
@@ -382,8 +382,8 @@ pub(crate) fn spawn_score_thread(
                             if tl.generation != gen {
                                 return;
                             }
-                            tl.seek_ms = lstart;
-                            tl.started_at = Some(Instant::now());
+                            tl.master_mut().seek_ms = lstart;
+                            tl.master_mut().started_at = Some(Instant::now());
                         }
                         let st = timeline_state(&lock_or_recover(&tl_arc));
                         emit_ui(&sink, "score-timeline", st);
@@ -422,7 +422,7 @@ pub(crate) fn spawn_score_thread(
             }
             let mut tl = lock_or_recover(&tl_arc);
             if tl.generation == gen {
-                tl.started_at = None;
+                tl.master_mut().started_at = None;
             }
             let st = timeline_state(&tl);
             drop(tl);
@@ -432,7 +432,7 @@ pub(crate) fn spawn_score_thread(
             eprintln!("score scheduler panic: {payload:?}");
             let mut tl = lock_or_recover(&tl_arc);
             if tl.generation == gen {
-                tl.started_at = None;
+                tl.master_mut().started_at = None;
             }
             let st = timeline_state(&tl);
             drop(tl);

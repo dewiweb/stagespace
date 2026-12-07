@@ -275,27 +275,55 @@ pub enum CurveEnd {
     Release,
 }
 
-/// État de la timeline dans AppState — partition de clips + horloge.
+/// Un curseur de lecture de la partition (S4 poly-temporel — option B,
+/// curseurs multiples sur partition partagée). Un curseur EST le
+/// triplet horloge varispeed canonique — la mécanique du rebase deux
+/// étages est exactement la brique : ré-ancrage atomique à position
+/// exacte, jamais de saut.
+///
+/// `started_at = None` = curseur arrêté. `loop_region` est par curseur
+/// — un curseur à 2× qui atteint la fin de boucle reboucle de lui-même,
+/// indépendamment des autres (la boucle est une propriété de la
+/// LECTURE, pas de la partition).
+pub struct ScoreCursor {
+    /// Identifiant stable — `"master"` pour le curseur principal
+    /// (cursors[0], invariant non-empty). Sert au namespacing des ids
+    /// de moves : `sc-<cursor>-<clip>-<iter>`.
+    pub id: String,
+    /// Base de position — même sémantique qu'avant la migration.
+    pub seek_ms: u64,
+    pub started_at: Option<Instant>,
+    /// Taux varispeed — 1.0 temps réel, slew du chase (maître) ou
+    /// vitesse propre du curseur (canon 2×, déphasage 1.01×).
+    pub clock_rate: f64,
+    /// Boucle de lecture propre au curseur.
+    pub loop_region: Option<(u64, u64)>,
+}
+
+impl ScoreCursor {
+    pub fn master() -> Self {
+        Self {
+            id: "master".to_string(),
+            seek_ms: 0,
+            started_at: None,
+            clock_rate: 1.0,
+            loop_region: None,
+        }
+    }
+}
+
+/// État de la timeline dans AppState — partition de clips + curseurs
+/// de lecture. La partition est UNIQUE (option B) : tous les curseurs
+/// lisent le même matériel — éditer la partition modifie toutes les
+/// lectures, c'est le sens du canon temporel.
 pub struct ScoreTimeline {
     pub clips: Vec<ScoreClip>,
     pub duration_ms: u64,
-    /// Départ du play courant — `cursor = seek_ms + (now - started_at)`.
-    pub started_at: Option<Instant>,
-    /// Base du curseur — posée par seek (stopped only), consommée au play.
-    /// Pendant une boucle, rebasée à `loop_start` à chaque cycle.
-    pub seek_ms: u64,
-    /// Taux d'horloge du transport (rebase soft du chase TC — S4) :
-    /// 1.0 = temps réel. Le curseur ne saute JAMAIS en soft-rebase —
-    /// la dérive se résorbe par varispeed (±8 % max côté contrôle) :
-    /// aucun événement loupé ni re-tiré, aucun move tué. Ré-ancrage
-    /// atomique à chaque changement (`seek_ms`/`started_at` re-posés à
-    /// la position courante) — la dérivation reste exacte en continu.
-    /// Remis à 1.0 au stop et au seek franc (locate = sync fraîche).
-    pub clock_rate: f64,
-    /// Region de boucle arrangement [start, end) — rebouclage
-    /// hard-wrap du transport (distinct du clip repeat : boucle de la
-    /// partition entière). `None` = pas de boucle.
-    pub loop_region: Option<(u64, u64)>,
+    /// Curseurs de lecture — invariant : non-vide, `cursors[0]` est le
+    /// maître (`id == "master"`). Le maître est le seul évaluateur des
+    /// courbes absolues et le seul chasé par le TC (doctrine du design
+    /// S4) ; les curseurs additionnels ne tirent que les clips.
+    pub cursors: Vec<ScoreCursor>,
     /// Courbes GLOBALFX (S3) — évaluées en temps partition absolu et
     /// écrites sur les macros GLOBALES du merge
     /// (`MergeRuntime::macros()` — `MacroScope::Global`, mêmes chemins
@@ -338,15 +366,24 @@ pub struct ScoreTimeline {
     pub generation: u64,
 }
 
+impl ScoreTimeline {
+    /// Le curseur maître — lecture. Invariant non-vide maintenu à toute
+    /// construction (Default) et interdiction de vider (les commandes
+    /// de suppression de curseur protègent l'index 0).
+    pub(crate) fn master(&self) -> &ScoreCursor {
+        &self.cursors[0]
+    }
+    pub(crate) fn master_mut(&mut self) -> &mut ScoreCursor {
+        &mut self.cursors[0]
+    }
+}
+
 impl Default for ScoreTimeline {
     fn default() -> Self {
         Self {
             clips: Vec::new(),
             duration_ms: 0,
-            started_at: None,
-            seek_ms: 0,
-            clock_rate: 1.0,
-            loop_region: None,
+            cursors: vec![ScoreCursor::master()],
             global_fx_curves: HashMap::new(),
             modulation_curves: HashMap::new(),
             object_curves: HashMap::new(),
@@ -358,16 +395,22 @@ impl Default for ScoreTimeline {
     }
 }
 
-/// Position courante du curseur en temps partition — LA dérivation
+/// Position courante d'un curseur en temps partition — LA dérivation
 /// canonique, partagée par le report (`timeline_state`) ET le scheduler.
 /// `seek_ms + elapsed × clock_rate` : exacte en continu grâce au
-/// ré-ancrage atomique de `score_timeline_set_rate`.
-pub(crate) fn cursor_now_ms(tl: &ScoreTimeline) -> u64 {
-    let elapsed = tl
+/// ré-ancrage atomique (`score_timeline_set_rate` / `score_cursor_rate`).
+pub(crate) fn cursor_pos_ms(c: &ScoreCursor) -> u64 {
+    let elapsed = c
         .started_at
         .map(|t0| t0.elapsed().as_secs_f64() * 1000.0)
         .unwrap_or(0.0);
-    tl.seek_ms + (elapsed * tl.clock_rate).round() as u64
+    c.seek_ms + (elapsed * c.clock_rate).round() as u64
+}
+
+/// Position du curseur maître — raccourci pour les chemins 1-curseur
+/// (wire, chase, transport UI : tous ne parlent que du maître).
+pub(crate) fn cursor_now_ms(tl: &ScoreTimeline) -> u64 {
+    cursor_pos_ms(tl.master())
 }
 
 /// Préfixe des ids de moves spawnés par le scheduler score
@@ -387,12 +430,12 @@ pub struct ScoreTimelineState {
 
 pub(crate) fn timeline_state(tl: &ScoreTimeline) -> ScoreTimelineState {
     ScoreTimelineState {
-        playing: tl.started_at.is_some(),
+        playing: tl.master().started_at.is_some(),
         cursor_ms: cursor_now_ms(tl),
         duration_ms: tl.duration_ms,
         len: tl.clips.len(),
-        loop_start_ms: tl.loop_region.map(|r| r.0),
-        loop_end_ms: tl.loop_region.map(|r| r.1),
+        loop_start_ms: tl.master().loop_region.map(|r| r.0),
+        loop_end_ms: tl.master().loop_region.map(|r| r.1),
     }
 }
 
