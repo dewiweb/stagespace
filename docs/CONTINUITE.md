@@ -1,68 +1,67 @@
 # Continuité de session — où on en est
 
-Dernière mise à jour : session du 6 février (commits `7943f7e` → `7bc098d`).
+Dernière mise à jour : session de consolidation (commits `854d279` → `bc6ec6d`).
 Tout est commité et poussé sur `main` — arbre de travail propre.
 
-## Position dans l'ordre strict
+## Direction owner actuelle — consolidation + éprouvé
 
-**Tous les chantiers sont clos** (CONSOLE, 1.0.0, Confiance conduite,
-Séquenceur composable, boxing axe A). L'ordre strict mène désormais à la
-**dette technique** (« à caser en fin de chantier » — on y est) :
+**« Il faut déjà consolider et éprouver la codebase actuelle »** — pas de
+nouveau chantier de features. L'ordre strict de la roadmap est épuisé de
+bout en bout (tous chantiers clos, dette active rasée : D1 audit, D2/D5
+livrés, D4/D6 gelés par décision). La suite se redéfinira selon l'usage
+réel — après l'éprouvé.
+
+## Position dans la consolidation
 
 | Item | État |
 |------|------|
-| D1 — watchdog/supervisor | ✅ **clos par audit** (`ae079d0`) — déjà implémenté au-delà du spec |
-| D2 — OSC mapping enrichi | ✅ **livré** (`7bc098d`) — voir ci-dessous |
-| D5 — plugins | ✅ **livré** — icône bundle, tests rendu, CI wasm, section AGENTS.md |
-| **Dette active épuisée** | 🔄 **D4/D6 gelés — vérifier l'ordre roadmap au-delà de la dette** |
-| D4 — DSL authoring | ❄️ gelé « pas avant un cas d'usage réel » |
-| D6 — per-object post-FX | ❄️ gelé en attente de décision |
+| Ligne de base verte | ✅ 672 engines + 165 tauri + 890+19 frontend + 129 e2e CLI |
+| C1 — shows exemples validés au chargement | ✅ livré (`854d279`) — les 6 `.hfg` passent par le vrai chemin de chargement |
+| **C3 — éprouvé mécanique au bridge** | ✅ **livré (`bc6ec6d`)** — 8 scénarios, voir ci-dessous |
+| Parcours d'éprouvé guidé owner | ✅ **`docs/EPROUVE.md`** écrit — la session de ressenti est prête |
+| C4 — warnings ts-rs serde (bruit de build) | ⏳ prochain item naturel |
+| C2 — migration des 68 `any` de production (22 fichiers) | ⏳ ensuite — valeur comportementale faible, typage |
+| Extension scénarios C3 | ⏳ si rentable : anchor chaining, merge multi-moves, zones |
 
-## Prochaine position — dette active épuisée
+## C3 — le harnais d'éprouvé (référence)
 
-D1/D2/D5 livrés. D4 (« pas avant un cas d'usage réel ») et D6 (en attente
-de décision) sont gelés par décision — la dette active est épuisée. À la
-reprise : relire `docs/ROADMAP.md` pour ce qui suit la section dette dans
-l'ordre strict du document (la roadmap continue au-delà — phases/tiers
-éventuels non encore rasés), et confirmer avec l'owner si la fin de la
-dette active change l'ordre de lecture.
+`scripts/e2e_bridge_scenarios.py` — pilote le dev bridge headless par le
+vrai chemin IPC. **8/8 scénarios verts**. Documenté dans
+`docs/dev-bridge.md` § Éprouvé mécanique — y lire la doctrine mesurée
+(cache emitted_positions, isolation inter-scénarios, fade-poursuite).
 
-## D2 — livré cette session (référence)
+Scénarios : cycle de vie move · dominance manuelle + continuité fade (P4)
+· macro quantitative · cue capture/recall · rejet graphe invalide ·
+**vérité wire OSC** (60 fps en jeu, silence après stop) · **vortex F3**
+(stabilité + continuité) · **end-mode hold** (doctrine console).
 
-Trois volets, un commit `7bc098d` :
+Écrire un scénario : fonction `scn_*` + ligne dans `SCENARIOS`. Helpers :
+`invoke`, `circle_graph`/`vortex_graph`, `activate`/`activate_full`,
+`assert_motion`/`assert_no_motion`, `reset_state`.
 
-- `modparam:<rule>:<field>` — pilote scale/offset/min/max des règles
-  cinématiques par OSC, résolution par id stable OU nom propre, indice
-  d'adresse dans le ModulationInspector
-- `#` — wildcard hiérarchique zéro-ou-plus-segments, non capturant,
-  indices des `*` invariants
-- Aspects Δ/Δ-t par mapping — delta/vélocité du geste routés à la place
-  de la valeur brute (encodeurs, jog wheels), transform appliqué à
-  l'aspect
+## L'éprouvé owner — le gate central
 
-Compteurs de tests au moment du push : 668 engines + 165 tauri +
-884 frontend + 129 e2e CLI.
+`docs/EPROUVE.md` est le parcours de session complet, organisé en 6 blocs
+par ordre de valeur :
 
-## Rappels de session (toujours valides)
+1. **F3 vortex — la décision esthétique** (perpendiculaire vs planar) — la
+   plus importante, elle débloque une question de design jamais tranchée
+2. Séquenceur (S4 canon poly-temporel, courbes, ripple, overdub, release,
+   TC varispeed)
+3. Viewer interaction reboot (picking, signes rotation/échelle, drag zone,
+   press-and-hold, swap-on-ready)
+4. Console & live play (extraction CO2, confidence, pads, soundcheck)
+5. Perception à l'oreille (distance reality, perceptual meters, venue)
+6. Media sync TC out
 
-- **Éprouvé owner en attente** : beaucoup de lignes roadmap sont
-  « livré au code, reste éprouvé owner » — la validation terrain par le
-  dev bridge reste à faire sur la plupart des features
-- Ratchet couleurs : tokens sémantiques `stagespace-*` jamais de
-  Tailwind chromatique brut (test `colorTokens.test.ts`)
-- Portes avant commit : `cargo test --lib` + `clippy --all-targets` +
-  `fmt --check` sur les deux crates Rust ; `npm run lint && npm test &&
-  npx tsc -b` côté frontend (tsc **en mode build**, pas `--noEmit`)
-- e2e CLI (`bash tests/e2e_cli_test.sh`) à lancer si le CLI est touché
-- Apostrophes françaises dans les titres de tests vitest : échapper
-  (esbuild casse sinon)
-- Le user parle français — réponses en français
+## Rappels de session
 
-## Décisions owner récentes à ne pas re-questionner
-
-- **A-BINA hors scope** : stagespace ne transporte pas d'audio, c'est un
-  moteur de positions — le rendu binaural est le fait du renderer externe
-  (SPAT prelisten, Holophonix casque, Max/PD)
-- **S4 poly-temporel — option B** : curseur partagé (un seul cursor-set
-  par partition, pas de curseurs par clip)
-- **Timecode OSC** choisi pour media sync (pas LTC ni MTC)
+- Ratchet couleurs : tokens `stagespace-*` sémantiques, jamais de classes
+  chromatiques Tailwind crues
+- Portes de vérification avant commit : engines + tauri + frontend,
+  e2e CLI si le CLI est touché, checker de liens docs si docs touchées
+- Apostrophes françaises : attention aux titres de tests (esbuild)
+- ts-rs : `npm run contracts` après tout changement de type wire Rust
+- Décisions owner à ne pas re-questionner : A-BINA hors scope (moteur de
+  positions, jamais processeur audio), S4 option B curseur partagé,
+  timecode OSC (pas de MTC/LTC)

@@ -7,6 +7,8 @@ Entry point for all project documentation.
 ```
 docs/
 ├── ROADMAP.md      — the single living roadmap (canonical)
+├── EPROUVE.md      — guided owner validation session (the ressenti gate)
+├── CONTINUITE.md   — session continuity — where the work stands
 ├── dev-bridge.md   — remote UI / headless bridge how-to
 ├── README.md       — this index
 ├── book/           — user documentation (mdBook → GitHub Pages)
@@ -24,7 +26,9 @@ when a plan closes or an audit is acted upon, it moves to `archive/`.
 | Doc | Contents | Status |
 |---|---|---|
 | `ROADMAP.md` | **The single living roadmap** — merged 1er déc. 2026 from the historical roadmaps; every closed chantier updates it in the same commit | **Current — canonical** |
-| `dev-bridge.md` | Remote UI / headless bridge — backend over HTTP+SSE, LAN/SSH tunnel setup | Current |
+| `EPROUVE.md` | Guided owner validation session — mechanically-proven vs subjective, 6 prioritized blocs | **Current — the open gate** |
+| `CONTINUITE.md` | Session continuity — consolidation state, harness reference, session reminders | Current |
+| `dev-bridge.md` | Remote UI / headless bridge — backend over HTTP+SSE, LAN/SSH tunnel setup, mechanical éprouvé harness | Current |
 | `../AGENTS.md` | Repo layout, build/test commands, conventions, OSC show control, live-safety | Current — the canonical dev reference |
 | `../MANUAL_TESTING.md` | Manual QA checklist (visual, audio, OSC, stability) | Current |
 
