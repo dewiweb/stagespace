@@ -20,7 +20,7 @@
 ///   ScoreClipParams.tsx params du clip (ex-inspector, zone haute)
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  useScoreStore, GLOBALFX_LANE, MODULATION_LANE, CONDUCTOR_LANE, OSC_LANE, SPATIALFX_LANE, laneIdOf,
+  useScoreStore, liveScoreCursorMs, GLOBALFX_LANE, MODULATION_LANE, CONDUCTOR_LANE, OSC_LANE, SPATIALFX_LANE, laneIdOf,
   type ScoreClipDoc, type ScoreLaneMode,
 } from '../../store/useScoreStore';
 import { useGraphStore } from '../../store/useGraphStore';
@@ -62,6 +62,7 @@ const ScoreView: React.FC = () => {
   const playing = useScoreStore((s) => s.playing);
   const tcChase = useScoreStore((s) => s.tcChase);
   const cursorMs = useScoreStore((s) => s.cursorMs);
+  const scoreCursors = useScoreStore((s) => s.scoreCursors);
   const loopStartMs = useScoreStore((s) => s.loopStartMs);
   const loopEndMs = useScoreStore((s) => s.loopEndMs);
   const globalFxCurves = useScoreStore((s) => s.globalFxCurves);
@@ -106,6 +107,10 @@ const ScoreView: React.FC = () => {
   // le backend + delta wall-clock local (l'horloge de vérité reste
   // backend ; ceci n'est que l'affichage).
   const [displayCursor, setDisplayCursor] = useState(cursorMs);
+  /// Playheads secondaires animés — positions intégrées localement
+  /// depuis les ancres du store (même mécanique que le maître, mais
+  /// rate-aware : un curseur 2× défile réellement deux fois plus vite).
+  const [cursorHeads, setCursorHeads] = useState<{ id: string; ms: number }[]>([]);
   const playBase = useRef({ at: 0, ms: 0 });
   const transportRev = useScoreStore((s) => s.transportRev);
   useEffect(() => {
@@ -113,10 +118,22 @@ const ScoreView: React.FC = () => {
     if (!playing) setDisplayCursor(cursorMs);
   }, [cursorMs, playing, transportRev]);
   useEffect(() => {
+    // Positions au repos — ancrées au dernier event, sans intégration.
+    if (!playing) {
+      setCursorHeads(scoreCursors.map((c) => ({ id: c.id, ms: c.cursorMs })));
+    }
+  }, [scoreCursors, playing, transportRev]);
+  useEffect(() => {
     if (!playing) return;
     let raf = 0;
     const tick = () => {
       setDisplayCursor(playBase.current.ms + performance.now() - playBase.current.at);
+      setCursorHeads(
+        useScoreStore.getState().scoreCursors.map((c) => ({
+          id: c.id,
+          ms: liveScoreCursorMs(c.id) ?? c.cursorMs,
+        })),
+      );
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -1126,6 +1143,10 @@ const ScoreView: React.FC = () => {
         follow={follow}
         onFollow={() => setFollow((f) => { localStorage.setItem('stagespace.score.follow', f ? '0' : '1'); return !f; })}
         onSeek={seekScore}
+        scoreCursors={scoreCursors}
+        onAddCursor={() => { void useScoreStore.getState().addScoreCursor(1.0); }}
+        onRemoveCursor={(id) => useScoreStore.getState().removeScoreCursor(id)}
+        onCursorRate={(id, rate) => useScoreStore.getState().setScoreCursorRate(id, rate)}
       />
       <ScoreToolbar
         selClip={selClip ?? null}
@@ -1155,6 +1176,7 @@ const ScoreView: React.FC = () => {
         grow={1 - topFrac}
         durationMs={durationMs}
         displayCursor={displayCursor}
+        cursorHeads={cursorHeads}
         playing={playing}
         laneH={laneH}
         rowH={rowH}

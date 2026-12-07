@@ -299,6 +299,10 @@ pub struct ScoreCursor {
     pub clock_rate: f64,
     /// Boucle de lecture propre au curseur.
     pub loop_region: Option<(u64, u64)>,
+    /// Génération propre — bumpée au seek du curseur : son thread meurt
+    /// sans emporter les autres (le seek maître reste global via
+    /// `ScoreTimeline::generation`).
+    pub generation: u64,
 }
 
 impl ScoreCursor {
@@ -309,6 +313,7 @@ impl ScoreCursor {
             started_at: None,
             clock_rate: 1.0,
             loop_region: None,
+            generation: 0,
         }
     }
 }
@@ -419,6 +424,18 @@ pub(crate) fn cursor_now_ms(tl: &ScoreTimeline) -> u64 {
 /// Sert au balayage des résidus au play et aux filtres "moves score".
 pub(crate) const SCORE_MOVE_PREFIX: &str = "sc-";
 
+/// Snapshot wire d'un curseur — le frontend anime chaque playhead en
+/// intégrant localement `cursor_ms × clock_rate` (même mécanique que le
+/// curseur maître : ancre poussée aux transitions, intégration locale).
+#[derive(Serialize, Clone)]
+pub struct ScoreCursorWire {
+    pub id: String,
+    pub cursor_ms: u64,
+    pub clock_rate: f64,
+    pub loop_start_ms: Option<u64>,
+    pub loop_end_ms: Option<u64>,
+}
+
 #[derive(Serialize)]
 pub struct ScoreTimelineState {
     pub playing: bool,
@@ -427,6 +444,8 @@ pub struct ScoreTimelineState {
     pub len: usize,
     pub loop_start_ms: Option<u64>,
     pub loop_end_ms: Option<u64>,
+    /// Tous les curseurs, maître en tête — playheads superposés (PT3).
+    pub cursors: Vec<ScoreCursorWire>,
 }
 
 pub(crate) fn timeline_state(tl: &ScoreTimeline) -> ScoreTimelineState {
@@ -437,6 +456,17 @@ pub(crate) fn timeline_state(tl: &ScoreTimeline) -> ScoreTimelineState {
         len: tl.clips.len(),
         loop_start_ms: tl.master().loop_region.map(|r| r.0),
         loop_end_ms: tl.master().loop_region.map(|r| r.1),
+        cursors: tl
+            .cursors
+            .iter()
+            .map(|c| ScoreCursorWire {
+                id: c.id.clone(),
+                cursor_ms: cursor_pos_ms(c),
+                clock_rate: c.clock_rate,
+                loop_start_ms: c.loop_region.map(|r| r.0),
+                loop_end_ms: c.loop_region.map(|r| r.1),
+            })
+            .collect(),
     }
 }
 

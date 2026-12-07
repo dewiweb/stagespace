@@ -1020,6 +1020,7 @@ fn two_cursors_fire_the_same_partition_independently() {
             started_at: None,
             clock_rate: 2.0,
             loop_region: None,
+            generation: 0,
         });
     }
 
@@ -1194,5 +1195,253 @@ fn scheduler_emits_media_timecode_while_playing() {
     assert!(
         listener.recv_from(&mut buf).is_err(),
         "le stream doit se taire quand le transport s'arrête"
+    );
+}
+
+// ─── PT3 — gestion des curseurs (add/remove/rate/seek) ───
+
+fn cursor_harness() -> crate::commands::state::Shared {
+    use crate::commands::state::Shared;
+    use stagespace_engines::{AudioState, MergeRuntime, OscProfile, OscReceiver, OscSender};
+    use std::sync::atomic::{AtomicBool, AtomicU64};
+
+    let sender = OscSender::new(OscProfile::GenericCartesian, "127.0.0.1".to_string(), 7000);
+    let merge = MergeRuntime::new("127.0.0.1".to_string(), 0, sender, 60.0).expect("merge bind");
+    let sh = Shared {
+        audio_state: Arc::new(Mutex::new(AudioState::new())),
+        event_sink: Arc::new(Mutex::new(None)),
+        movements: Arc::new(Mutex::new(HashMap::new())),
+        poses: Arc::new(Mutex::new(HashMap::new())),
+        pending_move_ids: Arc::new(Mutex::new(std::collections::HashSet::new())),
+        move_generation: Arc::new(AtomicU64::new(0)),
+        merge_runtime: Arc::new(Mutex::new(merge)),
+        recall_in_progress: Arc::new(AtomicBool::new(false)),
+        deactivate_gen: Arc::new(AtomicU64::new(0)),
+        score_timeline: Arc::new(Mutex::new(ScoreTimeline::default())),
+        osc_out_target: Arc::new(Mutex::new(("127.0.0.1".to_string(), 8000))),
+        osc_receiver: Arc::new(Mutex::new(OscReceiver::new(0))),
+        plugin_registry: None,
+        plugins_dir: None,
+    };
+    lock_or_recover(&sh.merge_runtime).set_osc_ids(vec![1]);
+    sh
+}
+
+fn circular_clip(id: &str, start_ms: u64) -> super::types::ScoreClip {
+    let graph = serde_json::json!({
+        "nodes": [
+            {"id": "o", "type": "custom", "position": {"x":0,"y":0},
+             "data": {"label":"Objects","type":"Objects","params":{"n_objects":1}}},
+            {"id": "d", "type": "custom", "position": {"x":0,"y":0},
+             "data": {"label":"Duration","type":"Duration","params":{"duration":4.0}}},
+            {"id": "e", "type": "custom", "position": {"x":0,"y":0},
+             "data": {"label":"Circular","type":"Circular","params":{"radius":1.0,"n_objects":1}}},
+            {"id": "out", "type": "custom", "position": {"x":0,"y":0},
+             "data": {"label":"Output","type":"Output","params":{}}}
+        ],
+        "edges": [
+            {"id":"e1","source":"o","target":"e","targetHandle":"objects"},
+            {"id":"e2","source":"d","target":"e","targetHandle":"duration"},
+            {"id":"e3","source":"e","target":"out","targetHandle":"in"}
+        ]
+    });
+    let mut clip = slot_clip(id, start_ms, Some(1500), None);
+    if let ScoreClipPayload::Slot { request, .. } = &mut clip.payload {
+        request.graph_json = serde_json::from_value(graph).expect("graph json");
+    }
+    clip
+}
+
+fn push_cursor(tl: &mut ScoreTimeline, id: &str, rate: f64) {
+    tl.cursors.push(super::types::ScoreCursor {
+        id: id.to_string(),
+        seek_ms: 0,
+        started_at: None,
+        clock_rate: rate,
+        loop_region: None,
+        generation: 0,
+    });
+}
+
+#[test]
+fn kill_cursor_moves_scoped_to_its_namespace() {
+    use super::scheduler::{kill_cursor_moves, spawn_score_thread};
+    let sh = cursor_harness();
+    {
+        let mut tl = lock_or_recover(&sh.score_timeline);
+        tl.duration_ms = 2000;
+        tl.clips = vec![circular_clip("c1", 100)];
+        push_cursor(&mut tl, "c2", 1.0);
+    }
+    spawn_score_thread(&sh, &sh.score_timeline.clone()).expect("spawn");
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    // Les deux moves vivent — le kill de c2 ne doit emporter que les siens.
+    {
+        let mut tl = lock_or_recover(&sh.score_timeline);
+        kill_cursor_moves(&sh, &mut tl, "c2", true);
+    }
+    let movements = lock_or_recover(&sh.movements);
+    let master_alive = movements.contains_key("sc-c1");
+    let c2_alive = movements.contains_key("sc~c2-c1");
+    drop(movements);
+    lock_or_recover(&sh.score_timeline).generation += 1;
+    assert!(master_alive, "le kill de c2 ne touche pas le maître");
+    assert!(!c2_alive, "les moves namespacés de c2 sont coupés");
+}
+
+#[test]
+fn cursor_added_live_joins_the_performance() {
+    use super::scheduler::{spawn_one_cursor, spawn_score_thread};
+    let sh = cursor_harness();
+    {
+        let mut tl = lock_or_recover(&sh.score_timeline);
+        tl.duration_ms = 2000;
+        // Clip à 500 ms — le maître part seul, le curseur entrera avant
+        // le feu : la voix nouvelle doit tirer comme si elle avait
+        // toujours été là (entrée canonique en tête de partition).
+        tl.clips = vec![circular_clip("c1", 500)];
+    }
+    spawn_score_thread(&sh, &sh.score_timeline.clone()).expect("spawn");
+    std::thread::sleep(std::time::Duration::from_millis(150));
+
+    // Entrée live — la mécanique de score_cursor_add : push + spawn
+    // du seul nouveau curseur (le maître n'est pas respawné).
+    let spawn_data = {
+        let mut tl = lock_or_recover(&sh.score_timeline);
+        push_cursor(&mut tl, "c2", 1.0);
+        tl.cursors
+            .iter_mut()
+            .find(|c| c.id == "c2")
+            .expect("c2")
+            .started_at = Some(std::time::Instant::now());
+        (
+            tl.generation,
+            tl.clips.clone(),
+            tl.global_fx_curves.clone(),
+            tl.modulation_curves.clone(),
+            tl.object_curves.clone(),
+            tl.spatial_fx_curves.clone(),
+            tl.curve_end_modes.clone(),
+            tl.active.clone(),
+        )
+    };
+    let (gen, clips, gfx, mods, objs, sfx, ends, active) = spawn_data;
+    spawn_one_cursor(
+        &sh,
+        &sh.score_timeline.clone(),
+        gen,
+        "c2".to_string(),
+        0,
+        &clips,
+        &gfx,
+        &mods,
+        &objs,
+        &sfx,
+        &ends,
+        &active,
+    );
+    std::thread::sleep(std::time::Duration::from_millis(600));
+
+    let movements = lock_or_recover(&sh.movements);
+    let master_alive = movements.contains_key("sc-c1");
+    let c2_alive = movements.contains_key("sc~c2-c1");
+    drop(movements);
+    lock_or_recover(&sh.score_timeline).generation += 1;
+    assert!(master_alive, "le maître a tiré (t=500ms)");
+    assert!(
+        c2_alive,
+        "le curseur entré en cours de lecture a rejoint la performance"
+    );
+}
+
+#[test]
+fn cursor_seek_leaves_the_master_untouched() {
+    use super::scheduler::{kill_cursor_moves, spawn_one_cursor, spawn_score_thread};
+    let sh = cursor_harness();
+    {
+        let mut tl = lock_or_recover(&sh.score_timeline);
+        tl.duration_ms = 2000;
+        // Un clip à 100 ms (déjà passé pour le seek) et un à 900 ms
+        // (dans le futur du point d'arrivée — il doit tirer après le
+        // seek du curseur).
+        tl.clips = vec![circular_clip("early", 100), circular_clip("late", 900)];
+        push_cursor(&mut tl, "c2", 1.0);
+    }
+    spawn_score_thread(&sh, &sh.score_timeline.clone()).expect("spawn");
+    std::thread::sleep(std::time::Duration::from_millis(300));
+
+    // Seek de c2 à 500 ms — la mécanique de la commande : génération
+    // propre bumpée (son thread meurt, celui du maître NON), kills
+    // namespacés, ré-ancrage, respawn.
+    let spawn_data = {
+        let mut tl = lock_or_recover(&sh.score_timeline);
+        let master_gen = tl.generation;
+        if let Some(c) = tl.cursors.iter_mut().find(|c| c.id == "c2") {
+            c.generation += 1;
+        }
+        kill_cursor_moves(&sh, &mut tl, "c2", true);
+        if let Some(c) = tl.cursors.iter_mut().find(|c| c.id == "c2") {
+            c.seek_ms = 500;
+            c.started_at = Some(std::time::Instant::now());
+        }
+        (
+            master_gen,
+            tl.clips.clone(),
+            tl.global_fx_curves.clone(),
+            tl.modulation_curves.clone(),
+            tl.object_curves.clone(),
+            tl.spatial_fx_curves.clone(),
+            tl.curve_end_modes.clone(),
+            tl.active.clone(),
+        )
+    };
+    let (gen, clips, gfx, mods, objs, sfx, ends, active) = spawn_data;
+    spawn_one_cursor(
+        &sh,
+        &sh.score_timeline.clone(),
+        gen,
+        "c2".to_string(),
+        500,
+        &clips,
+        &gfx,
+        &mods,
+        &objs,
+        &sfx,
+        &ends,
+        &active,
+    );
+    // À +600 ms après le seek, c2 atteint 1100 ms partition — le clip
+    // "late" (900 ms) a tiré pour lui. Le clip "early" (100 ms, durée
+    // 1500) CHEVAUCHE le point d'arrivée 500 ms : il re-tire avec son
+    // offset de spanning — la sémantique du seek curseur est identique
+    // à celle du seek maître.
+    std::thread::sleep(std::time::Duration::from_millis(600));
+
+    let movements = lock_or_recover(&sh.movements);
+    let master_early = movements.contains_key("sc-early");
+    let master_late = movements.contains_key("sc-late");
+    let c2_late = movements.contains_key("sc~c2-late");
+    let c2_early_spanning = movements.contains_key("sc~c2-early");
+    drop(movements);
+    lock_or_recover(&sh.score_timeline).generation += 1;
+    // LA preuve du seek non-massacrant : sc-early du maître (tiré à
+    // 100 ms, durée 1500) vit encore à ~900 ms wall. Si le seek de c2
+    // avait bumpé la génération GLOBALE ou tué tous les moves score,
+    // il serait mort.
+    assert!(
+        master_early,
+        "le move du maître survit au seek du curseur — aucun massacre croisé"
+    );
+    assert!(
+        master_late,
+        "le maître a continué sa lecture sans interruption (sc-late tiré à 900ms)"
+    );
+    assert!(
+        c2_late,
+        "le curseur seeké tire les événements depuis sa nouvelle position"
+    );
+    assert!(
+        c2_early_spanning,
+        "spanning au seek curseur — le clip chevauchant re-tire avec offset"
     );
 }

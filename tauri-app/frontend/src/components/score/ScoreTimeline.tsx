@@ -40,6 +40,9 @@ export const ScoreTimeline: React.FC<{
   grow: number;
   durationMs: number;
   displayCursor: number;
+  /// Playheads des curseurs additionnels (S4) — superposés en lecture
+  /// seule, couleur osc cyan (distincte du maître accent-blue).
+  cursorHeads?: { id: string; ms: number }[];
   playing: boolean;
   laneH: number;
   rowH: number;
@@ -90,7 +93,7 @@ export const ScoreTimeline: React.FC<{
   /// SCORE_DRAG_MIME) — la validation lane↔ref est côté parent.
   onLaneDrop?: (laneId: string, ms: number, payload: string) => void;
 }> = ({
-  grow, durationMs, displayCursor, playing, laneH, rowH,
+  grow, durationMs, displayCursor, cursorHeads, playing, laneH, rowH,
   ms2px, px2ms, loopStartMs, loopEndMs, seekScore,
   onSetLoop, markers, onMoveMarker, snapMs, follow,
   lanes, laneLayout, laneModeOf, laneMutedOf,
@@ -578,6 +581,12 @@ export const ScoreTimeline: React.FC<{
             );
           })}
           {/* Curseur */}
+          {(cursorHeads ?? []).map((h) => (
+            <div key={h.id} className="absolute top-0 bottom-0 pointer-events-none" style={{ left: ms2px(h.ms) }}>
+              <div className="absolute top-0 bottom-0 w-px bg-stagespace-osc/70" />
+              <div className="sticky top-0 -ml-1 w-2 h-2 rotate-45 bg-stagespace-osc/90" title={`Curseur ${h.id}`} />
+            </div>
+          ))}
           <div className="absolute top-0 bottom-0 w-px bg-stagespace-accent pointer-events-none" style={{ left: ms2px(displayCursor) }} />
         </div>
       </div>

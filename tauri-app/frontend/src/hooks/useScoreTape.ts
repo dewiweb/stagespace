@@ -19,11 +19,35 @@ import { doSoundcheck } from '../utils/liveActionsSpatial';
 import { doSolo, doUnsolo } from '../utils/liveActionsSlots';
 import { doCueArm, doCueGo } from '../utils/liveActionsTransport';
 
+interface ScoreCursorWire {
+  id: string;
+  cursor_ms: number;
+  clock_rate: number;
+  loop_start_ms?: number;
+  loop_end_ms?: number;
+}
+
 interface ScoreTimelineStateEvent {
   playing: boolean;
   cursor_ms: number;
   loop_start_ms?: number;
   loop_end_ms?: number;
+  cursors?: ScoreCursorWire[];
+}
+
+/// Conversion wire → store — le backend sérialise en snake_case et
+/// porte le maître en tête ; le store ne garde que les curseurs
+/// additionnels (le maître a son canal transport propre).
+function cursorsOf(p: ScoreTimelineStateEvent) {
+  return (p.cursors ?? [])
+    .filter((c) => c.id !== 'master')
+    .map((c) => ({
+      id: c.id,
+      cursorMs: c.cursor_ms,
+      clockRate: c.clock_rate,
+      loopStartMs: c.loop_start_ms,
+      loopEndMs: c.loop_end_ms,
+    }));
 }
 
 /// Délai de débounce du hot-swap — assez long pour absorber un drag
@@ -43,7 +67,7 @@ export function useScoreTape() {
         // poussées par le backend ; le curseur continu est animé par la vue.
         const v = await safeListen<ScoreTimelineStateEvent>('score-timeline', (event) => {
           const p = event.payload;
-          useScoreStore.getState()._setTransport(p.playing, p.cursor_ms, p.loop_start_ms, p.loop_end_ms);
+          useScoreStore.getState()._setTransport(p.playing, p.cursor_ms, p.loop_start_ms, p.loop_end_ms, cursorsOf(p));
         });
         // Barrière skippée (cue refusée par le CAS anti-recall, spawn
         // impossible…) — une cue manquée en show doit être visible.
@@ -72,7 +96,7 @@ export function useScoreTape() {
         // frontend reparti à zéro). On re-prend l'état réel.
         const st = await safeInvoke<ScoreTimelineStateEvent>('score_timeline_state');
         if (!cancelled && st) {
-          useScoreStore.getState()._setTransport(st.playing, st.cursor_ms, st.loop_start_ms, st.loop_end_ms);
+          useScoreStore.getState()._setTransport(st.playing, st.cursor_ms, st.loop_start_ms, st.loop_end_ms, cursorsOf(st));
         }
       } catch {
         // Pas de backend (Vite seul) — silence.

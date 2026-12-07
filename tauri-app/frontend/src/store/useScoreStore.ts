@@ -273,6 +273,19 @@ export interface ScoreMarker {
   name: string;
 }
 
+/// État wire d'un curseur de lecture (S4 poly-temporel) — poussé par
+/// les events `score-timeline`. Le maître est `cursors[0]` côté backend ;
+/// `scoreCursors` ne porte que les curseurs ADDITIONNELS (le maître a
+/// déjà son propre canal transport). La position animée s'intègre
+/// localement : ancre au dernier event + écoulement mural × clockRate.
+export interface ScoreCursorState {
+  id: string;
+  cursorMs: number;
+  clockRate: number;
+  loopStartMs?: number;
+  loopEndMs?: number;
+}
+
 const uid = () => `sc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
 const emptyDoc = (): ScoreDoc => ({
@@ -398,7 +411,19 @@ interface ScoreState extends ScoreDoc {
   /// Entrée TC en secondes — dispatch show-control (un paquet = un
   /// appel, le chase filtre par deadband).
   chaseTimecode: (tc: number) => void;
-  _setTransport: (playing: boolean, cursorMs: number, loopStartMs?: number, loopEndMs?: number) => void;
+  /// Curseurs additionnels vivants — alimenté par les events transport.
+  scoreCursors: ScoreCursorState[];
+  /// Ajoute un curseur de lecture (entrée canonique : tête de partition,
+  /// même en cours de lecture). Retourne l'id backend (`c2`, `c3`…).
+  addScoreCursor: (rate: number) => Promise<string | undefined>;
+  /// Retire un curseur — ses moves namespacés s'éteignent avec leur fade.
+  removeScoreCursor: (id: string) => void;
+  /// Taux varispeed d'un curseur — continu, aucun move tué.
+  setScoreCursorRate: (id: string, rate: number) => void;
+  /// Seek d'un curseur — les autres lectures (dont le maître) ne sont
+  /// pas interrompues.
+  seekScoreCursor: (id: string, ms: number) => void;
+  _setTransport: (playing: boolean, cursorMs: number, loopStartMs?: number, loopEndMs?: number, cursors?: ScoreCursorState[]) => void;
   /// Sélection d'édition — dans le store (pas ScoreView) pour que la
   /// toolbar et le MenuBar global agissent sur la même cible.
   selectedClipId: string | null;
@@ -453,6 +478,8 @@ let lastChaseRate = 1.0;
 /// et chacun émet un event transport qui rafraîchit l'ancre).
 let cursorAnchorMs = 0;
 let cursorAnchorWall = 0;
+/// Ancres des curseurs additionnels — ré-ancrées dans `_setTransport`.
+const cursorAnchors = new Map<string, { ms: number; wall: number; rate: number }>();
 /// Préférence de snap (ms) — persistée comme tcChase (geste UI).
 const SCORE_SNAP_KEY = 'stagespace.score.snap_ms';
 
@@ -991,15 +1018,50 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
       s.seekScore(ms);
     }
   },
-  _setTransport: (playing, cursorMs, loopStartMs, loopEndMs) => {
+  scoreCursors: [],
+  addScoreCursor: async (rate) => {
+    const id = await invoke<string>('score_cursor_add', { rate });
+    return id ?? undefined;
+  },
+  removeScoreCursor: (id) => {
+    void invoke('score_cursor_remove', { id });
+  },
+  setScoreCursorRate: (id, rate) => {
+    if (!Number.isFinite(rate) || rate < 0.05 || rate > 20) return;
+    void invoke('score_cursor_set_rate', { id, rate });
+  },
+  seekScoreCursor: (id, ms) => {
+    void invoke('score_cursor_seek', { id, ms });
+  },
+  _setTransport: (playing, cursorMs, loopStartMs, loopEndMs, cursors) => {
     cursorAnchorMs = cursorMs;
     cursorAnchorWall = performance.now();
+    // Ancres des curseurs additionnels — même mécanique que le maître :
+    // ré-ancrés à chaque event, intégration locale entre les deux.
+    const now = performance.now();
+    for (const c of cursors ?? []) {
+      cursorAnchors.set(c.id, { ms: c.cursorMs, wall: now, rate: c.clockRate });
+    }
+    if (cursors) {
+      for (const id of [...cursorAnchors.keys()]) {
+        if (!cursors.some((c) => c.id === id)) cursorAnchors.delete(id);
+      }
+    }
     // Loop fields : écrits seulement si différents — l'écho backend
     // ne doit pas re-marquer le doc dirty à chaque event transport.
     set((s) =>
       s.loopStartMs === loopStartMs && s.loopEndMs === loopEndMs
-        ? { playing, cursorMs, transportRev: s.transportRev + 1 }
-        : { playing, cursorMs, loopStartMs, loopEndMs, transportRev: s.transportRev + 1 },
+        ? { playing, cursorMs, scoreCursors: cursors ?? s.scoreCursors, transportRev: s.transportRev + 1 }
+        : { playing, cursorMs, loopStartMs, loopEndMs, scoreCursors: cursors ?? s.scoreCursors, transportRev: s.transportRev + 1 },
     );
   },
 }));
+
+/// Position live estimée d'un curseur additionnel — ancre du dernier
+/// event + écoulement mural × taux (exacte entre les ré-ancrages, même
+/// mécanique que l'estimation de dérive du chase maître).
+export function liveScoreCursorMs(id: string): number | undefined {
+  const a = cursorAnchors.get(id);
+  if (!a) return undefined;
+  return a.ms + (performance.now() - a.wall) * a.rate;
+}

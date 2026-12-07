@@ -35,11 +35,17 @@ export const ScoreTransport: React.FC<{
   onFollow: () => void;
   /// ⏮/⏭ — seek début / fin de partition.
   onSeek: (ms: number) => void;
+  /// Curseurs additionnels (S4 poly-temporel) — chips de gestion.
+  scoreCursors: { id: string; clockRate: number }[];
+  onAddCursor: () => void;
+  onRemoveCursor: (id: string) => void;
+  onCursorRate: (id: string, rate: number) => void;
 }> = ({
   playing, displayCursor, durationMs, loopStartMs, loopEndMs,
   pxPerSec, laneH, onPlayStop, onSetDurationMs, onSetLoop,
   onZoom, onLaneH, onCaptureCue, onValidate, tcChase, onTcChase,
   snapMs, onSnapMs, follow, onFollow, onSeek,
+  scoreCursors, onAddCursor, onRemoveCursor, onCursorRate,
 }) => (
   <div className="flex items-center gap-3 px-3 py-1.5 border-b border-gray-800 bg-gray-900/60">
     <button
@@ -134,6 +140,39 @@ export const ScoreTransport: React.FC<{
       TC
     </button>
     <div className="flex-1" />
+    <div className="flex items-center gap-1 pr-2 border-r border-gray-800">
+      {scoreCursors.map((c) => (
+        <span key={c.id} className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-stagespace-osc/10 ring-1 ring-stagespace-osc/40" title={`Curseur ${c.id} — lecture indépendante de la même partition (canon/strate). Le taux s'applique en continu, sans coupure.`}>
+          <span className="w-1.5 h-1.5 rounded-full bg-stagespace-osc" />
+          <span className="text-[10px] text-stagespace-osc font-mono">{c.id}</span>
+          <input
+            type="number"
+            min={0.05}
+            max={20}
+            step={0.01}
+            defaultValue={c.clockRate}
+            key={`${c.id}-${c.clockRate}`}
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              if (Number.isFinite(v) && v >= 0.05 && v <= 20) onCursorRate(c.id, v);
+            }}
+            className="w-12 bg-transparent text-[10px] text-gray-300 text-right outline-none"
+            title="Taux de lecture (1 = temps réel, 2 = double vitesse — canon par augmentation)"
+          />
+          <span className="text-[9px] text-gray-500">×</span>
+          <button
+            onClick={() => onRemoveCursor(c.id)}
+            className="text-[10px] text-gray-500 hover:text-stagespace-danger px-0.5"
+            title="Retirer ce curseur — ses moves s'éteignent avec leur fade, les autres lectures continuent"
+          >×</button>
+        </span>
+      ))}
+      <button
+        onClick={onAddCursor}
+        className="px-1.5 py-0.5 text-[10px] rounded bg-gray-800 text-gray-400 hover:text-stagespace-osc hover:bg-stagespace-osc/10"
+        title="Ajouter un curseur de lecture — la même partition lue en parallèle (canon, strates de vitesses, déphasages). Entre en tête de partition."
+      >+ curseur</button>
+    </div>
     <label className="text-[10px] text-gray-500 flex items-center gap-1" title="Snap magnétique — grille d'aimantation des drags (clips, keyframes, bornes, marqueurs)">
       snap
       <select

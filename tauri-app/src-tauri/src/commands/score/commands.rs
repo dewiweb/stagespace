@@ -2,10 +2,10 @@
 //! `seek`/`state`/`set_loop`. Toutes partagent la même machine de
 //! rebase (`spawn_score_thread` + `kill_score_moves` + miroir
 //! `tl.active`) ; les états sont poussés via `score-timeline`.
-use super::scheduler::{kill_score_moves, spawn_score_thread};
+use super::scheduler::{kill_cursor_moves, kill_score_moves, spawn_one_cursor, spawn_score_thread};
 use super::types::{
-    cursor_now_ms, timeline_has_content, timeline_state, ScoreClip, ScoreKeyframe,
-    ScoreTimelineState, SCORE_MOVE_PREFIX,
+    cursor_now_ms, cursor_pos_ms, timeline_has_content, timeline_state, ScoreClip, ScoreCursor,
+    ScoreKeyframe, ScoreTimelineState, SCORE_MOVE_PREFIX,
 };
 use crate::commands::error::IpcError;
 use crate::commands::merge_commands::move_management::deactivate_move_arc;
@@ -212,7 +212,12 @@ pub async fn score_timeline_stop(state: State<'_, AppState>) -> Result<(), IpcEr
     {
         let mut tl = lock_or_recover(&tl_arc);
         tl.generation += 1;
-        tl.master_mut().started_at = None;
+        // Stop = transport global — TOUS les curseurs gèlent (leurs
+        // threads meurent à la génération ; sans le clear ils resteraient
+        // des horloges zombies dont la position rapportée dériverait).
+        for c in tl.cursors.iter_mut() {
+            c.started_at = None;
+        }
         tl.master_mut().clock_rate = 1.0; // le slew meurt avec le transport
                                           // Stop = comme dans les autres modes : les moves que le score a
                                           // spawnés sont désactivés selon leurs fades et end_mode déclarés
@@ -324,6 +329,213 @@ pub async fn score_timeline_set_loop(
     };
     let st = timeline_state(&tl);
     drop(tl);
+    emit_ui(&state.event_sink, "score-timeline", st);
+    Ok(())
+}
+
+// ─── PT3 — curseurs additionnels (S4 poly-temporel, option B) ───
+// La partition est unique, les lectures multiples. Doctrine : le
+// maître reste le seul évaluateur des courbes absolues et le seul
+// chasé par le TC ; les curseurs additionnels ne tirent que les clips.
+// Leurs moves sont namespacés `sc~<id>-` et l'exclusivité de lane est
+// propre à chaque curseur — aucun massacre croisé.
+
+/// Validation du taux d'un curseur — ratios musicaux larges (le canon
+/// veut 0.5×/2×, les strates extrêmes restent possibles), borné pour
+/// rejeter les entrées absurdes. Positif strictement : pas de reverse
+/// en v1 (build_events assume le temps croissant).
+fn validate_cursor_rate(rate: f64) -> Result<(), IpcError> {
+    if !rate.is_finite() || !(0.05..=20.0).contains(&rate) {
+        return Err(IpcError::validation(
+            "cursor rate must be finite in [0.05, 20.0]",
+        ));
+    }
+    Ok(())
+}
+
+/// Ajoute un curseur de lecture — entrée canonique : la voix nouvelle
+/// entre en tête de partition (seek 0), même si le transport est déjà
+/// en cours. En lecture, son thread démarre immédiatement : le curseur
+/// rejoint la performance sans interrompre les autres. Retourne l'id
+/// généré (`c2`, `c3`… — alphanumérique strict : le namespacing des
+/// moves repose sur l'absence de tirets dans l'id).
+#[tauri::command]
+pub async fn score_cursor_add(rate: f64, state: State<'_, AppState>) -> Result<String, IpcError> {
+    validate_cursor_rate(rate)?;
+    let sh = Shared::from_state(&state);
+    let tl_arc = state.score_timeline.clone();
+    let (new_id, spawn) = {
+        let mut tl = lock_or_recover(&tl_arc);
+        // Premier N libre ≥ 2 — les ids ne sont jamais réutilisés dans
+        // la même session de lecture tant que le curseur existe.
+        let mut n = 2u32;
+        while tl.cursors.iter().any(|c| c.id == format!("c{n}")) {
+            n += 1;
+        }
+        let id = format!("c{n}");
+        let playing = tl.master().started_at.is_some();
+        tl.cursors.push(ScoreCursor {
+            id: id.clone(),
+            seek_ms: 0,
+            started_at: if playing {
+                Some(std::time::Instant::now())
+            } else {
+                None
+            },
+            clock_rate: rate,
+            loop_region: None,
+            generation: 0,
+        });
+        let spawn = if playing {
+            // Données copiées sous le même lock — spawn immédiat après.
+            Some((
+                tl.generation,
+                id.clone(),
+                tl.clips.clone(),
+                tl.global_fx_curves.clone(),
+                tl.modulation_curves.clone(),
+                tl.object_curves.clone(),
+                tl.spatial_fx_curves.clone(),
+                tl.curve_end_modes.clone(),
+                tl.active.clone(),
+            ))
+        } else {
+            None
+        };
+        (id, spawn)
+    };
+    if let Some((gen, id, clips, gfx, mods, objs, sfx, ends, active)) = spawn {
+        spawn_one_cursor(
+            &sh, &tl_arc, gen, id, 0, &clips, &gfx, &mods, &objs, &sfx, &ends, &active,
+        );
+    }
+    let st = timeline_state(&lock_or_recover(&tl_arc));
+    emit_ui(&state.event_sink, "score-timeline", st);
+    Ok(new_id)
+}
+
+/// Retire un curseur — ses moves namespacés sont coupés avec leur fade
+/// déclaré (le retrait n'est pas un massacre : la strate s'éteint
+/// musicalement). Atomique sous le lock : le thread du curseur meurt
+/// à la prochaine vérification de vivacité (≤50 ms) sans pouvoir tirer
+/// un dernier événement orphelin. Le maître est inamovible.
+#[tauri::command]
+pub async fn score_cursor_remove(id: String, state: State<'_, AppState>) -> Result<(), IpcError> {
+    if id == "master" {
+        return Err(IpcError::validation("the master cursor cannot be removed"));
+    }
+    let sh = Shared::from_state(&state);
+    let tl_arc = state.score_timeline.clone();
+    {
+        let mut tl = lock_or_recover(&tl_arc);
+        if !tl.cursors.iter().any(|c| c.id == id) {
+            return Err(IpcError::validation(format!("unknown cursor '{id}'")));
+        }
+        // Kill AVANT le retrait, sous le même lock : tout move tiré
+        // avant la mort du thread est couvert par le balayage namespacé.
+        kill_cursor_moves(&sh, &mut tl, &id, false);
+        tl.cursors.retain(|c| c.id != id);
+    }
+    let st = timeline_state(&lock_or_recover(&tl_arc));
+    emit_ui(&state.event_sink, "score-timeline", st);
+    Ok(())
+}
+
+/// Taux varispeed d'un curseur — ré-ancrage atomique (la position
+/// courante devient la base, continuité exacte), relu en continu par
+/// le thread : aucun move tué, aucun événement loupé. S'applique à
+/// tout curseur — attention, le taux du maître appartient au chase TC
+/// quand il est armé (le chase l'écrase à chaque correction).
+#[tauri::command]
+pub async fn score_cursor_set_rate(
+    id: String,
+    rate: f64,
+    state: State<'_, AppState>,
+) -> Result<(), IpcError> {
+    validate_cursor_rate(rate)?;
+    let tl_arc = state.score_timeline.clone();
+    {
+        let mut tl = lock_or_recover(&tl_arc);
+        let Some(c) = tl.cursors.iter_mut().find(|c| c.id == id) else {
+            return Err(IpcError::validation(format!("unknown cursor '{id}'")));
+        };
+        if c.started_at.is_none() {
+            // Arrêté : le taux est mémorisé, il s'appliquera au play.
+            c.clock_rate = rate;
+        } else {
+            let pos = cursor_pos_ms(c);
+            c.seek_ms = pos;
+            c.started_at = Some(std::time::Instant::now());
+            c.clock_rate = rate;
+        }
+    }
+    let st = timeline_state(&lock_or_recover(&tl_arc));
+    emit_ui(&state.event_sink, "score-timeline", st);
+    Ok(())
+}
+
+/// Seek d'un curseur additionnel — repositionnement propre : SEUL son
+/// thread meurt (génération propre bumpée), ses moves namespacés sont
+/// coupés, son thread respawn à la position demandée. Les autres
+/// curseurs — dont le maître — jouent sans la moindre interruption :
+/// c'est exactement l'inverse du seek maître (locate global violent,
+/// `score_timeline_seek`). Spanning identique : les clips chevauchant
+/// le point d'arrivée repartent avec leur offset.
+#[tauri::command]
+pub async fn score_cursor_seek(
+    id: String,
+    ms: u64,
+    state: State<'_, AppState>,
+) -> Result<(), IpcError> {
+    if id == "master" {
+        return Err(IpcError::validation(
+            "master seek: use score_timeline_seek (global locate)",
+        ));
+    }
+    let sh = Shared::from_state(&state);
+    let tl_arc = state.score_timeline.clone();
+    let spawn = {
+        let mut tl = lock_or_recover(&tl_arc);
+        if !tl.cursors.iter().any(|c| c.id == id) {
+            return Err(IpcError::validation(format!("unknown cursor '{id}'")));
+        }
+        let playing = tl.master().started_at.is_some();
+        let target = ms.min(tl.duration_ms);
+        // Tue le thread du curseur AVANT les kills — sinon ses derniers
+        // événements re-rempliraient `tl.active` (même garde que le
+        // seek maître, à l'échelle du curseur).
+        if let Some(c) = tl.cursors.iter_mut().find(|c| c.id == id) {
+            c.generation += 1;
+        }
+        kill_cursor_moves(&sh, &mut tl, &id, true);
+        if let Some(c) = tl.cursors.iter_mut().find(|c| c.id == id) {
+            c.seek_ms = target;
+            if playing {
+                c.started_at = Some(std::time::Instant::now());
+            }
+        }
+        if playing {
+            Some((
+                tl.generation,
+                target,
+                tl.clips.clone(),
+                tl.global_fx_curves.clone(),
+                tl.modulation_curves.clone(),
+                tl.object_curves.clone(),
+                tl.spatial_fx_curves.clone(),
+                tl.curve_end_modes.clone(),
+                tl.active.clone(),
+            ))
+        } else {
+            None
+        }
+    };
+    if let Some((gen, target, clips, gfx, mods, objs, sfx, ends, active)) = spawn {
+        spawn_one_cursor(
+            &sh, &tl_arc, gen, id, target, &clips, &gfx, &mods, &objs, &sfx, &ends, &active,
+        );
+    }
+    let st = timeline_state(&lock_or_recover(&tl_arc));
     emit_ui(&state.event_sink, "score-timeline", st);
     Ok(())
 }

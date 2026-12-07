@@ -905,3 +905,68 @@ describe('score live actions (soundcheck/solo/view/cueArm/cueGo)', () => {
     expect(clips).toHaveLength(0);
   });
 });
+
+
+describe('curseurs additionnels (S4/PT3 — poly-temporel)', () => {
+  beforeEach(() => {
+    resetStore();
+    clearInvokeCalls();
+    useScoreStore.getState().clearScore();
+  });
+
+  it('_setTransport alimente scoreCursors — le maître est exclu par le funnel amont', () => {
+    useScoreStore.getState()._setTransport(true, 1200, undefined, undefined, [
+      { id: 'c2', cursorMs: 400, clockRate: 2.0 },
+      { id: 'c3', cursorMs: 900, clockRate: 1.01 },
+    ]);
+    const curs = useScoreStore.getState().scoreCursors;
+    expect(curs).toHaveLength(2);
+    expect(curs[0]).toMatchObject({ id: 'c2', cursorMs: 400, clockRate: 2.0 });
+  });
+
+  it("liveScoreCursorMs — intégration rate-aware depuis l'ancre", async () => {
+    const { liveScoreCursorMs } = await import('../useScoreStore');
+    useScoreStore.getState()._setTransport(true, 0, undefined, undefined, [
+      { id: 'c2', cursorMs: 1000, clockRate: 2.0 },
+    ]);
+    const t0 = liveScoreCursorMs('c2');
+    expect(t0).toBeDefined();
+    // Attente réelle courte — l'estimation doit avancer à ~2× le mur.
+    await new Promise((r) => setTimeout(r, 40));
+    const t1 = liveScoreCursorMs('c2')!;
+    expect(t1).toBeGreaterThan(t0! + 40); // au moins 1× — le taux double compte
+    expect(t1).toBeLessThan(t0! + 200);   // borne haute large (CI chargée)
+  });
+
+  it("le retrait d'un curseur purge son ancre — plus de position live", async () => {
+    const { liveScoreCursorMs } = await import('../useScoreStore');
+    useScoreStore.getState()._setTransport(true, 0, undefined, undefined, [
+      { id: 'c2', cursorMs: 500, clockRate: 1.0 },
+    ]);
+    expect(liveScoreCursorMs('c2')).toBeDefined();
+    // Event suivant sans c2 — le backend l'a retiré.
+    useScoreStore.getState()._setTransport(true, 10, undefined, undefined, []);
+    expect(liveScoreCursorMs('c2')).toBeUndefined();
+    expect(useScoreStore.getState().scoreCursors).toHaveLength(0);
+  });
+
+  it('actions — add/remove/rate/seek appellent les bonnes commandes IPC', async () => {
+    await useScoreStore.getState().addScoreCursor(2.0);
+    useScoreStore.getState().removeScoreCursor('c2');
+    useScoreStore.getState().setScoreCursorRate('c2', 1.5);
+    useScoreStore.getState().seekScoreCursor('c2', 4000);
+    const cmds = getInvokeCalls().map((c) => (c as { cmd: string }).cmd);
+    expect(cmds).toContain('score_cursor_add');
+    expect(cmds).toContain('score_cursor_remove');
+    expect(cmds).toContain('score_cursor_set_rate');
+    expect(cmds).toContain('score_cursor_seek');
+  });
+
+  it("setScoreCursorRate rejette les taux absurdes — pas d'IPC", () => {
+    useScoreStore.getState().setScoreCursorRate('c2', 0);
+    useScoreStore.getState().setScoreCursorRate('c2', 25);
+    useScoreStore.getState().setScoreCursorRate('c2', NaN);
+    const cmds = getInvokeCalls().map((c) => (c as { cmd: string }).cmd);
+    expect(cmds).not.toContain('score_cursor_set_rate');
+  });
+});

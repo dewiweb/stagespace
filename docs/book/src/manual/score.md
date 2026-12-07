@@ -232,3 +232,33 @@ Edits during playback are safe: slot playback parameters freeze
 read-only while the transport runs, with an amber "applies at next
 play" indicator when the underlying slot changed — the running
 resolution is never corrupted mid-flight.
+
+## Cursors — reading the same partition several times (poly-temporel)
+
+One partition, several simultaneous readers. `+ curseur` in the
+transport adds a cursor: a cyan playhead that crosses the *same*
+material at its own speed — the spatial canon. Editing the partition
+rewrites every reading at once, which is exactly the point.
+
+- **Temporal canon** — a cursor at 2× plays the same moves twice as
+  fast (classical augmentation); at 1× it is a phase-shifted unison
+  copy. Two cursors at 1.00×/1.01× create a long phase beating — the
+  material recombines continuously without ever repeating.
+- **Entry** — a new cursor always enters at the top of the partition
+  (position 0), even mid-play: the voice joins the canon from the
+  beginning, without interrupting anyone.
+- **Rate** — editable per cursor in its transport chip, applied
+  *continuously* (varispeed re-anchoring): no move is ever killed by
+  a rate change, nothing jumps.
+- **Removal** — a removed cursor's moves fade out with their declared
+  fades; every other reading plays on undisturbed.
+- **Independence** — lane exclusivity applies *per cursor*: the fast
+  cursor never cuts the slow layer's moves, they coexist in the merge.
+  Absolute lanes (globalfx/modulation/spatialfx automation) belong to
+  the master cursor alone — additional cursors only fire clips.
+- **Seek** — the ruler scrub moves the master only; per-cursor seek
+  exists in the engine (`score_cursor_seek`) and never disturbs the
+  other readers.
+
+Cursors are a transport-layer device: in v1 they live for the session
+and are not stored in the partition document.
