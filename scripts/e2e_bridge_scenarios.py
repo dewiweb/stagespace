@@ -425,6 +425,80 @@ def scn_end_mode_hold():
     invoke("clear_all_manual_positions", check=False)
 
 
+def scn_anchor_current_chaining():
+    """S9 — doctrine Anchor:current — un nouveau move démarre depuis la
+    position courante de l'objet, pas de saut au chaînage move→move."""
+    reset_state()
+    # Move A — cercle large, l'objet vole quelque part sur l'orbite.
+    activate("scn-chain-a", circle_graph(radius=0.5), [0, 1])
+    wait_positions()
+    time.sleep(0.7)  # l'objet est nettement en vol, loin de traj(0)
+    # Chaînage — move B (petit cercle) reprend les mêmes tracks avec
+    # anchor current. Échantillonnage serré autour de la transition.
+    samples = []
+    pos = emitted()
+    if 0 in pos:
+        samples.append((time.time(), pos[0]))
+
+    def grab():
+        pos = emitted()
+        if 0 in pos:
+            samples.append((time.time(), pos[0]))
+
+    # B démarre — la reprise a lieu dans les ~100ms qui suivent.
+    activate_full("scn-chain-b", circle_graph(radius=0.15), [0, 1],
+                  anchor_mode="current")
+    t_end = time.time() + 1.0
+    while time.time() < t_end:
+        grab()
+        time.sleep(0.02)
+
+    assert len(samples) > 20, f"échantillonnage insuffisant: {len(samples)}"
+    # Continuité : la vitesse reste celle d'un mouvement — jamais le saut
+    # de téléportation (position A → origine de B serait ~0.3-0.5u en une
+    # frame à 60fps = 18-30 u/s, très au-delà du régime).
+    vmax = 0.0
+    for i in range(1, len(samples)):
+        dt = samples[i][0] - samples[i - 1][0]
+        if dt <= 0.001:
+            continue
+        a, b = samples[i - 1][1], samples[i][1]
+        d = sum((b[j] - a[j]) ** 2 for j in range(3)) ** 0.5
+        vmax = max(vmax, d / dt)
+    # Le cercle rayon 0.5 à période 4s tourne à ~0.8 u/s — la marge est large.
+    assert vmax < 6.0, f"saut au chaînage — vmax={vmax:.1f} u/s (anchor current violé)"
+    # Et B vit : le mouvement continue après la transition.
+    assert_motion("S9 move B chaîné")
+    invoke("deactivate_all_moves", {"fadeDuration": 0.0}, check=False)
+
+
+def scn_multi_move_merge():
+    """S10 — composition du merge : deux moves concurrents sur tracks
+    disjointes coulent simultanément, indépendants."""
+    reset_state()
+    activate("scn-mm-a", circle_graph(radius=0.5), [0, 1])
+    activate("scn-mm-b", circle_graph(radius=0.5), [2, 3])
+    pos = wait_positions()
+    assert len(pos) >= 4, f"tracks manquantes au merge: {sorted(pos)}"
+    # Les deux workers vivent — mouvement sur les deux groupes.
+    time.sleep(0.3)
+    p2 = emitted()
+    moving = [k for k in (0, 1, 2, 3) if k in pos and k in p2 and pos[k] != p2[k]]
+    assert len(moving) == 4, f"mouvement partiel — seuls {moving} bougent"
+    # Stop sélectif de A : B survit intact.
+    invoke("deactivate_move", {"movementId": "scn-mm-a",
+                               "fadeDuration": 0.0}, check=False)
+    time.sleep(0.4)
+    p3 = emitted()
+    time.sleep(0.25)
+    p4 = emitted()
+    frozen_a = all(k not in p4 or k not in p3 or p3[k] == p4[k] for k in (0, 1))
+    moving_b = any(k in p3 and k in p4 and p3[k] != p4[k] for k in (2, 3))
+    assert frozen_a, "tracks de A encore en mouvement après stop sélectif"
+    assert moving_b, "B tué par le stop de A — isolation du merge violée"
+    invoke("deactivate_all_moves", {"fadeDuration": 0.0}, check=False)
+
+
 SCENARIOS = [
     ("S1 move lifecycle — activate/flow/stop", scn_move_lifecycle),
     ("S2 dominance position manuelle", scn_manual_dominance),
@@ -434,6 +508,8 @@ SCENARIOS = [
     ("S6 vérité du wire — débit/silence OSC", scn_wire_truth),
     ("S7 vortex F3 — stabilité + continuité", scn_vortex_stability),
     ("S8 end-mode hold — doctrine console", scn_end_mode_hold),
+    ("S9 anchor:current — chaînage sans saut", scn_anchor_current_chaining),
+    ("S10 merge multi-moves — isolation", scn_multi_move_merge),
 ]
 
 

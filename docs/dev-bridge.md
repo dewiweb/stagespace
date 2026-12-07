@@ -44,7 +44,7 @@ chemin IPC que la webview — et éprouve les comportements mesurables du
 produit, end-to-end contre le vrai backend :
 
 ```
-python3 scripts/e2e_bridge_scenarios.py             # build + lance le bridge, 8 scénarios, kill
+python3 scripts/e2e_bridge_scenarios.py             # build + lance le bridge, 10 scénarios, kill
 python3 scripts/e2e_bridge_scenarios.py --running   # bridge déjà lancé sur 4173
 ```
 
@@ -60,6 +60,8 @@ Scénarios (chacun documenté in situ) :
 | S6 | **vérité du wire OSC** — ~60 fps × objets en jeu, silence total après stop (rien ne fuit vers le renderer) |
 | S7 | **checklist F3** — vortex VectorField : cycle limite borné (pas de divergence) + continuité inter-frames (pas de téléportation) |
 | S8 | doctrine End:hold — au stop, les dernières positions deviennent manuelles (console release/peg-out) |
+| S9 | doctrine Anchor:current — chaînage move→move sans saut (continuité à la reprise mesurée) |
+| S10 | composition du merge — deux moves concurrents isolés, stop sélectif sans casse collatérale |
 
 ### Doctrine mesurée — ce que le harnais a établi en l'écrivant
 
