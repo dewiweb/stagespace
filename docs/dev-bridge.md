@@ -37,6 +37,47 @@ sont optionnels : `statics=None` reste un pur pont IPC (GET → 404).
 passe exactement par le chemin de la webview desktop — même
 sérialisation, même `invoke_key`, même resolver.
 
+## Éprouvé mécanique — `scripts/e2e_bridge_scenarios.py`
+
+Le harnais Python pilote le bridge headless par `POST /invoke` — le même
+chemin IPC que la webview — et éprouve les comportements mesurables du
+produit, end-to-end contre le vrai backend :
+
+```
+python3 scripts/e2e_bridge_scenarios.py             # build + lance le bridge, 8 scénarios, kill
+python3 scripts/e2e_bridge_scenarios.py --running   # bridge déjà lancé sur 4173
+```
+
+Scénarios (chacun documenté in situ) :
+
+| # | Éprouvé |
+|---|---------|
+| S1 | cycle de vie move — activate → positions coulent et **bougent** → stop → plus aucun mouvement |
+| S2 | dominance de la position manuelle pendant le jeu + **continuité du fade-poursuite** au release (P4 — pas de snap) |
+| S3 | macro scale mesurée quantitativement sur le fil émis (ratio ≈ 2×) |
+| S4 | capture cue → stop → recall : le move respawne, le mouvement reprend |
+| S5 | graphe invalide (sans Output) rejeté proprement — aucun worker orphelin |
+| S6 | **vérité du wire OSC** — ~60 fps × objets en jeu, silence total après stop (rien ne fuit vers le renderer) |
+| S7 | **checklist F3** — vortex VectorField : cycle limite borné (pas de divergence) + continuité inter-frames (pas de téléportation) |
+| S8 | doctrine End:hold — au stop, les dernières positions deviennent manuelles (console release/peg-out) |
+
+### Doctrine mesurée — ce que le harnais a établi en l'écrivant
+
+- **Le cache `emitted_positions` persiste après stop** — et c'est correct :
+  c'est la dernière vérité connue du renderer (le wire OSC, lui, se tait
+  immédiatement — prouvé en S6). Les assertions honnêtes portent sur le
+  **mouvement** (`assert_motion` / `assert_no_motion`), pas la présence.
+- **Les positions manuelles/held survivent au stop** par design console —
+  l'isolation inter-scénarios (`reset_state`) purge moves + manuels +
+  macros, dans cet ordre.
+- **Le fade-poursuite rampe en ~1 s** — mesurer la destination trop tôt
+  capture le milieu du vol.
+
+Écrire un nouveau scénario : fonction `scn_*` + une ligne dans `SCENARIOS`.
+Les helpers couvrent l'essentiel : `invoke` (IPC brut), `circle_graph` /
+`vortex_graph` / `activate` / `activate_full` (end_mode, anchor_mode…),
+`emitted`, `assert_motion` / `assert_no_motion`, `reset_state`.
+
 ## Lancer
 
 ### In-app (UI desktop + remote simultanés)
