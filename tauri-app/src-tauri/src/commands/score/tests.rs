@@ -1445,3 +1445,139 @@ fn cursor_seek_leaves_the_master_untouched() {
         "spanning au seek curseur — le clip chevauchant re-tire avec offset"
     );
 }
+
+// ─── PT4 — remplacement atomique d'arrangement (restauration show) ───
+
+#[cfg(test)]
+mod replace_arrangement_tests {
+    use crate::commands::score::commands::{score_cursors_replace, ScoreCursorSpec};
+    use crate::commands::score::types::ScoreTimeline;
+    use crate::AppState;
+    use stagespace_engines::merge_runtime::MergeRuntime;
+    use stagespace_engines::osc_sender::{OscProfile, OscSender};
+    use stagespace_engines::AudioState;
+    use std::collections::{HashMap, HashSet};
+    use std::sync::atomic::{AtomicBool, AtomicU64};
+    use std::sync::{Arc, Mutex};
+    use tauri::Manager;
+
+    fn make_app_state() -> AppState {
+        let sender = OscSender::new(OscProfile::GenericCartesian, "127.0.0.1".to_string(), 7000);
+        let merge = MergeRuntime::new("127.0.0.1".to_string(), 0, sender, 60.0).unwrap();
+        AppState {
+            audio_state: Arc::new(Mutex::new(AudioState::new())),
+            osc_receiver: Arc::new(Mutex::new(
+                stagespace_engines::osc_receiver::OscReceiver::new(0),
+            )),
+            presets: Arc::new(Mutex::new(stagespace_engines::presets::PresetManager::new())),
+            event_sink: Arc::new(Mutex::new(None)),
+            movements: Arc::new(Mutex::new(HashMap::new())),
+            poses: Arc::new(Mutex::new(HashMap::new())),
+            pending_move_ids: Arc::new(Mutex::new(HashSet::new())),
+            move_generation: Arc::new(AtomicU64::new(0)),
+            merge_runtime: Arc::new(Mutex::new(merge)),
+            psn_receiver: Arc::new(stagespace_engines::psn_receiver::PsnReceiver::new()),
+            recall_in_progress: Arc::new(AtomicBool::new(false)),
+            deactivate_gen: Arc::new(AtomicU64::new(0)),
+            audio_capture: Arc::new(Mutex::new(
+                stagespace_engines::audio_capture::AudioCaptureManager::new(),
+            )),
+            audio_poller_shutdown: Arc::new(AtomicBool::new(false)),
+            supervisor_shutdown: Arc::new(AtomicBool::new(false)),
+            plugin_registry: None,
+            plugins_dir: None,
+            remote_ui: Mutex::new(crate::bridge_server::RemoteUi::default()),
+            show_snapshot: Mutex::new(None),
+            score_timeline: Arc::new(Mutex::new(ScoreTimeline::default())),
+            osc_out_target: Arc::new(Mutex::new(("127.0.0.1".to_string(), 8000))),
+        }
+    }
+
+    fn spec(id: &str, rate: f64) -> ScoreCursorSpec {
+        ScoreCursorSpec {
+            id: id.to_string(),
+            rate,
+        }
+    }
+
+    #[test]
+    fn replace_creates_arrangement_with_exact_ids() {
+        let app = tauri::test::mock_app();
+        app.manage(make_app_state());
+        let st = app.state::<AppState>();
+        tauri::async_runtime::block_on(score_cursors_replace(
+            vec![spec("c2", 2.0), spec("strate", 0.5)],
+            st,
+        ))
+        .expect("replace");
+        let st2 = app.state::<AppState>();
+        let tl = st2.score_timeline.lock().unwrap_or_else(|e| e.into_inner());
+        let ids: Vec<&str> = tl.cursors.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, vec!["master", "c2", "strate"]);
+        assert_eq!(tl.cursors[1].clock_rate, 2.0);
+        assert_eq!(tl.cursors[2].clock_rate, 0.5);
+    }
+
+    #[test]
+    fn replace_validation_is_all_or_nothing() {
+        let app = tauri::test::mock_app();
+        app.manage(make_app_state());
+        // Un arrangement partiellement valide avec une entrée invalide
+        // ne doit RIEN muter — sinon la restauration d'un show corrompu
+        // laisserait un état à moitié remplacé.
+        for bad in [
+            vec![spec("c2", 2.0), spec("master", 1.0)],
+            vec![spec("c2", 2.0), spec("bad-id", 1.0)],
+            vec![spec("c2", 2.0), spec("c2", 1.0)],
+            vec![spec("c2", 0.0)],
+            vec![spec("c2", f64::NAN)],
+        ] {
+            let st = app.state::<AppState>();
+            let res = tauri::async_runtime::block_on(score_cursors_replace(bad, st));
+            assert!(res.is_err(), "l'arrangement invalide doit être refusé");
+            let st2 = app.state::<AppState>();
+            let tl = st2.score_timeline.lock().unwrap_or_else(|e| e.into_inner());
+            assert_eq!(
+                tl.cursors.len(),
+                1,
+                "rien n'a muté — le maître est seul (tout-ou-rien)"
+            );
+        }
+    }
+
+    #[test]
+    fn replace_conserves_kept_cursors_and_removes_others() {
+        let app = tauri::test::mock_app();
+        app.manage(make_app_state());
+        let st = app.state::<AppState>();
+        tauri::async_runtime::block_on(score_cursors_replace(
+            vec![spec("c2", 2.0), spec("c3", 1.01)],
+            st,
+        ))
+        .expect("premier arrangement");
+        // Simuler une position avancée de c2 — la conservation doit la
+        // préserver (ré-ancrage de taux, pas recréation).
+        {
+            let st3 = app.state::<AppState>();
+            let tl_arc = st3.score_timeline.clone();
+            let mut tl = tl_arc.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(c) = tl.cursors.iter_mut().find(|c| c.id == "c2") {
+                c.seek_ms = 4200;
+                c.generation = 7;
+            }
+        }
+        let st = app.state::<AppState>();
+        tauri::async_runtime::block_on(
+            score_cursors_replace(vec![spec("c2", 0.5)], st), // c3 retiré, c2 re-tauxé
+        )
+        .expect("second arrangement");
+        let st2 = app.state::<AppState>();
+        let tl = st2.score_timeline.lock().unwrap_or_else(|e| e.into_inner());
+        let ids: Vec<&str> = tl.cursors.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, vec!["master", "c2"], "c3 retiré, c2 conservé");
+        let c2 = &tl.cursors[1];
+        assert_eq!(c2.clock_rate, 0.5, "taux ré-appliqué");
+        assert_eq!(c2.generation, 7, "le curseur conservé n'est PAS recréé");
+        assert_eq!(c2.seek_ms, 4200, "sa position survit au re-taux");
+    }
+}

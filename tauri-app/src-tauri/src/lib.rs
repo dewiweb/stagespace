@@ -69,8 +69,9 @@ use commands::sampling::{
 };
 use commands::score::{
     score_cursor_add, score_cursor_remove, score_cursor_seek, score_cursor_set_rate,
-    score_timeline_load, score_timeline_play, score_timeline_seek, score_timeline_set_loop,
-    score_timeline_set_rate, score_timeline_state, score_timeline_stop, score_timeline_update,
+    score_cursors_replace, score_timeline_load, score_timeline_play, score_timeline_seek,
+    score_timeline_set_loop, score_timeline_set_rate, score_timeline_state, score_timeline_stop,
+    score_timeline_update,
 };
 use commands::state::lock_or_recover;
 
@@ -608,6 +609,7 @@ pub fn stagespace_invoke_handler<R: tauri::Runtime>(invoke: tauri::ipc::Invoke<R
         score_cursor_remove,
         score_cursor_seek,
         score_cursor_set_rate,
+        score_cursors_replace,
         score_timeline_set_loop,
         score_timeline_state,
         get_perf_stats,

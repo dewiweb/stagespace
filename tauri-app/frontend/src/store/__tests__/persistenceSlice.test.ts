@@ -4,6 +4,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import {
   useGraphStore,
   getInvokeCalls,
+  clearInvokeCalls,
   resetStore,
   makeSimpleGraph,
   makeSlot,
@@ -227,5 +228,97 @@ describe('loadGraphFromFile v2 — restore complet', () => {
     await expect(
       useGraphStore.getState().loadGraphFromFile('/tmp/future.hfg'),
     ).rejects.toThrow('newer than supported');
+  });
+});
+
+
+describe('score — curseurs + end-modes dans l’enveloppe (PT4)', () => {
+  it('save — l’arrangement de curseurs et les end-modes voyagent dans le show', async () => {
+    const { useScoreStore } = await import('../useScoreStore');
+    useScoreStore.setState({
+      curveEndModes: { 'globalfx:speed': 'release' },
+      scoreCursors: [
+        { id: 'c2', cursorMs: 0, clockRate: 2.0 },
+        { id: 'c3', cursorMs: 0, clockRate: 1.01 },
+      ],
+    } as any);
+
+    await useGraphStore.getState().saveGraphToFile('/tmp/show.hfg');
+
+    const call = getInvokeCalls().find((c) => c.cmd === 'save_graph_to_file');
+    const env = call?.args?.graphJson;
+    // L’arrangement est persisté — ids + taux, JAMAIS les positions
+    // (transport éphémère, doctrine PT4).
+    expect(env.score.cursors).toEqual([
+      { id: 'c2', clockRate: 2.0 },
+      { id: 'c3', clockRate: 1.01 },
+    ]);
+    expect(JSON.stringify(env.score.cursors)).not.toContain('cursorMs');
+    // Regression S-END — les end-modes étaient perdus au save/load.
+    expect(env.score.curveEndModes).toEqual({ 'globalfx:speed': 'release' });
+  });
+
+  it('load — l’arrangement du doc est restauré atomiquement (ids exacts)', async () => {
+    const graph = makeSimpleGraph(2);
+    setInvokeResponse('load_graph_from_file', {
+      format: 'stagespace-show',
+      version: 2,
+      savedAt: 123,
+      nodes: graph.nodes,
+      edges: graph.edges,
+      slots: [],
+      cues: [],
+      score: {
+        clips: [],
+        durationMs: 60000,
+        cursors: [
+          { id: 'c2', clockRate: 2.0 },
+          { id: 'strate', clockRate: 0.5 },
+        ],
+      },
+    });
+
+    await useGraphStore.getState().loadGraphFromFile('/tmp/show.hfg');
+
+    const call = getInvokeCalls().find((c) => c.cmd === 'score_cursors_replace');
+    expect(call).toBeDefined();
+    // Mapping clockRate → rate (wire backend) — ids exacts conservés.
+    expect(call?.args?.cursors).toEqual([
+      { id: 'c2', rate: 2.0 },
+      { id: 'strate', rate: 0.5 },
+    ]);
+  });
+
+  it('load legacy — un show sans curseurs retire l’arrangement de session', async () => {
+    const graph = makeSimpleGraph(2);
+    setInvokeResponse('load_graph_from_file', {
+      format: 'stagespace-show',
+      version: 2,
+      savedAt: 123,
+      nodes: graph.nodes,
+      edges: graph.edges,
+      slots: [],
+      cues: [],
+      score: { clips: [], durationMs: 60000 },
+    });
+
+    await useGraphStore.getState().loadGraphFromFile('/tmp/old.hfg');
+
+    const call = getInvokeCalls().find((c) => c.cmd === 'score_cursors_replace');
+    // Le document est la vérité — absent = aucun curseur.
+    expect(call?.args?.cursors).toEqual([]);
+  });
+
+  it('restoreScoreCursors — les ids invalides sont filtrés avant l’IPC', async () => {
+    const { useScoreStore } = await import('../useScoreStore');
+    clearInvokeCalls();
+    await useScoreStore.getState().restoreScoreCursors([
+      { id: 'c2', clockRate: 2.0 },
+      { id: 'master', clockRate: 1.5 },   // réservé — filtré
+      { id: 'bad-id', clockRate: 1.0 },   // tiret — filtré (namespacing)
+      { id: 'c3', clockRate: 0 },          // taux absurde — filtré
+    ]);
+    const call = getInvokeCalls().find((c) => c.cmd === 'score_cursors_replace');
+    expect(call?.args?.cursors).toEqual([{ id: 'c2', rate: 2.0 }]);
   });
 });

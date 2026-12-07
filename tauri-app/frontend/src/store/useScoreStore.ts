@@ -11,6 +11,7 @@
 /// (`laneStates`) et la couverture de chaque clip (`trackIds`).
 import { create } from 'zustand';
 import { toast } from '../utils/toast-helpers';
+import { useSessionStore } from './useSessionStore';
 import { safeInvoke as invoke, silentCatch } from '../utils/tauri';
 import { safeParseStoredJson, safeSetItem } from '../utils/safeStorage';
 import type { Zone } from '../types/generated/Zone';
@@ -263,6 +264,12 @@ export interface ScoreDoc {
   /// le backend : posés/déplacés/renommés librement, la lecture ne
   /// s'y arrête pas.
   markers?: ScoreMarker[];
+  /// Arrangement de curseurs (S4 poly-temporel) — les lectures
+  /// parallèles de la partition font PARTIE de la composition : le
+  /// canon 1×/2× sauvegardé revient au chargement. Positions NON
+  /// persistées (état de transport éphémère — l'entrée en tête de
+  /// partition est la sémantique à la restauration comme à l'ajout).
+  cursors?: { id: string; clockRate: number }[];
 }
 
 /// Repère nommé sur la règle temps — navigation + structure de la
@@ -415,7 +422,7 @@ interface ScoreState extends ScoreDoc {
   scoreCursors: ScoreCursorState[];
   /// Ajoute un curseur de lecture (entrée canonique : tête de partition,
   /// même en cours de lecture). Retourne l'id backend (`c2`, `c3`…).
-  addScoreCursor: (rate: number) => Promise<string | undefined>;
+  addScoreCursor: (rate: number, wantId?: string) => Promise<string | undefined>;
   /// Retire un curseur — ses moves namespacés s'éteignent avec leur fade.
   removeScoreCursor: (id: string) => void;
   /// Taux varispeed d'un curseur — continu, aucun move tué.
@@ -423,6 +430,9 @@ interface ScoreState extends ScoreDoc {
   /// Seek d'un curseur — les autres lectures (dont le maître) ne sont
   /// pas interrompues.
   seekScoreCursor: (id: string, ms: number) => void;
+  /// Remplace l'arrangement complet — restauration d'un show (atomique
+  /// backend). Les curseurs conservés ne sont pas coupés.
+  restoreScoreCursors: (arrangement: { id: string; clockRate: number }[]) => Promise<void>;
   _setTransport: (playing: boolean, cursorMs: number, loopStartMs?: number, loopEndMs?: number, cursors?: ScoreCursorState[]) => void;
   /// Sélection d'édition — dans le store (pas ScoreView) pour que la
   /// toolbar et le MenuBar global agissent sur la même cible.
@@ -1019,19 +1029,31 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
     }
   },
   scoreCursors: [],
-  addScoreCursor: async (rate) => {
-    const id = await invoke<string>('score_cursor_add', { rate });
+  addScoreCursor: async (rate, wantId) => {
+    const id = await invoke<string>('score_cursor_add', { rate, id: wantId ?? null });
+    if (id) useSessionStore.getState().markDirty();
     return id ?? undefined;
   },
   removeScoreCursor: (id) => {
+    useSessionStore.getState().markDirty();
     void invoke('score_cursor_remove', { id });
   },
   setScoreCursorRate: (id, rate) => {
     if (!Number.isFinite(rate) || rate < 0.05 || rate > 20) return;
+    useSessionStore.getState().markDirty();
     void invoke('score_cursor_set_rate', { id, rate });
   },
   seekScoreCursor: (id, ms) => {
     void invoke('score_cursor_seek', { id, ms });
+  },
+  restoreScoreCursors: async (arrangement) => {
+    // Validation légère côté frontend — le backend revalide de toute
+    // façon (tout-ou-rien : un arrangement invalide ne mute rien).
+    const clean = arrangement
+      .filter((c) => /^[a-zA-Z0-9_]+$/.test(c.id) && c.id !== 'master')
+      .filter((c) => Number.isFinite(c.clockRate) && c.clockRate >= 0.05 && c.clockRate <= 20)
+      .map((c) => ({ id: c.id, rate: c.clockRate }));
+    await invoke('score_cursors_replace', { cursors: clean });
   },
   _setTransport: (playing, cursorMs, loopStartMs, loopEndMs, cursors) => {
     cursorAnchorMs = cursorMs;

@@ -260,5 +260,10 @@ rewrites every reading at once, which is exactly the point.
   exists in the engine (`score_cursor_seek`) and never disturbs the
   other readers.
 
-Cursors are a transport-layer device: in v1 they live for the session
-and are not stored in the partition document.
+Cursors are part of the composition: the arrangement (ids + rates)
+is stored in the show file and restored on load — a saved canon comes
+back exactly as written. Positions are never persisted (they are
+transport state): restored cursors enter at the top of the partition,
+as they did when first added. Reloading the same show mid-play does
+not cut anything — cursors that survive the reload keep their thread
+and position, only their rate is re-anchored if it changed.

@@ -360,19 +360,48 @@ fn validate_cursor_rate(rate: f64) -> Result<(), IpcError> {
 /// généré (`c2`, `c3`… — alphanumérique strict : le namespacing des
 /// moves repose sur l'absence de tirets dans l'id).
 #[tauri::command]
-pub async fn score_cursor_add(rate: f64, state: State<'_, AppState>) -> Result<String, IpcError> {
+pub async fn score_cursor_add(
+    rate: f64,
+    id: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<String, IpcError> {
     validate_cursor_rate(rate)?;
+    if let Some(want) = &id {
+        // Id explicite (restauration d'un arrangement sauvegardé) —
+        // alphanumérique strict : le namespacing des moves (`sc~<id>-`)
+        // exige l'absence de tirets, le maître est réservé.
+        if want == "master"
+            || want.is_empty()
+            || !want.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        {
+            return Err(IpcError::validation(
+                "cursor id must be alphanumeric/underscore, not 'master'",
+            ));
+        }
+    }
     let sh = Shared::from_state(&state);
     let tl_arc = state.score_timeline.clone();
     let (new_id, spawn) = {
         let mut tl = lock_or_recover(&tl_arc);
-        // Premier N libre ≥ 2 — les ids ne sont jamais réutilisés dans
-        // la même session de lecture tant que le curseur existe.
-        let mut n = 2u32;
-        while tl.cursors.iter().any(|c| c.id == format!("c{n}")) {
-            n += 1;
-        }
-        let id = format!("c{n}");
+        let id = match &id {
+            Some(want) => {
+                if tl.cursors.iter().any(|c| &c.id == want) {
+                    return Err(IpcError::validation(format!(
+                        "cursor '{want}' already exists"
+                    )));
+                }
+                want.clone()
+            }
+            None => {
+                // Premier N libre ≥ 2 — les ids ne sont jamais réutilisés
+                // dans la même session de lecture tant que le curseur existe.
+                let mut n = 2u32;
+                while tl.cursors.iter().any(|c| c.id == format!("c{n}")) {
+                    n += 1;
+                }
+                format!("c{n}")
+            }
+        };
         let playing = tl.master().started_at.is_some();
         tl.cursors.push(ScoreCursor {
             id: id.clone(),
@@ -538,4 +567,127 @@ pub async fn score_cursor_seek(
     let st = timeline_state(&lock_or_recover(&tl_arc));
     emit_ui(&state.event_sink, "score-timeline", st);
     Ok(())
+}
+
+/// Remplace l'arrangement de curseurs additionnels — restauration
+/// d'un show (PT4) : atomique sous un lock, aucune chorégraphie
+/// d'IPC. Les curseurs absents de la liste sont retirés (leurs moves
+/// s'éteignent avec fade), ceux qui manquent sont créés à l'id exact
+/// demandé. Les curseurs CONSERVÉS (même id dans les deux) gardent
+/// thread et position — seul leur taux est ré-ancré s'il a changé :
+/// recharger le même show en cours de lecture ne coupe rien.
+/// Entrée en tête de partition pour les nouveaux — la position n'est
+/// jamais restaurée (état de transport éphémère, doctrine PT4).
+#[tauri::command]
+pub async fn score_cursors_replace(
+    cursors: Vec<ScoreCursorSpec>,
+    state: State<'_, AppState>,
+) -> Result<(), IpcError> {
+    // Validation complète AVANT toute mutation — le remplacement est
+    // tout-ou-rien : un arrangement invalide ne laisse pas un état
+    // à moitié remplacé.
+    let mut seen = std::collections::HashSet::new();
+    for spec in &cursors {
+        validate_cursor_rate(spec.rate)?;
+        if spec.id == "master"
+            || spec.id.is_empty()
+            || !spec
+                .id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_')
+        {
+            return Err(IpcError::validation(format!(
+                "cursor id '{}' must be alphanumeric/underscore, not 'master'",
+                spec.id
+            )));
+        }
+        if !seen.insert(spec.id.clone()) {
+            return Err(IpcError::validation(format!(
+                "duplicate cursor id '{}'",
+                spec.id
+            )));
+        }
+    }
+    let sh = Shared::from_state(&state);
+    let tl_arc = state.score_timeline.clone();
+    let mut spawns: Vec<String> = Vec::new();
+    {
+        let mut tl = lock_or_recover(&tl_arc);
+        let playing = tl.master().started_at.is_some();
+        // Retraits — kill namespacé avec fade sous le même lock.
+        let removed: Vec<String> = tl
+            .cursors
+            .iter()
+            .filter(|c| c.id != "master" && !cursors.iter().any(|s| s.id == c.id))
+            .map(|c| c.id.clone())
+            .collect();
+        for id in &removed {
+            kill_cursor_moves(&sh, &mut tl, id, false);
+        }
+        tl.cursors
+            .retain(|c| c.id == "master" || cursors.iter().any(|s| s.id == c.id));
+        // Ajouts + retaux des conservés.
+        for spec in &cursors {
+            if let Some(c) = tl.cursors.iter_mut().find(|c| c.id == spec.id) {
+                // Conservé — ré-ancrage atomique du taux si changé
+                // (même mécanique que score_cursor_set_rate).
+                if (c.clock_rate - spec.rate).abs() > 1e-9 {
+                    if c.started_at.is_some() {
+                        let pos = cursor_pos_ms(c);
+                        c.seek_ms = pos;
+                        c.started_at = Some(std::time::Instant::now());
+                    }
+                    c.clock_rate = spec.rate;
+                }
+            } else {
+                tl.cursors.push(ScoreCursor {
+                    id: spec.id.clone(),
+                    seek_ms: 0,
+                    started_at: if playing {
+                        Some(std::time::Instant::now())
+                    } else {
+                        None
+                    },
+                    clock_rate: spec.rate,
+                    loop_region: None,
+                    generation: 0,
+                });
+                if playing {
+                    spawns.push(spec.id.clone());
+                }
+            }
+        }
+    }
+    // Spawns live des nouveaux — hors du lock, données relues fraîches.
+    if !spawns.is_empty() {
+        let (gen, clips, gfx, mods, objs, sfx, ends, active) = {
+            let tl = lock_or_recover(&tl_arc);
+            (
+                tl.generation,
+                tl.clips.clone(),
+                tl.global_fx_curves.clone(),
+                tl.modulation_curves.clone(),
+                tl.object_curves.clone(),
+                tl.spatial_fx_curves.clone(),
+                tl.curve_end_modes.clone(),
+                tl.active.clone(),
+            )
+        };
+        for id in spawns {
+            spawn_one_cursor(
+                &sh, &tl_arc, gen, id, 0, &clips, &gfx, &mods, &objs, &sfx, &ends, &active,
+            );
+        }
+    }
+    let st = timeline_state(&lock_or_recover(&tl_arc));
+    emit_ui(&state.event_sink, "score-timeline", st);
+    Ok(())
+}
+
+/// Spec wire d'un curseur à la restauration — id exact + taux (les
+/// positions sont du transport, jamais restaurées).
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct ScoreCursorSpec {
+    pub id: String,
+    pub rate: f64,
 }

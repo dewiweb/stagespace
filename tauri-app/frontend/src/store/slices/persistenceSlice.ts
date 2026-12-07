@@ -162,7 +162,11 @@ export async function buildShowEnvelope(s: PersistenceStore): Promise<ShowFileEn
       modulationCurves: scoreStore.modulationCurves,
       objectCurves: scoreStore.objectCurves,
       spatialFxCurves: scoreStore.spatialFxCurves,
+      curveEndModes: scoreStore.curveEndModes,
       markers: scoreStore.markers,
+      // Arrangement poly-temporel — les lectures parallèles font
+      // partie de la composition (positions exclues : transport).
+      cursors: scoreStore.scoreCursors.map((c) => ({ id: c.id, clockRate: c.clockRate })),
     },
     oscMappings,
     poses,
@@ -592,6 +596,11 @@ export const createPersistenceSlice: StateCreator<PersistenceStore, [], [], Pers
     const { useScoreStore } = await import('../useScoreStore');
     useScoreStore.getState().stopScore();
     useScoreStore.getState().setScoreDoc(raw.score);
+    // Arrangement poly-temporel (PT4) — remplacement atomique backend.
+    // Les shows legacy sans champ `cursors` restaurent un arrangement
+    // vide : les curseurs de la session sont retirés (le document est
+    // la vérité de la composition, pas la session).
+    await useScoreStore.getState().restoreScoreCursors(raw.score?.cursors ?? []);
 
     // 3b. OSC IN mappings — clear + replay (le fichier remplace l'état).
     //     Rollback sur l'état précédent si le replay échoue à mi-parcours :
