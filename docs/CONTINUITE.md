@@ -1,6 +1,6 @@
 # Continuité de session — où on en est
 
-Dernière mise à jour : session de consolidation (commits `854d279` → `bc6ec6d`).
+Dernière mise à jour : session de consolidation (commits `854d279` → `e896507`).
 Tout est commité et poussé sur `main` — arbre de travail propre.
 
 ## Direction owner actuelle — consolidation + éprouvé
@@ -20,13 +20,13 @@ réel — après l'éprouvé.
 | **C3 — éprouvé mécanique au bridge** | ✅ **livré (`bc6ec6d`)** — 8 scénarios, voir ci-dessous |
 | Parcours d'éprouvé guidé owner | ✅ **`docs/EPROUVE.md`** écrit — la session de ressenti est prête |
 | C4 — warnings ts-rs serde | ✅ **livré** — feature `no-serde-warnings` (upstream-sanctionné) : les 6 sites non parsés sont tous deserialization-only (`alias`, `deserialize_with`, `skip_deserializing`), shape sérialisée inchangée, **drift contrats zéro prouvé** (régénération byte-identique). Bonus : dépendance `chrono` inutilisée retirée de rust-engines |
-| C2 — migration des 68 `any` de production (22 fichiers) | ⏳ ensuite — valeur comportementale faible, typage |
-| Extension scénarios C3 | ⏳ si rentable : anchor chaining, merge multi-moves, zones |
+| C2 — migration des 68 `any` de production | ✅ **livré (`e896507`)** — zéro restant, ratchet eslint error en prod ; inconsistances latentes réparées (payload live:state enrichi, deps cross-slice déclarées) |
+| Extension scénarios C3 | ✅ **livré (`e58d3c9`)** — S9 anchor chaining, S10 merge multi-moves → **10/10 scénarios** |
 
 ## C3 — le harnais d'éprouvé (référence)
 
 `scripts/e2e_bridge_scenarios.py` — pilote le dev bridge headless par le
-vrai chemin IPC. **8/8 scénarios verts**. Documenté dans
+vrai chemin IPC. **10/10 scénarios verts**. Documenté dans
 `docs/dev-bridge.md` § Éprouvé mécanique — y lire la doctrine mesurée
 (cache emitted_positions, isolation inter-scénarios, fade-poursuite).
 
