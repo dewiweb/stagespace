@@ -5,7 +5,7 @@
 //! hot-swap et les kills (`kill_score_moves`), hard-wrap du loop.
 use super::curves::{eval_curves, resolve_param_targets, AbsCurves, CurveTarget};
 use super::types::{
-    cursor_now_ms, timeline_has_content, timeline_state, ActiveMove, ScoreClip, ScoreClipPayload,
+    cursor_pos_ms, timeline_has_content, timeline_state, ActiveMove, ScoreClip, ScoreClipPayload,
     ScoreKeyframe, ScoreTimeline, SCORE_MOVE_PREFIX,
 };
 use crate::commands::cue_commands::recall_cue_inner;
@@ -23,17 +23,69 @@ use std::time::{Duration, Instant};
 /// gardé par génération : un thread mourant ne pollue pas le suivant.
 /// Le miroir sert au hot-swap (survie des clips inchangés) et aux
 /// kills ciblés (`stop`/`seek`).
+/// Namespace des ids de moves par curseur (S4 poly-temporel). Le
+/// maître garde le préfixe historique `sc-` (compat hot-swap/tests/
+/// persistence) ; les curseurs additionnels préfixent en `sc~<id>-`.
+/// Le tilde est protecteur : `sc~x-…` ne commence PAS par `sc-`, les
+/// filtres maître n'avalent jamais les moves des autres curseurs.
+pub(crate) fn cursor_move_prefix(cursor_id: &str) -> String {
+    if cursor_id == "master" {
+        SCORE_MOVE_PREFIX.to_string()
+    } else {
+        format!("sc~{cursor_id}-")
+    }
+}
+
+/// Un id de move score — tous curseurs confondus (balayage kill).
+pub(crate) fn is_score_move(id: &str) -> bool {
+    id.starts_with(SCORE_MOVE_PREFIX) || id.starts_with("sc~")
+}
+
+/// Réécrit les movement_ids d'une liste de clips pour le namespace
+/// curseur — appliquée UNE FOIS au spawn du thread : toute la mécanique
+/// interne (build_events, expected_move_id, fire, EndMove, inheritance)
+/// opère sur des strings déjà namespacées, inchangée. Le maître n'est
+/// pas réécrit (ids identiques à aujourd'hui).
+pub(crate) fn namespace_clips(clips: &[ScoreClip], cursor_id: &str) -> Vec<ScoreClip> {
+    if cursor_id == "master" {
+        return clips.to_vec();
+    }
+    let from = SCORE_MOVE_PREFIX;
+    let to = cursor_move_prefix(cursor_id);
+    clips
+        .iter()
+        .map(|c| {
+            let mut c = c.clone();
+            if let ScoreClipPayload::Slot { request, .. } = &mut c.payload {
+                if let Some(rest) = request.movement_id.strip_prefix(from) {
+                    request.movement_id = format!("{to}{rest}");
+                }
+            }
+            c
+        })
+        .collect()
+}
+
 pub(crate) fn publish_active(
     tl_arc: &Arc<Mutex<ScoreTimeline>>,
     gen: u64,
     lane_active: &HashMap<String, Vec<(String, f64, String)>>,
     curve_targets: &HashMap<String, CurveTarget>,
+    cursor_prefix: &str,
 ) {
     let mut tl = lock_or_recover(tl_arc);
     if tl.generation != gen {
         return;
     }
-    let mut active: HashMap<String, ActiveMove> = HashMap::new();
+    // Merge par curseur — chaque thread ne réécrit que SES moves
+    // (namespace), jamais ceux des autres curseurs. Le préfixe maître
+    // `sc-` ne collisionne pas : les autres cursent en `sc~`.
+    let mut active: HashMap<String, ActiveMove> = tl
+        .active
+        .iter()
+        .filter(|(id, _)| !id.starts_with(cursor_prefix))
+        .map(|(id, am)| (id.clone(), am.clone()))
+        .collect();
     for (lane, moves) in lane_active {
         for (id, fade, clip_id) in moves {
             let e = active.entry(id.clone()).or_insert_with(|| ActiveMove {
@@ -77,7 +129,7 @@ pub(crate) fn kill_score_moves(sh: &Shared, tl: &mut ScoreTimeline, immediate: b
         .collect();
     for id in lock_or_recover(&sh.movements)
         .keys()
-        .filter(|id| id.starts_with(SCORE_MOVE_PREFIX))
+        .filter(|id| is_score_move(id))
         .cloned()
         .collect::<Vec<_>>()
     {
@@ -105,36 +157,72 @@ fn emit_score_tc(sh: &Shared, cursor_ms: u64) {
 /// clips inchangés survivent au hot-swap) et lance l'horloge à
 /// `seek_ms`. `loop_region` est relu en continu dans le thread → les
 /// changements de boucle s'appliquent sans respawn.
+/// (Re)spawn des threads scheduler — un par curseur (S4 poly-temporel).
+/// Partagé par play/update/seek : bump la génération globale (tue tous
+/// les threads ≤50 ms), démarre tous les curseurs, seed l'héritage
+/// hot-swap filtré par namespace et lance un thread par curseur sur sa
+/// copie de clips réécrite. `loop_region` et `clock_rate` sont relus
+/// en continu dans les threads → changements sans respawn.
 pub(crate) fn spawn_score_thread(
     sh: &Shared,
     tl_arc: &Arc<Mutex<ScoreTimeline>>,
 ) -> Result<(), IpcError> {
     let (
         gen,
-        seek,
         clips,
         global_fx_curves,
         modulation_curves,
         object_curves,
         spatial_fx_curves,
         curve_end_modes,
-        lane_active,
-        curve_targets,
+        cursors,
+        active_snapshot,
     ) = {
         let mut tl = lock_or_recover(tl_arc);
         if !timeline_has_content(&tl) {
-            tl.master_mut().started_at = None;
+            for c in tl.cursors.iter_mut() {
+                c.started_at = None;
+            }
             return Err(IpcError::validation("score timeline empty"));
         }
         tl.generation += 1;
-        tl.master_mut().started_at = Some(Instant::now());
-        // Seeding hot-swap : un move hérité ne repart que s'il est
-        // encore enregistré dans `movements` (mort entre-temps → skip).
-        let movements = lock_or_recover(&sh.movements);
+        // Tous les curseurs démarrent ensemble (v1 — transport global) :
+        // chacun lit la MÊME partition à sa position et son taux. C'est
+        // le canon temporel — le matériel est unique, les lectures
+        // multiples.
+        for c in tl.cursors.iter_mut() {
+            c.started_at = Some(Instant::now());
+        }
+        let cursors: Vec<(String, u64)> = tl
+            .cursors
+            .iter()
+            .map(|c| (c.id.clone(), c.seek_ms))
+            .collect();
+        (
+            tl.generation,
+            tl.clips.clone(),
+            tl.global_fx_curves.clone(),
+            tl.modulation_curves.clone(),
+            tl.object_curves.clone(),
+            tl.spatial_fx_curves.clone(),
+            tl.curve_end_modes.clone(),
+            cursors,
+            tl.active.clone(),
+        )
+    };
+
+    let movements = lock_or_recover(&sh.movements);
+    for (cursor_id, seek) in cursors {
+        let is_master = cursor_id == "master";
+        let prefix = cursor_move_prefix(&cursor_id);
+        // Seeding hot-swap PAR curseur — le namespace isole
+        // l'inheritance : jamais un move du maître hérité par un autre
+        // curseur. Un move hérité ne repart que s'il est encore
+        // enregistré dans `movements` (mort entre-temps → skip).
         let mut lane_active: HashMap<String, Vec<(String, f64, String)>> = HashMap::new();
         let mut curve_targets: HashMap<String, CurveTarget> = HashMap::new();
-        for (id, am) in &tl.active {
-            if !movements.contains_key(id) {
+        for (id, am) in &active_snapshot {
+            if !id.starts_with(&prefix) || !movements.contains_key(id) {
                 continue;
             }
             for lane in &am.lanes {
@@ -148,20 +236,50 @@ pub(crate) fn spawn_score_thread(
                 curve_targets.insert(id.clone(), c.clone());
             }
         }
-        (
-            tl.generation,
-            tl.master().seek_ms,
-            tl.clips.clone(),
-            tl.global_fx_curves.clone(),
-            tl.modulation_curves.clone(),
-            tl.object_curves.clone(),
-            tl.spatial_fx_curves.clone(),
-            tl.curve_end_modes.clone(),
+        let ns_clips = namespace_clips(&clips, &cursor_id);
+        spawn_cursor_thread(
+            sh,
+            tl_arc,
+            gen,
+            cursor_id,
+            seek,
+            ns_clips,
+            global_fx_curves.clone(),
+            modulation_curves.clone(),
+            object_curves.clone(),
+            spatial_fx_curves.clone(),
+            curve_end_modes.clone(),
             lane_active,
             curve_targets,
-        )
-    };
+            is_master,
+        );
+    }
+    Ok(())
+}
 
+/// Thread d'UN curseur (S4 poly-temporel) — chaque curseur lit la même
+/// partition à sa position, son taux, sa boucle. Les ids de moves sont
+/// déjà namespacés dans `clips` (réécriture au dispatcher) : toute la
+/// mécanique interne est celle d'avant, inchangée. `is_master` gate les
+/// privilèges du maître (doctrine S4) : courbes absolues, timecode out,
+/// events transport.
+#[allow(clippy::too_many_arguments)]
+fn spawn_cursor_thread(
+    sh: &Shared,
+    tl_arc: &Arc<Mutex<ScoreTimeline>>,
+    gen: u64,
+    cursor_id: String,
+    seek: u64,
+    clips: Vec<ScoreClip>,
+    global_fx_curves: HashMap<String, Vec<ScoreKeyframe>>,
+    modulation_curves: HashMap<String, Vec<ScoreKeyframe>>,
+    object_curves: HashMap<usize, HashMap<String, Vec<ScoreKeyframe>>>,
+    spatial_fx_curves: HashMap<String, Vec<ScoreKeyframe>>,
+    curve_end_modes: HashMap<String, super::types::CurveEnd>,
+    lane_active: HashMap<String, Vec<(String, f64, String)>>,
+    curve_targets: HashMap<String, CurveTarget>,
+    is_master: bool,
+) {
     let sink = sh.event_sink.clone();
     let sh = sh.clone();
     let tl_arc = tl_arc.clone();
@@ -189,6 +307,35 @@ pub(crate) fn spawn_score_thread(
             // "redémarrer la phrase" déterministe). La région est relue
             // par événement → `score_timeline_set_loop` s'applique live.
             let mut cycle_start = seek;
+            // Vivacité du thread — génération globale ET présence du
+            // curseur (sa suppression tue son thread sans toucher les
+            // autres — le retrait ne massacre rien, doctrine PT3).
+            let thread_alive = |tl: &ScoreTimeline| {
+                tl.generation == gen && tl.cursors.iter().any(|c| c.id == cursor_id)
+            };
+            // Doctrine S4 — les courbes temps-absolu appartiennent au
+            // seul maître. Les autres curseurs évaluent leurs courbes
+            // de CLIPS (per-move, curve_targets) mais jamais les lanes.
+            let empty_gfx: HashMap<String, Vec<ScoreKeyframe>> = HashMap::new();
+            let empty_obj: HashMap<usize, HashMap<String, Vec<ScoreKeyframe>>> = HashMap::new();
+            let empty_end: HashMap<String, super::types::CurveEnd> = HashMap::new();
+            let abs_curves = if is_master {
+                AbsCurves {
+                    global_fx: &global_fx_curves,
+                    modulation: &modulation_curves,
+                    object: &object_curves,
+                    spatial_fx: &spatial_fx_curves,
+                    end_modes: &curve_end_modes,
+                }
+            } else {
+                AbsCurves {
+                    global_fx: &empty_gfx,
+                    modulation: &empty_gfx,
+                    object: &empty_obj,
+                    spatial_fx: &empty_gfx,
+                    end_modes: &empty_end,
+                }
+            };
             // Fin de contenu des courbes temps-absolu : dernier
             // keyframe, toutes lanes confondues. Après le dernier
             // événement le scheduler attend ce point en continuant
@@ -221,17 +368,24 @@ pub(crate) fn spawn_score_thread(
                 // move tué pour de la gigue réseau (rebase soft, S4).
                 let cursor = || {
                     let tl = lock_or_recover(&tl_arc);
-                    cursor_now_ms(&tl)
+                    tl.cursors
+                        .iter()
+                        .find(|c| c.id == cursor_id)
+                        .map(cursor_pos_ms)
+                        .unwrap_or(0)
                 };
                 for (t, ev) in build_events(&clips, cycle_start) {
                     // Borne de boucle relue : un set_loop pendant la
                     // lecture s'applique dès le prochain événement.
                     let lp = {
                         let tl = lock_or_recover(&tl_arc);
-                        if tl.generation != gen {
+                        if !thread_alive(&tl) {
                             return;
                         }
-                        tl.master().loop_region
+                        tl.cursors
+                            .iter()
+                            .find(|c| c.id == cursor_id)
+                            .and_then(|c| c.loop_region)
                     };
                     if lp.map(|(_, e)| t >= e).unwrap_or(false) {
                         break;
@@ -240,7 +394,7 @@ pub(crate) fn spawn_score_thread(
                         if cursor() >= t {
                             break;
                         }
-                        if lock_or_recover(&tl_arc).generation != gen {
+                        if !thread_alive(&lock_or_recover(&tl_arc)) {
                             return;
                         }
                         std::thread::sleep(
@@ -253,18 +407,14 @@ pub(crate) fn spawn_score_thread(
                             &curve_targets,
                             &sh.merge_runtime,
                             &master_macros,
-                            &AbsCurves {
-                                global_fx: &global_fx_curves,
-                                modulation: &modulation_curves,
-                                object: &object_curves,
-                                spatial_fx: &spatial_fx_curves,
-                                end_modes: &curve_end_modes,
-                            },
+                            &abs_curves,
                             &osc_source,
                         );
-                        emit_score_tc(&sh, cursor());
+                        if is_master {
+                            emit_score_tc(&sh, cursor());
+                        }
                     }
-                    if lock_or_recover(&tl_arc).generation != gen {
+                    if !thread_alive(&lock_or_recover(&tl_arc)) {
                         return;
                     }
                     match ev {
@@ -302,7 +452,13 @@ pub(crate) fn spawn_score_thread(
                     }
                     // Le miroir tl.active suit chaque mutation — c'est
                     // lui que le hot-swap et les kills consultent.
-                    publish_active(&tl_arc, gen, &lane_active, &curve_targets);
+                    publish_active(
+                        &tl_arc,
+                        gen,
+                        &lane_active,
+                        &curve_targets,
+                        &cursor_move_prefix(&cursor_id),
+                    );
                     // Les courbes du clip qui vient de tirer écrivent leurs
                     // valeurs de t0 immédiatement (sinon ≤50 ms de retard).
                     eval_curves(
@@ -319,7 +475,9 @@ pub(crate) fn spawn_score_thread(
                         },
                         &osc_source,
                     );
-                    emit_score_tc(&sh, cursor());
+                    if is_master {
+                        emit_score_tc(&sh, cursor());
+                    }
                 }
                 let lp = lock_or_recover(&tl_arc).master().loop_region;
                 match lp {
@@ -330,7 +488,7 @@ pub(crate) fn spawn_score_thread(
                             if cursor() >= lend {
                                 break;
                             }
-                            if lock_or_recover(&tl_arc).generation != gen {
+                            if !thread_alive(&lock_or_recover(&tl_arc)) {
                                 return;
                             }
                             std::thread::sleep(
@@ -342,18 +500,14 @@ pub(crate) fn spawn_score_thread(
                                 &curve_targets,
                                 &sh.merge_runtime,
                                 &master_macros,
-                                &AbsCurves {
-                                    global_fx: &global_fx_curves,
-                                    modulation: &modulation_curves,
-                                    object: &object_curves,
-                                    spatial_fx: &spatial_fx_curves,
-                                    end_modes: &curve_end_modes,
-                                },
+                                &abs_curves,
                                 &osc_source,
                             );
-                            emit_score_tc(&sh, cursor());
+                            if is_master {
+                                emit_score_tc(&sh, cursor());
+                            }
                         }
-                        if lock_or_recover(&tl_arc).generation != gen {
+                        if !thread_alive(&lock_or_recover(&tl_arc)) {
                             return;
                         }
                         // Hard-cut : couper tous les moves score du cycle
@@ -373,27 +527,39 @@ pub(crate) fn spawn_score_thread(
                             curve_targets.remove(&id);
                             let _ = deactivate_move_arc(&id, fade, true, &sh);
                         }
-                        publish_active(&tl_arc, gen, &lane_active, &curve_targets);
+                        publish_active(
+                            &tl_arc,
+                            gen,
+                            &lane_active,
+                            &curve_targets,
+                            &cursor_move_prefix(&cursor_id),
+                        );
                         emit_ui(&sink, "active-moves-update", ());
                         // Rebase du curseur partagé — l'état rapporté reflète
                         // le retour visuel à loop_start.
                         {
                             let mut tl = lock_or_recover(&tl_arc);
-                            if tl.generation != gen {
+                            if !thread_alive(&tl) {
                                 return;
                             }
-                            tl.master_mut().seek_ms = lstart;
-                            tl.master_mut().started_at = Some(Instant::now());
+                            // Ré-ancrage du SEUL curseur concerné — les
+                            // autres cursent leur propre boucle.
+                            if let Some(c) = tl.cursors.iter_mut().find(|c| c.id == cursor_id) {
+                                c.seek_ms = lstart;
+                                c.started_at = Some(Instant::now());
+                            }
                         }
-                        let st = timeline_state(&lock_or_recover(&tl_arc));
-                        emit_ui(&sink, "score-timeline", st);
+                        if is_master {
+                            let st = timeline_state(&lock_or_recover(&tl_arc));
+                            emit_ui(&sink, "score-timeline", st);
+                        }
                         cycle_start = lstart;
                     }
                     _ => {
                         // Queue de partition : les courbes écrivent
                         // jusqu'à leur dernier keyframe.
                         while cursor() < curves_end {
-                            if lock_or_recover(&tl_arc).generation != gen {
+                            if !thread_alive(&lock_or_recover(&tl_arc)) {
                                 return;
                             }
                             std::thread::sleep(
@@ -405,16 +571,12 @@ pub(crate) fn spawn_score_thread(
                                 &curve_targets,
                                 &sh.merge_runtime,
                                 &master_macros,
-                                &AbsCurves {
-                                    global_fx: &global_fx_curves,
-                                    modulation: &modulation_curves,
-                                    object: &object_curves,
-                                    spatial_fx: &spatial_fx_curves,
-                                    end_modes: &curve_end_modes,
-                                },
+                                &abs_curves,
                                 &osc_source,
                             );
-                            emit_score_tc(&sh, cursor());
+                            if is_master {
+                                emit_score_tc(&sh, cursor());
+                            }
                         }
                         break 'outer;
                     }
@@ -422,21 +584,29 @@ pub(crate) fn spawn_score_thread(
             }
             let mut tl = lock_or_recover(&tl_arc);
             if tl.generation == gen {
-                tl.master_mut().started_at = None;
+                if let Some(c) = tl.cursors.iter_mut().find(|c| c.id == cursor_id) {
+                    c.started_at = None;
+                }
             }
             let st = timeline_state(&tl);
             drop(tl);
-            emit_ui(&sink, "score-timeline", st);
+            if is_master {
+                emit_ui(&sink, "score-timeline", st);
+            }
         }));
         if let Err(payload) = r {
             eprintln!("score scheduler panic: {payload:?}");
             let mut tl = lock_or_recover(&tl_arc);
             if tl.generation == gen {
-                tl.master_mut().started_at = None;
+                if let Some(c) = tl.cursors.iter_mut().find(|c| c.id == cursor_id) {
+                    c.started_at = None;
+                }
             }
             let st = timeline_state(&tl);
             drop(tl);
-            emit_ui(&sink, "score-timeline", st);
+            if is_master {
+                emit_ui(&sink, "score-timeline", st);
+            }
             emit_ui(
                 &sink,
                 "score-nack",
@@ -444,7 +614,6 @@ pub(crate) fn spawn_score_thread(
             );
         }
     });
-    Ok(())
 }
 
 pub(crate) enum Ev {

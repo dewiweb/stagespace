@@ -247,6 +247,7 @@ pub struct ScoreClip {
 /// qui permet au hot-swap (`score_timeline_update`) de survivre les
 /// clips inchangés, et à `stop`/`seek` de distinguer les moves score
 /// des moves opérateur.
+#[derive(Clone)]
 pub struct ActiveMove {
     /// Clip qui a spawné le move (`clip.id`) — la clé du diff hot-swap.
     pub clip_id: String,

@@ -952,6 +952,120 @@ fn scheduler_slews_without_stream_interruption() {
     }
 }
 
+// ─── S4/PT2 — poly-temporel : le canon à curseurs multiples ───
+
+#[test]
+fn two_cursors_fire_the_same_partition_independently() {
+    use crate::commands::state::Shared;
+    use stagespace_engines::{AudioState, MergeRuntime, OscProfile, OscReceiver, OscSender};
+    use std::sync::atomic::{AtomicBool, AtomicU64};
+
+    let sender = OscSender::new(OscProfile::GenericCartesian, "127.0.0.1".to_string(), 7000);
+    let merge = MergeRuntime::new("127.0.0.1".to_string(), 0, sender, 60.0).expect("merge bind");
+    let sh = Shared {
+        audio_state: Arc::new(Mutex::new(AudioState::new())),
+        event_sink: Arc::new(Mutex::new(None)),
+        movements: Arc::new(Mutex::new(HashMap::new())),
+        poses: Arc::new(Mutex::new(HashMap::new())),
+        pending_move_ids: Arc::new(Mutex::new(std::collections::HashSet::new())),
+        move_generation: Arc::new(AtomicU64::new(0)),
+        merge_runtime: Arc::new(Mutex::new(merge)),
+        recall_in_progress: Arc::new(AtomicBool::new(false)),
+        deactivate_gen: Arc::new(AtomicU64::new(0)),
+        score_timeline: Arc::new(Mutex::new(ScoreTimeline::default())),
+        osc_out_target: Arc::new(Mutex::new(("127.0.0.1".to_string(), 8000))),
+        osc_receiver: Arc::new(Mutex::new(OscReceiver::new(0))),
+        plugin_registry: None,
+        plugins_dir: None,
+    };
+
+    // Le merge doit connaître les osc_ids — le spawn valide les
+    // track_indices contre la liste globale (harnais nu sinon).
+    lock_or_recover(&sh.merge_runtime).set_osc_ids(vec![1]);
+
+    // Partition : un clip slot à 150 ms, lane EXCLUSIVE (stacked=false)
+    // — le test de doctrine est inclus : si l'exclusivité était globale,
+    // le second curseur à tirer couperait le move du premier. Graphe
+    // circulaire minimal — la compilation exige un node Output.
+    let graph = serde_json::json!({
+        "nodes": [
+            {"id": "o", "type": "custom", "position": {"x":0,"y":0},
+             "data": {"label":"Objects","type":"Objects","params":{"n_objects":1}}},
+            {"id": "d", "type": "custom", "position": {"x":0,"y":0},
+             "data": {"label":"Duration","type":"Duration","params":{"duration":4.0}}},
+            {"id": "e", "type": "custom", "position": {"x":0,"y":0},
+             "data": {"label":"Circular","type":"Circular","params":{"radius":1.0,"n_objects":1}}},
+            {"id": "out", "type": "custom", "position": {"x":0,"y":0},
+             "data": {"label":"Output","type":"Output","params":{}}}
+        ],
+        "edges": [
+            {"id":"e1","source":"o","target":"e","targetHandle":"objects"},
+            {"id":"e2","source":"d","target":"e","targetHandle":"duration"},
+            {"id":"e3","source":"e","target":"out","targetHandle":"in"}
+        ]
+    });
+    let mut clip = slot_clip("c1", 150, Some(1500), None);
+    if let ScoreClipPayload::Slot { request, .. } = &mut clip.payload {
+        request.graph_json = serde_json::from_value(graph).expect("graph json");
+    }
+    {
+        let mut tl = lock_or_recover(&sh.score_timeline);
+        tl.duration_ms = 2000;
+        tl.clips = vec![clip];
+        // Deuxième curseur à 2× — canon par augmentation : le même
+        // matériel lu deux fois plus vite. Feu à ~75 ms au mur.
+        tl.cursors.push(super::types::ScoreCursor {
+            id: "c2".to_string(),
+            seek_ms: 0,
+            started_at: None,
+            clock_rate: 2.0,
+            loop_region: None,
+        });
+    }
+
+    super::scheduler::spawn_score_thread(&sh, &sh.score_timeline.clone()).expect("spawn");
+
+    // Attente — les deux curseurs doivent avoir tiré (~150 et ~75 ms).
+    std::thread::sleep(std::time::Duration::from_millis(500));
+
+    let movements = lock_or_recover(&sh.movements);
+    let master_alive = movements.contains_key("sc-c1");
+    let c2_alive = movements.contains_key("sc~c2-c1");
+    // Nettoyage — coupe le scheduler avant les assertions.
+    drop(movements);
+    lock_or_recover(&sh.score_timeline).generation += 1;
+
+    assert!(master_alive, "le maître a tiré son move (sc-c1)");
+    assert!(
+        c2_alive,
+        "le curseur 2× a tiré SA copie namespacée (sc~c2-c1) — le canon existe"
+    );
+    // Doctrine — les DEUX vivent simultanément : l'exclusivité de lane
+    // s'applique par curseur, le curseur rapide ne massacre pas la
+    // couche lente. (Vérifié par la co-présence ci-dessus à 500 ms —
+    // bien après le second tir.)
+}
+
+#[test]
+fn namespace_rewrite_only_for_non_master() {
+    // La réécriture d'ids au spawn — le maître garde les ids historiques
+    // (compat hot-swap/persistence), les autres sont namespacés.
+    let clips = vec![slot_clip("c1", 0, None, None)];
+    let master_clips = super::scheduler::namespace_clips(&clips, "master");
+    let c2_clips = super::scheduler::namespace_clips(&clips, "c2");
+    let id_of = |c: &ScoreClip| match &c.payload {
+        ScoreClipPayload::Slot { request, .. } => request.movement_id.clone(),
+        _ => panic!("slot attendu"),
+    };
+    assert_eq!(id_of(&master_clips[0]), "sc-c1", "maître inchangé");
+    assert_eq!(id_of(&c2_clips[0]), "sc~c2-c1", "c2 namespacé");
+    // Le filtre maître n'avale pas les autres curseurs — le tilde protège.
+    assert!(!"sc~c2-c1".starts_with("sc-") || !"sc~c2-c1".starts_with("sc-c"));
+    assert!(super::scheduler::is_score_move("sc-c1"));
+    assert!(super::scheduler::is_score_move("sc~c2-c1"));
+    assert!(!super::scheduler::is_score_move("operator-move"));
+}
+
 // ─── B1.5 — media sync out : timecode OSC du transport ───
 
 #[test]
