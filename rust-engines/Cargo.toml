@@ -17,7 +17,6 @@ serde_json = "1.0"
 # UUID
 uuid = { version = "1.0", features = ["v4", "serde"] }
 # Time
-chrono = "0.4"
 # Logging
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
@@ -27,7 +26,12 @@ thiserror = "1.0"
 # cpal >= 0.15 publié depuis un moment, version stable
 cpal = "0.15"
 realfft = "3.3"
-ts-rs = "10"
+# no-serde-warnings : le parser ts-rs ne connaît pas certains attributs
+# serde valides (alias, deserialize_with, skip_deserializing). Les 6 sites
+# concernés sont tous deserialization-only — la shape sérialisée (donc les
+# types TS générés) est inchangée, zéro drift possible. Le bruit des warnings
+# noyerait un vrai signal ; le silence est assumé (audit C4, docs/CONTINUITE.md).
+ts-rs = { version = "10", features = ["no-serde-warnings"] }
 wasmtime = "38"
 zip = "2"
 

@@ -19,7 +19,7 @@ réel — après l'éprouvé.
 | C1 — shows exemples validés au chargement | ✅ livré (`854d279`) — les 6 `.hfg` passent par le vrai chemin de chargement |
 | **C3 — éprouvé mécanique au bridge** | ✅ **livré (`bc6ec6d`)** — 8 scénarios, voir ci-dessous |
 | Parcours d'éprouvé guidé owner | ✅ **`docs/EPROUVE.md`** écrit — la session de ressenti est prête |
-| C4 — warnings ts-rs serde (bruit de build) | ⏳ prochain item naturel |
+| C4 — warnings ts-rs serde | ✅ **livré** — feature `no-serde-warnings` (upstream-sanctionné) : les 6 sites non parsés sont tous deserialization-only (`alias`, `deserialize_with`, `skip_deserializing`), shape sérialisée inchangée, **drift contrats zéro prouvé** (régénération byte-identique). Bonus : dépendance `chrono` inutilisée retirée de rust-engines |
 | C2 — migration des 68 `any` de production (22 fichiers) | ⏳ ensuite — valeur comportementale faible, typage |
 | Extension scénarios C3 | ⏳ si rentable : anchor chaining, merge multi-moves, zones |
 
