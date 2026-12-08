@@ -446,3 +446,61 @@ au succès seulement (la typo se corrige au lieu de tout retaper). Le
 manuel est corrigé — liste exacte des cibles valides, renvoi vers
 `/stagespace/macro speed` pour le cas speed. Régression :
 `oscMappingD2.test.ts` +4 tests.
+
+## Road-trip approfondi — suite browser (2026-12-08 après-midi)
+
+### T3 (documentation) — le spline studio / draw mode est absent du manuel
+
+Feature riche et fonctionnelle — freehand stroke → fitting de points de
+contrôle, place par clic, édition de CPs (drag/marquee/delete/insert),
+primitives cercle/lemniscate/ligne/arc/ellipse, undo interne, closed
+toggle — **introuvable dans le book** : aucune occurrence de « draw »,
+« spline studio » ou équivalent dans `docs/book/src/manual/`. Un nouvel
+utilisateur manuel-en-main ne peut pas la découvrir autrement qu'en
+survolant le crayon de la palette viewer. (Le tooltip d'état désactivé —
+« No drawable node — add a DrawSpline / EvaluateSpline / VectorField(drawn)
+node first » — est en revanche exemplaire.)
+
+Validation e2e au passage, tout vert :
+- entrée par la palette viewer, auto-load de la spline existante à
+  l'entrée (workflow dominant = éditer l'existant — conforme au design)
+- drag d'un CP existant (priorité picking sur stroke) — coords live dans
+  la status bar
+- place tool : 2 clics → 5→7 cp, spline étendue dans la preview
+- **Done persiste** : sortie puis ré-entrée → auto-load remonte les 7 cp
+- Cancel sort proprement
+
+Correctif à faire : écrire la section spline studio dans le manuel
+(coordinates-viewers.md ou creating-a-move.md).
+
+### Tab Modulation — smoke test passé
+
+Palette SIGNALS complète (18 nodes : Const/Time/Lfo/Audio/**Osc**/Random/
+Math/Map/Clamp/Mix/Slew/Envelope/Threshold/Beat/SampleHold/Mux/Counter/Out),
+guidance empty-graph (« Start with SignalLfo → SignalMap → SignalOut »).
+SignalOsc est le point de consommation des valeurs `handler:name` routées
+par les mappings OSC-IN — la boucle manuel-§mappings est conceptuellement
+fermée. Non testé en profondeur : construction d'une chaîne live et effet
+sur un move en jeu.
+
+### Interop réelle validée par accident
+
+Holophonix Designer ouvert sur la même machine émettait des positions
+`/track/N/z` dans l'OSC-IN pendant les tests — trafic tiers réel reçu et
+décodé sans erreur (0 decode_error sur toute la session), cohabitation
+saine avec les mappings utilisateur.
+
+### Observation mineure — transport HTTP du bridge
+
+Deux `WinError 10053` transitoires côté client python sur requêtes
+`POST /invoke` rapprochées (le bridge reste vivant, la requête suivante
+passe). Tooling dev uniquement, pas le produit — non creusé.
+
+### Territoires toujours non couverts (reportés)
+
+- édition de courbes d'automation (Score — marquee, bezier, snap)
+- run complet de l'épilogue (conduite-epilogue.hfg)
+- export/import tape positions
+- fenêtres détachées
+- chaîne modulation complète live (cf. ci-dessus)
+- correction T3 : section spline studio du manuel
