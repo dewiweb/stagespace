@@ -7,7 +7,7 @@ Wiring an external fader — *OSC IN* scope of the live drawer (Jeu view):
 | Destination | Effect |
 |-------------|-------|
 | `handler:name` | stored value — readable from the signal graph |
-| `macro:scale` (shift/yaw/speed…) | merge macro — all live moves |
+| `macro:scale` (shift_x/yaw/roll…) | merge macro — all live moves. Valid targets: `scale`, `shift_x/y/z`, `yaw`, `pitch`, `roll`, `radius_scale`, `height_offset` — **not** `speed` (per-move, not a merge macro; drive it per-move or via `/stagespace/macro speed`) |
 | `channel:gain:3` (gain/spread/distance/presence…) | channel of object 3 |
 | `position:2` | manual position of object 2 (override) |
 | `modparam:<rule>:<field>` | drive a kinematic rule's `scale`/`offset`/`min`/`max` — `<rule>` is the rule's stable id **or its proper name** (both shown in the kinematic inspector, next to the rule header) |

@@ -66,3 +66,39 @@ describe('addOscMapping — aspect de la source', () => {
     expect(m.source).toBe('velocity');
   });
 });
+
+describe('validateDestinationSpec — rejet upfront (roadtrip T2)', () => {
+  // macro:speed était documenté dans le manuel mais rejeté par le backend
+  // en silence — variante absente de l'enum MacroTarget (speed est per-move).
+  it('macro:speed est refusé avec un message listant les cibles valides', async () => {
+    const { validateDestinationSpec } = await import('../slices/oscSlice');
+    const err = validateDestinationSpec('macro:speed');
+    expect(err).toBeTruthy();
+    expect(err).toContain('scale');
+    expect(err).toContain('height_offset');
+  });
+
+  it('les neuf cibles macro du contrat passent', async () => {
+    const { validateDestinationSpec } = await import('../slices/oscSlice');
+    for (const m of ['scale', 'shift_x', 'shift_y', 'shift_z', 'yaw', 'pitch', 'roll', 'radius_scale', 'height_offset']) {
+      expect(validateDestinationSpec(`macro:${m}`)).toBeNull();
+    }
+  });
+
+  it('canal inconnu refusé, canaux du contrat acceptés (casse libre)', async () => {
+    const { validateDestinationSpec } = await import('../slices/oscSlice');
+    expect(validateDestinationSpec('channel:bogus:3')).toBeTruthy();
+    for (const c of ['gain', 'spread', 'distance', 'presence', 'yaw', 'aperture', 'lfe']) {
+      expect(validateDestinationSpec(`channel:${c}:3`)).toBeNull();
+    }
+    expect(validateDestinationSpec('channel:GAIN:3')).toBeNull();
+  });
+
+  it('handler, position et modparam ne sont pas contraints (pas de rejet)', async () => {
+    const { validateDestinationSpec } = await import('../slices/oscSlice');
+    expect(validateDestinationSpec('handler:whatever')).toBeNull();
+    expect(validateDestinationSpec('position:2')).toBeNull();
+    expect(validateDestinationSpec('modparam:rule:scale')).toBeNull();
+    expect(validateDestinationSpec('barename')).toBeNull();
+  });
+});

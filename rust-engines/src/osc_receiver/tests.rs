@@ -945,3 +945,64 @@ fn test_modparam_resolves_by_name_when_no_id_match() {
     let guard = table.read().unwrap_or_else(|e| e.into_inner());
     assert_eq!(guard[0].scale, 3.0);
 }
+
+#[test]
+fn test_receiver_survives_icmp_port_unreachable() {
+    // Régression roadtrip T1 — la séquence exacte du show-stopper Windows :
+    // le socket de réception sert aussi aux réponses (try_clone). Quand une
+    // réponse part vers le port d'un contrôleur fire-and-forget déjà terminé
+    // (python-osc SimpleUDPClient, script one-shot), la machine répond ICMP
+    // port-unreachable — et Windows matérialise cette erreur ICMP en
+    // WSAECONNRESET(10054) sur le recv SUIVANT du socket partagé. Avant le
+    // correctif, cette erreur était fatale : mort silencieuse du thread —
+    // blackout de tout l'OSC IN (mappings + show-control) en plein show.
+    // Linux ne remonte pas les erreurs ICMP sur UDP non connecté — le test y
+    // passe trivialement (le routage marche, point) ; sur Windows il ne passe
+    // que si ConnectionReset est traité comme transitoire.
+    let mut r = OscReceiver::new(0);
+    r.add_handler_mapping("/probe/alive", "alive").unwrap();
+    r.start().unwrap();
+    let port = r.port;
+
+    // Trouve un port UDP garanti fermé : bind puis drop immédiat.
+    let dead_port = {
+        let s = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let p = s.local_addr().unwrap().port();
+        drop(s);
+        p
+    };
+
+    // Empoisonne : envoi depuis le socket de réponse (clone du socket de
+    // réception) vers le port mort — mécanisme exact du feedback contrôleur.
+    {
+        let reply = r.reply_socket_handle();
+        let guard = reply.lock().unwrap();
+        let sock = guard.as_ref().expect("reply socket posé au start");
+        let pkt = OscPacket::Message(rosc::OscMessage {
+            addr: "/stagespace/cue/current".to_string(),
+            args: vec![OscType::String("1".into()), OscType::String("x".into())],
+        });
+        let bytes = rosc::encoder::encode(&pkt).unwrap();
+        // Plusieurs envois espacés — la remontée ICMP est asynchrone, on
+        // maximise la chance qu'au moins un soit déjà mort au moment du recv.
+        for _ in 0..5 {
+            let _ = sock.send_to(&bytes, ("127.0.0.1", dead_port));
+            std::thread::sleep(Duration::from_millis(30));
+        }
+    }
+
+    // Laisse l'ICMP remonter et le recv le consommer (timeout lecture 100ms).
+    std::thread::sleep(Duration::from_millis(300));
+
+    // Le receiver doit être TOUJOURS vivant et router le message suivant.
+    assert!(
+        r.is_alive(),
+        "le thread receiver est mort après l'ICMP port-unreachable — blackout OSC IN"
+    );
+    send_udp("/probe/alive", vec![OscType::Float(1.0)], port);
+    assert!(
+        wait_until(|| r.get_last_value("alive").is_some()),
+        "le routage ne reprend pas après l'ICMP — le thread est mort"
+    );
+    r.stop();
+}

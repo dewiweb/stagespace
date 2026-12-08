@@ -31,6 +31,27 @@ const DEFAULT_TRANSFORM: OscTransform = {
 /// Parse une destination textuelle :
 /// `handler:name`, `macro:scale`, `channel:gain:3`, `position:2` —
 /// un nom nu est traité comme un handler (comportement historique).
+/// Cibles valides — miroirs des contrats générés MacroTarget.ts /
+/// SpatialChannel.ts (tenir en phase). `speed` est volontairement absent :
+/// per-move, pas global — la composition vit côté frontend (macrosSlice).
+const VALID_MACRO_TARGETS = ['scale', 'shift_x', 'shift_y', 'shift_z', 'yaw', 'pitch', 'roll', 'radius_scale', 'height_offset'] as const;
+const VALID_CHANNELS = ['gain', 'spread', 'distance', 'presence', 'yaw', 'aperture', 'lfe'] as const;
+
+/// Valide une spec de destination saisie à la main — retourne un message
+/// d'erreur lisible ou null si valide. Ne couvre que ce que le backend
+/// rejetterait par variante d'enum inconnue (rejet IPC silencieux sinon) ;
+/// le reste tombe dans le fallback handler documenté de parseDestination.
+export function validateDestinationSpec(spec: string): string | null {
+  const parts = spec.split(':');
+  if (parts[0] === 'macro' && parts[1] && !(VALID_MACRO_TARGETS as readonly string[]).includes(parts[1])) {
+    return `macro:${parts[1]} is not a merge macro — valid: ${VALID_MACRO_TARGETS.join(', ')}`;
+  }
+  if (parts[0] === 'channel' && parts[1] && !(VALID_CHANNELS as readonly string[]).includes(parts[1].toLowerCase())) {
+    return `channel:${parts[1]} unknown — valid: ${VALID_CHANNELS.join(', ')}`;
+  }
+  return null;
+}
+
 export function parseDestination(spec: string): MappingDestination {
   const parts = spec.split(':');
   if (parts[0] === 'handler' && parts[1]) {

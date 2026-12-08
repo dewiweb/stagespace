@@ -390,3 +390,59 @@ exposées) rapportent zéro résidu sur tout `src/`.
 backlog des findings roadtrips est vide. Restent les territoires non
 couverts listés en section « Non couvert — honnêteté » (mappings OSC IN
 profonds, draw mode radar, courbes d'automation, fenêtres détachées…).
+
+---
+
+# Road-trip approfondi (2026-12-08, après-midi) — territoires non couverts
+
+Même méthode, ciblant la liste « Non couvert » des passes précédentes :
+mappings OSC IN profonds (contrôleur simulé par vrais paquets UDP —
+python-osc, la façon la plus commune de scripter OSC), draw mode, courbes
+d'automation, tab Modulation, épilogue complet, tape positions, fenêtres
+détachées. Bridge rebuildé, dist post-F4.
+
+## Nouveaux findings, par gravité
+
+### T1 — CRITIQUE : le receiver OSC-IN meurt en silence dès qu'un contrôleur fire-and-forget reçoit un feedback (Windows)
+
+Reproduction exacte, en live sur le bridge : un script python-osc envoie
+`/stagespace/status` et se termine aussitôt — le comportement le plus
+banal du monde pour un script OSC. Le backend répond le feedback vers le
+port source déjà fermé → la machine renvoie ICMP port-unreachable → la
+stack Windows matérialise WSAECONNRESET(10054) sur le `recv` **suivant**
+du socket partagé (le socket de réception sert aussi aux réponses, par
+`try_clone`). Le code traitait toute erreur non-timeout comme **fatale** :
+mort du thread, blackout total de l'OSC IN — mappings, show-control, TC,
+tout — sans aucun signal en UI, jusqu'au redémarrage de l'app. Invisible
+sous Linux (les erreurs ICMP ne remontent pas sur les sockets UDP non
+connectées) — typiquement le genre de bug qui n'attend que la première
+production Windows. Verif end-to-end avant fix : `packets_received: 1`,
+`values_routed: 0`, thread stoppé, plus aucun socket bindé sur 8001 alors
+que `get_osc_receiver_port` rapporte 8001.
+
+**Corrigé** dans `osc_receiver/mod.rs` : `ErrorKind::ConnectionReset`
+joint aux erreurs transitoires (timeout) — l'erreur est purement
+informationnelle, le socket reste pleinement fonctionnel. Test de
+régression `test_receiver_survives_icmp_port_unreachable` : la séquence
+exacte (poison ICMP via le socket de réponse vers un port mort, puis
+sonde) — FAIL vérifié sans le fix (0,47 s, déterministe sur Windows),
+PASS avec.
+
+### T2 — création de mapping OSC IN : échec silencieux + le manuel y conduit
+
+Double faute qui se renforce : le manuel (`osc-in-mappings.md`) donnait
+`macro:scale (shift/yaw/speed…)` en exemple — mais `speed` est
+**volontairement absent** de l'enum `MacroTarget` (per-move, pas global —
+la composition vit côté frontend). Le nouvel utilisateur suit le manuel,
+tape `macro:speed` → rejet IPC par variante inconnue → promise non
+rattrapée dans le panel → **rien**. Pas de toast, pas de mapping, champ
+d'adresse effacé quand même. Dead end parfait.
+
+**Corrigé** en trois couches : validation upfront côté frontend
+(`validateDestinationSpec` — miroir des contrats MacroTarget/SpatialChannel,
+message listant les cibles valides) appliquée au Add ET au LEARN ; rejet
+IPC surfacé en toast (`Mapping rejected: …`) ; champ d'adresse effacé
+au succès seulement (la typo se corrige au lieu de tout retaper). Le
+manuel est corrigé — liste exacte des cibles valides, renvoi vers
+`/stagespace/macro speed` pour le cas speed. Régression :
+`oscMappingD2.test.ts` +4 tests.

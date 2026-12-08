@@ -3,6 +3,7 @@ import { useGraphStore } from '../../store/useGraphStore';
 import { safeInvoke, silentCatch } from '../../utils/tauri';
 import { toast } from '../../utils/toast-helpers';
 import type { MappingSource } from '../../types/generated/MappingSource';
+import { validateDestinationSpec } from '../../store/slices/oscSlice';
 
 /// Liste + création des mappings OSC IN — destination texte
 /// (`handler:name`, `macro:scale`, `channel:gain:3`, `position:2`,
@@ -74,10 +75,21 @@ export const OscMappingsPanel: React.FC = () => {
       toast.warning('Enter a destination first (e.g. channel:gain:3 or macro:scale)');
       return;
     }
+    // Même validation upfront que le Add — sinon un mapping invalide appris
+    // serait rejeté par le backend en silence après les 10 s d'attente.
+    const invalid = validateDestinationSpec(dest.trim());
+    if (invalid) { toast.warning(invalid); return; }
     setLearning(true);
-    const learned = await learnAddOscMapping(dest.trim(), transform.trim() || null);
+    let learned: string | null = null;
+    let rejected: unknown = null;
+    try {
+      learned = await learnAddOscMapping(dest.trim(), transform.trim() || null);
+    } catch (e) {
+      rejected = e;
+    }
     setLearning(false);
-    if (learned) toast.success(`Learned → ${learned}`);
+    if (rejected) toast.error(`Mapping rejected: ${rejected}`);
+    else if (learned) toast.success(`Learned → ${learned}`);
     else toast.warning('OSC learn timed out — move the fader/knob');
   };
 
@@ -164,8 +176,15 @@ export const OscMappingsPanel: React.FC = () => {
         <button
           onClick={() => {
             if (!addr.trim() || !dest.trim()) { toast.warning('Address + destination required'); return; }
-            void addOscMapping(addr.trim(), dest.trim(), transform.trim() || null, aspect);
-            setAddr('');
+            // Validation upfront — une variante inconnue (macro:speed…) serait
+            // rejetée par le backend en silence sinon (roadtrip T2).
+            const invalid = validateDestinationSpec(dest.trim());
+            if (invalid) { toast.warning(invalid); return; }
+            // Clear au succès seulement — en échec l'opérateur corrige la
+            // typo au lieu de tout retaper. Le rejet IPC est enfin surfacé.
+            addOscMapping(addr.trim(), dest.trim(), transform.trim() || null, aspect)
+              .then(() => setAddr(''))
+              .catch((e) => toast.error(`Mapping rejected: ${e}`));
           }}
           className="px-3 py-1.5 rounded bg-stagespace-accent text-gray-950 font-semibold"
         >

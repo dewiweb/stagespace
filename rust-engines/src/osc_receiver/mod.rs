@@ -565,9 +565,24 @@ impl OscReceiver {
                     },
                     Err(ref e)
                         if e.kind() == std::io::ErrorKind::WouldBlock
-                            || e.kind() == std::io::ErrorKind::TimedOut =>
+                            || e.kind() == std::io::ErrorKind::TimedOut
+                            || e.kind() == std::io::ErrorKind::ConnectionReset =>
                     {
-                        // Timeout de 100ms atteint, on relit le drapeau d'arrêt
+                        // WouldBlock/TimedOut : timeout de 100ms atteint, on
+                        // relit le drapeau d'arrêt. ConnectionReset : piège
+                        // spécifique Windows — le socket partagé sert AUSSI aux
+                        // réponses (feedback contrôleurs, media sync) ; quand
+                        // une réponse part vers un port déjà fermé (contrôleur
+                        // fire-and-forget type python-osc, script terminé), la
+                        // machine renvoie ICMP port-unreachable et la stack
+                        // Windows le matérialise en WSAECONNRESET(10054) sur
+                        // le recv SUIVANT. L'erreur est purement informative —
+                        // le socket reste pleinement fonctionnel. La traiter
+                        // comme fatale tuait tout l'OSC IN (mappings +
+                        // show-control) en silence, en plein show. Linux ne
+                        // remonte pas les erreurs ICMP sur les sockets UDP
+                        // non connectées — d'où l'invisibilité du bug hors
+                        // Windows.
                         continue;
                     }
                     Err(e) => {
