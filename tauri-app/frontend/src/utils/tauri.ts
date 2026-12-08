@@ -10,6 +10,18 @@ export function checkTauri(): boolean {
   return isTauriAvailable;
 }
 
+/// Vrai shell natif Tauri — fenêtres, dialogs natifs, broadcast inter-fenêtres.
+/// checkTauri() seul ne suffit PAS : le shim du dev bridge installe aussi
+/// __TAURI_INTERNALS__ dans un navigateur distant (pour router l'IPC), mais
+/// les capacités natives n'y existent pas. Le shim se trahit par
+/// __STAGESPACE_BRIDGE__ — même pattern que ConduitePage/routeDetached,
+/// centralisé ici. F9/T4 : les fallbacks navigateur doivent tester CECI.
+export function checkNativeShell(): boolean {
+  return checkTauri()
+    && typeof window !== 'undefined'
+    && !('__STAGESPACE_BRIDGE__' in window);
+}
+
 /// Erreur IPC typée renvoyée par les commands backend migrées à `IpcError`.
 /// `code` est stable (snake_case) — matchable programmatiquement ;
 /// `message` reste lisible (`e.message` fonctionne partout).

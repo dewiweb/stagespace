@@ -4,7 +4,7 @@ import { useSessionStore } from '../store/useSessionStore';
 import { buildShowEnvelope } from '../store/slices/persistenceSlice';
 import { guardDirty } from './sessionSafety';
 import { toast } from './toast-helpers';
-import { checkTauri } from './tauri';
+import { checkNativeShell } from './tauri';
 
 /// Actions fichier partagées Toolbar + MenuBar — une seule implémentation
 /// des dialogs .hfg/.hol pour que les deux points d'entrée fassent
@@ -22,7 +22,7 @@ export async function saveShow(saveAs = false): Promise<boolean> {
     // écrit sur SA machine — l'IPC fonctionne dans un navigateur) ; sinon
     // fallback téléchargement — l'enveloppe est construite côté frontend,
     // un Blob suffit. L'opérateur distant repart avec son travail.
-    if (!checkTauri() && (saveAs || !existing)) {
+    if (!checkNativeShell() && (saveAs || !existing)) {
       return await saveShowAsDownload(existing);
     }
     const filePath = existing && !saveAs
@@ -80,7 +80,7 @@ async function doLoadShow(): Promise<void> {
   // remote) : fallback sur la saisie d'un chemin SERVEUR — le backend
   // lit le fichier lui-même (`load_graph_from_file`), la machine qui
   // fait tourner les engines est celle qui compte en opération à distance.
-  if (!checkTauri()) {
+  if (!checkNativeShell()) {
     const { useMoveEditorStore } = await import('../store/useMoveEditorStore');
     useMoveEditorStore.getState().setActiveAppModal('load-path');
     return;

@@ -13,7 +13,7 @@ import { useSignalGraphStore } from '../store/useSignalGraphStore';
 import { useCuelistStore } from '../store/useCuelistStore';
 import { useScoreStore } from '../store/useScoreStore';
 import { useSessionStore } from '../store/useSessionStore';
-import { checkTauri } from './tauri';
+import { checkNativeShell } from './tauri';
 import { feLog } from './tauri';
 
 // ── Clés document — miroir de buildShowEnvelope (persistenceSlice) ──
@@ -107,7 +107,7 @@ export function initWindowCloseGuard(): () => void {
   const onBeforeUnload = (e: BeforeUnloadEvent) => {
     if (useSessionStore.getState().dirty) e.preventDefault();
   };
-  const isTauri = checkTauri();
+  const isTauri = checkNativeShell();
   if (!isTauri) window.addEventListener('beforeunload', onBeforeUnload);
 
   let unlisten: (() => void) | undefined;
@@ -164,7 +164,7 @@ export function initWindowCloseGuard(): () => void {
 const AUTOSAVE_INTERVAL_MS = 60_000;
 
 export function initAutosave(): () => void {
-  if (!checkTauri()) return () => {};
+  if (!checkNativeShell()) return () => {};
   let lastWritten = 0;
   const timer = window.setInterval(() => {
     const s = useSessionStore.getState();

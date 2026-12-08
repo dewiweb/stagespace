@@ -525,3 +525,59 @@ Non sondé en profondeur (interactions lourdes à simuler) : drag des
 handles, marquee shift+drag, undo pas à pas, copier/coller inter-courbes,
 bascule hold/rel — mais toute la mécanique d'entrée est en place et le
 rendu correspond point par point à la doc.
+
+### Tape positions export/import — validé e2e
+
+- rec/stop live : toasts « Tape REC — positions @30Hz » / « Tape STOP »,
+  capture correcte (764 KB de frames horodatées @30 Hz pour ~8s live)
+- **replay validé** : `play_pos_tape` injecte au rythme réel dans le
+  merge — positions émises évoluent, mesuré sur deux échantillons
+- export = download blob natif navigateur (bonne conception remote),
+  non vérifiable dans le browser interne embarqué (artefact d'environnement)
+- import = `<input type=file>` natif — chemin navigateur correct
+- observation mineure : pas de toast de confirmation à l'export réussi
+
+### T4 (UX Remote UI) — fenêtres détachées muettes en navigateur
+
+Le bouton ⧉ (Jeu/Conduite) appelle `WebviewWindow` — inexistant hors
+Tauri. En remote browser (le cas d'usage FOH/performer screen par
+excellence) le clic ne produisait **rien, en silence** — vérifié live :
+aucun window.open, aucun feedback. Même famille que F9.
+
+**Corrigé** : fallback `window.open('/?view=<label>')` nommé par label —
+le second clic refocus la même fenêtre (mirroring du `setFocus()` Tauri)
+au lieu de dupliquer — avec toast d'avertissement si le navigateur bloque
+le pop-up. Régression `detachWindow.test.ts` (3 tests : url/nom/features,
+avertissement pop-up bloqué, non-régression Tauri).
+
+### T5 (CRITIQUE latent) — les fallbacks remote UI étaient inertes
+
+La prise la plus importante de ce roadtrip, trouvée en investiguant T4 :
+le shim du dev bridge installe `__TAURI_INTERNALS__` dans le navigateur
+distant (nécessaire pour router l'IPC) — donc `checkTauri()` vaut **vrai**
+en remote browser. Tous les fallbacks navigateur gatés sur `!checkTauri()`
+ne tiraient JAMAIS dans le contexte exact pour lequel ils étaient écrits :
+
+- **F9 save** — le fallback download ne tirait pas : Save en remote
+  retombait sur le dialog natif → erreur IPC → toast d'échec, exactement
+  le comportement d'origine que F9 devait corriger
+- **B7 load** — même gate cassé, même conséquence
+- **T4 detach** — silence total (le catch avalait l'échec)
+- **close guard** — beforeunload jamais armé en remote : perte de données
+  possible à la fermeture de l'onglet avec travail non sauvegardé
+
+Les tests unitaires passaient tous parce qu'ils mockent checkTauri à
+false — le mock testait la logique mais pas la discrimination réelle.
+
+**Corrigé** : `checkNativeShell()` centralisé dans tauri.ts — vrai shell
+natif = checkTauri() ET pas de marqueur `__STAGESPACE_BRIDGE__` (pattern
+déjà éprouvé inline dans ConduitePage/routeDetached/MenuBar). Migré :
+showFileActions (save+load), detachWindow, sessionSafety (close guard +
+autosave). Régression nativeShell.test.ts (3 tests dont la preuve que
+checkTauri est trompé là où checkNativeShell ne l'est pas, sur la vraie
+implémentation via importActual+resetModules).
+
+Validation live : `window.open('/?view=run','run')` confirmé au clic
+sur ⧉ dans le browser bridge (avant fix : JAMAIS). Note dev-tooling au
+passage : le bridge scanne le dist au démarrage — un rebuild du dist
+exige un restart du bridge (sinon 404 des assets hashés).

@@ -66,6 +66,7 @@ vi.mock('../utils/tauri', () => ({
     };
   },
   checkTauri: () => mockTauriAvailable.value,
+  checkNativeShell: () => mockTauriAvailable.value,
   feLog: (_msg: string) => { /* no-op in tests */ },
   registerBackendHealth: (_h: { down: () => void; up: () => void }) => { /* no-op in tests */ },
   silentCatch: (_e: unknown) => { /* no-op in tests */ },
