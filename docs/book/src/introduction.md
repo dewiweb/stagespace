@@ -17,6 +17,8 @@ revision of each build is stamped at the bottom of every page. Release
 notes — what changed in each published version — live on the
 [GitHub releases page](https://github.com/dewiweb/stagespace/releases).
 
+![STAGESPACE live — 3D spatial view with trajectories, cue setlist, gesture surface and radar (example show ORBE, a move playing)](screenshots/00-hero-3d.png)
+
 Start with [Getting started](manual/getting-started.md), then read the
 field-driven [Use cases](use-cases.md) and the
 [Console integration](console-integration.md) reference if you drive the
