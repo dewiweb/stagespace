@@ -585,6 +585,19 @@ export const createPersistenceSlice: StateCreator<PersistenceStore, [], [], Pers
         currentSetlistIndex: raw.currentSetlistIndex ?? -1,
         editingSlotId: raw.editingSlotId ?? null,
       });
+      // F5 — projeter le slot édité dans le move editor. L'enveloppe
+      // restaure editingSlotId à nu : sans projection, `current` garde le
+      // move par défaut (« Untitled move ») — l'Inspector titre faux au-
+      // dessus du bon nom de slot, et tout edit write-through écrirait
+      // les valeurs du move par défaut dans le slot restauré.
+      const editing = raw.editingSlotId
+        ? slots.find((sl) => sl.id === raw.editingSlotId)
+        : undefined;
+      if (editing) {
+        const { useMoveEditorStore } = await import('../useMoveEditorStore');
+        const { slotToAnimation } = await import('./moveSlotsTypes');
+        useMoveEditorStore.getState().setCurrent(slotToAnimation(editing));
+      }
       saveSlotsToStorage(slots);
       // Mirror setlist — sans lui l'ordre du show chargé est perdu au
       // reload de page alors que le manuel le documente survivant (R3).

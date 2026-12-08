@@ -51,6 +51,48 @@ describe('addMoveSlot', () => {
     const stored = JSON.parse(localStorage.getItem('stagespace-move-slots')!);
     expect(stored).toHaveLength(1);
   });
+
+  // F6 — le défaut « toutes les tracks » recouvre les tracks des moves
+  // LIVE : l'avertissement doit être donné à la création, pas découvert
+  // au moment où le nouveau move vole les objets en jeu.
+  it('warns when default tracks overlap live moves (F6)', async () => {
+    const { toast } = await import('../../utils/toast-helpers');
+    const { vi } = await import('vitest');
+    const spy = vi.spyOn(toast, 'warning').mockClear();
+    // Un move live couvre T1-T4 (movementId non-null = slot en jeu).
+    useGraphStore.setState({
+      manualOscIds: [1, 2, 3, 4, 5, 6, 7, 8],
+      holProject: null,
+      moveSlots: [makeSlot({ id: 'slot-live', name: 'Orbit', trackIds: [1, 2, 3, 4], movementId: 'mv-1' })],
+    } as any);
+    useGraphStore.getState().addMoveSlot();
+
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0][0]).toContain('T1');
+    expect(spy.mock.calls[0][0]).toContain('live');
+  });
+
+  it('stays silent in a fresh show — no live moves (F6)', async () => {
+    const { toast } = await import('../../utils/toast-helpers');
+    const { vi } = await import('vitest');
+    const spy = vi.spyOn(toast, 'warning').mockClear();
+    useGraphStore.getState().addMoveSlot();
+
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('stays silent when overlap exists only with stopped slots (F6)', async () => {
+    const { toast } = await import('../../utils/toast-helpers');
+    const { vi } = await import('vitest');
+    const spy = vi.spyOn(toast, 'warning').mockClear();
+    // Mêmes tracks mais movementId null — rien ne joue, pas de conflit.
+    useGraphStore.setState({
+      moveSlots: [makeSlot({ id: 'slot-idle', name: 'Idle', trackIds: [1, 2, 3, 4], movementId: null })],
+    } as any);
+    useGraphStore.getState().addMoveSlot();
+
+    expect(spy).not.toHaveBeenCalled();
+  });
 });
 
 describe('removeMoveSlot', () => {

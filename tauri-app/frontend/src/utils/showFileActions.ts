@@ -1,6 +1,7 @@
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { useGraphStore } from '../store/useGraphStore';
 import { useSessionStore } from '../store/useSessionStore';
+import { buildShowEnvelope } from '../store/slices/persistenceSlice';
 import { guardDirty } from './sessionSafety';
 import { toast } from './toast-helpers';
 import { checkTauri } from './tauri';
@@ -16,6 +17,14 @@ export async function saveShow(saveAs = false): Promise<boolean> {
     // Save direct : le show a déjà un chemin → pas de dialog, même chemin
     // que Ctrl+S d'une app desktop. saveAs force le dialog.
     const existing = useSessionStore.getState().currentShowPath;
+    // F9 — Remote UI (navigateur) : le dialog natif n'existe pas. Un chemin
+    // serveur déjà associé reste sauvegardable directement (le backend
+    // écrit sur SA machine — l'IPC fonctionne dans un navigateur) ; sinon
+    // fallback téléchargement — l'enveloppe est construite côté frontend,
+    // un Blob suffit. L'opérateur distant repart avec son travail.
+    if (!checkTauri() && (saveAs || !existing)) {
+      return await saveShowAsDownload(existing);
+    }
     const filePath = existing && !saveAs
       ? existing
       : await save({
@@ -25,6 +34,35 @@ export async function saveShow(saveAs = false): Promise<boolean> {
     if (!filePath) return false;
     await useGraphStore.getState().saveGraphToFile(filePath);
     toast.success('Show saved');
+    return true;
+  } catch (e) {
+    console.error('Save show failed:', e);
+    toast.error(`Save show failed: ${e}`);
+    return false;
+  }
+}
+
+/// Fallback Remote UI — pas de dialog natif dans un navigateur : le show
+/// part en téléchargement .hfg sur la machine de l'opérateur. Même
+/// enveloppe que le save backend, JSON pretty 2 espaces comme
+/// serde_json::to_string_pretty — le fichier téléchargé est rechargeable
+/// partout (remote ou desktop).
+async function saveShowAsDownload(existing: string | null): Promise<boolean> {
+  try {
+    const envelope = await buildShowEnvelope(useGraphStore.getState());
+    const json = JSON.stringify(envelope, null, 2);
+    const filename = existing ? basename(existing) : 'show.hfg';
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+    // Document sauvegardé (côté client) — clean, sans réassocier de chemin :
+    // le téléchargement n'est pas réinscriptible ; un éventuel chemin
+    // serveur reste la cible du prochain Ctrl+S direct.
+    useSessionStore.getState().markClean();
+    toast.success(`Show downloaded as ${filename}`);
     return true;
   } catch (e) {
     console.error('Save show failed:', e);

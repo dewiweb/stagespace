@@ -5,7 +5,7 @@ import { safeInvoke as invoke } from '../utils/tauri';
 import { toast } from '../utils/toast-helpers';
 import Modal from './ui/Modal';
 import EmptyState from './ui/EmptyState';
-import { Settings, ListOrdered } from 'lucide-react';
+import { Settings, ListOrdered, Loader2 } from 'lucide-react';
 import { formatTrackIds, validateTrackIdsInput } from '../utils/trackIds';
 
 const MERGE_STRATEGIES = [
@@ -33,6 +33,10 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
   const setOscPort = useGraphStore((s) => s.setOscPort);
   const setOscProfile = useGraphStore((s) => s.setOscProfile);
   const setOscInPort = useGraphStore((s) => s.setOscInPort);
+  const applyOscTarget = useGraphStore((s) => s.applyOscTarget);
+  // Verrou playback — les chips de découverte se désactivent AVANT le clic
+  // plutôt que de toaster après coup (F3). Le verrou réel reste côté slice.
+  const playbackActive = useGraphStore((s) => s.movements.length > 0);
   const manualOscIds = useGraphStore((s) => s.manualOscIds);
   const setManualOscIds = useGraphStore((s) => s.setManualOscIds);
   const selectedAudioDeviceId = useGraphStore((s) => s.selectedAudioDeviceId);
@@ -100,13 +104,18 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
   const [oscInStatus, setOscInStatus] = React.useState<string | null>(null);
   const [oscIdsError, setOscIdsError] = React.useState<string | null>(null);
   const [discovering, setDiscovering] = React.useState(false);
+  // F8 — le scan ne trouve parfois rien au-delà de localhost : il faut
+  // distinguer « pas encore scanné » de « scanné, rien trouvé ».
+  const [scanDone, setScanDone] = React.useState(false);
   const [discoveredTargets, setDiscoveredTargets] = React.useState<Array<{ name: string; host: string; port: number; profile: string; source: string }>>([]);
 
   const handleDiscover = async () => {
     setDiscovering(true);
+    setScanDone(false);
     try {
       const targets = await invoke<Array<{ name: string; host: string; port: number; profile: string; source: string }>>('discover_osc_targets');
       setDiscoveredTargets(targets);
+      setScanDone(true);
     } catch (e) {
       console.error('Discovery failed:', e);
       toast.error(`OSC discovery failed: ${e}`);
@@ -239,28 +248,36 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                 disabled={discovering}
                 className="px-3 py-1.5 text-xs font-medium rounded bg-stagespace-osc/80 hover:bg-stagespace-osc text-gray-950 transition-colors disabled:opacity-40"
               >
-                {discovering ? 'Scanning…' : 'Discover renderers'}
+                {discovering && <Loader2 size={12} className="inline-block animate-spin mr-1 -mt-0.5" />}
+                {discovering ? 'Scanning the network…' : 'Discover renderers'}
               </button>
               {discoveredTargets.map((t, i) => (
                 <button
                   key={i}
-                  onClick={() => {
-                    setOscAddress(t.host);
-                    setOscPort(t.port);
-                    setOscProfile(t.profile);
-                  }}
-                  className={`px-2 py-1 text-xs rounded border transition-colors ${
+                  onClick={() => applyOscTarget({ host: t.host, port: t.port, profile: t.profile })}
+                  disabled={playbackActive}
+                  className={`px-2 py-1 text-xs rounded border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                     t.source === 'mdns'
                       ? 'bg-stagespace-live/15 border-stagespace-live/50 text-stagespace-live hover:bg-stagespace-live/25'
                       : t.source === 'scan'
                         ? 'bg-stagespace-info/15 border-stagespace-info/50 text-stagespace-info hover:bg-stagespace-info/25'
                         : 'bg-gray-800 border-gray-700 text-gray-400 hover:bg-gray-700'
                   }`}
-                  title={`${t.source}: ${t.host}:${t.port}`}
+                  title={playbackActive
+                    ? 'OSC output is locked while moves are playing — stop all moves first'
+                    : `${t.source}: ${t.host}:${t.port}`}
                 >
                   {t.name}
                 </button>
               ))}
+              {/* F8 — réponse vide explicite : le scan n'a rien trouvé sur
+                  le RÉSEAU (localhost est toujours listé par le backend —
+                  « vide » signifie donc « rien au-delà de cette machine »). */}
+              {scanDone && !discovering && !discoveredTargets.some((t) => t.source === 'mdns' || t.source === 'scan') && (
+                <p className="w-full text-xs text-gray-400 mt-1">
+                  No network renderer found — only this machine. Check the spatializer is powered on and on the same network.
+                </p>
+              )}
             </div>
           </section>
           )}

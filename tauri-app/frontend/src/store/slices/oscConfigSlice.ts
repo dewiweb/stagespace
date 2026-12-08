@@ -170,6 +170,11 @@ export interface OscConfigSlice {
   setOscAddress: (addr: string) => void;
   setOscPort: (port: number) => void;
   setOscProfile: (profile: string) => void;
+  /// Application atomique d'un renderer découvert — UNE vérif de verrou,
+  /// UN toast si refusé, les champs inchangés sont ignorés silencieusement
+  /// (F3 — les trois setters séparés produisaient trois toasts, même à
+  /// config identique).
+  applyOscTarget: (target: { host: string; port: number; profile: string }) => void;
   setOscInPort: (port: number) => Promise<void>;
   setTimecodeFps: (fps: number) => Promise<void>;
 }
@@ -420,6 +425,9 @@ export const createOscConfigSlice: StateCreator<OscConfigSlice, [], [], OscConfi
       } catch { /* silencieux — indicateur non critique */ }
     },
     setOscAddress: (addr) => {
+      // No-op silencieux — une valeur identique ne « change » rien, le
+      // verrou playback n'a pas lieu de s'appliquer (F3).
+      if (addr === get().oscAddress) return;
       isPlaybackActive().then((active) => {
         if (active) {
           toast.warning('Cannot change OSC address during playback. Stop all moves first.');
@@ -430,6 +438,7 @@ export const createOscConfigSlice: StateCreator<OscConfigSlice, [], [], OscConfi
       });
     },
     setOscPort: (port) => {
+      if (port === get().oscPort) return;
       isPlaybackActive().then((active) => {
         if (active) {
           toast.warning('Cannot change OSC port during playback. Stop all moves first.');
@@ -440,6 +449,7 @@ export const createOscConfigSlice: StateCreator<OscConfigSlice, [], [], OscConfi
       });
     },
     setOscProfile: (profile) => {
+      if (profile === get().oscProfile) return;
       isPlaybackActive().then((active) => {
         if (active) {
           toast.warning('Cannot change OSC profile during playback. Stop all moves first.');
@@ -447,6 +457,24 @@ export const createOscConfigSlice: StateCreator<OscConfigSlice, [], [], OscConfi
         }
         set({ oscProfile: profile });
         persist(get(), { oscProfile: profile });
+      });
+    },
+    applyOscTarget: (target) => {
+      // Filtrer d'abord les champs réellement différents — une config déjà
+      // active est un no-op total, même pendant le jeu (F3).
+      const cur = get();
+      const changed: Partial<{ oscAddress: string; oscPort: number; oscProfile: string }> = {};
+      if (target.host !== cur.oscAddress) changed.oscAddress = target.host;
+      if (target.port !== cur.oscPort) changed.oscPort = target.port;
+      if (target.profile !== cur.oscProfile) changed.oscProfile = target.profile;
+      if (Object.keys(changed).length === 0) return;
+      isPlaybackActive().then((active) => {
+        if (active) {
+          toast.warning('Cannot change OSC target during playback. Stop all moves first.');
+          return;
+        }
+        set(changed as never);
+        persist(get(), changed);
       });
     },
     setOscInPort: async (port) => {

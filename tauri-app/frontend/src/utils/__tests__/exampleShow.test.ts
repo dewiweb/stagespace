@@ -157,6 +157,14 @@ describe('loadGraphFromFile — full-feature-show.hfg', () => {
     expect(s.editingSlotId).toBe('slot-orbit');
     expect(s.nodes.length).toBeGreaterThan(0);
 
+    // F5 — le slot édité est projeté dans le move editor : l'Inspector
+    // titre le vrai nom du slot (pas « Untitled move ») et les write-
+    // through partent des vraies valeurs du slot, pas du move par défaut.
+    const { useMoveEditorStore } = await import('../../store/useMoveEditorStore');
+    const projected = useMoveEditorStore.getState().current;
+    const orbit = s.moveSlots.find((sl) => sl.id === 'slot-orbit');
+    expect(projected?.name).toBe(orbit?.name);
+
     // Tracks manuelles
     expect(s.manualOscIds).toEqual(raw.tracks.manualOscIds);
     expect(Array.from(s.selectedTrackIds as Set<number>)).toEqual(raw.tracks.selectedTrackIds);

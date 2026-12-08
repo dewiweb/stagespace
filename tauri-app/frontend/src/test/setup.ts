@@ -34,6 +34,10 @@ vi.mock('../store/useMoveEditorStore', () => ({
 
 // Mock safeInvoke/safeListen — captures invoke calls AND event listeners
 const invokeCalls: Array<{ cmd: string; args?: Record<string, any> }> = [];
+// Contexte navigateur/Remote-UI pilotable — `true` par défaut (l'app testée
+// est l'app desktop) ; les tests de fallback web (F9 download, load-path)
+// basculent à `false` et doivent restaurer `true` en afterEach.
+export const mockTauriAvailable = { value: true };
 const listeners = new Map<string, Array<(e: { payload: any }) => void>>();
 const invokeResponses = new Map<string, any>();
 vi.mock('../utils/tauri', () => ({
@@ -61,7 +65,7 @@ vi.mock('../utils/tauri', () => ({
       if (i >= 0) arr.splice(i, 1);
     };
   },
-  checkTauri: () => true,
+  checkTauri: () => mockTauriAvailable.value,
   feLog: (_msg: string) => { /* no-op in tests */ },
   registerBackendHealth: (_h: { down: () => void; up: () => void }) => { /* no-op in tests */ },
   silentCatch: (_e: unknown) => { /* no-op in tests */ },

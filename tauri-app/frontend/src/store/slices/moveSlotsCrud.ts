@@ -85,9 +85,6 @@ export const createSlotCrudMethods = (set: CreatorArgs[0], get: CreatorArgs[1]):
     // Reset undo/redo — l'historique appartient au slot précédent.
     // Sans ça, un undo après switch restaurerait le graphe d'un autre slot.
     set({ _history: [], _historyIndex: -1, canUndo: false, canRedo: false });
-    // Baseline : le graphe du slot devient l'entrée 0 — sinon le premier
-    // edit après un switch n'était jamais undoable (undo bloque à index 0).
-    get().pushHistory?.();
     // Sync selectedTrackIds avec les tracks du slot.
     // IMPORTANT: on met à jour selectedTrackIds SANS appeler syncObjectsNode
     // (qui ferait un hot-swap sur TOUS les moves actifs).
@@ -95,6 +92,12 @@ export const createSlotCrudMethods = (set: CreatorArgs[0], get: CreatorArgs[1]):
     set({ selectedTrackIds: new Set(slot.trackIds) });
     // Sync visuel du node Objects (sans hot-swap)
     syncObjectsNodeNoHotSwap(get);
+    // Baseline APRÈS la dérivation : l'entrée 0 doit être le graphe tel que
+    // l'utilisateur le VOIT (track_ids dérivés) — sinon le premier undo
+    // retombait sur le graphe pré-dérivation et l'affichage « Linked
+    // Tracks » sautait + le backend warnait sur un graphe sain (R5).
+    // L'entrée 0 existe pour que le premier edit soit undoable.
+    get().pushHistory?.();
     // Projeter le slot dans `current` — l'Inspector édite `current`, qui est
     // write-through vers ce slot. Import deferred : cycle useGraphStore ↔
     // useMoveEditorStore (même pattern que les autres call-sites du store).
@@ -179,6 +182,19 @@ export const createSlotCrudMethods = (set: CreatorArgs[0], get: CreatorArgs[1]):
       saveSlotsToStorage(newSlots);
       return { moveSlots: newSlots };
     });
+    // F6 — conflit de tracks silencieux : le défaut « toutes les tracks »
+    // recouvre celles des moves LIVE sans prévenir. Le défaut reste bon
+    // dans un show vierge — ce qui manquait était l'avertissement, pas la
+    // logique. Prévenir à la création, quand l'utilisateur peut encore
+    // ajuster les tracks avant de jouer.
+    const liveOverlap = defaultTrackIds.filter((tid) =>
+      moveSlots.some((sl) => sl.movementId && sl.trackIds.includes(tid)),
+    );
+    if (liveOverlap.length > 0) {
+      toast.warning(
+        `Move ${idx} takes all tracks — T${liveOverlap.join(', T')} are driven by live moves. Playing it will take them over.`,
+      );
+    }
     // Sélectionner automatiquement le nouveau slot pour édition
     get().selectSlotForEditing(newSlotId);
   },

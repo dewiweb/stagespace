@@ -292,3 +292,62 @@ Conduite, export/import de la tape positions.
 
 **Toujours ouverts :** R5 (cosmétique — undo ne re-dérive pas l'affichage
 « Linked Tracks »), et le reste de la série F hors F1/F2/F7.
+
+---
+
+# Résolutions — série F + R5 (2026-12-09)
+
+Méthode identique : reproduction, fix, régression verrouillée par test.
+
+- **F9 — corrigé. Save en Remote UI.** Le dialog natif n'existe pas dans un
+  navigateur : le show part désormais en **téléchargement `.hfg`** sur la
+  machine de l'opérateur (l'enveloppe est construite côté frontend, un Blob
+  suffit — même JSON pretty 2 espaces que le save backend, rechargeable
+  partout). Un chemin serveur déjà associé reste sauvegardé directement par
+  IPC — le backend écrit sur SA machine, ça marchait déjà dans un
+  navigateur. Fini le `dialog.save not allowed` brut. Régression :
+  `showFileSave.test.ts` (4 tests — download, direct-write serveur,
+  Save As, desktop inchangé).
+- **F5 — corrigé. « Untitled move » ≠ nom du slot.** Cause racine plus
+  profonde que le cosmétique : le chargement `.hfg` restaurait
+  `editingSlotId` **sans projeter le slot dans le move editor** — `current`
+  gardait le move par défaut, et tout edit write-through aurait écrit les
+  valeurs du move par défaut dans le slot restauré (corruption silencieuse,
+  pas juste un titre faux). Le load projette désormais le slot dans
+  l'éditeur. Régression : assertion de projection dans `exampleShow.test.ts`.
+- **F3 — corrigé. Verrou OSC triple toast.** Deux niveaux : les setters
+  sont des no-ops silencieux à valeur identique (le verrou playback n'a
+  pas lieu de s'appliquer quand rien ne change), et les chips de découverte
+  appliquent atomiquement via `applyOscTarget` — UNE vérif de verrou, UN
+  toast consolidé. Bonus préemptif : les chips se désactivent pendant le
+  jeu avec explication au tooltip, avant le clic. Régression :
+  `oscTargetLock.test.ts` (6 tests).
+- **F6 — corrigé. Conflits de tracks silencieux.** Le défaut « toutes les
+  tracks » reste bon dans un show vierge — ce qui manquait était
+  l'avertissement. À la création, si les tracks par défaut recouvrent
+  celles de moves LIVE, un toast nomme les tracks concernées — l'utilisateur
+  peut ajuster avant de jouer plutôt que découvrir le vol d'objets en jeu.
+  Régression : 3 tests dans `moveSlotsSlice.test.ts` (overlap live warn,
+  show vierge silencieux, overlap non-live silencieux).
+- **F8 — corrigé. Scan renderer.** Progression honnête (spinner +
+  « Scanning the network… », bouton désactivé anti double-scan) et réponse
+  vide explicite : le backend liste toujours localhost, donc « vide »
+  signifie « rien trouvé sur le réseau » — le message le dit et oriente
+  (« spatializer powered on, same network »). Régression :
+  `SettingsDiscovery.test.tsx` (3 tests composant).
+- **R5 — corrigé. Undo du node editor.** Cause racine : la baseline de
+  l'historique (entrée 0) était capturée **avant** la dérivation des
+  track_ids — le premier undo retombait sur le graphe pré-dérivation,
+  l'affichage « Linked Tracks » sautait et le hot-swap faisait warninguer
+  le backend sur un graphe sain. La baseline est désormais capturée après
+  dérivation : toutes les entrées d'historique portent la dérivation dès
+  leur capture. (Une re-dérivation systématique au undo/redo a été essayée
+  puis retirée : elle ré-écrivait la sélection courante dans des snapshots
+  légitimement différents — coût sémantique réel pour un cas que le
+  finding ne couvre pas.) Régression : `undoObjectsDerivation.test.ts`
+  (4 tests). Limite de design découverte au passage, hors scope : les
+  entrées sont des pré-images — la toute dernière mutation n'a pas de
+  post-image, son redo ne la restaure pas.
+
+**Toujours ouverts après cette passe :** F4 (mélange de langues — décision
+owner prise : harmonisation à l'anglais, chantier en cours).
