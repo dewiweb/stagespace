@@ -128,17 +128,22 @@ export function useDrawMode({ cameraRef, containerRef, controlsRef, cursorReadou
       // exacte d'OrbitControls (azimuth indéterminé à polar=0).
       // Orientation top/side — réglage utilisateur partagé avec le radar
       // (les deux viewers montrent le même sens, quel que soit le choix).
-      // 'upstage-up' : +Y en haut d'écran (avec −X à droite — cohérence
-      // caméra physique) ; 'downstage-up' = rotation 180°.
+      // 'upstage-up' : +Y en haut d'écran, +X à droite — perspective du
+      // public, physiquement cohérente (vue d'oiseau non-miroir) ;
+      // 'downstage-up' = rotation 180°.
       const up = topOri === 'upstage-up' ? 1 : -1;
       if (view === 'top') {
-        camera.up.set(0, 0, up); // ±z three = ±y backend en haut de l'écran
+        // −z three = +y backend (conversion propre x,z,−y) — upstage en
+        // haut de l'écran ⇒ camera.up vers −z three.
+        camera.up.set(0, 0, -up);
         camera.position.set(t.x, t.y + d, t.z + d * 0.001);
       } else if (view === 'front') {
         camera.position.set(t.x, t.y, t.z + d);
       } else {
         // side : le profil suit la même rotation — 'upstage-up' se voit
-        // depuis +x (−y à droite), 'downstage-up' depuis −x (+y à droite).
+        // depuis +x — côté droit du public, upstage (+y) à droite de
+        // l'écran, cohérent avec la rotation de la vue top ;
+        // 'downstage-up' depuis −x (+y à gauche).
         camera.position.set(t.x + d * up, t.y, t.z);
       }
       controls.enableRotate = false;

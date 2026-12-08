@@ -18,20 +18,25 @@ import { ObjectInspectBar } from '../viewer3d/ObjectInspectBar';
 import { defaultCirclePositions } from '../../store/slices/holProjectSlice';
 import type { Zone } from '../../store/slices/spatialFxSlice';
 
-/// Vue radar — même vocabulaire que le 3D (top/front/side).
-/// top   : plan X/Y   — +y vers le bas d'écran (FRONT = -y, en haut).
-/// front : élévation X/Z — +z vers le haut (ySign -1).
-/// side  : profil Y/Z — +y vers la droite, +z vers le haut.
+/// Vue radar — même vocabulaire que le 3D (top/front/side), perspective
+/// du public : l'opérateur est au FOH face à la scène.
+/// top   : plan X/Y — upstage (+y) en haut d'écran, +x à droite
+///         (sa droite de spectateur — vue d'oiseau physiquement cohérente,
+///         non-miroir ; 'downstage-up' = rotation 180° exacte).
+/// front : élévation X/Z — +x à droite, +z vers le haut.
+/// side  : profil Y/Z vu depuis la droite du public — upstage (+y) à
+///         droite, +z vers le haut (rotation cohérente de la vue top).
 export type RadarView = 'top' | 'front' | 'side';
-/// Axes de projection — xSign/ySign appliqués aux coords monde. Le radar
-/// épouse l'orientation du viewer 3D (`viewerTopOrientation`, settings) :
-/// 'upstage-up' = +Y en haut d'écran (avec −X à droite — les vues top
-/// physique-cohérentes n'ont que deux orientations possibles, rotations
-/// 180° l'une de l'autre) ; 'downstage-up' = l'inverse. front invariant.
+/// Axes de projection — xSign/ySign appliqués aux coords monde (sy écran
+/// positif vers le bas). Le radar épouse l'orientation du viewer 3D
+/// (`viewerTopOrientation`, settings) — les deux restent cohérents quel
+/// que soit le choix. NOTE histoire : la vue top utilisait xSign −1 en
+/// upstage-up (miroir gauche/droite vs la perspective du public — et vs
+/// le diagramme normatif du manuel) ; corrigé — voir docs/ROADTRIP.md.
 const viewAxes = (up: boolean): Record<RadarView, { a: number; b: number; xSign: number; ySign: number; label: string }> => ({
-  top:   { a: 0, b: 1, xSign: up ? -1 : 1, ySign: up ? -1 : 1, label: 'FRONT' },
+  top:   { a: 0, b: 1, xSign: up ? 1 : -1, ySign: up ? -1 : 1, label: 'FRONT' },
   front: { a: 0, b: 2, xSign: 1,           ySign: -1,          label: 'UP' },
-  side:  { a: 1, b: 2, xSign: up ? -1 : 1, ySign: -1,          label: 'UP' },
+  side:  { a: 1, b: 2, xSign: up ? 1 : -1, ySign: -1,          label: 'UP' },
 });
 
 /// Empreinte d'une zone dans le plan projeté (axes a,b) — bounds utilisés

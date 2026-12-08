@@ -581,3 +581,65 @@ Validation live : `window.open('/?view=run','run')` confirmé au clic
 sur ⧉ dans le browser bridge (avant fix : JAMAIS). Note dev-tooling au
 passage : le bridge scanne le dist au démarrage — un rebuild du dist
 exige un restart du bridge (sinon 404 des assets hashés).
+
+## T6 (CRITIQUE interop) — les vues top étaient en miroir gauche/droite vs le monde physique
+
+Signalé par l'utilisateur en conditions réelles (Designer Holophonix ouvert
+sur la même machine, positions émises en live) : une track en haut à droite
+dans les vues top de stagespace (radar + 3D) apparaît en haut à GAUCHE dans
+la vue top de Designer — alors que les deux vues mettent la scène en haut,
+donc sans liberté de rotation possible : l'un des deux rend en miroir.
+
+### Chaîne de preuve
+
+1. **Le fil est sain** — x,y,z brut dans les deux sens (profil holophonix =
+   passthrough, aucune adaptation d'axes nulle part dans le code), et c'est
+   correct : x+ signifie la même rive physique dans les deux systèmes.
+2. **Designer est fidèle à sa doc** — doc officielle : X « left to right »,
+   Y arrière→avant, Z bas→haut. Et peu importe la valeur v émise, stagespace
+   l'affichait en position écran −v (xSign −1) ; l'observation utilisateur
+   (miroir des deux vues) implique que Designer affiche +x à droite —
+   exactement sa propre documentation.
+3. **stagespace violait son propre diagramme normatif** — le manuel
+   (coordinates-viewers.md + coordinate-system.svg) documente scène en haut,
+   +x à DROITE (perspective du public), mais :
+   - le radar codait `xSign −1` en upstage-up (+x à gauche — miroir),
+     avec un commentaire justifiant le signe par la « cohérence physique »
+     alors que c'est géométriquement l'inverse : +y up-screen impose +x à
+     droite en projection d'oiseau non-miroir ;
+   - le viewer 3D convertissait monde z-up → three y-up par la permutation
+     `(x,z,y)` — une SYMÉTRIE (déterminant −1), pas une rotation : toute la
+     scène 3D était l'image miroir du monde physique, y compris la chiralité
+     des rotations (un cercle horaire pour le public tournait anti-horaire
+     à l'écran) ;
+   - la vue `front` du même radar utilisait déjà xSign +1 — incohérence
+     INTERNE qui prouve l'erreur (les deux vues doivent projeter +x du même
+     côté) ; le CueAuditionRadar, écrit plus tard, était déjà correct —
+     incohérent avec le radar principal.
+4. **Conséquence réelle** — l'opérateur composait dans un miroir : draguer
+   une track vers la droite de l'écran la plaçait à GAUCHE pour le public
+   (et toute compensation apprise à force était elle-même inversée).
+
+### Correction — affichage seul, le fil ne change PAS
+
+- `utils/coords.ts` — `toThree` = rotation propre `[x, z, −y]` (déterminant
+  +1) au lieu de la permutation miroir ; `fromThree` = inverse exacte
+  `[x, −z, y]` (les deux n'étaient auparavant confondues que parce que la
+  permutation est self-inverse — ce qui ne tient plus).
+- `Radar2D` — xSign top : `up ? 1 : −1` ; side aligné (profil vu depuis la
+  droite du public, upstage à droite, rotation cohérente de la top).
+- `useDrawMode` — camera.up inversé en vue top (−z three = +y monde
+  désormais) ; la vue side devient cohérente sans toucher la position.
+- Caméra 3D initiale inchangée numériquement — mais comme le monde s'est
+  dé-miroité sous elle, elle regarde désormais la scène depuis le côté
+  public (elle était côté scène — perspective de l'acteur).
+- Bonus : la rotation au handle (POLAR_ROTATE_SIGN) dont la calibration
+  supposait un monde non-miroir devient correcte en pratique — elle était
+  en fait inversée avant.
+
+**Impact migration** : aucun sur le fil ni le rendu audio — les positions
+stockées/émises n'ont jamais changé de signification ; les shows sonnent
+pareil. Mais l'AFFICHAGE des positions x est inversé par rapport à avant :
+c'est la correction du mensonge, pas une régression. Régression verrouillée
+(`utils/__tests__/coords.test.ts` — round-trip, déterminant +1 par produit
+vectoriel, upstage → −z three).
