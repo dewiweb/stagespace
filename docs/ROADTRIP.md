@@ -643,3 +643,31 @@ pareil. Mais l'AFFICHAGE des positions x est inversé par rapport à avant :
 c'est la correction du mensonge, pas une régression. Régression verrouillée
 (`utils/__tests__/coords.test.ts` — round-trip, déterminant +1 par produit
 vectoriel, upstage → −z three).
+
+## T7 — `/stagespace/cue/recall` OSC cassé : null IPC au lieu de résolution du cue (À CORRIGER — chemin critique spectacle)
+
+**Découverte** : pendant la capture du hero 3D (session hotfix 1.1.1), reproduit de façon déterministe.
+
+**Repro** :
+1. Bridge ou app normale, charger le show exemple ORBE
+2. Envoyer OSC `/stagespace/cue/recall` avec la string `"7"` (cue_number d'Élévation, affiché en exposant dans la liste) sur le port OSC-IN (8001)
+3. La commande est bien reçue (indicateur `OSC •` actif) mais rien ne se déclenche — toast :
+   `Cue recall failed: invalid args 'cue' for command 'recall_cue': invalid type: null, expected struct GraphJson`
+
+**Attendu** (contrat AGENTS.md) : cue_number string/num accepté, fallback index 1-based ; un cue introuvable doit produire `/stagespace/nack not-found:...` — jamais un null traversant l'IPC.
+
+**Deux bugs distincts** :
+1. La résolution du cue par son numéro ne matche pas (confusion probable cue_number vs index, ou parsing string vs num côté dispatch show-control)
+2. Le null n'est pas intercepté avant l'IPC `recall_cue` — robustesse : nack propre obligatoire
+
+**À vérifier en plus** : le double-clic sur une ligne de cue dans la surface Jeu n'a pas déclenché non plus pendant les essais (même session) — même chemin ou dispatch séparé ? À discriminer. Le clic simple arme correctement (la ligne se surligne).
+
+**Points de départ** :
+- `tauri-app/frontend/src/utils/liveActions.ts` — dispatch show-control → recall
+- signature IPC `recall_cue` (attend `cue: GraphJson` — le frontend doit résoudre l'objet cue AVANT l'appel)
+- résolution cue_number dans le chemin OSC show-control (`osc_receiver` → event `show-control` → frontend)
+- tests de régression à écrire : recall par cue_number string, recall par index fallback, nack sur introuvable
+
+**Harness prêt** : `.scratch/capture-hero2.py` (charge ORBE + recall OSC + capture) — sert de repro visuel une fois corrigé. NOTE : Élévation dure 8s — capturer à +4s max après recall sinon le move est fini (cause des captures IDLE initiales, fausse piste).
+
+**Fichiers de la session** : captures candidates dans `.scratch/hero-candidates/` (toutes IDLE à cause de ce bug).
