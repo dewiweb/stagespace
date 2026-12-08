@@ -151,3 +151,116 @@ Score en profondeur (création de clips/automation), tabs Poses/FX/Rec/Log de
 l'Atelier, node editor (Ctrl+K découvert, non testé), tabs Tracking/Salle/
 Audio des settings, media sync, et tout le ressenti — territoire owner par
 définition.
+
+---
+
+# Road-trip étendu (2026-12-08) — couverture fonctionnelle de bout en bout
+
+Même méthode, étendue à l'ensemble des fonctionnalités testables sans
+processeur externe : Jeu en profondeur, persistence, viewer 3D, Score, node
+editor, Conduite, spatial FX, recorder. Show : full-feature tour, dist fraîche
+(post-f69a327), dev bridge.
+
+## Nouveaux findings, par gravité
+
+### R1 — CRITIQUE : solo et jeu-par-numéro cassés sur tout show chargé
+
+Cliquer le `S` d'un pad produit `⚠ Slot '1' not found`. Cause racine : le
+chargement `.hfg` (`persistenceSlice.ts` ≈L575) fait `raw.slots.map(normalizeSlot)`
+**sans backfill oscIndex** — `normalizeSlot` défaut à `0`, donc tous les slots
+d'un show chargé ont `oscIndex = 0`. Le pad affiche un numéro de repli
+(`indexOf + 1`) qui ne peut jamais faire le round-trip : `doSolo` cherche
+`oscIndex === n` et ne trouve rien. **Tous les shows exemples livrés sont
+affectés** — le matériel d'apprentissage principal. Suspect pour tous les
+chemins numérotés (`/stagespace/slot n`, `/stagespace/solo n`). Piste de fix :
+backfill d'oscIndex uniques non-nuls au chargement `.hfg` (comme le fait déjà
+le chemin localStorage), avec tests de régression sur les exemples.
+
+### R4 — CRITIQUE : le Score ne joue pas — timestamps fractionnaires rejetés
+
+Créer un clip par clic droit puis PLAY produit : `Score play failed: invalid
+type: floating point '4533.333333333333', expected u64`. La position clic
+convertie en ms est fractionnaire, `addClip` (`useScoreStore` L646) clampe mais
+**n'arrondit pas**, la sérialisation JSON émet des décimales, serde `u64`
+rejette tout le chargement de timeline. Le score ne joue **pas du tout**.
+Portée aggravée : la prise matérialisée par le **recorder** porte des temps
+tout aussi fractionnaires — le workflow recorder→score documenté est vraisemblablement
+cassé de bout en bout. Le chemin drag+snap tombe par chance sur des entiers
+(50ms de grille), ce qui explique que les tests passent. Pistes : arrondir à
+l'entrée (`addClip`/`moveClip`/`resizeClip`) **et** à la frontière wire.
+
+### R3 — la setlist d'un show chargé ne survit pas au reload
+
+Après reload : `SETLIST 0/0 · fin de setlist` alors que le show en a 15 et que
+le manuel documente la setlist en localStorage. `saveSetlistToStorage` est
+appelé sur les réordonnancements mais **jamais dans le chemin de chargement
+`.hfg`** — le mirror n'est pas écrit, le bootstrapping lit `null`. Même famille
+que R1 : le chemin de chargement mirror incomplètement l'état. Nuance : le
+`.hfg` lui-même conserve l'ordre — recharger le fichier restaure.
+
+### R5 — undo du node editor : affichage perdu + warning trompeur
+
+Ctrl+Z après un ajout de node retire bien le node, mais le champ « Linked
+Tracks » du node Objects passe de `1, 2, 3, 4` à **vide** et un badge
+`1 warning` apparaît. Diagnostic : le graphe stocké ne porte que `n_objects`
+(les tracks viennent du slot — « vide = suit le slot », prouvé par le fait que
+les moves jouent correctement) ; l'affichage initial était **dérivé** à
+l'ouverture, et l'undo restaure le snapshot sans re-dériver. La sémantique
+survit mais l'utilisateur voit une « perte de données » et un avertissement
+sur un graphe sain — les deux mentent.
+
+### F4 — confirmé en force
+
+Le français est massif dans les surfaces récentes : Score presque entièrement
+(« ÉDITEUR — DOPESHEET », « courbes de lanes », « Ajouter un clip à… », « fin
+de setlist »), Rec (« Partition & bande »), toasts (« Prise matérialisée —
+1 clip(s) en fin de partition », « capture du busking en cours »), OVERRIDE
+(« MOTEUR SANS LA MAIN »), soundcheck (« sonde en cours »), Conf (« CONTRÔLE,
+DEPUIS, FRAÎCHEUR »), tooltip ATTN. Nitpick connexe : « 1 moves live »
+(pluriel anglais non géré) en Conduite.
+
+## Validé — ce qui tient, surface par surface
+
+**Jeu** — grammaire des pads exactement conforme (tap < 350ms rien, hold ≥
+350ms punch-out/in, bump, name strip = sélection sans transport) ; EXPLODE
+disperse + badges M + chip OVERRIDE + panneau de release + release all ;
+compressseur spatial drag **et** édition clavier ; poses capture/snap avec
+toasts parlants ; solo gating correct (S visible seulement à 2+ live) ;
+DRY-RUN proéminent avec « 0 osc/s » réel pendant que les moves tournent ;
+soundcheck start/stop avec nettoyage des overrides de sonde à l'arrêt.
+
+**Persistence** — les moves **survivent au reload de page** (backend
+canonique, re-synchro frontend) ; poses idem ; cues et slots en localStorage ;
+DRY-RUN persiste. Undo vide = no-op silencieux.
+
+**Viewer 3D** — dôme wireframe, objets étiquetés, trajectoires, inspect de
+zone au clic (coordonnées complètes), MOVEMENTS chips, vues Free/Top/Front/
+Side.
+
+**Score** — picker contextuel filtré par lane ; modèle de couverture rendu
+exactement comme documenté (un clip → copies liées sur T1-T4, queues de fade
+visibles) — mais voir R4 pour la lecture.
+
+**Node editor** — Ctrl+K quick-add avec recherche filtrante et footer d'aide ;
+ajout au clavier ; undo retire le node ; chaîne Global FX visible (Merged →
+ManualPosition → RadiusScale → HeightOffset → PerTrackDepth → Scale) ;
+minimap, légende de ports — conforme au manuel.
+
+**Recorder** — capture du busking → « Prise matérialisée — 1 clip(s) en fin de
+partition » ; le workflow documenté existe et aboutit (mais voir R4 pour la
+lecture du résultat).
+
+**Conduite** — workflow GO complet : recall, progression NEXT, log horodaté,
+détection « busked — no current cue » honnête ; grammaire des cues imprimée
+dans l'UI elle-même.
+
+**Spatial FX** — onglet FX riche et honnête : warning de profil renderer,
+zones du show, règles kinematics (speed→spread etc.), et surtout les valeurs
+**computées en live par le merge** affichées par track — transparence totale.
+
+## Non couvert — honnêteté
+
+Mappings OSC IN profonds (nécessite un contrôleur), draw mode radar, fenêtres
+détachées (limites window.open en automation), édition de courbes
+d'automation, tab Modulation du node editor, run complet de l'epilogue en
+Conduite, export/import de la tape positions.
