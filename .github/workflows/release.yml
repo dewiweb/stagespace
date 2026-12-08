@@ -187,6 +187,125 @@ jobs:
           fi
           echo "✓ AppImage démarre et reste vivant (exit $rc)"
 
+  # Leg Arch Linux — retour terrain v1.1.0 : l'AppImage embarque webkit/gtk
+  # de l'hôte de build Ubuntu 22.04, dont la pile EGL/GBM casse sur les
+  # rolling releases (Manjaro/Arch, erreurs « could not create device EGL »,
+  # modules gtk3 unloadable, fenêtre vide — en amont de la couche DMABUF).
+  # Un AppImage buildé sur Arch serait l'inversion symétrique du problème
+  # (glibc trop neuve pour les distros stables) — l'artifact correct pour
+  # les rolling distros est le binaire NU lié au webkit2gtk-4.1 système,
+  # livré en tarball avec les dépendances pacman documentées.
+  build-arch:
+    name: Build Arch tarball (rolling distros)
+    needs: ci
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+    steps:
+      # pacman AVANT checkout : sans git dans l'image, checkout retombe sur
+      # le fallback REST API — qui plante sur les refs de tag nues
+      # (actions/checkout#1876). Avec git ≥ 2.18 présent, vrai clone.
+      - name: Install system dependencies (pacman)
+        run: |
+          pacman -Syu --noconfirm --needed \
+            git curl nodejs npm rust pkgconf \
+            webkit2gtk-4.1 gtk3 libayatana-appindicator librsvg \
+            alsa-lib openssl xorg-server-xvfb
+
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Build frontend (dist embarqué dans le binaire au link)
+        run: |
+          cd tauri-app/frontend
+          npm ci
+          npm run build
+
+      - name: Cache cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            tauri-app/src-tauri/target
+          key: release-arch-${{ hashFiles('tauri-app/src-tauri/Cargo.lock', 'rust-engines/Cargo.lock') }}
+
+      - name: Build binary (cargo nu — pas de bundling)
+        run: cd tauri-app/src-tauri && cargo build --release
+
+      - name: Smoke test (ldd + survie sous Xvfb)
+        run: |
+          set -e
+          BIN="tauri-app/src-tauri/target/release/stagespace-tauri"
+          if ldd "$BIN" | grep -q "not found"; then
+            echo "::error::Shared libraries manquantes :"
+            ldd "$BIN" | grep "not found"
+            exit 1
+          fi
+          echo "✓ Toutes les librairies résolues (webkit système)"
+          set +e
+          xvfb-run -a timeout 30 "$BIN"
+          rc=$?
+          set -e
+          if [ "$rc" -ne 0 ] && [ "$rc" -ne 124 ]; then
+            echo "::error::Binaire mort immédiatement (exit $rc) — crash au démarrage"
+            exit 1
+          fi
+          echo "✓ Binaire démarre et reste vivant sous Xvfb (exit $rc)"
+
+      - name: Package tarball + README
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          STAGE="stagespace-arch-$VERSION"
+          mkdir -p "$STAGE"
+          cp tauri-app/src-tauri/target/release/stagespace-tauri "$STAGE/stagespace"
+          cat > "$STAGE/README.txt" <<'EOF'
+          STAGESPACE — build Arch/rolling (binaire nu, webkit système)
+
+          Contrairement à l'AppImage (qui embarque un webkit/gtk figé de
+          l'hôte de build et casse sur les rolling releases), ce binaire
+          utilise le webkit2gtk-4.1 DE VOTRE SYSTÈME — toujours à jour.
+
+          Dépendances (Arch/Manjaro) :
+            sudo pacman -S webkit2gtk-4.1 gtk3 libayatana-appindicator librsvg alsa-lib
+
+          Installation :
+            chmod +x stagespace
+            ./stagespace            # ou copier dans ~/.local/bin/
+          EOF
+          tar czf "STAGESPACE_${VERSION}_x86_64-arch-linux.tar.gz" "$STAGE"
+          ls -la "STAGESPACE_${VERSION}_x86_64-arch-linux.tar.gz"
+
+      - name: Upload artifact (leg intermédiaire — attaché à la release par finalize)
+        uses: actions/upload-artifact@v6
+        with:
+          name: arch-tarball
+          path: STAGESPACE_*_x86_64-arch-linux.tar.gz
+          retention-days: 7
+
+  # Attache le tarball Arch à la draft release créée par les legs tauri-action.
+  # Séparé du job de build : la draft n'existe qu'une fois build-release
+  # terminé — ordre garanti par needs.
+  finalize-release:
+    name: Attach Arch tarball to draft release
+    needs: [build-release, build-arch]
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Resolve tag
+        run: echo "TAG=${{ inputs.tag || github.ref_name }}" >> "$GITHUB_ENV"
+      - name: Download arch artifact
+        uses: actions/download-artifact@v6
+        with:
+          name: arch-tarball
+      - name: Attach to draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ls STAGESPACE_*_x86_64-arch-linux.tar.gz
+          gh release upload "$TAG" STAGESPACE_*_x86_64-arch-linux.tar.gz --clobber
+
   # Si un leg de la matrix échoue (build ou smoke test), tauri-action a déjà
   # pu créer la draft release et d'autres legs continuent d'y attacher des
   # artifacts (fail-fast: false) — on obtient une draft "complète en
@@ -194,7 +313,7 @@ jobs:
   # dès qu'un leg a raté : on retag + rebuild, jamais une release partielle.
   cleanup-on-failure:
     name: Delete draft release on failure
-    needs: build-release
+    needs: [build-release, build-arch]
     if: ${{ failure() || cancelled() }}
     runs-on: ubuntu-22.04
     steps:

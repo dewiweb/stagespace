@@ -52,3 +52,26 @@ __NV_DISABLE_EXPLICIT_SYNC=1 stagespace        # NVIDIA + Wayland crash
 
 and, on NVIDIA proprietary drivers, making sure kernel modesetting is on
 (`cat /sys/module/nvidia_drm/parameters/modeset` should print `Y`).
+
+### Rolling releases (Arch, Manjaro, EndeavourOS): use the Arch tarball instead
+
+If none of the levers above help **and** the terminal also shows GTK module
+load failures (`failed to load module ...`), the problem is the AppImage
+itself, not your machine: it bundles a webkit/GTK snapshot from its Ubuntu
+build host whose EGL/GBM stack is too old for bleeding-edge graphics stacks.
+No environment variable can fix that mismatch.
+
+Since 1.1.1 each release carries `STAGESPACE_x.y.z_x86_64-arch-linux.tar.gz`:
+the same binary built on Arch, linked against the **system** webkit2gtk-4.1.
+Install the dependencies and run:
+
+```bash
+sudo pacman -S webkit2gtk-4.1 gtk3 libayatana-appindicator librsvg alsa-lib
+tar xzf STAGESPACE_*_x86_64-arch-linux.tar.gz
+cd stagespace-arch-*
+chmod +x stagespace && ./stagespace
+```
+
+(The `.deb` extracted with `ar x` + `tar xf data.tar.*` works the same way —
+both use the system webkit. Prefer the Arch tarball: its linking matches a
+rolling-release userspace exactly.)
