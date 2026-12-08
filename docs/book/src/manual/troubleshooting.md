@@ -16,3 +16,39 @@ validation, failed show load, panel crash. A rejected OSC command gets a
 | Everything frozen, unresponsive | Dead backend | **BACKEND ✕** chip in StatusBar |
 | Black conduite window | Main window closed / not broadcasting | "Waiting for main window…" |
 | Graph not applied to live | Failed hot-swap | Error pill in StatusBar (persists after the toast) |
+
+## Linux — the window opens but stays blank/white
+
+Symptom: the process runs, the window frame appears, but the webview never
+renders anything. On stderr (launch from a terminal) you may see
+`could not create device EGL`, `Failed to create GBM buffer`,
+`AcceleratedSurfaceDMABuf was unable to construct a complete framebuffer`,
+or `Error 71 (Protocol error) dispatching to Wayland display`.
+
+This is **not a stagespace bug** — it is the WebKitGTK DMABUF/GBM-EGL
+renderer failing, most often on NVIDIA proprietary drivers and on the
+bleeding-edge WebKitGTK builds shipped by rolling-release distributions
+(Manjaro, Arch). Upstream references: tauri#9394, WebKitGTK bug tracker.
+
+**Since 1.1.1 the workaround is built in**: stagespace sets
+`WEBKIT_DISABLE_DMABUF_RENDERER=1` itself at startup on Linux (before the
+webview exists), unless you already set that variable yourself. The cost is
+an extra frame copy in compositing — hardware WebGL acceleration is not
+affected.
+
+On a well-behaved system you can restore the zero-copy fast path:
+
+```bash
+STAGESPACE_WEBKIT_DMABUF=1 stagespace
+```
+
+If the window is *still* blank with the workaround active, the remaining
+levers are:
+
+```bash
+WEBKIT_DISABLE_COMPOSITING_MODE=1 stagespace   # heavier — last resort
+__NV_DISABLE_EXPLICIT_SYNC=1 stagespace        # NVIDIA + Wayland crash
+```
+
+and, on NVIDIA proprietary drivers, making sure kernel modesetting is on
+(`cat /sys/module/nvidia_drm/parameters/modeset` should print `Y`).
