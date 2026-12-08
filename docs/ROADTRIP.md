@@ -504,3 +504,24 @@ passe). Tooling dev uniquement, pas le produit — non creusé.
 - export/import tape positions
 - fenêtres détachées
 - chaîne modulation complète live (cf. ci-dessus)
+
+## Road-trip complémentaire (bridge propre) — 2026-12-08 soir
+
+### Édition de courbes d'automation (Score) — validée e2e
+
+Chemin manuel-en-main, tout conforme :
+- lane `+` sur SPATIALFX → picker filtré par lane (kinematic smoothing /
+  spatial compression) → éditeur de courbe « click to place a keyframe »
+- placement de keyframe au clic — la courbe naît (pente depuis le défaut
+  0.5), bullet « • » sur le scalaire dans le panneau SELECTION, valeur
+  live au curseur en bas à droite
+- clic sur le point → sélection orange + picker d'interpolation
+  **lin/step/smth/bez** en haut à droite — exactement le manuel
+- `bez` → **handles de tangente auto-créés**, smooth, horizontaux au
+  tiers de span de part et d'autre du keyframe — fidèle à la spec
+- copy/paste/undo/hold + snap présents dans le chrome de l'éditeur
+
+Non sondé en profondeur (interactions lourdes à simuler) : drag des
+handles, marquee shift+drag, undo pas à pas, copier/coller inter-courbes,
+bascule hold/rel — mais toute la mécanique d'entrée est en place et le
+rendu correspond point par point à la doc.
