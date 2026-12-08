@@ -302,9 +302,11 @@ jobs:
       - name: Attach to draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # -R explicite : pas de checkout dans ce job — gh déduirait le repo
+        # d'un remote git inexistant (cause de l'échec exit 1 sur v1.1.1).
         run: |
           ls STAGESPACE_*_x86_64-arch-linux.tar.gz
-          gh release upload "$TAG" STAGESPACE_*_x86_64-arch-linux.tar.gz --clobber
+          gh release upload "$TAG" STAGESPACE_*_x86_64-arch-linux.tar.gz --clobber --repo "${{ github.repository }}"
 
   # Si un leg de la matrix échoue (build ou smoke test), tauri-action a déjà
   # pu créer la draft release et d'autres legs continuent d'y attacher des
