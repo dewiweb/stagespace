@@ -39,3 +39,37 @@ what the engine computes:
   emotional signature: approach is systematically overestimated.
 - **vection** — shown when the whole field co-rotates around the
   listener: powerful self-motion illusion, to be dosed.
+
+## Drawing your own trajectory — the spline studio
+
+Beyond the library, you can draw trajectories freehand directly in the
+3D viewer. The workflow needs a **drawable node** in the move graph —
+`DrawSpline` (raw control points), `EvaluateSpline` or a `VectorField`
+in drawn mode. The *Spline Path* template already carries one; otherwise
+drop a `DrawSpline` node into the graph first (the pencil stays disabled
+until then, and its tooltip says exactly that).
+
+Enter the studio with the **pencil** in the viewer tool palette. If the
+move already has a spline, it is **auto-loaded** for editing — the common
+case is refining the existing shape, not redrawing. The top bar gains a
+node picker (several `DrawSpline` nodes), a reload button (discard local
+edits), and **Done / Cancel**. The status bar shows a contextual hint
+and the control-point count.
+
+Three tools, in the palette:
+
+- **freehand** — draw a stroke; it is smoothed and fitted into control
+  points automatically
+- **place** — click to append control points one by one
+- **edit** — drag points, marquee-select several, right-click deletes,
+  double-click inserts
+
+Plus one-click **primitives** — circle, ellipse, lemniscate, line, arc —
+generated in the plane of the active view (a circle drawn in Front view
+is vertical), an internal undo, and a closed/open toggle.
+
+Shapes are **born where the objects are**: control points are stored
+relative to the origin of the move's tracks, so the same spline plays
+wherever the formation sits. **Done** writes the points back into the
+node (hot-swapped live if the move is playing); **Cancel** discards the
+draft. Editing is undoable inside the studio (dedicated undo button).

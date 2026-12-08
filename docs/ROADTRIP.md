@@ -470,8 +470,9 @@ Validation e2e au passage, tout vert :
 - **Done persiste** : sortie puis ré-entrée → auto-load remonte les 7 cp
 - Cancel sort proprement
 
-Correctif à faire : écrire la section spline studio dans le manuel
-(coordinates-viewers.md ou creating-a-move.md).
+**Corrigé** — section « Drawing your own trajectory — the spline studio »
+ajoutée à creating-a-move.md (outils, primitives, ancrage à l'origine
+des tracks, sémantique Done/Cancel, hot-swap live).
 
 ### Tab Modulation — smoke test passé
 
@@ -503,4 +504,3 @@ passe). Tooling dev uniquement, pas le produit — non creusé.
 - export/import tape positions
 - fenêtres détachées
 - chaîne modulation complète live (cf. ci-dessus)
-- correction T3 : section spline studio du manuel
