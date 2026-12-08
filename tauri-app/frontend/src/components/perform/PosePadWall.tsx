@@ -65,13 +65,13 @@ export const PosePadWall: React.FC = () => {
         <button
           onClick={openCapture}
           className="mr-auto px-2 py-0.5 rounded bg-stagespace-target/15 hover:bg-stagespace-target/25 text-stagespace-target text-[10px] font-bold"
-          title="Capture les positions courantes en nouvelle pose — elle devient un pad ici"
+          title="Capture current positions as a new pose — it becomes a pad here"
         >
           + capture
         </button>
         <label
           className="flex items-center gap-1 text-[10px] text-gray-500"
-          title="Durée de la rampe goto (hold sur un pad)"
+          title="Goto ramp duration (hold on a pad)"
         >
           <span>hold goto</span>
           <div className="w-16">
@@ -81,7 +81,7 @@ export const PosePadWall: React.FC = () => {
               unit="s"
               value={gotoDuration}
               onChange={(v) => v !== null && setGotoDuration(Math.max(0.2, v))}
-              aria-label="Durée de la rampe goto (hold sur un pad)"
+              aria-label="Goto ramp duration (hold on a pad)"
             />
           </div>
           <span>s</span>
@@ -90,7 +90,7 @@ export const PosePadWall: React.FC = () => {
           value={gotoEasing}
           onChange={(e) => setGotoEasing(e.target.value)}
           className="px-1 py-0.5 bg-gray-900 border border-gray-700 rounded text-[10px] text-gray-300 focus:border-stagespace-accent focus:outline-none"
-          title="Courbe de la rampe goto — overshoot dépasse la cible (arrivée élastique)"
+          title="Goto ramp easing — overshoot goes past the target (elastic landing)"
         >
           {POSE_EASINGS.map((ez) => (
             <option key={ez} value={ez}>{ez.replace(/_/g, ' ')}</option>
@@ -121,8 +121,8 @@ export const PosePadWall: React.FC = () => {
         {poses.length === 0 && (
           <div className="col-span-4 py-16">
             <EmptyState
-              title="Aucune pose"
-              hint="+ capture fige les positions courantes en pose — ou via l'onglet Poses à gauche."
+              title="No poses"
+              hint="+ capture freezes current positions into a pose — or via the Poses tab on the left."
             />
           </div>
         )}
@@ -145,7 +145,7 @@ export const PosePadWall: React.FC = () => {
               className="w-full bg-gray-900 border border-gray-700 rounded px-2 py-1.5 text-sm text-gray-200 placeholder-gray-600 focus:border-stagespace-accent focus:outline-none mb-3"
             />
             <div className="text-[10px] text-gray-500 uppercase tracking-widest mb-2">
-              Tracks capturées — {captureIds.length}/{captureTrackInfos.length}
+              Captured tracks — {captureIds.length}/{captureTrackInfos.length}
             </div>
             <TrackGrid
               compact
@@ -170,7 +170,7 @@ export const PosePadWall: React.FC = () => {
                     : `Capture ${captureIds.length} picked track(s) at their current positions`
                 }
               >
-                ● Capturer
+                ● Capture
               </button>
               <button
                 onClick={() => setCaptureOpen(false)}

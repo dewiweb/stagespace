@@ -211,7 +211,7 @@ export default function Inspector() {
             value={editingSlotId ?? ''}
             onChange={(e) => selectSlotForEditing(e.target.value === '' ? null : e.target.value)}
             className="flex-1 min-w-0 bg-gray-800 text-white text-xs font-semibold px-2 py-1.5 rounded border border-gray-700 focus:border-stagespace-accent focus:outline-none cursor-pointer"
-            title="Move inspecté — Global = vue transform global/audio, aucun move en édition"
+            title="Inspected move — Global = global transform/audio view, no move being edited"
           >
             <option value="">◆ Global — no move</option>
             {moveSlots.map((slot) => (
@@ -239,7 +239,7 @@ export default function Inspector() {
                 }`}
                 title={editingSlot?.isPreview
                   ? 'This move runs in preview — edits apply live (no OSC out)'
-                  : 'ON AIR — les edits de ce panneau partent au renderer en direct'}
+                  : 'ON AIR — edits in this panel go straight to the renderer'}
               >
                 <span className={`w-1.5 h-1.5 rounded-full ${editingSlot?.isPreview ? 'bg-slate-400' : 'bg-stagespace-live'}`} />
                 {editingSlot?.isPreview ? 'PREVIEW' : 'LIVE'}
@@ -247,7 +247,7 @@ export default function Inspector() {
             ) : undefined
           }
           onClose={() => selectSlotForEditing(null)}
-          closeTitle="Fermer — désélectionne le move (la vue Global refait surface)"
+          closeTitle="Close — deselect the move (the Global view resurfaces)"
         />
       )}
 
@@ -301,7 +301,7 @@ export default function Inspector() {
                 </>
               ) : (
                 <div className="text-gray-400 text-xs py-2 text-center">
-                  Sélectionnez un node dans le graphe
+                  Select a node in the graph
                   <div className="text-gray-500 text-xs mt-1">Click a node to edit its params</div>
                 </div>
               )}
@@ -376,7 +376,7 @@ export default function Inspector() {
                   const blocked = d !== 'forward' && statefulGraph;
                   return (
                   <button key={d} disabled={blocked} onClick={() => updateCurrent({ direction: d })}
-                    title={blocked ? STATEFUL_PLAYBACK_HINT : d === 'forward' ? 'Direction — la trajectoire joue dans le sens du dessin' : d === 'backward' ? 'Direction — la trajectoire joue à rebours' : 'Direction — la trajectoire alterne aller/retour'}
+                    title={blocked ? STATEFUL_PLAYBACK_HINT : d === 'forward' ? 'Direction — trajectory plays as drawn' : d === 'backward' ? 'Direction — trajectory plays in reverse' : 'Direction — trajectory alternates forward/backward'}
                     className={`flex-1 py-1 text-xs rounded ${blocked ? 'bg-gray-800/40 text-gray-700 cursor-not-allowed' : current.direction === d ? 'bg-stagespace-accent text-gray-950' : 'bg-gray-800 text-gray-500'}`}>
                     {d === 'forward' ? '→ Fwd' : d === 'backward' ? '← Bwd' : '↔ Ping'}
                   </button>
@@ -386,7 +386,7 @@ export default function Inspector() {
               <div className="flex gap-1">
                 {(['loop', 'one_shot'] as const).map((l) => (
                   <button key={l} onClick={() => updateCurrent({ loop_mode: l })}
-                    title={l === 'loop' ? 'Loop — la trajectoire recommence en boucle' : 'One-shot — joue une fois puis termine (voir End : revert/hold)'}
+                    title={l === 'loop' ? 'Loop — trajectory restarts continuously' : 'One-shot — plays once then ends (see End: revert/hold)'}
                     className={`flex-1 py-1 text-xs rounded ${current.loop_mode === l ? 'bg-stagespace-accent text-gray-950' : 'bg-gray-800 text-gray-500'}`}>
                     {l === 'loop' ? '↻ Loop' : '▶ One-shot'}
                   </button>
@@ -404,7 +404,7 @@ export default function Inspector() {
             <Section title="Move transform" icon={<Zap size={12} />}
               badge={editingIsLive ? 'live' : undefined}>
               <div className="text-gray-500 text-xs -mt-0.5 pb-1"
-                title="Cette transform n'affecte que ce move — scale/rotation autour du centre de sa trajectoire, shift le repositionne dans la scène. Elle se compose avec la Global transform (toute la scène, pivot = origin).">
+                title="This transform affects only this move — scale/rotation around its trajectory center, shift repositions it in the scene. Composes with the Global transform (whole scene, pivot = origin).">
                 This move only — scale/rotate around its own center{editingIsLive ? ' · live' : ' · effective when playing'}
               </div>
               <Slider label="Speed" value={current.speed} min={0} max={4} step={0.05} editable live={editingIsLive} onChange={(v) => updateCurrent({ speed: v })} unit="x" />
@@ -422,7 +422,7 @@ export default function Inspector() {
             <Section title="Global transform" icon={<Zap size={12} />} defaultOpen={false}
               badge={activeMovementIds.length > 0 ? `${activeMovementIds.length} live` : undefined}>
               <div className="text-gray-500 text-xs -mt-0.5 pb-1"
-                title="Transforme toute la scène — tous les moves, pivot = origin de la scène (isobarycentre des tracks). Se compose avec les Move transforms per-move.">
+                title="Transforms the whole scene — all moves, pivot = scene origin (track centroid). Composes with per-move Move transforms.">
                 Whole scene — around the scene origin
               </div>
               <GlobalTransformSurface includeRadius live />
@@ -467,7 +467,7 @@ export default function Inspector() {
               ) : (
                 <div className="text-center py-3">
                   <div className="text-gray-400 text-xs mb-1">No track available</div>
-                  <div className="text-gray-500 text-xs">Import .hol ou ajoutez des tracks manuelles</div>
+                  <div className="text-gray-500 text-xs">Import .hol or add manual tracks</div>
                 </div>
               )}
             </div>
@@ -486,7 +486,7 @@ export default function Inspector() {
           )}
           {centroid && (
             <div className="text-stagespace-derived text-xs font-mono pt-1">
-              centre: ({centroid[0].toFixed(1)}, {centroid[1].toFixed(1)}, {centroid[2].toFixed(1)})
+              center: ({centroid[0].toFixed(1)}, {centroid[1].toFixed(1)}, {centroid[2].toFixed(1)})
             </div>
           )}
         </Section>
@@ -516,7 +516,7 @@ export default function Inspector() {
                   <button
                     onClick={(e) => { e.stopPropagation(); stopMovementWithFade(mv.id, useGraphStore.getState().moveSlots.find((sl) => sl.movementId === mv.id)?.fadeOut ?? 0.5); }}
                     className="text-stagespace-danger/60 hover:text-stagespace-danger text-xs px-1 flex-shrink-0"
-                    title="Stop avec fade (fade_out du slot, 0.5s par défaut)"
+                    title="Stop with fade (slot fade_out, 0.5s default)"
                   ><Square size={10} /></button>
                   <button
                     onClick={(e) => { e.stopPropagation(); stopMovement(mv.id); }}
@@ -680,7 +680,7 @@ function InspectorSplineLibrary({ drawSplineNode, onUpdate }: {
             value={splineName}
             onChange={(e) => setSplineName(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') handleSave(); if (e.key === 'Escape') setShowSave(false); }}
-            placeholder="Nom de la spline..."
+            placeholder="Spline name..."
             autoFocus
             className="flex-1 px-2 py-1.5 bg-gray-900 text-white text-xs rounded border border-gray-700 focus:border-stagespace-accent focus:outline-none"
           />

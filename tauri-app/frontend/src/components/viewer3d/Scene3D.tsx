@@ -460,7 +460,7 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
           <ContextMenu
             x={zoneMenu.x}
             y={zoneMenu.y}
-            header={zone.name ? `Zone « ${zone.name} »` : 'Zone'}
+            header={zone.name ? `Zone "${zone.name}"` : 'Zone'}
             onClose={() => setZoneMenu(null)}
             items={buildZoneMenuItems(zone)}
           />

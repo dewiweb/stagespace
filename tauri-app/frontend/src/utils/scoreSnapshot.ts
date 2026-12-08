@@ -150,7 +150,7 @@ export async function snapshotScoreAt(
     });
     unionTracks = [...new Set([...unionTracks, ...((req.track_indices ?? []) as number[])])];
   }
-  if (skippedClips) skipped.push(`${skippedClips} clip(s) slot orphelin(s)`);
+  if (skippedClips) skipped.push(`${skippedClips} orphan slot clip(s)`);
 
   // ── Positions manuelles (obj_index) : dernier clip `positions`,
   //    puis les courbes pos.* par lane non mutée ──
@@ -207,7 +207,7 @@ export async function snapshotScoreAt(
       const v = sampleKfs(kfs, t);
       if (v === undefined) continue;
       if (param === 'ksmooth' || param === 'spatial') {
-        if (param === 'spatial') skipped.push('compresseur spatial (pas un champ de cue)');
+        if (param === 'spatial') skipped.push('spatial compressor (not a cue field)');
         continue;
       }
       // Adressage sémantique par nom (Z2) — la clé survit au
@@ -283,11 +283,11 @@ export async function snapshotScoreAt(
   const conductorEvents = doc.clips.filter(
     (c) => c.startMs <= t && ['gesture', 'throw', 'park', 'unpark', 'attention', 'stopAll', 'panic', 'osc', 'soundcheck', 'solo', 'unsolo', 'view', 'cueGo'].includes(c.ref.type),
   ).length;
-  if (doc.clips.some((c) => c.ref.type === 'cueArm' && c.startMs <= t)) skipped.push('clips cueArm (armement — pas un état)');
-  if (conductorEvents) skipped.push(`${conductorEvents} événement(s) conductor (pas un état)`);
-  if (doc.clips.some((c) => c.ref.type === 'cue' && c.startMs <= t)) skipped.push('clips cue (non résolus — un snapshot ne contient pas de cue)');
-  if (doc.clips.some((c) => c.curves && Object.keys(c.curves).length)) skipped.push('courbes clip-scoped (per-move — le cue recrée le seed du slot)');
-  if (Object.keys(doc.modulationCurves ?? {}).length) skipped.push('courbes modulation (valeurs SignalOsc — pas un champ de cue)');
+  if (doc.clips.some((c) => c.ref.type === 'cueArm' && c.startMs <= t)) skipped.push('cueArm clips (arming — not state)');
+  if (conductorEvents) skipped.push(`${conductorEvents} conductor event(s) (not state)`);
+  if (doc.clips.some((c) => c.ref.type === 'cue' && c.startMs <= t)) skipped.push('cue clips (unresolved — a snapshot contains no cue)');
+  if (doc.clips.some((c) => c.curves && Object.keys(c.curves).length)) skipped.push('clip-scoped curves (per-move — the cue recreates the slot seed)');
+  if (Object.keys(doc.modulationCurves ?? {}).length) skipped.push('modulation curves (SignalOsc values — not a cue field)');
 
   return {
     request: {

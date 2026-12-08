@@ -78,7 +78,7 @@ export const StatusBar: React.FC = () => {
       <button
         onClick={() => doPanic()}
         className={`px-3 py-0.5 rounded ${CHIP_SOLID.danger} text-[10px] font-black tracking-wider flex-shrink-0`}
-        title="PANIC — stop all + positions d'origine (Esc)"
+        title="PANIC — stop all + return to origins (Esc)"
       >
         PANIC
       </button>
@@ -136,7 +136,7 @@ export const StatusBar: React.FC = () => {
               ? STATUS_TONES.tracking
               : `${STATUS_TONES.warning} animate-pulse`
           }`}
-          title={flowHealth.psnAge != null ? `PSN tracking — dernière trame il y a ${flowHealth.psnAge}ms` : 'PSN actif, aucune trame reçue'}
+          title={flowHealth.psnAge != null ? `PSN tracking — last frame ${flowHealth.psnAge}ms ago` : 'PSN active, no frame received'}
         >
           {flowHealth.psnAge != null && flowHealth.psnAge < 2000 ? 'PSN ●' : 'PSN ✕'}
         </span>
@@ -149,8 +149,8 @@ export const StatusBar: React.FC = () => {
               : `${STATUS_TONES.warning} animate-pulse`
           }`}
           title={flowHealth.tcAgeS < 1
-            ? `Timecode locked — dernière trame il y a ${flowHealth.tcAgeS.toFixed(2)}s`
-            : `Timecode perdu — dernière trame il y a ${flowHealth.tcAgeS.toFixed(1)}s`}
+            ? `Timecode locked — last frame ${flowHealth.tcAgeS.toFixed(2)}s ago`
+            : `Timecode lost — last frame ${flowHealth.tcAgeS.toFixed(1)}s ago`}
         >
           {flowHealth.tcAgeS < 1 ? 'TC ●' : 'TC ✕'}
         </span>
@@ -158,7 +158,7 @@ export const StatusBar: React.FC = () => {
       {flowHealth.showCmdAgeS != null && flowHealth.showCmdAgeS < 10 && (
         <span
           className={`px-1.5 py-0.5 rounded font-bold flex-shrink-0 border ${STATUS_TONES.osc}`}
-          title={`Show-control OSC actif — dernière commande il y a ${flowHealth.showCmdAgeS.toFixed(1)}s (toute commande, pas spécifiquement le timecode)`}
+          title={`Show-control OSC active — last command ${flowHealth.showCmdAgeS.toFixed(1)}s ago (any command, not specifically timecode)`}
         >
           OSC ●
         </span>
@@ -171,11 +171,11 @@ export const StatusBar: React.FC = () => {
         const leg = Math.max(0, ...Object.values(perceptual.legibility_deg_s));
         const parts: { label: string; warn: boolean; tip: string }[] = [];
         if (leg > 0.1)
-          parts.push({ label: `${leg.toFixed(0)}°/s`, warn: leg > 5, tip: 'legibility — vitesse angulaire max perçue (MAMA)' });
+          parts.push({ label: `${leg.toFixed(0)}°/s`, warn: leg > 5, tip: 'legibility — max perceived angular speed (MAMA)' });
         if (perceptual.looming_ms > 0.3)
-          parts.push({ label: `loom ${perceptual.looming_ms.toFixed(1)}`, warn: perceptual.looming_ms > 3, tip: 'looming — vitesse d\'approche max (m/s)' });
+          parts.push({ label: `loom ${perceptual.looming_ms.toFixed(1)}`, warn: perceptual.looming_ms > 3, tip: 'looming — max approach speed (m/s)' });
         if (perceptual.vection > 0.7)
-          parts.push({ label: `vec ${Math.round(perceptual.vection * 100)}%`, warn: true, tip: 'vection — champ en rotation cohérente' });
+          parts.push({ label: `vec ${Math.round(perceptual.vection * 100)}%`, warn: true, tip: 'vection — coherently rotating field' });
         return parts.length > 0 ? (
           <span
             className={`px-1.5 py-0.5 rounded font-mono flex-shrink-0 border ${
@@ -196,7 +196,7 @@ export const StatusBar: React.FC = () => {
       {scorePlaying && (
         <span
           className={`px-1.5 py-0.5 rounded font-bold flex-shrink-0 border ${STATUS_TONES.tracking}`}
-          title="Le sequencer Score joue — ses clips spawnent des moves (sc-*) et ses courbes écrivent des paramètres en live"
+          title="The Score sequencer is playing — its clips spawn moves (sc-*) and its curves write parameters live"
         >
           SCORE ▶
         </span>
@@ -212,7 +212,7 @@ export const StatusBar: React.FC = () => {
       {backendDown && (
         <span
           className={`px-1.5 py-0.5 rounded font-bold flex-shrink-0 border ${STATUS_TONES.danger} animate-pulse`}
-          title="Une commande backend a échoué silencieusement — le moteur ne répond probablement plus"
+          title="A backend command failed silently — the engine is probably no longer responding"
         >
           BACKEND ✕
         </span>
@@ -239,7 +239,7 @@ export const StatusBar: React.FC = () => {
             <>
               <span
                 className={perfStats.mergeFrameUs < 2000 ? 'text-gray-400' : perfStats.mergeFrameUs < 8000 ? healthTone('degraded') : healthTone('critical')}
-                title="Temps de travail réel de la frame merge (µs) — budget 16.6ms"
+                title="Real work time of the merge frame (µs) — 16.6ms budget"
               >
                 {perfStats.mergeFrameUs < 1000
                   ? `${perfStats.mergeFrameUs.toFixed(0)}µs`
@@ -247,7 +247,7 @@ export const StatusBar: React.FC = () => {
               </span>
               <span
                 className={perfStats.mergeLockUs < 100 ? 'text-gray-500' : perfStats.mergeLockUs < 500 ? healthTone('degraded') : healthTone('critical')}
-                title="Temps d'attente cumulé en acquisition de locks pendant la frame merge (µs) — contention"
+                title="Cumulative wait time acquiring locks during the merge frame (µs) — contention"
               >
                 {perfStats.mergeLockUs < 1000
                   ? `${perfStats.mergeLockUs.toFixed(0)}µs`

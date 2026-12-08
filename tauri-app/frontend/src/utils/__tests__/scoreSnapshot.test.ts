@@ -87,7 +87,7 @@ describe('scoreSnapshot — arrangement → cue', () => {
     } as never);
     const { request, skipped } = await snapshotScoreAt(1000, ctx());
     expect(request.moves).toHaveLength(0);
-    expect(skipped.some((s) => s.includes('orphelin'))).toBe(true);
+    expect(skipped.some((s) => s.includes('orphan'))).toBe(true);
   });
 
   it('clip positions → manual_positions (track_id → obj_index)', async () => {

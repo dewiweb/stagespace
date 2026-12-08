@@ -60,7 +60,7 @@ export const PoseTile: React.FC<PoseTileProps> = (p) => {
       }`}
       role="button"
       aria-label={`pose ${p.pose.name} snap`}
-      title={`tap = snap instantané · hold = goto animé · OSC: /stagespace/pose/snap ${p.pose.name}`}
+      title={`tap = instant snap · hold = animated goto · OSC: /stagespace/pose/snap ${p.pose.name}`}
     >
       <div className="flex items-center gap-1">
         <span className="text-sm font-black font-mono text-stagespace-target">◈</span>

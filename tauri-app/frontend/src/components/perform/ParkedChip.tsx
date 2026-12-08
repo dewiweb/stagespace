@@ -65,7 +65,7 @@ export const StateChip: React.FC<{
             compact ? 'px-2 py-1 text-xs' : 'px-4 py-2 text-lg'
           }`
         }
-        title={`${header} : ${entries.map((e) => e.obj).join(', ')} — cliquer pour gérer`}
+        title={`${header}: ${entries.map((e) => e.obj).join(', ')} — click to manage`}
       >
         {entries.length} {label}
       </button>
@@ -111,7 +111,7 @@ export const ParkedChip: React.FC<{
   <StateChip
     entries={parked.map((obj) => ({ obj, state: 'park' as const }))}
     label="PARKED"
-    header="Parked — hors recalls"
+    header="Parked — survives recalls"
     tone="pink"
     onRelease={onUnpark ? (obj: number) => onUnpark(obj) : undefined}
     releaseAll={() => parked.forEach((obj) => (onUnpark ?? doUnpark)(obj))}
@@ -129,7 +129,7 @@ export const OverrideChip: React.FC<{
   <StateChip
     entries={entries}
     label="OVERRIDE"
-    header="Overrides — moteur sans la main"
+    header="Overrides — engine hands-off"
     tone="orange"
     releaseAll={() => {
       doClearAllPositions();

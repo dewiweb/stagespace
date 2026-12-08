@@ -93,7 +93,7 @@ export const PosesPanel: React.FC<{ fill?: boolean }> = ({ fill = true }) => {
           value={gotoEasing}
           onChange={(e) => setGotoEasing(e.target.value)}
           className="px-1 py-0.5 bg-gray-900 border border-gray-700 rounded text-[10px] text-gray-300 focus:border-stagespace-accent focus:outline-none"
-          title="Courbe des rampes goto/morph — overshoot dépasse la cible (arrivée élastique)"
+          title="Goto/morph ramp easing — overshoot goes past the target (elastic landing)"
         >
           {POSE_EASINGS.map((ez) => (
             <option key={ez} value={ez}>{ez.replace(/_/g, ' ')}</option>
@@ -165,7 +165,7 @@ export const PosesPanel: React.FC<{ fill?: boolean }> = ({ fill = true }) => {
                 disabled={tempCaptureIds.length === 0}
                 className="flex-1 py-1.5 bg-stagespace-accent hover:opacity-90 text-gray-950 text-xs rounded font-medium disabled:opacity-30 disabled:cursor-not-allowed"
                 title={tempCaptureIds.length === 0 ? 'Pick at least one track' : undefined}
-              >Confirmer</button>
+              >Confirm</button>
               <button
                 onClick={() => setCapturePickerOpen(false)}
                 className="px-4 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-400 text-xs rounded"

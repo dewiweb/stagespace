@@ -138,12 +138,12 @@ export const ScoreClipParams: React.FC<{
             affichée n'est qu'un blast radius informatif. */}
         {coverShown && (
           <div className="flex items-start gap-1" title={!coverEditable
-            ? 'Blast radius visuel — le recall de cue est global, cette couverture ne filtre rien'
+            ? 'Visual blast radius — cue recall is global; coverage does not filter it'
             : following
               ? (TARGETED.has(c.ref.type)
-                ? 'Cible suivie — tous les objets patchés (geler pour restreindre)'
-                : 'Couverture suivie — dérivée en live de l\'entité (réassignations reflétées)')
-              : 'Couverture gelée — override explicite du clip'}>
+                ? 'Followed target — all patched objects (freeze to restrict)'
+                : 'Live-followed coverage — derived from the entity (reassignments reflected)')
+              : 'Frozen coverage — explicit clip override'}>
             <span className="w-20 text-gray-500 shrink-0">obj:</span>
             <span className="flex flex-wrap items-center gap-1">
               {eff.map((tid) => (
@@ -152,7 +152,7 @@ export const ScoreClipParams: React.FC<{
                   {coverEditable && !following && (
                     <button
                       className="ml-0.5 text-gray-500 hover:text-stagespace-danger"
-                      title={`Retirer l'objet ${tid} de la couverture`}
+                      title={`Remove object ${tid} from coverage`}
                       onClick={() => onSetClipTrackIds(c.id, eff.filter((x) => x !== tid))}
                     >×</button>
                   )}
@@ -161,13 +161,13 @@ export const ScoreClipParams: React.FC<{
               {coverEditable && (following ? (
                 <button
                   className="px-1 rounded text-stagespace-derived hover:bg-gray-800"
-                  title="Couverture suivie (live) — cliquer pour geler en override explicite"
+                  title="Live-followed coverage — click to freeze as explicit override"
                   onClick={() => onSetClipTrackIds(c.id, eff)}
                 >⇄</button>
               ) : (
                 <button
                   className="px-1 rounded text-stagespace-warning hover:bg-gray-800"
-                  title="Override explicite — cliquer pour repasser en suivi live"
+                  title="Explicit override — click to return to live follow"
                   onClick={() => onSetClipTrackIds(c.id, undefined)}
                 >⇄</button>
               ))}
@@ -179,7 +179,7 @@ export const ScoreClipParams: React.FC<{
                     const tid = Number(e.target.value);
                     if (tid) onSetClipTrackIds(c.id, [...eff, tid]);
                   }}
-                  title="Assigner un objet supplémentaire à ce clip"
+                  title="Assign an additional object to this clip"
                 >
                   <option value="">+</option>
                   {[...new Set([...manualOscIds, ...covered])]
@@ -191,14 +191,14 @@ export const ScoreClipParams: React.FC<{
             </span>
           </div>
         )}
-        {numIn('début', c.startMs, (v) => v != null && onMoveClip(c.id, v))}
-        {numIn('durée', c.durationMs, (v) => onResizeClip(c.id, v && v > 0 ? v : undefined))}
+        {numIn('start', c.startMs, (v) => v != null && onMoveClip(c.id, v))}
+        {numIn('duration', c.durationMs, (v) => onResizeClip(c.id, v && v > 0 ? v : undefined))}
         {c.ref.type === 'slot' && numIn('fade in', c.fadeInMs,
           (v) => onSetClipFades(c.id, v, c.fadeOutMs),
-          'Fade-in clip-local — vide = hérite le fade du slot')}
+          'Clip-local fade-in — empty = inherit slot fade')}
         {c.ref.type === 'slot' && numIn('fade out', c.fadeOutMs,
           (v) => onSetClipFades(c.id, c.fadeInMs, v),
-          'Fade-out clip-local (tail après la fin) — vide = hérite le fade du slot')}
+          'Clip-local fade-out (tail after the end) — empty = inherit slot fade')}
         {/* Params de lecture du slot — résolus live dans la request
             au play/hot-swap. Éditables transport stoppé (le slot est
             partagé avec Jeu/Atelier et tous les clips qui le
@@ -210,19 +210,19 @@ export const ScoreClipParams: React.FC<{
           <div
             className={`mt-1 border-t pt-1.5 flex flex-col gap-1 ${slotPending ? 'border-stagespace-derived/50' : 'border-gray-800'}`}
             title={playing
-              ? "Params de lecture du slot — gelés pendant la lecture, édition reprend au stop"
-              : "Params de lecture du slot — partagés avec Jeu/Atelier et tous les clips sur ce slot"}
+              ? "Slot playback params — frozen while playing, editing resumes at stop"
+              : "Slot playback params — shared with the operator surfaces and every clip on this slot"}
           >
             {slotPending && (
               <div className="flex items-center gap-1">
                 <span className="w-20 text-stagespace-derived/70">⏳</span>
-                <span className="text-stagespace-derived">slot édité — s'appliquera au prochain play</span>
+                <span className="text-stagespace-derived">slot edited — applies on next play</span>
               </div>
             )}
             {playing || !onSlotEdit ? (
               <>
                 <div className="flex items-center gap-1">
-                  <span className={`w-20 ${slotPending ? 'text-stagespace-derived/70' : 'text-gray-600'}`}>lecture</span>
+                  <span className={`w-20 ${slotPending ? 'text-stagespace-derived/70' : 'text-gray-600'}`}>playback</span>
                   <span className={slotPending ? 'text-stagespace-derived' : 'text-gray-500'}>
                     {slot.loopMode}
                     {' · '}{slot.direction === 'ping_pong' ? 'ping-pong' : slot.direction}
@@ -230,17 +230,17 @@ export const ScoreClipParams: React.FC<{
                   </span>
                 </div>
                 <div className="flex items-center gap-1">
-                  <span className={`w-20 ${slotPending ? 'text-stagespace-derived/70' : 'text-gray-600'}`}>fin</span>
+                  <span className={`w-20 ${slotPending ? 'text-stagespace-derived/70' : 'text-gray-600'}`}>end</span>
                   <span className={slot.endMode === 'hold' ? 'text-stagespace-warning' : slotPending ? 'text-stagespace-derived' : 'text-gray-500'}>
                     {slot.endMode ?? 'revert'}
-                    {slot.endMode === 'hold' && ' — la position reste tenue après la fenêtre'}
+                    {slot.endMode === 'hold' && ' — position stays held after the window'}
                   </span>
                 </div>
                 <div className="flex items-center gap-1">
-                  <span className={`w-20 ${slotPending ? 'text-stagespace-derived/70' : 'text-gray-600'}`}>ancre</span>
+                  <span className={`w-20 ${slotPending ? 'text-stagespace-derived/70' : 'text-gray-600'}`}>anchor</span>
                   <span className={(slot.anchorMode ?? 'origin') !== 'origin' ? 'text-stagespace-warning' : slotPending ? 'text-stagespace-derived' : 'text-gray-500'}>
                     {slot.anchorMode ?? 'origin'}
-                    {(slot.anchorMode ?? 'origin') !== 'origin' && " — capture la position à l'instant du tir (non déterministe)"}
+                    {(slot.anchorMode ?? 'origin') !== 'origin' && ' — captures position at fire time (non-deterministic)'}
                   </span>
                 </div>
               </>
@@ -248,27 +248,27 @@ export const ScoreClipParams: React.FC<{
               <>
                 {seg('mode', [{ v: 'loop', label: 'loop' }, { v: 'oneshot', label: 'oneshot' }],
                   slot.loopMode, (v) => onSlotEdit('loopMode', v),
-                  'Mode de lecture du move — loop boucle dans la fenêtre, oneshot joue une fois')}
+                  'Move playback mode — loop repeats within the window, oneshot plays once')}
                 {seg('direction', [{ v: 'forward', label: '→' }, { v: 'backward', label: '←' }, { v: 'ping_pong', label: '⇄' }],
                   slot.direction, (v) => onSlotEdit('direction', v),
-                  'Direction — ping-pong n\'a d\'effet qu\'en loop',
+                  'Direction — ping-pong only affects loop',
                   undefined,
                   graphHasStatefulEngine(slot.graphJson?.nodes) ? ['backward', 'ping_pong'] : undefined,
                   STATEFUL_PLAYBACK_HINT)}
-                {rawIn('vitesse', slot.macros?.speed ?? 1,
+                {rawIn('speed', slot.macros?.speed ?? 1,
                   (v) => onSlotEdit('speed', Math.max(0.05, v)),
-                  'Vitesse de lecture du move (×) — déforme la durée réelle vs la fenêtre clip')}
-                {seg('fin', [{ v: 'revert', label: 'revert' }, { v: 'hold', label: 'hold' }],
+                  'Move playback rate (×) — warps real duration vs clip window')}
+                {seg('end', [{ v: 'revert', label: 'revert' }, { v: 'hold', label: 'hold' }],
                   slot.endMode ?? 'revert', (v) => onSlotEdit('endMode', v),
-                  'Fin de one-shot — hold fige la dernière position (résidu après la fenêtre)',
-                  slot.endMode === 'hold' ? '— résidu après la fenêtre' : undefined)}
-                {seg('ancre', [{ v: 'origin', label: 'origin' }, { v: 'current', label: 'current' }, { v: 'follow', label: 'follow' }, { v: 'pose', label: 'pose' }],
+                  'One-shot end — hold freezes the last position (residue after the window)',
+                  slot.endMode === 'hold' ? '— residue after the window' : undefined)}
+                {seg('anchor', [{ v: 'origin', label: 'origin' }, { v: 'current', label: 'current' }, { v: 'follow', label: 'follow' }, { v: 'pose', label: 'pose' }],
                   slot.anchorMode ?? 'origin', (v) => onSlotEdit('anchorMode', v),
-                  'Ancre du move — ≠ origin capture la position à l\'instant du tir (non déterministe)',
-                  (slot.anchorMode ?? 'origin') !== 'origin' ? '— non déterministe' : undefined)}
+                  'Move anchor — ≠ origin captures position at fire time (non-deterministic)',
+                  (slot.anchorMode ?? 'origin') !== 'origin' ? '— non-deterministic' : undefined)}
                 {slot.anchorMode === 'follow' && (
-                  <label className="flex items-center gap-1" title="Track cible suivie (numéro de track)">
-                    <span className="w-20 text-gray-500">cible</span>
+                  <label className="flex items-center gap-1" title="Followed target track (track number)">
+                    <span className="w-20 text-gray-500">target</span>
                     <div className="w-20">
                       <NumField
                         min={0}
@@ -277,13 +277,13 @@ export const ScoreClipParams: React.FC<{
                         nullable
                         value={slot.anchorTarget ?? null}
                         onChange={(v) => onSlotEdit('anchorTarget', v ?? 0)}
-                        aria-label="Track cible"
+                        aria-label="Target track"
                       />
                     </div>
                   </label>
                 )}
                 {slot.anchorMode === 'pose' && (
-                  <label className="flex items-center gap-1" title="Pose de départ — la trajectoire démarre là où la pose place les objets">
+                  <label className="flex items-center gap-1" title="Start pose — trajectory starts where the pose places objects">
                     <span className="w-20 text-gray-500">pose</span>
                     <input
                       key={`${c.id}-anchorpose-${slot.anchorPose ?? 'x'}`}
@@ -301,38 +301,38 @@ export const ScoreClipParams: React.FC<{
         {(() => {
           const ref = c.ref;
           if (ref.type === 'gesture') {
-            return rawIn('force', ref.strength,
+            return rawIn('strength', ref.strength,
               (v) => onUpdateRef(c.id, { ...ref, strength: v }),
-              'Vélocité initiale de l\'impulsion (m/s) — défaut OSC : 3');
+              'Initial impulse velocity (m/s) — OSC default: 3');
           }
           if (ref.type === 'pose') {
             return (
               <>
                 {seg('mode', [{ v: 'snap', label: 'snap' }, { v: 'goto', label: 'goto' }, { v: 'morph', label: 'morph' }],
                   ref.mode, (v) => onUpdateRef(c.id, { ...ref, mode: v as 'snap' | 'goto' | 'morph' }),
-                  'snap = écritures manuelles instantanées ; goto = rampe animée vers la pose ; morph = rampe depuis la pose source')}
+                  'snap = instant manual writes; goto = animated ramp to the pose; morph = ramp from the source pose')}
                 {textIn('pose', ref.name,
                   (v) => onUpdateRef(c.id, { ...ref, name: v }),
-                  'Nom de la pose cible — résolue au tir avec son contenu courant (référentiel)')}
-                {ref.mode === 'morph' && textIn('depuis', ref.fromPose ?? '',
+                  'Target pose name — resolved at fire time with its current contents (live reference)')}
+                {ref.mode === 'morph' && textIn('from', ref.fromPose ?? '',
                   (v) => onUpdateRef(c.id, { ...ref, fromPose: v || undefined }),
-                  'Pose source du morph — les objets partent de là même s\'ils sont physiquement ailleurs ; absents de la source = départ live')}
-                {ref.mode !== 'snap' && rawIn('durée (s)', ref.duration ?? 2,
+                  'Morph source pose — objects start there even if physically elsewhere; missing from source = live start')}
+                {ref.mode !== 'snap' && rawIn('duration (s)', ref.duration ?? 2,
                   (v) => onUpdateRef(c.id, { ...ref, duration: v }),
-                  'Durée de la rampe en secondes')}
+                  'Ramp duration in seconds')}
                 {ref.mode !== 'snap' && seg('easing', [{ v: 'smooth', label: 'smooth' }, { v: 'linear', label: 'linear' }, { v: 'ease_in', label: 'in' }, { v: 'ease_out', label: 'out' }],
                   ref.easing ?? 'smooth', (v) => onUpdateRef(c.id, { ...ref, easing: v }),
-                  'Courbe de la rampe — smooth = smoothstep (départ/arrivée doux)')}
+                  'Ramp curve — smooth = smoothstep (soft start/end)')}
               </>
             );
           }
           if (ref.type === 'throw') {
             return (
               <div className="flex items-start gap-1">
-                <span className="w-20 text-gray-500 shrink-0">vélocité</span>
+                <span className="w-20 text-gray-500 shrink-0">velocity</span>
                 <span className="flex gap-1">
                   {(['x', 'y', 'z'] as const).map((axis, i) => (
-                    <label key={axis} className="flex items-center gap-0.5" title={`Composante ${axis} de la vélocité (m/s)`}>
+                    <label key={axis} className="flex items-center gap-0.5" title={`${axis} velocity component (m/s)`}>
                       {axis}
                       <div className="w-16">
                         <NumField
@@ -344,7 +344,7 @@ export const ScoreClipParams: React.FC<{
                             vel[i] = v;
                             onUpdateRef(c.id, { ...ref, vel });
                           }}
-                          aria-label={`Composante ${axis} de la vélocité (m/s)`}
+                          aria-label={`${axis} velocity component (m/s)`}
                         />
                       </div>
                     </label>
@@ -358,22 +358,22 @@ export const ScoreClipParams: React.FC<{
               <>
                 {textIn('addr', ref.addr,
                   (v) => onUpdateRef(c.id, { ...ref, addr: v }),
-                  'Adresse OSC émise au tir — ex. /light/go, /video/cue/12. Les adresses /stagespace/* vers notre propre port d\'entrée sont refusées au tir (boucle show-control)',
+                  'OSC address emitted at fire time — e.g. /light/go, /video/cue/12. /stagespace/* addresses to our own input port are rejected at fire time (show-control loop)',
                   '/cue/go')}
                 {textIn('args', ref.args,
                   (v) => onUpdateRef(c.id, { ...ref, args: v }),
-                  'Arguments — tokens séparés par espace : "texte"/\'texte\' = string, true/false = bool, 42 = int, 1.5 = float',
+                  'Arguments — space-separated tokens: "text"/\'text\' = string, true/false = bool, 42 = int, 1.5 = float',
                   '1 "fade" 0.5')}
                 {textIn('→ host:port', ref.target ?? '',
                   (v) => onUpdateRef(c.id, { ...ref, target: v || undefined }),
-                  'Cible override "host:port" — vide = la sortie OSC du show (le renderer spatial)',
+                  'Override target "host:port" — empty = the show OSC output (the spatial renderer)',
                   'host:port')}
               </>
             );
           }
           if (ref.type === 'soundcheck') {
             return (
-              <label className="flex items-center gap-1" title="Action de la sonde cyclique (/stagespace/soundcheck)">
+              <label className="flex items-center gap-1" title="Cyclic probe action (/stagespace/soundcheck)">
                 <span className="w-20 text-gray-500">action</span>
                 <select
                   className="bg-gray-800 border border-gray-700 rounded px-1 py-0.5 text-[10px]"
@@ -390,11 +390,11 @@ export const ScoreClipParams: React.FC<{
           if (ref.type === 'solo') {
             return rawIn('slot', ref.n,
               (v) => onUpdateRef(c.id, { ...ref, n: v }),
-              'oscIndex du slot à jouer en solo (/stagespace/solo <n>) — coupe les autres slots jouants');
+              'oscIndex of the slot to solo (/stagespace/solo <n>) — fades out other playing slots');
           }
           if (ref.type === 'view') {
             return (
-              <label className="flex items-center gap-1" title="Surface opérateur cible (/stagespace/view)">
+              <label className="flex items-center gap-1" title="Target operator surface (/stagespace/view)">
                 <span className="w-20 text-gray-500">surface</span>
                 <select
                   className="bg-gray-800 border border-gray-700 rounded px-1 py-0.5 text-[10px]"
@@ -410,7 +410,7 @@ export const ScoreClipParams: React.FC<{
           }
           return null;
         })()}
-        {numIn('⟳ toutes les', c.repeatEveryMs, (v) => {
+        {numIn('⟳ every', c.repeatEveryMs, (v) => {
           // Repeat exige une fenêtre (durationMs) — un clip
           // ouvert qui devient bouclé prend le reste du score
           // comme fenêtre.
@@ -418,13 +418,13 @@ export const ScoreClipParams: React.FC<{
             onResizeClip(c.id, Math.max(v, durationMs - c.startMs));
           }
           onSetClipRepeat(c.id, v && v > 0 ? v : undefined);
-        }, 'Tuile du motif — copies liées du move toutes les N s dans la fenêtre (défaut = un cycle pour les moves loopés)')}
+        }, 'Pattern tile — linked copies of the move every N s within the window (default = one cycle for looping moves)')}
         <div>
           <button
             className="hover:text-gray-200 border border-gray-700 rounded px-2 py-0.5"
-            title="Dupliquer le clip (copie indépendante, décalée de sa durée)"
+            title="Duplicate clip (independent copy, offset by its duration)"
             onClick={() => onDuplicateClip(c.id)}
-          >⧉ dupliquer</button>
+          >⧉ duplicate</button>
         </div>
       </div>
     </div>

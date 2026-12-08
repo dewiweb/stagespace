@@ -176,9 +176,9 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
         {/* Tab bar — un domaine par tab, la taille du modal reste stable. */}
         <div className="flex gap-1 px-5 pt-3 border-b border-stagespace-border">
           {([
-            ['reseau', 'Réseau'],
+            ['reseau', 'Network'],
             ['tracking', 'Tracking'],
-            ['salle', 'Salle'],
+            ['salle', 'Venue'],
             ['show', 'Show'],
             ['audio', 'Audio'],
           ] as const).map(([id, label]) => (
@@ -383,9 +383,9 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               <span className={`text-xs ${psnRunning ? 'text-stagespace-live' : 'text-gray-500'}`}>
                 {psnRunning
                   ? psnLastPacketAge != null
-                    ? `flux ${psnLastPacketAge < 2000 ? 'vivant' : `stale (${Math.round(psnLastPacketAge / 1000)}s)`}`
-                    : 'en écoute…'
-                  : 'arrêté'}
+                    ? `stream ${psnLastPacketAge < 2000 ? 'live' : `stale (${Math.round(psnLastPacketAge / 1000)}s)`}`
+                    : 'listening…'
+                  : 'stopped'}
               </span>
             </div>
             <div className="grid grid-cols-3 gap-2 mb-2">
@@ -409,7 +409,7 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               </div>
             </div>
             <div>
-              <label className="text-gray-500 text-xs block mb-1">Map tracker→track ("1:7, 2:8" — tracker 1 pilote la track 7)</label>
+              <label className="text-gray-500 text-xs block mb-1">Map tracker→track ("1:7, 2:8" — tracker 1 drives track 7)</label>
               <input
                 type="text"
                 value={psnMapStr}
@@ -420,7 +420,7 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               />
             </div>
             <div className="mt-2">
-              <label className="text-gray-500 text-xs block mb-1">Axes PSN→stage ("x,-y,z" — convention variable selon installateur)</label>
+              <label className="text-gray-500 text-xs block mb-1">PSN→stage axes ("x,-y,z" — installer-dependent convention)</label>
               <input
                 type="text"
                 value={psnAxesStr}
@@ -505,7 +505,7 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                 />
               </div>
               <div>
-                <label className="text-gray-500 text-xs block mb-1">Yaw (° — salle tournée)</label>
+                <label className="text-gray-500 text-xs block mb-1">Yaw (° — rotated venue)</label>
                 <input
                   type="text"
                   value={venueYawStr}
@@ -616,10 +616,10 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
           {/* ─── Visualiseurs ─── */}
           <section>
             <h3 className="text-gray-400 text-xs font-bold uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
-              <span className="text-stagespace-target">◉</span> Visualiseurs
+              <span className="text-stagespace-target">◉</span> Viewers
             </h3>
             <p className="text-gray-400 text-xs mb-3">
-              Affichage des objets hors de la sélection courante (3D + radar).
+              Display of objects outside the current selection (3D + radar).
             </p>
             <label className="flex items-center gap-2 text-xs text-gray-300 mb-1.5 cursor-pointer">
               <input
@@ -628,7 +628,7 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                 onChange={(e) => setViewerDimUnfocused(e.target.checked)}
                 className="accent-stagespace-accent"
               />
-              Focus — estomper les objets hors du move édité (au lieu de les cacher)
+              Focus — dim objects outside the edited move (instead of hiding them)
             </label>
             <label className="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
               <input
@@ -637,17 +637,17 @@ export const SettingsModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                 onChange={(e) => setViewerRestGhosts(e.target.checked)}
                 className="accent-stagespace-accent"
               />
-              Fantômes — objets au repos à leur origine, cibles de la pose sélectionnée
+              Ghosts — resting objects at their origins, targets of the selected pose
             </label>
             <label className="flex items-center gap-2 text-xs text-gray-300 mt-2.5 cursor-pointer">
-              Orientation vues top/side (3D + radar — toujours identiques)
+              Top/side view orientation (3D + radar — always identical)
               <select
                 value={viewerTopOrientation}
                 onChange={(e) => setViewerTopOrientation(e.target.value as 'upstage-up' | 'downstage-up')}
                 className="px-1.5 py-0.5 bg-gray-900 text-white text-xs rounded border border-gray-700 focus:border-stagespace-accent focus:outline-none"
               >
-                <option value="upstage-up">+Y en haut d'écran</option>
-                <option value="downstage-up">−Y en haut d'écran</option>
+                <option value="upstage-up">+Y at top of screen</option>
+                <option value="downstage-up">−Y at top of screen</option>
               </select>
             </label>
           </section>

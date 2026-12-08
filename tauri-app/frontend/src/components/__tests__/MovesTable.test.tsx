@@ -178,7 +178,7 @@ describe('MovesTable — preview toggle', () => {
     const slot = makeSlot({ id: 'slot-1', isPreview: false });
     useGraphStore.setState({ moveSlots: [slot] } as any);
     render(<MovesTable />);
-    const previewBtn = screen.getByTitle(/Mode Live/i);
+    const previewBtn = screen.getByTitle(/Live mode/i);
     fireEvent.click(previewBtn);
     const slots = (useGraphStore.getState() as any).moveSlots;
     expect(slots[0].isPreview).toBe(true);

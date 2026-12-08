@@ -64,7 +64,7 @@ export const CueAuditionRadar: React.FC<{
       </svg>
       {showCaption && (
         <div className="text-[8px] text-gray-500 text-center">
-          ○ actuel · ● cue pos · ○ cue origins — audition, rien n'est émis
+          ○ current · ● cue pos · ○ cue origins — audition only, nothing emitted
         </div>
       )}
     </div>

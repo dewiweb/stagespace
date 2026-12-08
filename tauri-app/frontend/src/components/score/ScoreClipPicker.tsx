@@ -28,12 +28,12 @@ const PoseSection: React.FC<{ onPick: (ref: ScoreClipDoc['ref']) => void }> = ({
   if (!poses.length) return null;
   return (
     <>
-      <div className="px-3 py-0.5 text-[9px] text-gray-600 uppercase mt-1">Poses — rappel de positions nommées</div>
+      <div className="px-3 py-0.5 text-[9px] text-gray-600 uppercase mt-1">Poses — named position recalls</div>
       {poses.map((p) => (
         <button
           key={p.name}
           className={"w-full text-left px-3 py-1 text-xs " + CLIP_HOVER.pose}
-          title={`Pose '${p.name}' (${Object.keys(p.positions).length} tracks) — crée un clip goto ; le mode (snap/goto/morph), la durée et l'easing s'éditent dans l'inspector`}
+          title={`Pose '${p.name}' (${Object.keys(p.positions).length} tracks) — creates a goto clip; mode (snap/goto/morph), duration and easing are edited in the inspector`}
           onClick={() => onPick({ type: 'pose', name: p.name, mode: 'goto', duration: 2, easing: 'smooth' })}
         >◆ {p.name}</button>
       ))}
@@ -62,91 +62,91 @@ export const ScoreClipPicker: React.FC<{
     {picker.laneId === CONDUCTOR_LANE ? (
       <>
         <button className={`w-full text-left px-3 py-1 text-xs ${CLIP_HOVER.stopAll}`} onClick={() => onPick({ type: 'stopAll' })}>
-          ■ STOP ALL — coupe tous les moves
+          ■ STOP ALL — cut all moves
         </button>
         <button className={`w-full text-left px-3 py-1 text-xs ${CLIP_HOVER.panic}`} onClick={() => onPick({ type: 'panic' })}>
-          ■ PANIC — arrêt d'urgence (origines)
+          ■ PANIC — emergency stop (origins)
         </button>
-        <div className="px-3 py-0.5 text-[9px] text-gray-600 uppercase mt-1">Gestes — impulsion globale</div>
+        <div className="px-3 py-0.5 text-[9px] text-gray-600 uppercase mt-1">Gestures — global impulse</div>
         {(['explode', 'converge', 'orbit', 'front'] as const).map((g) => (
           <button
             key={g}
             className={`w-full text-left px-3 py-1 text-xs ${CLIP_HOVER.gesture}`}
-            title={`Geste balistique "${g}" sur tous les objets émis (/stagespace/gesture)`}
+            title={`Ballistic gesture "${g}" on all emitted objects (/stagespace/gesture)`}
             onClick={() => onPick({ type: 'gesture', name: g, strength: 3 })}
           >
             ◈ {g.toUpperCase()}
           </button>
         ))}
-        <div className="px-3 py-0.5 text-[9px] text-gray-600 uppercase mt-1">Contrôle — cibles = couverture</div>
+        <div className="px-3 py-0.5 text-[9px] text-gray-600 uppercase mt-1">Control — targets = coverage</div>
         <button
           className={`w-full text-left px-3 py-1 text-xs ${CLIP_HOVER.park}`}
-          title="Fige les objets couverts — exempts des recalls (/stagespace/park). Vide = tout le patch."
+          title="Freeze covered objects — exempt from recalls (/stagespace/park). Empty = whole patch."
           onClick={() => onPick({ type: 'park' })}
-        >◉ PARK — figer les objets couverts</button>
+        >◉ PARK — freeze covered objects</button>
         <button
           className={`w-full text-left px-3 py-1 text-xs ${CLIP_HOVER.unpark}`}
-          title="Relâche les objets couverts ; couverture vide = relâche tout (/stagespace/unpark)"
+          title="Release covered objects; empty coverage = release all (/stagespace/unpark)"
           onClick={() => onPick({ type: 'unpark' })}
-        >◯ UNPARK — relâcher</button>
+        >◯ UNPARK — release</button>
         <button
           className={`w-full text-left px-3 py-1 text-xs ${CLIP_HOVER.throw}`}
-          title="Lance balistique (m/s) des objets couverts (/stagespace/throw) — vélocité éditable dans l'inspector"
+          title="Ballistic throw (m/s) of covered objects (/stagespace/throw) — velocity editable in the inspector"
           onClick={() => onPick({ type: 'throw', vel: [3, 0, 0] })}
-        >↷ THROW — lancer</button>
+        >↷ THROW — launch</button>
         <button
           className={`w-full text-left px-3 py-1 text-xs ${CLIP_HOVER.manualClear}`}
-          title="Relâche les positions manuelles couvertes ; couverture vide = tout (/stagespace/position/clearall)"
+          title="Release covered manual positions; empty coverage = all (/stagespace/position/clearall)"
           onClick={() => onPick({ type: 'manualClear' })}
-        >◇ MANUEL OFF — rendre la main</button>
+        >◇ MANUAL OFF — hand control back</button>
         <button
           className={`w-full text-left px-3 py-1 text-xs ${CLIP_HOVER.attention}`}
-          title="Stase : tout fige sauf le 1er objet couvert ; couverture vide = release (/stagespace/attention)"
+          title="Stasis: freeze everything except the 1st covered object; empty coverage = release (/stagespace/attention)"
           onClick={() => onPick({ type: 'attention' })}
-        >◎ ATTENTION — stase</button>
-        <div className="px-3 py-0.5 text-[9px] text-gray-600 uppercase mt-1">Actions live — le score appuie sur le bouton</div>
+        >◎ ATTENTION — stasis</button>
+        <div className="px-3 py-0.5 text-[9px] text-gray-600 uppercase mt-1">Live actions — the score presses the button</div>
         <button
           className={`w-full text-left px-3 py-1 text-xs ${CLIP_HOVER.soundcheck}`}
-          title="Sonde cyclique par objet (/stagespace/soundcheck start) — ping de position tour à tour, identification spatiale"
+          title="Cyclic per-object probe (/stagespace/soundcheck start) — position ping in turn, spatial identification"
           onClick={() => onPick({ type: 'soundcheck', action: 'start' })}
-        >♪ SOUNDCHECK — start (sonde cyclique)</button>
+        >♪ SOUNDCHECK — start (cyclic probe)</button>
         <button
           className={`w-full text-left px-3 py-1 text-xs ${CLIP_HOVER.soundcheck}`}
-          title="Arrête la sonde (/stagespace/soundcheck stop) — nettoie le ping courant"
+          title="Stop the probe (/stagespace/soundcheck stop) — clears the current ping"
           onClick={() => onPick({ type: 'soundcheck', action: 'stop' })}
         >♪ SOUNDCHECK — stop</button>
         {moveSlots.length > 0 && (
-          <div className="px-3 py-0.5 text-[9px] text-gray-600 mt-0.5">Solo — coupe les autres slots, joue celui-là</div>
+          <div className="px-3 py-0.5 text-[9px] text-gray-600 mt-0.5">Solo — cuts other slots, plays this one</div>
         )}
         {moveSlots.map((s) => (
           <button
             key={`solo-${s.id}`}
             className={`w-full text-left px-3 py-1 text-xs ${CLIP_HOVER.solo} truncate`}
-            title={`Solo slot « ${s.name} » (oscIndex ${s.oscIndex}) — fade-out les autres slots jouants puis le joue (/stagespace/solo)`}
+            title={`Solo slot "${s.name}" (oscIndex ${s.oscIndex}) — fade out other playing slots, then play it (/stagespace/solo)`}
             onClick={() => onPick({ type: 'solo', n: s.oscIndex })}
           >◈ SOLO {s.oscIndex} — {s.name}</button>
         ))}
         <button
           className={`w-full text-left px-3 py-1 text-xs ${CLIP_HOVER.unsolo}`}
-          title="Rejoue les slots stoppés par le dernier solo (/stagespace/unsolo)"
+          title="Replay slots stopped by the last solo (/stagespace/unsolo)"
           onClick={() => onPick({ type: 'unsolo' })}
-        >◈ UNSOLO — restaurer le mix</button>
-        <div className="px-3 py-0.5 text-[9px] text-gray-600 mt-0.5">Surface — bascule l'écran opérateur</div>
+        >◈ UNSOLO — restore mix</button>
+        <div className="px-3 py-0.5 text-[9px] text-gray-600 mt-0.5">Surface — switch operator screen</div>
         {(['atelier', 'conduite', 'jeu', 'score'] as const).map((v) => (
           <button
             key={v}
             className={`w-full text-left px-3 py-1 text-xs ${CLIP_HOVER.view}`}
-            title={`Bascule la surface opérateur → ${v} (/stagespace/view)`}
+            title={`Switch operator surface → ${v} (/stagespace/view)`}
             onClick={() => onPick({ type: 'view', surface: v })}
           >▣ VIEW — {v.toUpperCase()}</button>
         ))}
         <button
           className={`w-full text-left px-3 py-1 text-xs ${CLIP_HOVER.cueGo}`}
-          title="GO — tire la cue armée (ou la suivante si rien d'armé) : modèle console (/stagespace/cue/go)"
+          title="GO — fire the armed cue (or the next one if none armed): console model (/stagespace/cue/go)"
           onClick={() => onPick({ type: 'cueGo' })}
-        >▶ CUE GO — feu sur l'armée</button>
+        >▶ CUE GO — fire armed cue</button>
         <PoseSection onPick={onPick} />
-        {cues.length > 0 && <div className="px-3 py-0.5 text-[9px] text-gray-600 uppercase mt-1">Cues — recall barrière · ⇥ = armer sans tirer</div>}
+        {cues.length > 0 && <div className="px-3 py-0.5 text-[9px] text-gray-600 uppercase mt-1">Cues — barrier recall · ⇥ = arm without firing</div>}
         {cues.map((c, i) => (
           <div key={c.id} className="flex items-stretch">
             <button
@@ -157,23 +157,23 @@ export const ScoreClipPicker: React.FC<{
             </button>
             <button
               className={`px-2 text-xs ${CLIP_HOVER.cueArm} text-stagespace-conduite`}
-              title="Armer cette cue sans la tirer (/stagespace/cue/arm — modèle console, GO la tire ensuite)"
+              title="Arm this cue without firing it (/stagespace/cue/arm — console model, GO fires it next)"
               onClick={() => onPick({ type: 'cueArm', cueId: String(c.id) })}
             >⇥</button>
           </div>
         ))}
         {cues.length === 0 && (
-          <div className="px-3 py-2 text-[10px] text-gray-500">Aucune cue — capturez-en une dans Atelier</div>
+          <div className="px-3 py-2 text-[10px] text-gray-500">No cues — capture one in Atelier</div>
         )}
       </>
     ) : picker.laneId === OSC_LANE ? (
       <>
-        <div className="px-3 py-0.5 text-[9px] text-gray-600 uppercase mt-1">OSC-out — message externe</div>
+        <div className="px-3 py-0.5 text-[9px] text-gray-600 uppercase mt-1">OSC-out — external message</div>
         <button
           className={`w-full text-left px-3 py-1 text-xs ${CLIP_HOVER.osc}`}
-          title="Message OSC arbitraire émis au tir — adresse/args/cible éditables dans l'inspector (défaut = la sortie OSC du show)"
+          title="Arbitrary OSC message emitted at fire time — address/args/target editable in the inspector (default = the show OSC output)"
           onClick={() => onPick({ type: 'osc', addr: '/cue/go', args: '' })}
-        >→OSC message — lumières/vidéo/consoles</button>
+        >→OSC message — lights/video/consoles</button>
       </>
     ) : picker.laneId === GLOBALFX_LANE ? null : (
       <>
@@ -181,7 +181,7 @@ export const ScoreClipPicker: React.FC<{
         {moveSlots.map((s) => (
           <button
             key={s.id}
-            title={`Assignation : tracks ${s.trackIds.join(', ') || '—'}`}
+            title={`Assignment: tracks ${s.trackIds.join(', ') || '—'}`}
             className={`w-full text-left px-3 py-1 text-xs ${CLIP_HOVER.slot} truncate`}
             onClick={() => {
               const dur = s.graphJson ? extractDuration(s.graphJson.nodes) * 1000 : 30_000;
@@ -201,7 +201,7 @@ export const ScoreClipPicker: React.FC<{
           </button>
         ))}
         {moveSlots.length === 0 && (
-          <div className="px-3 py-2 text-[10px] text-gray-500">Aucun slot — créez-en un dans Atelier</div>
+          <div className="px-3 py-2 text-[10px] text-gray-500">No slots — create one in Atelier</div>
         )}
       </>
     )}

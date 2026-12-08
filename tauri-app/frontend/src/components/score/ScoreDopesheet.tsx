@@ -200,8 +200,8 @@ export const ScoreDopesheet: React.FC<{
                         style={{ left, top }}
                         title={
                           r.kind === 'events'
-                            ? `${fmtT(pt.t)} — drag = déplacer le clip`
-                            : `${fmtT(pt.t)} v=${(pt.v ?? def?.def ?? 0).toFixed(2)} — drag = retime/valeur`
+                            ? `${fmtT(pt.t)} — drag = move clip`
+                            : `${fmtT(pt.t)} v=${(pt.v ?? def?.def ?? 0).toFixed(2)} — drag = retime/value`
                         }
                         onPointerDown={(e) => startDrag(e, r, i)}
                         onPointerMove={moveDrag}
@@ -214,8 +214,8 @@ export const ScoreDopesheet: React.FC<{
             })}
             {rows.length === 0 && (
               <div className="px-2 py-3 text-[10px] text-gray-600 italic">
-                Aucune automation — les courbes de lanes et les événements
-                apparaîtront ici, une rangée par paramètre.
+                No automation — lane curves and events appear here,
+                one row per parameter.
               </div>
             )}
             {/* Playhead — même curseur que la timeline */}

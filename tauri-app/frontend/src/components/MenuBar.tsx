@@ -160,7 +160,7 @@ export const MenuBar: React.FC = () => {
   const soundcheckEntries: Entry[] = [
     { separator: true },
     scRunning
-      ? { label: 'Soundcheck: STOP — sonde en cours', onClick: () => doSoundcheck('stop') }
+      ? { label: 'Soundcheck: STOP — probe running', onClick: () => doSoundcheck('stop') }
       : { label: 'Soundcheck: start — ping each track', onClick: () => doSoundcheck('start') },
     { label: 'Soundcheck: next track', disabled: !scRunning, onClick: () => doSoundcheck('next') },
     { label: 'Soundcheck: previous track', disabled: !scRunning, onClick: () => doSoundcheck('prev') },
@@ -452,9 +452,9 @@ export const MenuBar: React.FC = () => {
     {
       label: 'View',
       entries: [
-        { label: 'Atelier — composer', checked: surface === 'atelier', onClick: () => setSurface('atelier') },
+        { label: 'Atelier — compose', checked: surface === 'atelier', onClick: () => setSurface('atelier') },
         { label: 'Jeu — perform live', checked: surface === 'jeu', onClick: () => setSurface('jeu') },
-        { label: 'Score — séquencer dans le temps', checked: surface === 'score', onClick: () => setSurface('score') },
+        { label: 'Score — sequence in time', checked: surface === 'score', onClick: () => setSurface('score') },
         { label: 'Conduite — run the show', checked: surface === 'conduite', onClick: () => setSurface('conduite') },
         { separator: true },
         {

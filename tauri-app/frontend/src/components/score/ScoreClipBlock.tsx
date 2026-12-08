@@ -50,7 +50,7 @@ export const ScoreClipBlock: React.FC<{
           />
           <div
             className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize pointer-events-auto"
-            title="fade out — tail du clip (s)"
+            title="fade out — clip tail (s)"
             onPointerDown={(e) => onPointerDown(e, c, 'fadeOut', fades.outMs)}
             onPointerMove={(e) => onPointerMove(e, c)}
             onPointerUp={onPointerUp}
@@ -60,7 +60,7 @@ export const ScoreClipBlock: React.FC<{
       <div
         className={`absolute rounded border text-[10px] font-bold px-1.5 flex items-center overflow-hidden cursor-grab ${CLIP_COLORS[c.ref.type]} ${selected ? 'ring-2 ring-white' : ''} ${orphan ? 'border-dashed border-stagespace-warning opacity-60 saturate-50' : ''} ${instant ? 'whitespace-nowrap pr-2 border-l-2 border-l-white/70' : ''}`}
         style={{ left: ms2px(c.startMs), width: instant ? undefined : Math.max(14, w), minWidth: 14, top, height: h }}
-        title={orphan ? `${label} — référence perdue` : label}
+        title={orphan ? `${label} — missing reference` : label}
         onPointerDown={(e) => onPointerDown(e, c, 'move')}
         onPointerMove={(e) => onPointerMove(e, c)}
         onPointerUp={onPointerUp}
@@ -78,7 +78,7 @@ export const ScoreClipBlock: React.FC<{
           <div
             className="absolute left-0 top-0 w-2.5 h-2.5 cursor-ew-resize"
             style={{ clipPath: 'polygon(0 0, 100% 0, 0 100%)', background: 'rgba(255,255,255,.4)' }}
-            title="fade in — entrée du clip (s)"
+            title="fade in — clip entry (s)"
             onPointerDown={(e) => onPointerDown(e, c, 'fadeIn', fades.inMs)}
             onPointerMove={(e) => onPointerMove(e, c)}
             onPointerUp={onPointerUp}
@@ -96,7 +96,7 @@ export const ScoreClipBlock: React.FC<{
             <div
               className="absolute top-0 bottom-0 border-l border-dashed border-stagespace-derived/60 pointer-events-none"
               style={{ left: ms2px(moveEndMs) }}
-              title="fin naturelle du move — fenêtre muette au-delà"
+              title="natural move end — window silent beyond"
             />
           </>
         )}

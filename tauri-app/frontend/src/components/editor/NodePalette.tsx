@@ -197,7 +197,7 @@ export const NodePalette: React.FC<NodePaletteProps> = (p) => {
                             src={`data:image/svg+xml;utf8,${encodeURIComponent(m.icon_svg)}`}
                             alt=""
                             className="w-4 h-4 flex-shrink-0"
-                            title={`${m.name} — icône du bundle`}
+                            title={`${m.name} — bundle icon`}
                           />
                         )}
                         <span className="truncate">{m.name}</span>

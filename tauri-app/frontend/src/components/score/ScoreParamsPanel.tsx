@@ -85,8 +85,8 @@ export const ScoreParamsPanel: React.FC<{
     <div className="flex items-center gap-2">
       {contextLabel}
       {showStrategy && (
-        <label className="flex items-center gap-1 text-[10px] text-gray-500" title="MergeStrategy — comment les moves simultanés se composent. État show global (aussi fixé par les cues et le node Merge du graphe Global FX).">
-          stratégie
+        <label className="flex items-center gap-1 text-[10px] text-gray-500" title="MergeStrategy — how simultaneous moves compose. Global show state (also set by cues and the Merge node of the Global FX graph).">
+          strategy
           <select
             value={mergeStrategy}
             onChange={(e) => onMergeStrategy?.(e.target.value)}
@@ -107,7 +107,7 @@ export const ScoreParamsPanel: React.FC<{
         onKeyDown={(e) => {
           if (e.key === 'Enter' && modName.trim()) onModNameCommit?.(modName.trim());
         }}
-        placeholder="/score/energy — nom de la valeur"
+        placeholder="/score/energy — value name"
         className="w-full bg-gray-800/60 border border-gray-700 rounded px-1.5 py-0.5 text-[10px] text-stagespace-warning placeholder:text-gray-600 outline-none focus:border-stagespace-accent"
       />
     )}

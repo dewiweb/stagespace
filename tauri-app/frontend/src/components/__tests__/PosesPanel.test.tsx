@@ -47,7 +47,7 @@ describe('PosesPanel — capture distribution', () => {
     // Modale ouverte : décocher la track 2 (cellules labellées #N).
     const cell2 = await screen.findByTitle('#2 (#2)');
     fireEvent.click(cell2);
-    fireEvent.click(screen.getByText('Confirmer'));
+    fireEvent.click(screen.getByText('Confirm'));
     // Le bouton reflète la restriction : 8/9.
     expect(screen.getByText('8/9')).toBeInTheDocument();
     const call = await typeNameAndCapture('subset');
@@ -62,7 +62,7 @@ describe('PosesPanel — capture distribution', () => {
     const cell2 = await screen.findByTitle('#2 (#2)');
     fireEvent.click(cell2); // off
     fireEvent.click(cell2); // on again → toutes cochées
-    fireEvent.click(screen.getByText('Confirmer'));
+    fireEvent.click(screen.getByText('Confirm'));
     // État canonicalisé : le bouton revient à "all".
     expect(screen.getByTitle(/Capture covers ALL tracks/)).toHaveTextContent('all');
     const call = await typeNameAndCapture('backtoall');
@@ -76,6 +76,6 @@ describe('PosesPanel — capture distribution', () => {
     for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
       fireEvent.click(await screen.findByTitle(`#${n} (#${n})`));
     }
-    expect(screen.getByText('Confirmer')).toBeDisabled();
+    expect(screen.getByText('Confirm')).toBeDisabled();
   });
 });

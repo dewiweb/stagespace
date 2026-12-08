@@ -36,7 +36,7 @@ export const ConfidencePanel: React.FC = () => {
   if (rows.length === 0) {
     return (
       <span className="text-[11px] text-gray-600 italic">
-        Aucun objet connu — patchez des tracks ou lancez un move.
+        No known objects — patch tracks or play a move.
       </span>
     );
   }
@@ -44,7 +44,7 @@ export const ConfidencePanel: React.FC = () => {
   return (
     <div className="flex flex-col gap-0.5 text-[11px] overflow-y-auto max-h-64">
       <div className="grid grid-cols-[3rem_6rem_5rem_6rem] gap-x-2 text-gray-500 text-[9px] uppercase tracking-wide pb-0.5 border-b border-gray-800">
-        <span>track</span><span>contrôle</span><span>depuis</span><span>fraîcheur</span>
+        <span>track</span><span>control</span><span>since</span><span>freshness</span>
       </div>
       {rows.map((r) => {
         // Fraîcheur PSN — tonalité par âge : < 1s fluide (vert implicite,

@@ -255,7 +255,7 @@ export default function SpatialFxPanel() {
                 key={z.id}
                 onClick={() => releaseZone(z.id).catch((e) => toast.error(`Release failed: ${e}`))}
                 className="text-[10px] px-1.5 py-0.5 rounded bg-stagespace-warning/15 text-stagespace-warning border border-stagespace-warning/40 hover:bg-stagespace-warning/30 transition-colors"
-                title={`Release zone « ${z.name || z.id} »`}
+                title={`Release zone "${z.name || z.id}"`}
               >
                 {z.name || z.id} ×
               </button>
@@ -265,7 +265,7 @@ export default function SpatialFxPanel() {
                 key={m.id}
                 onClick={() => releaseModulation(m.id).catch((e) => toast.error(`Release failed: ${e}`))}
                 className="text-[10px] px-1.5 py-0.5 rounded bg-stagespace-warning/15 text-stagespace-warning border border-stagespace-warning/40 hover:bg-stagespace-warning/30 transition-colors"
-                title={`Release kinematic rule « ${m.name || m.id} »`}
+                title={`Release kinematic rule "${m.name || m.id}"`}
               >
                 {m.name || m.id} ×
               </button>
@@ -332,7 +332,7 @@ export default function SpatialFxPanel() {
                       </span>
                     )}
                   </div>
-                  <button onClick={(e) => { e.stopPropagation(); setConfirmRemove({ label: zone.name ? `zone « ${zone.name} »` : 'this zone', action: () => {
+                  <button onClick={(e) => { e.stopPropagation(); setConfirmRemove({ label: zone.name ? `zone "${zone.name}"` : 'this zone', action: () => {
                     removeZone(zone.id).catch((err) => toast.error(`Spatial FX failed: ${err}`));
                   } }); }} className={removeBtnCls} aria-label="Remove zone"><X size={11} /></button>
                 </div>
@@ -393,7 +393,7 @@ export default function SpatialFxPanel() {
                       </span>
                     )}
                   </div>
-                  <button onClick={(e) => { e.stopPropagation(); setConfirmRemove({ label: mod.name ? `rule « ${mod.name} »` : 'this kinematic rule', action: () => removeModulation(mod.id).catch((err) => toast.error(`Spatial FX failed: ${err}`)) }); }} className={removeBtnCls} aria-label="Remove kinematic rule"><X size={11} /></button>
+                  <button onClick={(e) => { e.stopPropagation(); setConfirmRemove({ label: mod.name ? `rule "${mod.name}"` : 'this kinematic rule', action: () => removeModulation(mod.id).catch((err) => toast.error(`Spatial FX failed: ${err}`)) }); }} className={removeBtnCls} aria-label="Remove kinematic rule"><X size={11} /></button>
                 </div>
               </div>
             ))}

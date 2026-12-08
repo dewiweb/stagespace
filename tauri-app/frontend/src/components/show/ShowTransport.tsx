@@ -47,14 +47,14 @@ export const ShowTransport: React.FC<ShowTransportProps> = ({
         onClick={onPrev}
         disabled={prevDisabled}
         className={`${sideCls} bg-gray-800 text-gray-200 disabled:opacity-30 active:scale-95`}
-        title="Arm previous cue (navigation — ne tire pas)"
+        title="Arm previous cue (navigation — does not fire)"
       >
         ◀ Prev
       </button>
       <button
         onClick={onGo}
         className={`${goCls} bg-stagespace-live text-gray-950 active:scale-95`}
-        title="CUE GO — tire la cue armée (ou la suivante). ≠ SETLIST GO de la surface Jeu (crossfade)"
+        title="CUE GO — fires the armed cue (or the next one). ≠ SETLIST GO of the Jeu surface (crossfade)"
       >
         CUE GO ▶
       </button>
@@ -62,7 +62,7 @@ export const ShowTransport: React.FC<ShowTransportProps> = ({
         onClick={onNext}
         disabled={nextDisabled}
         className={`${sideCls} bg-gray-800 text-gray-200 disabled:opacity-30 active:scale-95`}
-        title="Arm next cue (navigation — ne tire pas)"
+        title="Arm next cue (navigation — does not fire)"
       >
         Next ▶
       </button>

@@ -15,38 +15,38 @@ export const ScorePanel: React.FC = () => {
   return (
     <div className="flex flex-col h-full text-xs">
       <div className="px-3 py-2 border-b border-stagespace-border text-gray-300 font-semibold">
-        Partition &amp; bande
+        Score &amp; tape
       </div>
       <div className="p-3 space-y-4">
         <div>
           <div className="text-[10px] text-gray-500 uppercase tracking-widest mb-1.5">Score — recorder</div>
           <div className="flex items-center gap-1.5">
-            <button onClick={() => doRehearsal('record')} title="REC — capture le busking (actions live → clips)" className={rec}>⏺ rec</button>
-            <button onClick={() => doRehearsal('stop')} title="STOP — matérialise la prise en clips de la timeline" className={stp}>⏹</button>
-            <button onClick={() => doRehearsal('play')} title="PLAY — lit la partition (transport Score)" className={ply}>▶</button>
-            <button onClick={() => doRehearsal('clear')} title="Clear — vide la partition" className={stp}>✕</button>
+            <button onClick={() => doRehearsal('record')} title="REC — capture busking (live actions → clips)" className={rec}>⏺ rec</button>
+            <button onClick={() => doRehearsal('stop')} title="STOP — materialize the take as timeline clips" className={stp}>⏹</button>
+            <button onClick={() => doRehearsal('play')} title="PLAY — play the score (Score transport)" className={ply}>▶</button>
+            <button onClick={() => doRehearsal('clear')} title="Clear — empty the score" className={stp}>✕</button>
           </div>
           <p className="text-[10px] text-gray-600 mt-1.5">
-            Enregistre les actions live (slots, cues, gestes, positions, macros)
-            puis les matérialise en clips/courbes éditables de la timeline —
-            la prise s'ajoute en fin de partition (sauvegardée dans le .hfg).
+            Records live actions (slots, cues, gestures, positions, macros),
+            then materializes them as editable timeline clips/curves —
+            the take is appended to the score (saved in the .hfg).
           </p>
         </div>
         <div>
           <div className="text-[10px] text-gray-500 uppercase tracking-widest mb-1.5">Tape — positions (30 Hz)</div>
           <div className="flex items-center gap-1.5">
-            <button onClick={() => doTape('record')} title="Tape rec — positions réellement émises" className={rec}>⏺ rec</button>
+            <button onClick={() => doTape('record')} title="Tape rec — actually emitted positions" className={rec}>⏺ rec</button>
             <button onClick={() => doTape('stop')} title="Tape stop" className={stp}>⏹</button>
-            <button onClick={() => doTape('play')} title="Tape play — rejoue le flux au rythme réel" className={ply}>▶</button>
+            <button onClick={() => doTape('play')} title="Tape play — replay the stream in real time" className={ply}>▶</button>
             <button onClick={() => doTape('export')} title="Tape export — positions JSON" className={stp}>↓ export</button>
-            <label title="Tape import — rejoue une bande de positions" className={`${stp} cursor-pointer`}>
+            <label title="Tape import — replay a position tape" className={`${stp} cursor-pointer`}>
               ↑ import
               <input type="file" accept=".json" className="hidden" onChange={(e) => e.target.files?.[0] && tapeImport(e.target.files[0])} />
             </label>
           </div>
           <p className="text-[10px] text-gray-600 mt-1.5">
-            Enregistre le flux positions tel qu'émis → répétition distante
-            ou bounce chez un renderer externe (le rendu audio est chez eux).
+            Records the position stream as emitted → remote rehearsal
+            or bounce on an external renderer (audio rendering stays there).
           </p>
         </div>
       </div>

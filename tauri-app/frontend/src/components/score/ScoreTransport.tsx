@@ -51,7 +51,7 @@ export const ScoreTransport: React.FC<{
     <button
       onClick={() => onSeek(0)}
       className="px-1.5 py-1 text-xs rounded bg-gray-800 text-gray-400 hover:text-gray-200"
-      title="Retour au début (Home)"
+      title="Back to start (Home)"
     >⏮</button>
     <button
       onClick={onPlayStop}
@@ -62,25 +62,25 @@ export const ScoreTransport: React.FC<{
     <button
       onClick={() => onSeek(durationMs)}
       className="px-1.5 py-1 text-xs rounded bg-gray-800 text-gray-400 hover:text-gray-200"
-      title="Aller à la fin (End)"
+      title="Go to end (End)"
     >⏭</button>
     <button
       onClick={onFollow}
       className={`px-1.5 py-1 text-[10px] font-bold rounded ${follow ? 'bg-stagespace-accent/80 text-white' : 'bg-gray-800 text-gray-500 hover:text-gray-300'}`}
-      title="Suivi — auto-scroll : le playhead reste visible pendant la lecture"
+      title="Follow — auto-scroll: the playhead stays visible during playback"
     >⇉</button>
-    <span className={`font-mono text-sm w-28 ${tcChase ? 'text-stagespace-live' : 'text-gray-300'}`} title={tcChase ? 'Position — affichage timecode (chase actif)' : 'Position'}>
+    <span className={`font-mono text-sm w-28 ${tcChase ? 'text-stagespace-live' : 'text-gray-300'}`} title={tcChase ? 'Position — timecode display (chase active)' : 'Position'}>
       {tcChase ? fmtTc(displayCursor) : fmtMs(displayCursor)}
     </span>
     <span className="text-[10px] text-gray-500">/ {fmtMs(durationMs)}</span>
     <label className="text-[10px] text-gray-500 flex items-center gap-1">
-      durée
+      duration
       <div className="w-20">
         <NumField
           min={1} step={1} unit="s" decimals={0}
           value={durationMs / 1000}
           onChange={(v) => v !== null && onSetDurationMs(v * 1000)}
-          aria-label="durée"
+          aria-label="duration"
         />
       </div>
     </label>
@@ -104,15 +104,15 @@ export const ScoreTransport: React.FC<{
         <span className="flex items-center gap-1.5">
           <button
             onClick={() => onSetLoop(loopOn ? undefined : 0, loopOn ? undefined : durationMs)}
-            title="Region de boucle — le transport reboucle (hard-wrap)"
+            title="Loop region — transport wraps (hard-wrap)"
             className={`px-2 py-0.5 text-[10px] font-bold rounded ${loopOn ? 'bg-stagespace-target/80 text-white' : 'bg-gray-800 text-gray-500 hover:text-gray-300'}`}
           >
             ⟲ LOOP
           </button>
           {loopOn && (
             <>
-              {boundIn('de', loopStartMs, (v) => onSetLoop(Math.min(v, loopEndMs - 50), loopEndMs))}
-              {boundIn('à', loopEndMs, (v) => onSetLoop(loopStartMs, Math.max(v, loopStartMs + 50)))}
+              {boundIn('from', loopStartMs, (v) => onSetLoop(Math.min(v, loopEndMs - 50), loopEndMs))}
+              {boundIn('to', loopEndMs, (v) => onSetLoop(loopStartMs, Math.max(v, loopStartMs + 50)))}
             </>
           )}
         </span>
@@ -121,28 +121,28 @@ export const ScoreTransport: React.FC<{
     <button
       onClick={onCaptureCue}
       className="px-2 py-0.5 text-[10px] font-bold rounded bg-stagespace-accent/20 text-stagespace-accent hover:bg-stagespace-accent/30"
-      title="Re-capture : matérialise l'état de la partition AU CURSEUR en nouvelle cue — clips → moves, courbes → valeurs, inverse du flatten"
+      title="Re-capture: materialize the score state AT THE CURSOR as a new cue — clips → moves, curves → values, inverse of flatten"
     >
       ★ cue
     </button>
     <button
       onClick={onValidate}
       className="px-2 py-0.5 text-[10px] font-bold rounded bg-gray-800 text-gray-300 hover:bg-gray-700"
-      title="Preflight — résolution sèche : refs mortes, couvertures muettes, courbes sans cible, avant de jouer"
+      title="Preflight — dry resolution: dead refs, muted coverage, curves without targets, before playing"
     >
       ✓ check
     </button>
     <button
       onClick={onTcChase}
       className={`px-2 py-0.5 text-[10px] font-bold rounded ${tcChase ? 'bg-stagespace-live/25 text-stagespace-live' : 'bg-gray-800 text-gray-500 hover:text-gray-300'}`}
-      title="Chase timecode — le transport suit le TC entrant (/stagespace/timecode) : locate à l'arrêt, rebase en lecture, démarrage quand le TC roule"
+      title="Chase timecode — transport follows incoming TC (/stagespace/timecode): locate when stopped, rebase while playing, start when TC rolls"
     >
       TC
     </button>
     <div className="flex-1" />
     <div className="flex items-center gap-1 pr-2 border-r border-gray-800">
       {scoreCursors.map((c) => (
-        <span key={c.id} className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-stagespace-osc/10 ring-1 ring-stagespace-osc/40" title={`Curseur ${c.id} — lecture indépendante de la même partition (canon/strate). Le taux s'applique en continu, sans coupure.`}>
+        <span key={c.id} className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-stagespace-osc/10 ring-1 ring-stagespace-osc/40" title={`Cursor ${c.id} — independent playback of the same score (canon/stratum). Rate applies continuously, without a cut.`}>
           <span className="w-1.5 h-1.5 rounded-full bg-stagespace-osc" />
           <span className="text-[10px] text-stagespace-osc font-mono">{c.id}</span>
           <input
@@ -157,30 +157,30 @@ export const ScoreTransport: React.FC<{
               if (Number.isFinite(v) && v >= 0.05 && v <= 20) onCursorRate(c.id, v);
             }}
             className="w-12 bg-transparent text-[10px] text-gray-300 text-right outline-none"
-            title="Taux de lecture (1 = temps réel, 2 = double vitesse — canon par augmentation)"
+            title="Playback rate (1 = real time, 2 = double speed — canon by augmentation)"
           />
           <span className="text-[9px] text-gray-500">×</span>
           <button
             onClick={() => onRemoveCursor(c.id)}
             className="text-[10px] text-gray-500 hover:text-stagespace-danger px-0.5"
-            title="Retirer ce curseur — ses moves s'éteignent avec leur fade, les autres lectures continuent"
+            title="Remove this cursor — its moves fade out, other playbacks continue"
           >×</button>
         </span>
       ))}
       <button
         onClick={onAddCursor}
         className="px-1.5 py-0.5 text-[10px] rounded bg-gray-800 text-gray-400 hover:text-stagespace-osc hover:bg-stagespace-osc/10"
-        title="Ajouter un curseur de lecture — la même partition lue en parallèle (canon, strates de vitesses, déphasages). Entre en tête de partition."
-      >+ curseur</button>
+        title="Add a playback cursor — the same score read in parallel (canon, speed strata, phase shifts). Enters at the score start."
+      >+ cursor</button>
     </div>
-    <label className="text-[10px] text-gray-500 flex items-center gap-1" title="Snap magnétique — grille d'aimantation des drags (clips, keyframes, bornes, marqueurs)">
+    <label className="text-[10px] text-gray-500 flex items-center gap-1" title="Magnetic snap — drag grid (clips, keyframes, bounds, markers)">
       snap
       <select
         value={snapMs}
         onChange={(e) => onSnapMs(Number(e.target.value))}
         className="bg-gray-800 border border-gray-700 rounded px-1 py-0.5 text-[10px]"
       >
-        <option value={0}>libre</option>
+        <option value={0}>free</option>
         <option value={10}>10ms</option>
         <option value={25}>25ms</option>
         <option value={50}>50ms</option>
@@ -193,7 +193,7 @@ export const ScoreTransport: React.FC<{
     <button onClick={() => onZoom(-1)} className="px-2 py-0.5 text-xs bg-gray-800 rounded hover:bg-gray-700">−</button>
     <button onClick={() => onZoom(1)} className="px-2 py-0.5 text-xs bg-gray-800 rounded hover:bg-gray-700">+</button>
     <span className="text-[10px] text-gray-500 w-10 text-right">{pxPerSec.toFixed(0)}px/s</span>
-    <label className="text-[10px] text-gray-500 flex items-center gap-1" title="Hauteur des pistes">
+    <label className="text-[10px] text-gray-500 flex items-center gap-1" title="Track height">
       <span className="text-[9px]">⇳</span>
       <div className="w-20">
         <Slider layout="bare" min={24} max={96} step={4} value={laneH} onChange={onLaneH} decimals={0} unit="px" />

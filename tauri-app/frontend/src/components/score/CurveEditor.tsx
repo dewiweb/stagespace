@@ -289,7 +289,7 @@ export const CurveEditor: React.FC<{
           </>
         ) : (
           <text x={W / 2 - 110} y={H / 2} className="fill-gray-500" fontSize={10}>
-            clic pour poser un keyframe — {p.id}
+            click to place a keyframe — {p.id}
           </text>
         )}
         {marquee && (
@@ -318,7 +318,7 @@ export const CurveEditor: React.FC<{
               className={`px-1.5 py-0.5 text-[9px] rounded ${
                 selInterp === m ? 'bg-stagespace-accent text-gray-950' : 'bg-gray-800 text-gray-400 hover:text-gray-200'
               }`}
-              title={`interpolation ${m} pour la sélection`}
+              title={`${m} interpolation — selection`}
             >
               {m === 'linear' ? 'lin' : m === 'step' ? 'step' : m === 'smooth' ? 'smth' : 'bez'}
             </button>
@@ -332,9 +332,9 @@ export const CurveEditor: React.FC<{
           }}
           disabled={!kfs}
           className="px-1 py-0.5 text-[9px] rounded bg-gray-800/60 text-gray-500 hover:text-gray-200 disabled:opacity-40"
-          title="copier la courbe entière — collable sur toute autre courbe"
+          title="copy entire curve — paste onto any other curve"
         >
-          copier
+          copy
         </button>
         <button
           onClick={() => {
@@ -351,9 +351,9 @@ export const CurveEditor: React.FC<{
           }}
           disabled={!curveClipboard}
           className="px-1 py-0.5 text-[9px] rounded bg-gray-800/60 text-gray-500 hover:text-gray-200 disabled:opacity-40"
-          title="coller — remplace la courbe (valeurs clampées au paramètre)"
+          title="paste — replaces the curve (values clamped to parameter)"
         >
-          coller
+          paste
         </button>
         {undoTarget && (
           <UndoButton target={undoTarget} />
@@ -367,7 +367,7 @@ export const CurveEditor: React.FC<{
         className={`absolute bottom-0 right-0 px-1 py-0.5 text-[9px] rounded-tl ${
           snapOn ? 'bg-gray-700 text-gray-200' : 'bg-gray-800/60 text-gray-500'
         }`}
-        title={`snap grille ${SNAP_MS}ms ${snapOn ? 'actif' : 'inactif'}`}
+        title={`snap grid ${SNAP_MS}ms ${snapOn ? 'on' : 'off'}`}
       >
         snap
       </button>
@@ -387,7 +387,7 @@ const UndoButton: React.FC<{ target: CurveTarget }> = ({ target }) => (
       if (st.curveUndoDepth(target) > 0) st.curveUndo(target);
     }}
     className="px-1 py-0.5 text-[9px] rounded bg-gray-800/60 text-gray-500 hover:text-gray-200"
-    title="défaire la dernière édition de cette courbe"
+    title="undo last edit to this curve"
   >
     undo
   </button>
@@ -413,8 +413,8 @@ const EndModeButton: React.FC<{ target: CurveTarget }> = ({ target }) => {
         mode === 'release' ? 'bg-stagespace-accent text-gray-950' : 'bg-gray-800/60 text-gray-500 hover:text-gray-200'
       }`}
       title={mode === 'release'
-        ? 'release — la courbe relâche le paramètre après son dernier point (clic pour hold)'
-        : 'hold — la courbe pilote le paramètre à vie (clic pour release)'}
+        ? 'release — curve releases the parameter after its last point (click for hold)'
+        : 'hold — curve drives the parameter forever (click for release)'}
     >
       {mode === 'release' ? 'rel' : 'hold'}
     </button>

@@ -28,8 +28,8 @@ export function doRehearsal(action: string, from?: string) {
       const sc0 = useScoreStore.getState();
       s.anchorMs = sc0.playing ? sc0.cursorMs : null;
       toast.info(s.anchorMs != null
-        ? 'Score REC — overdub sur la partition en cours'
-        : 'Score REC — capture du busking en cours');
+        ? 'Score REC — overdub on the playing score'
+        : 'Score REC — capturing busking');
       break;
     }
     case 'stop': {
@@ -46,7 +46,7 @@ export function doRehearsal(action: string, from?: string) {
       if (take.clips.length === 0 && Object.keys(take.globalFx).length === 0
           && Object.keys(take.spatialFx).length === 0
           && Object.keys(take.objectCurves).length === 0) {
-        toast.warning('Prise vide — rien de capturé');
+        toast.warning('Empty take — nothing captured');
         return;
       }
       // La prise s'ajoute en fin de partition — une section de plus,
@@ -85,9 +85,9 @@ export function doRehearsal(action: string, from?: string) {
       }
       if (end + 1000 > sc.durationMs) sc.setDurationMs(end + 1000);
       const skippedNote = take.skipped.length
-        ? ` — ${take.skipped.length} action(s) ignorée(s) : ${take.skipped.slice(0, 3).join(', ')}${take.skipped.length > 3 ? '…' : ''}`
+        ? ` — ${take.skipped.length} action(s) skipped: ${take.skipped.slice(0, 3).join(', ')}${take.skipped.length > 3 ? '…' : ''}`
         : '';
-      toast.info(`Prise matérialisée — ${take.clips.length} clip(s) ${overdub ? 'en overdub aligné' : 'en fin de partition'}${skippedNote}`);
+      toast.info(`Take materialized — ${take.clips.length} clip(s) ${overdub ? 'in aligned overdub' : 'at end of score'}${skippedNote}`);
       break;
     }
     case 'play':
@@ -95,7 +95,7 @@ export function doRehearsal(action: string, from?: string) {
       break;
     case 'clear':
       useScoreStore.getState().clearScore();
-      toast.info('Partition vidée');
+      toast.info('Score cleared');
       break;
   }
 }
@@ -122,7 +122,7 @@ export function doTape(action: 'record' | 'stop' | 'play' | 'export', from?: str
   } else {
     invoke<string>('get_pos_tape').then((json) =>
       invoke('play_pos_tape', { json })
-    ).then(() => toast.info('Tape PLAY — flux injecté au rythme réel'))
+    ).then(() => toast.info('Tape PLAY — injecting at real-time pace'))
      .catch((e) => toast.error('Tape play failed: ' + e));
   }
 }
@@ -131,8 +131,8 @@ export function tapeImport(file: File) {
   const reader = new FileReader();
   reader.onload = () => {
     invoke('play_pos_tape', { json: reader.result as string })
-      .then(() => toast.info('Tape importée — lecture'))
-      .catch((e) => toast.error('Tape invalide: ' + e));
+      .then(() => toast.info('Tape imported — playing'))
+      .catch((e) => toast.error('Invalid tape: ' + e));
   };
   reader.readAsText(file);
 }

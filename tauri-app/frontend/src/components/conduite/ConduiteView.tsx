@@ -80,7 +80,7 @@ export const ConduiteView: React.FC<{
             <button
               onClick={onDetach}
               className="text-xs px-2 py-1 rounded bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white font-bold transition-colors"
-              title="Détacher cette vue dans une fenêtre dédiée (écran FOH)"
+              title="Detach this view into a dedicated window (FOH screen)"
             >
               ⧉
             </button>
@@ -98,7 +98,7 @@ export const ConduiteView: React.FC<{
                   ? 'border-stagespace-danger/60 bg-stagespace-danger/30 text-white hover:bg-stagespace-danger/50'
                   : 'border-gray-700 text-gray-400 bg-gray-800 hover:text-gray-200 animate-pulse'
               }`}
-              title={st.armed ? 'LIVE — positions émises vers le renderer. Cliquer pour DRY-RUN' : 'DRY-RUN — cliquer pour armer l\'OSC'}
+              title={st.armed ? 'LIVE — positions emitted to the renderer. Click for DRY-RUN' : 'DRY-RUN — click to arm OSC'}
             >
               {st.armed ? 'LIVE' : 'DRY-RUN'}
             </button>
@@ -126,7 +126,7 @@ export const ConduiteView: React.FC<{
                   ? `text-3xl border-transparent ${st.tcActive ? 'text-stagespace-live' : 'text-stagespace-warning'}`
                   : 'text-lg border-gray-700 text-gray-600 hover:text-gray-400'
               }`}
-              title={st.tcChaseEnabled ? 'TC chase ON — cliquer pour couper' : 'TC chase OFF — cliquer pour chaser le timecode'}
+              title={st.tcChaseEnabled ? 'TC chase ON — click to disable' : 'TC chase OFF — click to chase timecode'}
             >
               {st.tcChaseEnabled ? (st.tcActive ? st.tcStr : 'TC lost') : 'TC'}
             </button>
@@ -166,7 +166,7 @@ export const ConduiteView: React.FC<{
               </div>
             ))}
             {st && st.cues.length === 0 && (
-              <div className="px-3 py-4 text-gray-600 text-xs">Aucune cue — capturez la scène live avec ★ Store (jeu, onglet Cues) ou construisez-en dans l'atelier.</div>
+              <div className="px-3 py-4 text-gray-600 text-xs">No cues — capture the live scene with ★ Store (Jeu, Cues tab) or build some in the Atelier.</div>
             )}
           </div>
         </div>
@@ -199,7 +199,7 @@ export const ConduiteView: React.FC<{
             )}
             {st?.pending && (
               <div className="text-stagespace-conduite text-2xl font-bold mt-2 animate-pulse">
-                {st.pending.kind === 'pre_wait' ? 'pré-attente' : 'follow'} {st.pending.remainingSec.toFixed(1)}s
+                {st.pending.kind === 'pre_wait' ? 'pre-wait' : 'follow'} {st.pending.remainingSec.toFixed(1)}s
               </div>
             )}
             {st?.isRecalling && <div className="text-stagespace-conduite text-2xl font-bold mt-2 animate-pulse">RECALLING…</div>}
@@ -209,7 +209,7 @@ export const ConduiteView: React.FC<{
             <div className="text-3xl font-bold text-gray-300 truncate max-w-[55vw]">{nxt?.label || '—'}</div>
           </div>
           <div className={`${st && st.playingCount > 0 ? 'text-stagespace-live' : 'text-gray-400'} text-xl font-semibold flex items-center gap-2`}>
-            {st && st.playingCount > 0 ? `${st.playingCount} moves live` : 'IDLE'}
+            {st && st.playingCount > 0 ? `${st.playingCount} move${st.playingCount === 1 ? '' : 's'} live` : 'IDLE'}
             {st && st.orphanCount > 0 && (
               <span
                 className="px-1.5 py-0.5 rounded bg-stagespace-warning/30 text-stagespace-warning text-xs font-bold"
@@ -256,18 +256,18 @@ export const ConduiteView: React.FC<{
               onClick={onGoSetlist}
               disabled={!st?.nextSetlistName}
               className="px-8 py-3 rounded-xl bg-stagespace-target hover:opacity-90 text-gray-950 font-bold text-lg disabled:opacity-30 disabled:cursor-not-allowed active:scale-95"
-              title="SETLIST GO — crossfade vers le prochain move de la setlist, les layers continuent. ≠ CUE GO (recall = tue la scène)"
+              title="SETLIST GO — crossfade to the next setlist move, layers keep playing. ≠ CUE GO (recall kills the scene)"
             >
               SETLIST ▶
             </button>
             <span className="text-stagespace-target/80 text-base truncate max-w-[30vw]">
-              {st?.nextSetlistName ?? 'fin de setlist'}
+              {st?.nextSetlistName ?? 'end of setlist'}
             </span>
             {st && st.soloRestoreCount > 0 && (
               <button
                 onClick={onUnsolo}
                 className="px-4 py-2 rounded-lg bg-stagespace-warning/70 hover:bg-stagespace-warning text-gray-950 text-sm font-bold active:scale-95"
-                title={`UNSOLO — rejoue les ${st.soloRestoreCount} slots stoppés par le solo`}
+                title={`UNSOLO — replays the ${st.soloRestoreCount} slots stopped by the solo`}
               >
                 UNSOLO
               </button>
@@ -284,7 +284,7 @@ export const ConduiteView: React.FC<{
           {st?.showLog.slice(-30).map((l, i) => (
             <div key={l.ts + '-' + i} className="text-gray-400 truncate">
               <span className="text-gray-600">
-                {new Date(l.ts).toLocaleTimeString('fr-FR', { hour12: false })}
+                {new Date(l.ts).toLocaleTimeString('en-GB', { hour12: false })}
               </span>{' '}
               {formatLogLabel(l.label)}
               {l.n > 1 && <span className="text-gray-600"> ×{l.n}</span>}

@@ -201,7 +201,7 @@ export default function CueInspector({ cueId }: { cueId: string }) {
           frappe en live. */}
       <div className="px-3 py-2 border-b border-gray-700/50 flex-shrink-0 space-y-1">
         {([
-          ['number', 'n°'],
+          ['number', 'no.'],
           ['fade', 'fade'],
           ['mode', 'mode'],
           ['wait', 'wait'],
@@ -219,7 +219,7 @@ export default function CueInspector({ cueId }: { cueId: string }) {
                   nullable
                   mono
                   align="center"
-                  aria-label="cue_number — le label que /stagespace/cue/recall matche"
+                  aria-label="cue_number — the label matched by /stagespace/cue/recall"
                 />
               )}
               {key === 'fade' && (
@@ -253,7 +253,7 @@ export default function CueInspector({ cueId }: { cueId: string }) {
                   max={60}
                   step={0.1}
                   unit="s"
-                  aria-label="pre-wait (s) — délai avant exécution"
+                  aria-label="pre-wait (s) — delay before execution"
                 />
               )}
               {key === 'follow' && (
@@ -265,7 +265,7 @@ export default function CueInspector({ cueId }: { cueId: string }) {
                   step={0.1}
                   unit="s"
                   nullable
-                  aria-label="follow (s) — auto-GO de la cue suivante, vide = off"
+                  aria-label="follow (s) — auto-GO the next cue, empty = off"
                 />
               )}
               {key === 'tc' && (
@@ -276,7 +276,7 @@ export default function CueInspector({ cueId }: { cueId: string }) {
                   step={1}
                   unit="s"
                   nullable
-                  aria-label="timecode (s) — la cue tire quand le TC entrant la franchit, vide = off"
+                  aria-label="timecode (s) — cue fires when incoming TC crosses it, empty = off"
                 />
               )}
             </div>
@@ -284,7 +284,7 @@ export default function CueInspector({ cueId }: { cueId: string }) {
         ))}
         {cue.mode === 'Tracking' && (
           <div className="flex items-start gap-2">
-            <span className="text-gray-500 text-[9px] uppercase tracking-wider w-11 flex-shrink-0 pt-0.5" title="Tracking scope — catégories que le recall applique">scope</span>
+            <span className="text-gray-500 text-[9px] uppercase tracking-wider w-11 flex-shrink-0 pt-0.5" title="Tracking scope — categories applied by recall">scope</span>
             <div className="flex-1 flex flex-wrap gap-x-2 gap-y-0.5">
               {(['moves','channels','positions','zones','global_graph','signal_graph','macros','osc_mappings'] as const).map((k) => {
                 // CueScope généré = les 8 clés obligatoires — les cues

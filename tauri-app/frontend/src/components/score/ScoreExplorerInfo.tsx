@@ -34,19 +34,19 @@ export const ScoreExplorerInfo: React.FC<{
         {s ? s.name : `CUE ${c!.cue_number ?? (item.kind === 'cue' ? item.index + 1 : '')} ${c!.name}`}
       </div>
       <div className="flex flex-col gap-1 max-w-md">
-        <Row k="type">{s ? 'move (slot)' : 'cue — recall de snapshot'}</Row>
+        <Row k="type">{s ? 'move (slot)' : 'cue — snapshot recall'}</Row>
         {s && (
           <>
             <Row k="template">{s.templateId}</Row>
-            <Row k="objets">{s.trackIds.length ? s.trackIds.map((t) => `T${t}`).join(' ') : '—'}</Row>
-            <Row k="durée">{durMs != null ? `${(durMs / 1000).toFixed(1)} s` : '—'}</Row>
-            <Row k="lecture">
+            <Row k="objects">{s.trackIds.length ? s.trackIds.map((t) => `T${t}`).join(' ') : '—'}</Row>
+            <Row k="duration">{durMs != null ? `${(durMs / 1000).toFixed(1)} s` : '—'}</Row>
+            <Row k="playback">
               {s.loopMode}
               {s.direction !== 'forward' ? ` · ${s.direction}` : ''}
-              {s.loopMode === 'oneshot' ? ` · fin ${s.endMode ?? 'revert'}` : ''}
+              {s.loopMode === 'oneshot' ? ` · end ${s.endMode ?? 'revert'}` : ''}
             </Row>
-            <Row k="ancre">{s.anchorMode ?? 'origin'}{s.anchorMode === 'follow' && s.anchorTarget != null ? ` → T${s.anchorTarget}` : ''}</Row>
-            <Row k="graphe">{nodeCount != null ? `${nodeCount} node(s)` : 'aucun'}</Row>
+            <Row k="anchor">{s.anchorMode ?? 'origin'}{s.anchorMode === 'follow' && s.anchorTarget != null ? ` → T${s.anchorTarget}` : ''}</Row>
+            <Row k="graph">{nodeCount != null ? `${nodeCount} node(s)` : 'none'}</Row>
             <Row k="fades">{`${s.fadeIn}s in · ${s.fadeOut}s out (cycle) · ${s.fadeDuration}s (activation)`}</Row>
             {s.oscIndex > 0 && <Row k="/stagespace/slot">{s.oscIndex}</Row>}
           </>
@@ -54,11 +54,11 @@ export const ScoreExplorerInfo: React.FC<{
         {c && (
           <>
             <Row k="mode">{c.mode}</Row>
-            <Row k="moves">{c.moves.length ? `${c.moves.length} move(s) snapshotés` : 'aucun'}</Row>
+            <Row k="moves">{c.moves.length ? `${c.moves.length} snapshot move(s)` : 'none'}</Row>
             {(c.zones?.length ?? 0) > 0 && <Row k="zones">{c.zones!.length}</Row>}
             {(c.channel_modulations?.length ?? 0) > 0 && <Row k="chanMods">{c.channel_modulations!.length}</Row>}
             {Object.keys(c.manual_positions ?? {}).length > 0 && (
-              <Row k="pos. manuelles">{Object.keys(c.manual_positions).length}</Row>
+              <Row k="manual pos.">{Object.keys(c.manual_positions).length}</Row>
             )}
             {c.pre_wait > 0 && <Row k="pre-wait">{c.pre_wait}s</Row>}
             {c.follow != null && <Row k="follow">{c.follow}s</Row>}
@@ -68,10 +68,10 @@ export const ScoreExplorerInfo: React.FC<{
         <div className="mt-2 flex items-center gap-2">
           <button
             className="hover:text-gray-200 border border-gray-700 rounded px-2 py-0.5"
-            title="Insérer ce clip au playhead sur la lane appropriée"
+            title="Insert this clip at the playhead on the appropriate lane"
             onClick={onInsert}
-          >⤵ insérer au playhead</button>
-          <span className="text-gray-600 italic">ou glisser sur la timeline</span>
+          >⤵ insert at playhead</button>
+          <span className="text-gray-600 italic">or drag onto the timeline</span>
         </div>
       </div>
     </div>

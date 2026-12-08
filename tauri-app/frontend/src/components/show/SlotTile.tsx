@@ -120,26 +120,26 @@ export const SlotTile: React.FC<SlotTileProps> = (p) => {
             #{oscNum}
           </span>
           {p.isSolo && (
-            <span className="text-[9px] bg-stagespace-warning text-gray-950 px-1 rounded" title="Ce slot est le solo actif">SOLO</span>
+            <span className="text-[9px] bg-stagespace-warning text-gray-950 px-1 rounded" title="This slot is the active solo">SOLO</span>
           )}
           {p.parkedTracks && p.parkedTracks.length > 0 && (
-            <span className={`text-[9px] ${SOURCE_BADGE.park} px-1 rounded`} title={`Parké : ${p.parkedTracks.join(', ')}`}>P</span>
+            <span className={`text-[9px] ${SOURCE_BADGE.park} px-1 rounded`} title={`Parked: ${p.parkedTracks.join(', ')}`}>P</span>
           )}
           {p.heldTracks && p.heldTracks.length > 0 && (
             <span className={`text-[9px] ${SOURCE_BADGE.hold} px-1 rounded`} title={`Hold : ${p.heldTracks.join(', ')}`}>H</span>
           )}
           {p.manualTracks && p.manualTracks.length > 0 && (
-            <span className={`text-[9px] ${SOURCE_BADGE.manual} px-1 rounded`} title={`Manuel — vous tenez cet objet : ${p.manualTracks.join(', ')}`}>M</span>
+            <span className={`text-[9px] ${SOURCE_BADGE.manual} px-1 rounded`} title={`Manual — you hold this object: ${p.manualTracks.join(', ')}`}>M</span>
           )}
           {p.psnTracks && p.psnTracks.length > 0 && (
-            <span className={`text-[9px] ${SOURCE_BADGE.psn} px-1 rounded`} title={`Tracké PSN : ${p.psnTracks.join(', ')}`}>T</span>
+            <span className={`text-[9px] ${SOURCE_BADGE.psn} px-1 rounded`} title={`PSN tracked: ${p.psnTracks.join(', ')}`}>T</span>
           )}
         </div>
         {canSolo && p.onSolo && (
           <button
             onClick={(e) => { e.stopPropagation(); p.onSolo!(); }}
             className="absolute top-1.5 right-1.5 w-8 h-8 rounded-lg bg-stagespace-warning/70 hover:bg-stagespace-warning text-gray-950 text-xs font-bold flex items-center justify-center"
-            title="SOLO — coupe les autres en fondu"
+            title="SOLO — fades the others out"
           >
             S
           </button>

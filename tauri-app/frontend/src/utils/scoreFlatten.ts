@@ -207,10 +207,10 @@ export function reportFlatten(r: FlattenCueResult): { kind: 'success' | 'warning
     return {
       kind: r.skipped.length ? 'warning' : 'info',
       message: r.skipped.length
-        ? `Rien à exploser — contenu non matérialisable : ${r.skipped.join(', ')} (clip conservé)`
-        : 'Snapshot vide — rien à exploser (clip conservé)',
+        ? `Nothing to explode — non-materializable content: ${r.skipped.join(', ')} (clip kept)`
+        : 'Empty snapshot — nothing to explode (clip kept)',
     };
   }
-  if (r.skipped.length) return { kind: 'warning', message: `Cue explosée : ${detail} — non matérialisé : ${r.skipped.join(', ')}` };
-  return { kind: 'success', message: `Cue explosée : ${detail}` };
+  if (r.skipped.length) return { kind: 'warning', message: `Cue exploded: ${detail} — not materialized: ${r.skipped.join(', ')}` };
+  return { kind: 'success', message: `Cue exploded: ${detail}` };
 }

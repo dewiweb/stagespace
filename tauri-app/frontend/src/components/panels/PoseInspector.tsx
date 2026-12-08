@@ -41,7 +41,7 @@ export default function PoseInspector({ poseName }: { poseName: string }) {
           </span>
         }
         onClose={() => selectPose(null)}
-        closeTitle="Fermer — désélectionne la pose, le contexte dessous refait surface"
+        closeTitle="Close — deselect the pose; the context below resurfaces"
       />
       <div className="flex-1 overflow-y-auto px-3 py-2">
         <PosePositionsEditor pose={pose} />

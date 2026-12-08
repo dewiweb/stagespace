@@ -62,8 +62,11 @@ describe('useLiveShortcuts', () => {
       currentSetlistIndex: 0,
     } as never);
     key('Enter');
-    await new Promise((r) => setTimeout(r, 50));
-    expect(getInvokeCalls().map((c) => c.cmd)).toContain('activate_move');
+    // waitFor plutôt qu'un délai fixe — la chaîne async playSlot→activate_move
+    // peut dépasser 50ms quand les workers parallèles sont chargés (flake observé)
+    await vi.waitFor(() =>
+      expect(getInvokeCalls().map((c) => c.cmd)).toContain('activate_move'),
+    );
   });
 
   it('Shift+Enter → recall cue suivante', async () => {

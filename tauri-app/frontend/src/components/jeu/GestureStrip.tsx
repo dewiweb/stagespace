@@ -12,10 +12,10 @@ import { SOURCE_STRONG } from '../../utils/sourceColors';
 // rest) — même sémantique que `/stagespace/gesture <name> [strength]`,
 // force par défaut du protocole OSC.
 const GESTURES: Array<{ name: string; label: string; hint: string }> = [
-  { name: 'explode', label: '◈ EXPLODE', hint: 'Radial burst — chaque objet part en ligne droite depuis le centre' },
-  { name: 'converge', label: '◇ CONVERGE', hint: 'Tous les objets convergent vers le centre' },
-  { name: 'orbit', label: '↻ ORBIT', hint: 'Impulsion tangentielle — les objets orbitent le centre' },
-  { name: 'front', label: '→ FRONT', hint: 'Pousse tous les objets vers l’avant (y<0)' },
+  { name: 'explode', label: '◈ EXPLODE', hint: 'Radial burst — objects shoot straight out from the center' },
+  { name: 'converge', label: '◇ CONVERGE', hint: 'All objects converge on the center' },
+  { name: 'orbit', label: '↻ ORBIT', hint: 'Tangential impulse — objects orbit the center' },
+  { name: 'front', label: '→ FRONT', hint: 'Pushes all objects to the front (y<0)' },
 ];
 
 export const GestureStrip: React.FC = () => {
@@ -34,7 +34,7 @@ export const GestureStrip: React.FC = () => {
         {/* Champ scrubbable Blender — wide strip = grande course de
             scrub, le geste performance par excellence. La valeur vit
             dans le champ (×k lisible en permanence). */}
-        <div className="flex-1" title="Compresseur spatial — k<1 resserre le champ, k>1 l'étend">
+        <div className="flex-1" title="Spatial compressor — k<1 tightens the field, k>1 expands it">
           <Slider
             layout="bare"
             min={0.3}
@@ -59,7 +59,7 @@ export const GestureStrip: React.FC = () => {
                 ? 'bg-stagespace-accent/20 hover:bg-stagespace-accent/30 text-white'
                 : 'bg-gray-800 text-gray-600 cursor-not-allowed'
             }`}
-            title={objectsLive ? `${g.hint} (force 3 m/s — amorti jusqu'au repos)` : 'Aucun objet émis — lance un move d’abord'}
+            title={objectsLive ? `${g.hint} (3 m/s force — damped to rest)` : 'No emitted objects — start a move first'}
           >
             {g.label}
           </button>
@@ -74,8 +74,8 @@ export const GestureStrip: React.FC = () => {
         }`}
         title={
           attnActive
-            ? 'Libère la stase attention (tous les objets redeviennent vivants)'
-            : 'Pas de stase attention active'
+            ? 'Releases attention stasis (all objects go live again)'
+            : 'No active attention stasis'
         }
       >
         ATTN ✕

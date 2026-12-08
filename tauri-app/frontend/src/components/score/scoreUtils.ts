@@ -129,11 +129,11 @@ export function clipLabel(
   switch (clip.ref.type) {
     case 'slot': {
       const sl = moveSlots.find((x) => x.id === (clip.ref as { slotId: string }).slotId);
-      return sl ? sl.name : '⚠ slot perdu';
+      return sl ? sl.name : '⚠ missing slot';
     }
     case 'cue': {
       const cue = cues.find((x) => String(x.id) === String((clip.ref as { cueId: string }).cueId));
-      return cue ? `CUE ${cue.cue_number != null ? `${cue.cue_number} ` : ''}${cue.name}` : '⚠ cue perdue';
+      return cue ? `CUE ${cue.cue_number != null ? `${cue.cue_number} ` : ''}${cue.name}` : '⚠ missing cue';
     }
     case 'stopAll': return 'STOP ALL';
     case 'panic': return 'PANIC';
@@ -149,7 +149,7 @@ export function clipLabel(
     case 'throw': return 'THROW';
     case 'park': return 'PARK';
     case 'unpark': return 'UNPARK';
-    case 'manualClear': return 'MANUEL OFF';
+    case 'manualClear': return 'MANUAL OFF';
     case 'attention': return 'ATTENTION';
     case 'osc': return `→OSC ${clip.ref.addr}`;
     case 'soundcheck': return `♪ SOUNDCHECK ${clip.ref.action.toUpperCase()}`;
@@ -158,7 +158,7 @@ export function clipLabel(
     case 'view': return `▣ VIEW ${clip.ref.surface.toUpperCase()}`;
     case 'cueArm': {
       const cue = cues.find((x) => String(x.id) === String((clip.ref as { cueId: string }).cueId));
-      return cue ? `⇥ ARM ${cue.cue_number != null ? `${cue.cue_number} ` : ''}${cue.name}` : '⇥ ARM ⚠ cue morte';
+      return cue ? `⇥ ARM ${cue.cue_number != null ? `${cue.cue_number} ` : ''}${cue.name}` : '⇥ ARM ⚠ dead cue';
     }
     case 'cueGo': return '▶ CUE GO';
     case 'pose': {

@@ -99,7 +99,7 @@ export function recordingToScore(entries: RecEntry[]): RecordedScore {
       case 'doCueRecall':
       case 'doCueRecallById': {
         if (!r.cueId) {
-          skipped.push(`${e.name} (cue introuvable à l'enregistrement)`);
+          skipped.push(`${e.name} (cue not found at recording time)`);
           break;
         }
         // Une cue Full tue les moves non listés — les clips ouverts se

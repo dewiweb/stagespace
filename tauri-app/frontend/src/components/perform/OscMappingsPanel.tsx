@@ -102,7 +102,7 @@ export const OscMappingsPanel: React.FC = () => {
           {(m.source ?? 'value') !== 'value' && (
             <span
               className="text-stagespace-modulation text-[9px] font-bold uppercase"
-              title={m.source === 'delta' ? 'Delta — la variation est routée, pas la valeur' : 'Vélocité — la vitesse du geste est routée'}
+              title={m.source === 'delta' ? 'Delta — the variation is routed, not the value' : 'Velocity — the gesture speed is routed'}
             >
               {m.source === 'delta' ? 'Δ' : 'Δ/t'}
             </span>
@@ -117,7 +117,7 @@ export const OscMappingsPanel: React.FC = () => {
               setAspect(m.source ?? 'value');
             }}
             className="text-gray-500 hover:text-stagespace-osc px-1"
-            title="Edit — pré-remplit le formulaire (Add remplace à même adresse)"
+            title="Edit — pre-fills the form (Add replaces at the same address)"
           >
             ✎
           </button>
@@ -149,11 +149,11 @@ export const OscMappingsPanel: React.FC = () => {
           value={aspect}
           onChange={(e) => setAspect(e.target.value as MappingSource)}
           className="bg-gray-900 border border-gray-700 rounded px-1 py-1.5 text-gray-300"
-          title="Aspect routé — valeur brute, variation (delta) ou vitesse du geste (vélocité)"
+          title="Routed aspect — raw value, variation (delta) or gesture speed (velocity)"
         >
           <option value="value">val</option>
           <option value="delta">Δ delta</option>
-          <option value="velocity">Δ/t vélo</option>
+          <option value="velocity">Δ/t vel</option>
         </select>
         <input
           value={transform}
@@ -175,7 +175,7 @@ export const OscMappingsPanel: React.FC = () => {
           onClick={() => void doLearn()}
           disabled={learning}
           className={`px-4 py-1.5 rounded font-bold ${learning ? 'bg-stagespace-osc animate-pulse' : 'bg-stagespace-osc/80 hover:bg-stagespace-osc'} text-gray-950`}
-          title="OSC learn — bouge le fader : l'adresse se remplit"
+          title="OSC learn — move the fader: the address auto-fills"
         >
           {learning ? 'MOVE…' : 'LEARN'}
         </button>

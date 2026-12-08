@@ -35,13 +35,13 @@ export const ScoreToolbar: React.FC<{
   const btn = 'px-1.5 py-0.5 rounded text-[10px] font-bold border border-gray-700 text-gray-300 hover:bg-gray-800 disabled:opacity-30 disabled:hover:bg-transparent';
   const detachItems: ContextMenuItem[] = eff.flatMap((tid) => [
     {
-      label: `Détacher T${tid}`,
-      title: 'Cette piste devient un clip indépendant — même move, placement libre',
+      label: `Detach T${tid}`,
+      title: 'This track becomes an independent clip — same move, free placement',
       onClick: () => onDetachLane(selClip!.id, tid, false),
     },
     {
-      label: `Détacher T${tid} → nouveau move`,
-      title: 'La piste devient un clip suivant un move frais en banque (contenu divergent)',
+      label: `Detach T${tid} → new move`,
+      title: 'The track becomes a clip following a fresh move in the bank (divergent content)',
       onClick: () => onDetachLane(selClip!.id, tid, true),
     },
   ]);
@@ -52,39 +52,39 @@ export const ScoreToolbar: React.FC<{
       <button
         onClick={() => setRippleMode(!rippleMode)}
         className={`px-1.5 py-0.5 text-[10px] rounded ${rippleMode ? 'bg-stagespace-accent text-gray-950' : 'bg-gray-800 text-gray-400 hover:text-gray-200'}`}
-        title="ripple edit — déplacer un clip décale tous les suivants du même delta"
+        title="ripple edit — moving a clip shifts all following clips by the same delta"
       >
         ripple
       </button>
       <button
         className={btn}
         disabled={!canSplit}
-        title={canSplit ? 'Couper le clip au curseur (S)' : 'Curseur hors du clip sélectionné (ou marker insécable)'}
+        title={canSplit ? 'Split clip at cursor (S)' : 'Cursor outside selected clip (or unsplittable marker)'}
         onClick={() => selClip && onSplit(selClip.id, cursorMs)}
       >✂ split</button>
-      <button className={btn} disabled={!selClip} title="Copie indépendante, décalée de sa durée" onClick={() => selClip && onDuplicate(selClip.id)}>⧉ dup</button>
-      <button className={btn} disabled={!selClip} title="Supprimer le clip (Del)" onClick={() => selClip && onDelete(selClip.id)}>⌫</button>
+      <button className={btn} disabled={!selClip} title="Independent copy, offset by its duration" onClick={() => selClip && onDuplicate(selClip.id)}>⧉ dup</button>
+      <button className={btn} disabled={!selClip} title="Delete clip (Del)" onClick={() => selClip && onDelete(selClip.id)}>⌫</button>
       <span className="w-px h-3 bg-gray-800 mx-0.5" />
       <button
         className={btn}
         disabled={!canDetach}
-        title={canDetach ? 'Détacher une piste de la couverture' : 'Détachable sur un clip multi-objets'}
+        title={canDetach ? 'Detach a track from coverage' : 'Detachable on a multi-object clip'}
         onClick={(e) => setDetachMenu({ x: e.clientX, y: e.clientY })}
-      >⇱ détacher ▾</button>
+      >⇱ detach ▾</button>
       <button
         className={btn}
         disabled={!isSlot && !isCue}
         title={isSlot
-          ? `Clone le move en banque — ce clip suit la copie (lié ×${n})`
+          ? `Clone the move in the bank — this clip follows the copy (linked ×${n})`
           : isCue
-            ? 'Duplique la cue dans la cuelist — ce clip suit la copie'
-            : 'Pas d\'entité à dupliquer sur un marker'}
+            ? 'Duplicate the cue in the cuelist — this clip follows the copy'
+            : 'No entity to duplicate on a marker'}
         onClick={() => selClip && onMakeUnique(selClip.id)}
       >⬡ unique{(isSlot || isCue) && n > 1 ? ` ×${n}` : ''}</button>
       {selClip?.ref.type === 'cue' && (
         <button
           className={btn}
-          title="Explose le snapshot en arrangement éditable (moves → clips suivis, macros → keyframes GLOBALFX) — la cue d'origine reste intacte"
+          title="Explode the snapshot into an editable arrangement (moves → followed clips, macros → GLOBALFX keyframes) — the original cue stays intact"
           onClick={() => selClip && onFlattenCue(selClip.id)}
         >◆ flatten</button>
       )}
@@ -92,16 +92,16 @@ export const ScoreToolbar: React.FC<{
         <button
           className={`${btn} ${selClip.trackIds === undefined ? 'text-stagespace-derived border-stagespace-derived/60' : 'text-stagespace-warning border-stagespace-warning/60'}`}
           title={selClip.trackIds === undefined
-            ? 'Couverture SUIVIE — dérive de l\'entité vivante (cliquer = geler en override)'
-            : 'Couverture GELÉE — override du clip (cliquer = repasser en suivi)'}
+            ? 'LIVE-FOLLOWED coverage — derives from the live entity (click = freeze as override)'
+            : 'FROZEN coverage — clip override (click = return to live follow)'}
           onClick={() => onToggleFollow(selClip.id)}
-        >{selClip.trackIds === undefined ? '⇄ suivi' : '⇄ gelé'}</button>
+        >{selClip.trackIds === undefined ? '⇄ follow' : '⇄ frozen'}</button>
       )}
       {detachMenu && (
         <ContextMenu
           x={detachMenu.x}
           y={detachMenu.y}
-          header="Détacher la piste"
+          header="Detach track"
           items={detachItems}
           onClose={() => setDetachMenu(null)}
         />

@@ -21,7 +21,7 @@ describe('scoreValidate — preflight', () => {
   });
 
   it('partition vide → erreur', () => {
-    expect(errors().some((i) => i.message.includes('vide'))).toBe(true);
+    expect(errors().some((i) => i.message.includes('Empty score'))).toBe(true);
   });
 
   it('partition saine → rapport vide', () => {
@@ -36,14 +36,14 @@ describe('scoreValidate — preflight', () => {
     useScoreStore.setState({
       clips: [clip({ ref: { type: 'slot', slotId: 'gone' } })],
     } as never);
-    expect(errors().some((i) => i.message.includes('orphelin'))).toBe(true);
+    expect(errors().some((i) => i.message.includes('orphan'))).toBe(true);
   });
 
   it('cue orpheline → erreur', () => {
     useScoreStore.setState({
       clips: [clip({ ref: { type: 'cue', cueId: 'gone' } })],
     } as never);
-    expect(errors().some((i) => i.message.includes('cue supprimée'))).toBe(true);
+    expect(errors().some((i) => i.message.includes('cue deleted'))).toBe(true);
   });
 
   it('couverture mutée → warning clip muet', () => {
@@ -51,14 +51,14 @@ describe('scoreValidate — preflight', () => {
       clips: [clip({ ref: { type: 'slot', slotId: 's1' } })],
       laneStates: { 'obj-1': { muted: true } },
     } as never);
-    expect(warnings().some((i) => i.message.includes('muet'))).toBe(true);
+    expect(warnings().some((i) => i.message.includes('silent clip'))).toBe(true);
   });
 
   it('tracks hors patch → warning', () => {
     useScoreStore.setState({
       clips: [clip({ ref: { type: 'slot', slotId: 's1' }, trackIds: [42] })],
     } as never);
-    expect(warnings().some((i) => i.message.includes('hors du patch'))).toBe(true);
+    expect(warnings().some((i) => i.message.includes('outside OSC patch'))).toBe(true);
   });
 
   it('clip au-delà de la durée → warning jamais tiré', () => {
@@ -66,21 +66,21 @@ describe('scoreValidate — preflight', () => {
       clips: [clip({ ref: { type: 'slot', slotId: 's1' }, startMs: 20000 })],
       durationMs: 10000,
     } as never);
-    expect(warnings().some((i) => i.message.includes('jamais tiré'))).toBe(true);
+    expect(warnings().some((i) => i.message.includes('never fires'))).toBe(true);
   });
 
   it('courbe GLOBALFX inconnue (typo) → warning', () => {
     useScoreStore.setState({
       globalFxCurves: { sped: [{ t: 0, v: 1 }] },
     } as never);
-    expect(warnings().some((i) => i.message.includes('« sped »'))).toBe(true);
+    expect(warnings().some((i) => i.message.includes('"sped"'))).toBe(true);
   });
 
   it('courbe zone: sans clip zones → warning sans table', () => {
     useScoreStore.setState({
       spatialFxCurves: { 'zone:entree:falloff': [{ t: 0, v: 1 }] },
     } as never);
-    expect(warnings().some((i) => i.message.includes('aucun clip zones'))).toBe(true);
+    expect(warnings().some((i) => i.message.includes('no zones clip'))).toBe(true);
   });
 
   it('courbe zone sur un nom absent des tables → warning (clé sémantique Z2)', () => {
@@ -90,7 +90,7 @@ describe('scoreValidate — preflight', () => {
       })],
       spatialFxCurves: { 'zone:sortie:falloff': [{ t: 0, v: 1 }] },
     } as never);
-    expect(warnings().some((i) => i.message.includes('aucune zone nommée « sortie »'))).toBe(true);
+    expect(warnings().some((i) => i.message.includes('no zone named "sortie"'))).toBe(true);
   });
 
   it('courbe zone sur un nom présent → pas de warning', () => {
@@ -107,28 +107,28 @@ describe('scoreValidate — preflight', () => {
     useScoreStore.setState({
       spatialFxCurves: { 'mod:speed>spread:scale': [{ t: 0, v: 1 }] },
     } as never);
-    expect(warnings().some((i) => i.message.includes('aucun clip chanMods'))).toBe(true);
+    expect(warnings().some((i) => i.message.includes('no chanMods clip'))).toBe(true);
   });
 
   it('courbe objet sur lane hors patch → warning', () => {
     useScoreStore.setState({
       objectCurves: { 'obj-42': { depth: [{ t: 0, v: 1 }] } },
     } as never);
-    expect(warnings().some((i) => i.message.includes('T42 hors du patch'))).toBe(true);
+    expect(warnings().some((i) => i.message.includes('T42 outside OSC patch'))).toBe(true);
   });
 
   it('param inconnu sur lane objet → warning', () => {
     useScoreStore.setState({
       objectCurves: { 'obj-1': { sped: [{ t: 0, v: 1 }] } },
     } as never);
-    expect(warnings().some((i) => i.message.includes('param inconnu « sped »'))).toBe(true);
+    expect(warnings().some((i) => i.message.includes('unknown param "sped"'))).toBe(true);
   });
 
   it('courbes clip-scoped sur non-slot → warning ignorées', () => {
     useScoreStore.setState({
       clips: [clip({ ref: { type: 'panic' }, curves: { speed: [{ t: 0, v: 1 }] } })],
     } as never);
-    expect(warnings().some((i) => i.message.includes('ignorées'))).toBe(true);
+    expect(warnings().some((i) => i.message.includes('ignored'))).toBe(true);
   });
 
   it('région de boucle inversée → erreur', () => {
@@ -136,7 +136,7 @@ describe('scoreValidate — preflight', () => {
       clips: [clip({ ref: { type: 'slot', slotId: 's1' } })],
       loopStartMs: 5000, loopEndMs: 1000,
     } as never);
-    expect(errors().some((i) => i.message.includes('boucle invalide'))).toBe(true);
+    expect(errors().some((i) => i.message.includes('Invalid loop'))).toBe(true);
   });
 
   it('erreurs triées avant warnings', () => {

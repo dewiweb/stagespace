@@ -65,7 +65,7 @@ export const PosePositionsEditor: React.FC<{
 
   return (
     <div className="text-[10px] text-gray-400">
-      {dirty && <div className="text-stagespace-warning mb-1">modifié</div>}
+      {dirty && <div className="text-stagespace-warning mb-1">modified</div>}
 
       {/* Table x/y/z par track — la track non patchée (absente du
           mapping courant) est marquée amber : elle serait skippée au

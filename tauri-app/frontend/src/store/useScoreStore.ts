@@ -907,12 +907,12 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
 
   playScore: async () => {
     const s = get();
-    if (s.clips.length === 0) { toast.warning('Score vide'); return; }
+    if (s.clips.length === 0) { toast.warning('Empty score'); return; }
     try {
       const { resolveScoreClips } = await import('../utils/scoreResolve');
       const { clips, errors, objectCurves } = await resolveScoreClips(s);
       errors.forEach((e) => toast.warning(e));
-      if (clips.length === 0) { toast.error('Score : aucun clip résolvable'); return; }
+      if (clips.length === 0) { toast.error('Score: no resolvable clip'); return; }
       const endModesWire = curveEndModesWire(s.curveEndModes, (await import('./useGraphStore')).useGraphStore.getState().manualOscIds);
       lastResolvedClips = new Map(clips.map((c) => [c.id, JSON.stringify(c)]));
       // Seek courant = base du curseur (le backend spanne les clips à cheval).

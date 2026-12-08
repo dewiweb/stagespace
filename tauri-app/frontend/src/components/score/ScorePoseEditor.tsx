@@ -21,10 +21,10 @@ export const ScorePoseEditor: React.FC<{
             <span className="text-gray-700">·</span>
             <button
               className="hover:text-gray-200 border border-gray-700 rounded px-2 py-0.5 text-[10px] text-gray-400"
-              title="Insérer un clip pose au playhead sur la lane CONDUCTOR"
+              title="Insert a pose clip at the playhead on the CONDUCTOR lane"
               onClick={onInsert}
-            >⤵ insérer au playhead</button>
-            <span className="text-gray-600 italic text-[10px]">ou glisser sur la timeline</span>
+            >⤵ insert at playhead</button>
+            <span className="text-gray-600 italic text-[10px]">or drag onto the timeline</span>
           </>
         }
       />

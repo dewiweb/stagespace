@@ -78,7 +78,7 @@ export const ZoneInspectBar: React.FC<ZoneInspectBarProps> = ({ positions }) => 
     const s = useGraphStore.getState();
     const z = { ...zone, enabled: !zone.enabled };
     s.updateZone(zone.id, zoneToParams(z, center))
-      .then(() => toast.success(zone.enabled ? `Zone « ${label} » disabled` : `Zone « ${label} » enabled`))
+      .then(() => toast.success(zone.enabled ? `Zone "${label}" disabled` : `Zone "${label}" enabled`))
       .catch((e) => toast.error(`Zone toggle failed: ${e}`));
   };
 
@@ -116,7 +116,7 @@ export const ZoneInspectBar: React.FC<ZoneInspectBarProps> = ({ positions }) => 
       <button
         onClick={() => setEditingZoneId(null)}
         className="px-1 text-gray-500 hover:text-white"
-        title="Désélectionner"
+        title="Deselect"
       >
         ×
       </button>

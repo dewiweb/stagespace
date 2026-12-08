@@ -370,7 +370,7 @@ export function assertZoneNameUnique(
   const n = name?.trim();
   if (!n) return;
   if (zones.some((z) => z.id !== excludeId && z.name.trim() === n)) {
-    throw new Error(`A zone named « ${n} » already exists — zone names must be unique (score curves address zones by name)`);
+    throw new Error(`A zone named "${n}" already exists — zone names must be unique (score curves address zones by name)`);
   }
 }
 

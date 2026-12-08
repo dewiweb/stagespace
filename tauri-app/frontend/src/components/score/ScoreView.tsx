@@ -387,55 +387,55 @@ const ScoreView: React.FC = () => {
         ...(isSlot
           ? [
               {
-                label: `Détacher T${t.trackId}`,
+                label: `Detach T${t.trackId}`,
                 disabled: !canDetach,
                 title: canDetach
-                  ? 'Scinde la couverture : cette piste devient un clip indépendant (même move, placement libre)'
-                  : 'Détachable seulement sur un clip multi-objets (slot)',
+                  ? 'Split coverage: this track becomes an independent clip (same move, free placement)'
+                  : 'Detachable only on a multi-object clip (slot)',
                 onClick: () => {
-                  if (detachLaneFromClip(c.id, t.trackId!, false)) toast.success(`T${t.trackId} détachée en clip indépendant`);
+                  if (detachLaneFromClip(c.id, t.trackId!, false)) toast.success(`T${t.trackId} detached as independent clip`);
                 },
               },
               {
-                label: `Détacher T${t.trackId} en nouveau move`,
+                label: `Detach T${t.trackId} as new move`,
                 disabled: !canDetach,
                 title: canDetach
-                  ? 'La piste devient un clip suivant un NOUVEAU move en banque (contenu divergent possible)'
-                  : 'Détachable seulement sur un clip multi-objets (slot)',
+                  ? 'The track becomes a clip following a NEW move in the bank (content can diverge)'
+                  : 'Detachable only on a multi-object clip (slot)',
                 onClick: () => {
-                  if (detachLaneFromClip(c.id, t.trackId!, true)) toast.success(`Nouveau move créé pour T${t.trackId}`);
+                  if (detachLaneFromClip(c.id, t.trackId!, true)) toast.success(`New move created for T${t.trackId}`);
                 },
               },
             ]
           : []),
         {
-          label: `Rendre unique${n > 1 ? ` (lié ×${n})` : ''}`,
+          label: `Make unique${n > 1 ? ` (linked ×${n})` : ''}`,
           disabled: !isSlot && !isCue,
           title: isSlot
-            ? `Clone le move en banque — ce clip suit la copie, ${n > 1 ? `les ${n - 1} autre(s) clip(s) gardent l'original` : 'édition sans affecter l\'original'}`
+            ? `Clone the move in the bank — this clip follows the copy, ${n > 1 ? `the other ${n - 1} clip(s) keep the original` : 'edit without affecting the original'}`
             : isCue
-              ? 'Duplique la cue dans la cuelist — ce clip suit la copie, les autres références gardent l\'originale'
-              : 'Pas d\'entité à dupliquer sur un marker',
+              ? 'Duplicate the cue in the cuelist — this clip follows the copy, other references keep the original'
+              : 'No entity to duplicate on a marker',
           onClick: () => {
             const id = makeClipUnique(c.id);
-            if (id) toast.success(isCue ? 'Cue dupliquée dans la cuelist — le clip suit la copie' : 'Move dupliqué — le clip suit la copie');
+            if (id) toast.success(isCue ? 'Cue duplicated in cuelist — clip follows the copy' : 'Move duplicated — clip follows the copy');
           },
         },
         {
-          label: 'Exploser la cue → clips',
+          label: 'Explode cue → clips',
           disabled: !isCue,
           title: isCue
-            ? 'Matérialise le snapshot en arrangement éditable (moves → clips, macros → GLOBALFX) — la cue d\'origine reste intacte'
-            : 'Explosion : clips cue seulement',
+            ? 'Materialize the snapshot as an editable arrangement (moves → clips, macros → GLOBALFX) — the original cue stays intact'
+            : 'Explode: cue clips only',
           onClick: () => {
             const r = flattenCueClip(c.id);
             if (r) { const rep = reportFlatten(r); toast[rep.kind](rep.message); }
           },
         },
         { separator: true },
-        { label: 'Dupliquer le clip', onClick: () => duplicateClip(c.id) },
+        { label: 'Duplicate clip', onClick: () => duplicateClip(c.id) },
         {
-          label: 'Supprimer',
+          label: 'Delete',
           danger: true,
           onClick: () => { removeClip(c.id); if (selected === c.id) clearScoreSelection(); },
         },
@@ -445,13 +445,13 @@ const ScoreView: React.FC = () => {
           { separator: true },
           c.trackIds === undefined
             ? {
-                label: 'Geler la couverture',
-                title: 'La couverture actuelle devient un override explicite (ne suit plus l\'entité)',
+                label: 'Freeze coverage',
+                title: 'Current coverage becomes an explicit override (stops following the entity)',
                 onClick: () => setClipTrackIds(c.id, eff),
               }
             : {
-                label: 'Repasser en suivi live',
-                title: 'La couverture re-dérive de l\'entité référencée (réassignations Atelier reflétées)',
+                label: 'Return to live follow',
+                title: 'Coverage derives from the referenced entity again (operator reassignments reflected)',
                 onClick: () => setClipTrackIds(c.id, undefined),
               },
         );
@@ -463,20 +463,20 @@ const ScoreView: React.FC = () => {
       const isObj = t.trackId !== undefined;
       const stacked = laneModeOf(t.laneId) === 'stacked';
       const items: ContextMenuItem[] = [
-        { label: muted ? 'Démuter la lane' : 'Muter la lane', onClick: () => toggleLaneMute(t.laneId) },
+        { label: muted ? 'Unmute lane' : 'Mute lane', onClick: () => toggleLaneMute(t.laneId) },
         {
-          label: stacked ? 'Passer en exclusive' : 'Passer en stacked',
+          label: stacked ? 'Switch to exclusive' : 'Switch to stacked',
           disabled: !isObj,
-          title: isObj ? 'Mode de chevauchement des clips sur cette lane' : 'Les lanes globales sont exclusive par nature',
+          title: isObj ? 'Clip overlap mode on this lane' : 'Global lanes are exclusive by nature',
           onClick: () => setLaneMode(t.laneId, stacked ? 'exclusive' : 'stacked'),
         },
         { separator: true },
         {
-          label: 'Ajouter un clip ici…',
+          label: 'Add clip here…',
           disabled: t.laneId === GLOBALFX_LANE || t.laneId === MODULATION_LANE || t.laneId === SPATIALFX_LANE,
           title: t.laneId === OSC_LANE
-            ? 'Clip message OSC-out (lumières/vidéo/consoles externes)'
-            : 'Les courbes des lanes globales s\'éditent en zone haute',
+            ? 'OSC-out message clip (lights/video/external consoles)'
+            : 'Global lane curves are edited in the upper pane',
           onClick: () => setPicker({ laneId: t.laneId, x: ctxMenu.x, y: ctxMenu.y }),
         },
       ];
@@ -486,9 +486,9 @@ const ScoreView: React.FC = () => {
       const canAdd = t.laneId === CONDUCTOR_LANE || t.laneId === OSC_LANE || t.trackId !== undefined;
       return {
         items: [{
-          label: `Ajouter un clip à ${fmtMs(t.ms)}…`,
+          label: `Add clip at ${fmtMs(t.ms)}…`,
           disabled: !canAdd,
-          title: canAdd ? undefined : 'Les courbes des lanes globales s\'éditent en zone haute',
+          title: canAdd ? undefined : 'Global lane curves are edited in the upper pane',
           onClick: () => setPicker({ laneId: t.laneId, x: ctxMenu.x, y: ctxMenu.y, startMs: t.ms }),
         }],
       };
@@ -497,14 +497,14 @@ const ScoreView: React.FC = () => {
     if (t.kind === 'marker') {
       const m = markers?.find((x) => x.id === t.markerId);
       return {
-        header: m ? `${m.name} — ${fmtMs(m.ms)}` : 'Marqueur',
+        header: m ? `${m.name} — ${fmtMs(m.ms)}` : 'Marker',
         items: [
           {
-            label: 'Renommer…',
+            label: 'Rename…',
             onClick: () => setMarkerEdit({ id: t.markerId, x: ctxMenu.x, y: ctxMenu.y }),
           },
           {
-            label: 'Supprimer le marqueur',
+            label: 'Delete marker',
             danger: true,
             onClick: () => removeMarker(t.markerId),
           },
@@ -517,25 +517,25 @@ const ScoreView: React.FC = () => {
       header: fmtMs(t.ms),
       items: [
         {
-          label: 'Loop : début ici',
+          label: 'Loop: start here',
           disabled: armed && t.ms >= loopEndMs!,
-          title: 'Le début de région doit précéder la fin',
+          title: 'Region start must precede end',
           onClick: () => setLoop(t.ms, loopEndMs ?? durationMs),
         },
         {
-          label: 'Loop : fin ici',
+          label: 'Loop: end here',
           disabled: loopStartMs == null || t.ms <= loopStartMs,
-          title: loopStartMs == null ? 'Posez d\'abord le début' : 'La fin doit suivre le début',
+          title: loopStartMs == null ? 'Set the start first' : 'End must follow start',
           onClick: () => setLoop(loopStartMs, t.ms),
         },
         { separator: true },
         {
-          label: `Marqueur ici`,
+          label: `Marker here`,
           onClick: () => addMarker(snapTo(t.ms, snapMs)),
         },
         { separator: true },
         {
-          label: 'Désarmer la loop',
+          label: 'Disarm loop',
           disabled: !armed,
           onClick: () => setLoop(undefined, undefined),
         },
@@ -553,7 +553,7 @@ const ScoreView: React.FC = () => {
   // §Surface) : clip slot → enveloppe + params per-move (écrits sur le
   // transform du worker) ; GLOBALFX → transform global (merge,
   // /stagespace/macro) ; MODULATION → valeurs nommées SignalOsc.
-  const [curveParam, setCurveParam] = useState<string>('enveloppe');
+  const [curveParam, setCurveParam] = useState<string>('envelope');
 
   const selClip = clips.find((x) => x.id === selected);
   // Graphe du slot sélectionné → params modulables du move (les vrais
@@ -614,14 +614,14 @@ const ScoreView: React.FC = () => {
             ? ''
             : selClip
               ? 'clip'
-              : 'enveloppe';
+              : 'envelope';
   // Le chip actif doit exister dans le contexte courant — sinon
   // retombe sur la première entrée du catalogue. Contexte modulation :
   // le nom fraîchement saisi (pas encore de courbe) reste valide.
-  // Contexte clip : 'enveloppe' est une rangée hors catalogue.
+  // Contexte clip : 'envelope' est une rangée hors catalogue.
   const effParam =
     ctxParams.some((p) => p.id === curveParam) || curveParam === ctxFirst ||
-    (isSlot && curveParam === 'enveloppe')
+    (isSlot && curveParam === 'envelope')
       ? curveParam
       : selLaneIsMod && modName && curveParam === modName
         ? curveParam
@@ -689,12 +689,12 @@ const ScoreView: React.FC = () => {
   const dopeGroups: ParamGroup[] = useMemo(() => [
     ...(dopeRows.some((r) => r.kind === 'events')
       ? [{
-          header: 'événements',
+          header: 'events',
           rows: dopeRows.filter((r) => r.kind === 'events').map((r) => ({
             id: r.key,
             active: false,
             hasData: true,
-            title: `Lane ${r.laneLabel} — sélectionner`,
+            title: `Lane ${r.laneLabel} — select`,
             display: r.laneLabel,
           })),
         }]
@@ -706,7 +706,7 @@ const ScoreView: React.FC = () => {
             id: r.key,
             active: false,
             hasData: true,
-            title: `${r.laneLabel} ${r.paramLabel ?? ''} — ouvrir l'éditeur de courbe`,
+            title: `${r.laneLabel} ${r.paramLabel ?? ''} — open curve editor`,
             display: `${r.laneLabel} ${r.paramLabel ?? ''}`,
           })),
         }]
@@ -727,14 +727,14 @@ const ScoreView: React.FC = () => {
   const biblioGroups: ParamGroup[] = useMemo(() => [
     ...(moveSlots.length
       ? [{
-          header: 'bibliothèque — moves',
+          header: 'library — moves',
           rows: moveSlots.map((s) => {
             const dur = s.graphJson ? extractDuration(s.graphJson.nodes) * 1000 : 30_000;
             return {
               id: `bib:slot:${s.id}`,
               active: explorerSel?.kind === 'slot' && explorerSel.id === s.id,
               hasData: false,
-              title: `Move — tracks ${s.trackIds.join(', ') || '—'} — glisser sur une lane objet`,
+              title: `Move — tracks ${s.trackIds.join(', ') || '—'} — drag onto an object lane`,
               display: `▸ ${s.name}`,
               dragPayload: JSON.stringify({
                 ref: { type: 'slot', slotId: s.id },
@@ -747,12 +747,12 @@ const ScoreView: React.FC = () => {
       : []),
     ...(cues.length
       ? [{
-          header: 'bibliothèque — cues',
+          header: 'library — cues',
           rows: cues.map((c, i) => ({
             id: `bib:cue:${c.id}`,
             active: explorerSel?.kind === 'cue' && explorerSel.id === String(c.id),
             hasData: false,
-            title: `Cue ${c.cue_number ?? i + 1} — glisser sur la lane CONDUCTOR`,
+            title: `Cue ${c.cue_number ?? i + 1} — drag onto the CONDUCTOR lane`,
             display: `◆ CUE ${c.cue_number ?? i + 1} ${c.name}`,
             dragPayload: JSON.stringify({ ref: { type: 'cue', cueId: String(c.id) } }),
           })),
@@ -764,12 +764,12 @@ const ScoreView: React.FC = () => {
     // read-only de la bibliothèque.
     ...(biblioPoseNames.length
       ? [{
-          header: 'bibliothèque — poses',
+          header: 'library — poses',
           rows: biblioPoseNames.map((name) => ({
             id: `bib:pose:${name}`,
             active: explorerSel?.kind === 'pose' && explorerSel.id === name,
             hasData: false,
-            title: `Pose '${name}' — glisser sur la lane CONDUCTOR (goto 2s par défaut)`,
+            title: `Pose '${name}' — drag onto the CONDUCTOR lane (goto 2s default)`,
             display: `◈ ${name}`,
             dragPayload: JSON.stringify({
               ref: { type: 'pose', name, mode: 'goto', duration: 2 },
@@ -805,9 +805,9 @@ const ScoreView: React.FC = () => {
       : explorerSel ? 'biblio'
       : 'dopesheet';
   const paneTabs = [
-    ...(contextAvailable ? [{ id: 'auto', label: 'sélection' }] : []),
+    ...(contextAvailable ? [{ id: 'auto', label: 'selection' }] : []),
     { id: 'dopesheet', label: 'dopesheet' },
-    { id: 'biblio', label: 'bibliothèque' },
+    { id: 'biblio', label: 'library' },
   ];
 
   /// Payload d'insertion d'un item de bibliothèque (drag ou ⤵).
@@ -827,11 +827,11 @@ const ScoreView: React.FC = () => {
     let p: { ref: ScoreClipDoc['ref']; durationMs?: number; repeatEveryMs?: number };
     try { p = JSON.parse(payload); } catch { return; }
     if (p.ref.type === 'slot' && !laneId.startsWith('obj-')) {
-      toast.warning('Un move se dépose sur une lane objet');
+      toast.warning('Moves drop onto object lanes');
       return;
     }
     if ((p.ref.type === 'cue' || p.ref.type === 'pose') && laneId !== CONDUCTOR_LANE) {
-      toast.warning(`${p.ref.type === 'cue' ? 'Une cue' : 'Une pose'} se dépose sur la lane CONDUCTOR`);
+      toast.warning(`${p.ref.type === 'cue' ? 'Cues' : 'Poses'} drop onto the CONDUCTOR lane`);
       return;
     }
     addClip(p.ref, ms, { durationMs: p.durationMs, repeatEveryMs: p.repeatEveryMs });
@@ -859,7 +859,7 @@ const ScoreView: React.FC = () => {
           id: p.id,
           active: effParam === p.id,
           hasData: globalFxCurves?.[p.id] != null,
-          title: `Courbe globalfx ${p.id} — transform global (merge) — base ${p.def}`,
+          title: `globalfx curve ${p.id} — global transform (merge) — base ${p.def}`,
         })),
       }]
     : selLaneIsMod
@@ -869,14 +869,14 @@ const ScoreView: React.FC = () => {
               id: p.id,
               active: effParam === p.id,
               hasData: modulationCurves?.[p.id] != null,
-              title: `Valeur nommée ${p.id} — injectée dans la map OSC, lue par SignalOsc`,
+              title: `Named value ${p.id} — injected into the OSC map, read by SignalOsc`,
             })),
             ...(effParam && !modDefs.some((p) => p.id === effParam)
               ? [{
                   id: effParam,
                   active: true,
                   hasData: false,
-                  title: 'Nouvelle valeur — éditez la courbe à droite pour la créer',
+                  title: 'New value — edit the curve on the right to create it',
                 }]
               : []),
           ],
@@ -887,7 +887,7 @@ const ScoreView: React.FC = () => {
               id: p.id,
               active: effParam === p.id,
               hasData: spatialFxCurves?.[p.id] != null,
-              title: `Courbe ${p.label ?? p.id} — réécrit la définition dans la table courante (l'influence reste évaluée par le merge)`,
+              title: `Curve ${p.label ?? p.id} — rewrites the definition in the current table (influence is still evaluated by the merge)`,
               display: p.label,
             })),
           }]
@@ -898,8 +898,8 @@ const ScoreView: React.FC = () => {
               active: effParam === p.id,
               hasData: objectCurves?.[selObjLane]?.[p.id] != null,
               title: p.id === 'depth'
-                ? `Courbe depth — per_track_depth de ${selObjLane} (lu par PerTrackDepth, absent = 1.0)`
-                : `Courbe ${p.id} — canal spatial de ${selObjLane} (SpatialChannel, émis en OSC) — base ${p.def}`,
+                ? `depth curve — per_track_depth of ${selObjLane} (read by PerTrackDepth, absent = 1.0)`
+                : `Curve ${p.id} — spatial channel of ${selObjLane} (SpatialChannel, emitted over OSC) — base ${p.def}`,
             })),
           }]
         : selClip
@@ -910,26 +910,26 @@ const ScoreView: React.FC = () => {
                   id: 'clip',
                   active: effParam === 'clip',
                   hasData: false,
-                  title: 'Paramètres du clip — couverture, timing, référence',
+                  title: 'Clip parameters — coverage, timing, reference',
                 },
                 ...(isSlot
                   ? [{
-                      id: 'enveloppe',
-                      active: effParam === 'enveloppe',
+                      id: 'envelope',
+                      active: effParam === 'envelope',
                       hasData: false,
-                      title: 'fade-in / fade-out effectifs du clip',
+                      title: 'effective clip fade-in / fade-out',
                     }]
                   : []),
               ],
             },
             ...(isSlot && nodeDefs.length > 0
               ? [{
-                  header: 'graphe — params du move',
+                  header: 'graph — move params',
                   rows: nodeDefs.map((p) => ({
                     id: p.id,
                     active: effParam === p.id,
                     hasData: selClip.curves?.[p.id] != null,
-                    title: `${p.label} — param modulable du graphe (base ${p.base}) — courbe absolue, type-wide`,
+                    title: `${p.label} — modulable graph param (base ${p.base}) — absolute curve, type-wide`,
                     display: p.label,
                   })),
                 }]
@@ -941,7 +941,7 @@ const ScoreView: React.FC = () => {
                     id: p.id,
                     active: effParam === p.id,
                     hasData: selClip.curves?.[p.id] != null,
-                    title: `Courbe ${p.id} — per-move (transform du move) — base ${p.def}`,
+                    title: `Curve ${p.id} — per-move (move transform) — base ${p.def}`,
                   })),
                 }]
               : []),
@@ -952,7 +952,7 @@ const ScoreView: React.FC = () => {
                     id: p.id,
                     active: effParam === p.id,
                     hasData: selClip.curves?.[p.id] != null,
-                    title: `Courbe ${p.label} — set_move_${p.id.slice(6)} : fade × weight = poids effectif (Crossfade/Blend/Override) — base ${p.def}`,
+                    title: `Curve ${p.label} — set_move_${p.id.slice(6)}: fade × weight = effective weight (Crossfade/Blend/Override) — base ${p.def}`,
                     display: p.label,
                   })),
                 }]
@@ -1001,7 +1001,7 @@ const ScoreView: React.FC = () => {
         paramGroups={paramGroups}
         paramEmptyContent={
           <span className="text-[11px] text-gray-600 italic px-1 py-2">
-            Sélectionnez un clip ou une lane globale pour éditer ses courbes.
+            Select a clip or global lane to edit its curves.
           </span>
         }
         modName={modName}
@@ -1085,15 +1085,15 @@ const ScoreView: React.FC = () => {
             <span>{clips.length} clip(s)</span>
             <button className="hover:text-gray-300" onClick={() => {
               useScoreStore.getState().clearScore();
-              toast.info('Score vidé');
-            }}>Vider le score</button>
+              toast.info('Score cleared');
+            }}>Clear score</button>
           </div>
         }
       />
       {/* Poignée de partage éditeur/timeline */}
       <div
         className="h-1 shrink-0 cursor-row-resize bg-gray-800 hover:bg-stagespace-accent/40 border-y border-gray-900"
-        title="Glisser pour régler le partage éditeur / timeline"
+        title="Drag to adjust editor / timeline split"
         onPointerDown={(e) => {
           e.preventDefault();
           (e.target as HTMLElement).setPointerCapture(e.pointerId);
@@ -1128,10 +1128,10 @@ const ScoreView: React.FC = () => {
               const { request, skipped } = await snapshotScoreAt(displayCursor, { holProject, manualOscIds });
               request.name = `Score @${fmtMs(displayCursor)}`;
               const cue = await useCuelistStore.getState().storeScoreCue(request);
-              const detail = skipped.length ? ` — ignoré : ${skipped.join(', ')}` : '';
-              toast.success(`Cue « ${cue.name} » capturée (${request.moves.length} move(s))${detail}`);
+              const detail = skipped.length ? ` — skipped: ${skipped.join(', ')}` : '';
+              toast.success(`Cue "${cue.name}" captured (${request.moves.length} move(s))${detail}`);
             } catch (e) {
-              toast.error(`Capture cue échouée : ${e}`);
+              toast.error(`Cue capture failed: ${e}`);
             }
           })();
         }}
@@ -1156,12 +1156,12 @@ const ScoreView: React.FC = () => {
         onDelete={(id) => { removeClip(id); clearScoreSelection(); }}
         onDetachLane={(id, tid, asNewMove) => {
           if (detachLaneFromClip(id, tid, asNewMove)) {
-            toast.success(asNewMove ? `T${tid} détachée → nouveau move en banque` : `T${tid} détachée en clip indépendant`);
+            toast.success(asNewMove ? `T${tid} detached → new move in bank` : `T${tid} detached as independent clip`);
           }
         }}
         onMakeUnique={(id) => {
           const wasCue = clips.find((x) => x.id === id)?.ref.type === 'cue';
-          if (makeClipUnique(id)) toast.success(wasCue ? 'Cue dupliquée — le clip suit la copie' : 'Move dupliqué — le clip suit la copie');
+          if (makeClipUnique(id)) toast.success(wasCue ? 'Cue duplicated — clip follows the copy' : 'Move duplicated — clip follows the copy');
         }}
         onFlattenCue={(id) => {
           const r = flattenCueClip(id);
@@ -1264,12 +1264,12 @@ const ScoreView: React.FC = () => {
       {/* Preflight — rapport de la résolution sèche (✓ check) */}
       {issues && (
         <Modal
-          title={`Preflight — ${issues.length === 0 ? 'partition saine' : `${issues.filter((i) => i.level === 'error').length} erreur(s), ${issues.filter((i) => i.level === 'warning').length} avertissement(s)`}`}
+          title={`Preflight — ${issues.length === 0 ? 'score clean' : `${issues.filter((i) => i.level === 'error').length} error(s), ${issues.filter((i) => i.level === 'warning').length} warning(s)`}`}
           onClose={() => setIssues(null)}
           widthClass="max-w-lg"
         >
           {issues.length === 0 ? (
-            <p className="text-xs text-stagespace-live px-1 py-2">Aucun problème détecté — la partition jouera comme affichée.</p>
+            <p className="text-xs text-stagespace-live px-1 py-2">No issues detected — the score will play as displayed.</p>
           ) : (
             <ul className="max-h-72 overflow-y-auto space-y-1 px-1 py-1">
               {issues.map((it, i) => (

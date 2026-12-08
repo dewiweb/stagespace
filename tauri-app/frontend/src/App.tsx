@@ -86,7 +86,7 @@ function App() {
         <React.Suspense
           fallback={
             <div className="h-screen w-screen bg-stagespace-bg flex items-center justify-center text-gray-500 text-sm">
-              Chargement de la conduite…
+              Loading show control…
             </div>
           }
         >
@@ -349,7 +349,7 @@ function AppMain() {
           <React.Suspense
             fallback={
               <div className="flex-1 flex items-center justify-center text-gray-500 text-sm">
-                Chargement de la conduite…
+                Loading show control…
               </div>
             }
           >
@@ -364,7 +364,7 @@ function AppMain() {
           <React.Suspense
             fallback={
               <div className="flex-1 flex items-center justify-center text-gray-500 text-sm">
-                Chargement du score…
+                Loading score…
               </div>
             }
           >

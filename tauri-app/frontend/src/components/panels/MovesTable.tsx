@@ -225,7 +225,7 @@ export default function MovesTable() {
           <div className="flex items-center gap-2">
             <div className="flex-1 min-w-0">
               <div className="text-white text-xs font-semibold truncate">
-                {nextSetlistSlot?.name ?? '— (fin de setlist)'}
+                {nextSetlistSlot?.name ?? '— (end of setlist)'}
               </div>
               {nextSetlistSlot && (
                 <div className="text-gray-500 text-xs">
@@ -268,7 +268,7 @@ export default function MovesTable() {
             <thead className="sticky top-0 bg-stagespace-panel border-b border-stagespace-border">
               <tr className="text-gray-500 text-xs uppercase tracking-wider">
                 <th className="text-left px-2 py-1 w-6">#</th>
-                <th className="text-left px-2 py-1">Nom</th>
+                <th className="text-left px-2 py-1">Name</th>
                 <th className="text-left px-2 py-1 w-24">Template</th>
                 <th className="text-left px-2 py-1 w-20">Tracks</th>
                 <th className="text-center px-1 py-1 w-12">Set</th>
@@ -370,7 +370,7 @@ export default function MovesTable() {
                       <button
                         onClick={() => { selectSlotForEditing(slot.id); openTrackPicker(slot.id, slot.trackIds); }}
                         className="text-stagespace-accent hover:text-stagespace-info text-xs font-mono px-1 py-0.5 rounded hover:bg-stagespace-accent/15 transition-colors"
-                        title="Choisir les tracks"
+                        title="Choose tracks"
                       >
                         {slot.trackIds.length}tr
                       </button>
@@ -406,7 +406,7 @@ export default function MovesTable() {
                             onClick={() => moveSetlistItem(setlistIdx, 'down')}
                             disabled={setlistIdx === setlistOrder.length - 1}
                             className="text-gray-500 hover:text-white text-xs disabled:opacity-20"
-                            title="Descendre dans la setlist"
+                            title="Move down in setlist"
                           ><ChevronDown size={11} /></button>
                           <button
                             onClick={() => removeFromSetlist(slot.id)}
@@ -439,14 +439,14 @@ export default function MovesTable() {
                           } disabled:opacity-30 disabled:cursor-not-allowed`}
                           title={slot.movementId
                             ? 'Preview/Live locked while playing — stop the move first'
-                            : slot.isPreview ? 'Mode Preview (pas d\'OSC out) — cliquer pour passer en Live' : 'Mode Live (OSC out) — cliquer pour passer en Preview'}
+                            : slot.isPreview ? 'Preview mode (no OSC out) — click to switch to Live' : 'Live mode (OSC out) — click to switch to Preview'}
                         ><CircleDot size={11} /></button>
                         {isPlaying ? (
                           <>
                             <button
                               onClick={(e) => { e.stopPropagation(); stopSlotWithFade(slot.id, slot.fadeOut ?? 1); }}
                               className="text-stagespace-danger/60 hover:text-stagespace-danger text-xs px-1 rounded hover:bg-stagespace-danger/15"
-                              title="Stop avec fade 1s"
+                              title="Stop with 1s fade"
                             ><Square size={10} /></button>
                             <button
                               onClick={(e) => { e.stopPropagation(); stopSlot(slot.id); }}
@@ -528,7 +528,7 @@ export default function MovesTable() {
               <button
                 onClick={confirmTrackPicker}
                 className="flex-1 py-1.5 bg-stagespace-accent hover:opacity-90 text-gray-950 text-xs rounded font-medium"
-              >Confirmer</button>
+              >Confirm</button>
               <button
                 onClick={() => setEditingTracksFor(null)}
                 className="px-4 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-400 text-xs rounded"
@@ -549,7 +549,7 @@ export default function MovesTable() {
             widthClass="max-w-sm"
           >
             <div className="p-4">
-              <p className="text-gray-500 text-xs mb-3" title="Transform per-move du slot — scale/rotation autour du centre de sa trajectoire, live pendant la lecture">This move&apos;s transform — live while playing</p>
+              <p className="text-gray-500 text-xs mb-3" title="Per-move slot transform — scale/rotation around its trajectory center, live while playing">This move&apos;s transform — live while playing</p>
               <div className="space-y-2">
                 {([
                   { key: 'speed', label: 'Speed', min: 0.1, max: 4, step: 0.1 },
@@ -638,7 +638,7 @@ export default function MovesTable() {
           title="Delete the move"
           message={
             <>
-              Delete <span className="text-white font-semibold">« {pendingDeleteSlot.name} »</span> ?
+              Delete <span className="text-white font-semibold">"{pendingDeleteSlot.name}"</span> ?
               <br />
               <span className="text-gray-500">Slot graph, tracks and transform are lost — cannot be recovered.</span>
             </>

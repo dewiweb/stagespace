@@ -21,8 +21,8 @@ describe('SlotTile — états B1.6', () => {
     const { getByTitle } = render(
       <SlotTile {...base} manualTracks={[2]} psnTracks={[3]} />,
     );
-    expect(getByTitle(/Manuel — vous tenez cet objet : 2/)).toBeTruthy();
-    expect(getByTitle(/Tracké PSN : 3/)).toBeTruthy();
+    expect(getByTitle(/Manual — you hold this object: 2/)).toBeTruthy();
+    expect(getByTitle(/PSN tracked: 3/)).toBeTruthy();
   });
 
   it('fade-out visible alors que le pad est arrêté — le son bouge encore', () => {

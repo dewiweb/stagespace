@@ -332,7 +332,7 @@ describe('goToNextMove', () => {
     } as any);
     const result = await useGraphStore.getState().goToNextMove();
     expect(result.ok).toBe(false);
-    expect(result.message).toContain('Fin de la setlist');
+    expect(result.message).toContain('End of setlist');
   });
 
   it('returns error if next slot not found', async () => {
@@ -343,7 +343,7 @@ describe('goToNextMove', () => {
     } as any);
     const result = await useGraphStore.getState().goToNextMove();
     expect(result.ok).toBe(false);
-    expect(result.message).toContain('introuvable');
+    expect(result.message).toContain('not found');
   });
 });
 

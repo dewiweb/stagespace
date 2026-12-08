@@ -351,3 +351,42 @@ Méthode identique : reproduction, fix, régression verrouillée par test.
 
 **Toujours ouverts après cette passe :** F4 (mélange de langues — décision
 owner prise : harmonisation à l'anglais, chantier en cours).
+
+## Résolution F4 — harmonisation à l'anglais (2026-12-08, suite)
+
+**F4 — corrigé. Toute l'UI passe à l'anglais** (décision owner : « Tout en
+anglais »). ~250 chaînes exposées traduites sur 40+ fichiers, en trois
+chantiers parallèles disjoints + passe orphelins :
+
+- **Surface Score** (la plus grosse poche) : `components/score/*` (14
+  fichiers), `scoreValidate.ts`, `scoreSnapshot.ts` — menus contextuels,
+  toasts, états vides, préflight, transport, toolbar, lanes, panneau de
+  paramètres (la clé de rangée `'enveloppe'` devient `'envelope'` — état
+  local aux deux composants, jamais persisté). Assertions des tests
+  scoreValidate/scoreSnapshot mises à jour en conséquence.
+- **Surfaces live** : PerformView, conduite, perform, jeu, useScoreTape,
+  liveActionsRehearsal — colonnes de confiance (`control/since/freshness`),
+  OVERRIDE `engine hands-off`, tape/rehearsal, états de prise. Le pluriel
+  « 1 moves live » est corrigé au passage (`1 move live`).
+- **Surfaces restantes** : Inspector, StatusBar, SettingsModal (onglets
+  `Network`/`Venue`), MenuBar, Titlebar, panels, cues, viewer3d, App,
+  spatialFxSlice, shapePresets (descriptions des presets Smalley).
+- **Passe orphelins** (hors des trois scopes) : `scoreResolve`/`scoreFlatten`
+  (rapports d'explosion de cue), `useScoreStore` (toasts de transport),
+  `moveSlotsPlayback` (`End of setlist reached`, `Move not found`),
+  `zoneMenuItems` (guillemets « » éliminés), `show/SlotTile` (badges
+  `Parked`/`Manual — you hold this object`/`PSN tracked`), `PoseTile`,
+  `ShowTransport`, `PosePositionsEditor` (`modified`), `NodePalette`.
+
+**Conventions arrêtées** : les commentaires de code restent en français
+(style maison — non exposés) ; les noms de surface `Atelier`/`Conduite`/`Jeu`
+sont conservés tels quels — ce sont les tokens du protocole OSC
+`/stagespace/view atelier|conduite|jeu`, les traduire désynchroniserait
+l'UI du vocabulaire que les opérateurs tapent sur leurs contrôleurs. Les
+deux scans de contrôle (accents + français sans accent en positions
+exposées) rapportent zéro résidu sur tout `src/`.
+
+**Toujours ouverts après cette passe :** rien de la série F ni R5 — le
+backlog des findings roadtrips est vide. Restent les territoires non
+couverts listés en section « Non couvert — honnêteté » (mappings OSC IN
+profonds, draw mode radar, courbes d'automation, fenêtres détachées…).

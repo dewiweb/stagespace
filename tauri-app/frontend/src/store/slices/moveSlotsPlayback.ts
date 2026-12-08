@@ -272,13 +272,13 @@ export const createSlotPlaybackMethods = (set: CreatorArgs[0], get: CreatorArgs[
 
     const nextIndex = currentSetlistIndex + 1;
     if (nextIndex >= setlistOrder.length) {
-      return { ok: false, message: 'Fin de la setlist atteinte' };
+      return { ok: false, message: 'End of setlist reached' };
     }
 
     const nextSlotId = setlistOrder[nextIndex];
     const nextSlot = moveSlots.find((s) => s.id === nextSlotId);
     if (!nextSlot) {
-      return { ok: false, message: `Move "${nextSlotId}" introuvable` };
+      return { ok: false, message: `Move "${nextSlotId}" not found` };
     }
 
     // 1. Stopper tous les moves actifs avec fade

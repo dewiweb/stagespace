@@ -210,7 +210,7 @@ export const PerformView: React.FC = () => {
               <button
                 onClick={() => detachWindow('run', 'STAGESPACE — Run', 1200, 760)}
                 className="px-2 py-1 rounded bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white text-xs font-bold transition-colors active:scale-95"
-                title="Détacher cette surface (pads + radar) dans une fenêtre dédiée"
+                title="Detach this surface (pads + radar) into a dedicated window"
               >
                 ⧉
               </button>
@@ -255,7 +255,7 @@ export const PerformView: React.FC = () => {
           {cues.length > 0 && (
             <span
               className="text-xs flex-shrink-0 min-w-0"
-              title="Conduite — cue courante / cue suivante (armée)"
+              title="Current cue / next cue (armed)"
             >
               <span className="text-gray-500 uppercase">Cue </span>
               <span className="text-stagespace-conduite font-semibold truncate">{cueLabel(curCue, currentCueIndex)}</span>
@@ -292,7 +292,7 @@ export const PerformView: React.FC = () => {
               : 'bg-stagespace-live hover:opacity-90 text-gray-950'
           }`}
           title={armedSlot
-            ? `${armedPlaying ? 'Stop' : 'Play'} "${armedSlot.name}" — layered, autres moves continuent (Space)`
+            ? `${armedPlaying ? 'Stop' : 'Play'} "${armedSlot.name}" — layered, other moves keep playing (Space)`
             : 'Tap a move in the list to arm it, then play/stop it here (Space)'}
         >
           <div className="text-lg font-black leading-tight">
@@ -311,7 +311,7 @@ export const PerformView: React.FC = () => {
           onClick={handleGO}
           disabled={!nextSetlistSlotId}
           className="px-6 py-2.5 bg-stagespace-target hover:opacity-90 text-gray-950 rounded-lg transition-colors disabled:opacity-30 disabled:cursor-not-allowed active:scale-95 text-left min-w-[160px]"
-          title="SETLIST GO — crossfade vers le prochain move, les layers continuent (Enter). Cue recall (tue la scène) = Shift+Enter ou Conduite"
+          title="SETLIST GO — crossfade to the next move, layers keep playing (Enter). Cue recall (kills the scene) = Shift+Enter or Conduite"
         >
           <div className="text-lg font-black leading-tight">SETLIST ▶</div>
           <div className="text-xs font-medium text-gray-950/70 truncate leading-tight">
@@ -323,7 +323,7 @@ export const PerformView: React.FC = () => {
             className={`font-mono text-xs px-1.5 py-0.5 rounded border flex-shrink-0 ${
               tcActive ? 'border-stagespace-live/40 text-stagespace-live' : 'border-gray-600 text-gray-500'
             }`}
-            title={tcActive ? 'Timecode actif (chase on)' : 'TC lost — pas de message depuis >1s'}
+            title={tcActive ? 'Timecode rolling (chase on)' : 'TC lost — no message for >1s'}
           >
             {tcActive ? tc : 'TC lost'}
           </span>
@@ -334,7 +334,7 @@ export const PerformView: React.FC = () => {
           <StatusChip
             variant={consoleAge < 5 ? 'live' : 'dim'}
             className="flex-shrink-0"
-            title={consoleAge < 5 ? 'Console connectée — dernière commande OSC show-control' : `Console idle — dernière commande il y a ${consoleAge.toFixed(0)}s`}
+            title={consoleAge < 5 ? 'Console connected — last OSC show-control command' : `Console idle — last command ${consoleAge.toFixed(0)}s ago`}
           >
             CONSOLE {consoleAge < 5 ? '●' : '○'}
           </StatusChip>
@@ -353,7 +353,7 @@ export const PerformView: React.FC = () => {
           <button
             onClick={() => doUnsolo()}
             className="px-4 rounded-lg bg-stagespace-warning/70 hover:bg-stagespace-warning text-gray-950 text-xs font-bold active:scale-95"
-            title={`UNSOLO — rejoue les ${getSoloRestoreIds().length} slots stoppés par le solo`}
+            title={`UNSOLO — replays the ${getSoloRestoreIds().length} slots stopped by the solo`}
           >
             UNSOLO
           </button>
@@ -362,7 +362,7 @@ export const PerformView: React.FC = () => {
           <button
             onClick={() => doStop()}
             className="px-4 rounded-lg bg-stagespace-danger/70 hover:bg-stagespace-danger text-white text-xs font-bold active:scale-95"
-            title="Stop all moves en fondu — moins brutal que PANIC (le renderer reste armé)"
+            title="Stop all moves with fade — less brutal than PANIC (renderer stays armed)"
           >
             STOP ALL
           </button>
@@ -391,7 +391,7 @@ export const PerformView: React.FC = () => {
           {leftTab === 'setlist' && (
           <div className="flex-1 overflow-y-auto min-h-0">
             <div className="px-3 py-2 text-gray-400 text-xs uppercase tracking-wider border-b border-stagespace-border flex items-center justify-between">
-              <span>Setlist — GO avance ici</span>
+              <span>Setlist — GO advances here</span>
               {/* "+ Move" masqué en fenêtre détachée — créer un slot y
                   serait non persisté (read-only storage) et divergerait
                   de la fenêtre principale. L'édition vit à l'atelier. */}
@@ -418,7 +418,7 @@ export const PerformView: React.FC = () => {
             {layerSlots.length > 0 && (
               <>
                 <div className="px-3 py-2 text-gray-400 text-xs uppercase tracking-wider border-b border-stagespace-border">
-                  Layers — <Play size={9} className="inline -mt-0.5" /> joue en parallèle
+                  Layers — <Play size={9} className="inline -mt-0.5" /> plays in parallel
                 </div>
                 {layerSlots.map((slot) => renderSlotRow(slot, true))}
               </>
@@ -498,7 +498,7 @@ export const PerformView: React.FC = () => {
               {moveSlots.map((slot) => renderPad(slot))}
               {moveSlots.length === 0 && (
                 <div className="col-span-4 py-16">
-                  <EmptyState title="Aucun slot" hint="Crée des moves pour remplir les pads." />
+                  <EmptyState title="No slots" hint="Create moves to fill the pads." />
                 </div>
               )}
             </div>

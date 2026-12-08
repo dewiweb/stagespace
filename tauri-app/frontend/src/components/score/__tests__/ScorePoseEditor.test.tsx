@@ -69,7 +69,7 @@ describe('ScorePoseEditor', () => {
     // Edit d'un axe — premier champ de la première row (x de T1)
     editAxisField(0, '5');
     expect(saveBtn.disabled).toBe(false);
-    expect(screen.getByText('modifié')).toBeTruthy();
+    expect(screen.getByText('modified')).toBeTruthy();
   });
 
   it('save → pose_save avec le brouillon complet', async () => {

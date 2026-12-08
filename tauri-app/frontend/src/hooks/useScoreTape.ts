@@ -72,7 +72,7 @@ export function useScoreTape() {
         // Barrière skippée (cue refusée par le CAS anti-recall, spawn
         // impossible…) — une cue manquée en show doit être visible.
         const n = await safeListen<{ clip_id: string; reason: string }>('score-nack', (event) => {
-          toast.warning(`Score : clip ${event.payload.clip_id} ignoré — ${event.payload.reason}`);
+          toast.warning(`Score: clip ${event.payload.clip_id} skipped — ${event.payload.reason}`);
         });
         // Actions live — clips `soundcheck`/`solo`/`unsolo`/`view`/
         // `cueArm`/`cueGo` : le score « appuie sur le bouton » de
@@ -86,7 +86,7 @@ export function useScoreTape() {
             case 'view': if (arg != null) doView(arg, 'score'); break;
             case 'cueArm': if (arg != null) doCueArm(arg, 'score'); break;
             case 'cueGo': doCueGo('score'); break;
-            default: toast.warning(`Score : action live inconnue « ${name} »`);
+            default: toast.warning(`Score: unknown live action "${name}"`);
           }
         });
         if (cancelled) { v(); n(); la(); }

@@ -236,18 +236,18 @@ export const ScoreTimeline: React.FC<{
                 onContextMenu({ kind: 'lane', laneId }, e.clientX, e.clientY);
               }}
               title={isCond
-                ? 'Lane CONDUCTOR — événements-barrières : cue recall, stopAll, panic (transitions d\'état globales)'
+                ? 'CONDUCTOR lane — barrier events: cue recall, stopAll, panic (global state transitions)'
                 : isOsc
-                ? 'Lane OSC — messages OSC arbitraires émis au tir (lumières, vidéo, consoles externes) : le score orchestre le show'
+                ? 'OSC lane — arbitrary OSC messages emitted at fire time (lights, video, external consoles): the score orchestrates the show'
                 : isGfx
-                ? 'Lane GLOBALFX — transform global du merge (MacroState de la couche Global FX) + markers'
+                ? 'GLOBALFX lane — global merge transform (MacroState of the Global FX layer) + markers'
                 : isSfx
-                ? 'Lane SPATIALFX — surcouche d\'effets : postGraph + zones + règles cinématiques + courbes de leurs scalaires'
-                : 'Lane MODULATION — valeurs nommées injectées dans la map OSC, lues par les SignalOsc'}
+                ? 'SPATIALFX lane — effects overlay: postGraph + zones + kinematic rules + curves of their scalars'
+                : 'MODULATION lane — named values injected into the OSC map, read by SignalOsc nodes'}
             >
               <button
                 onClick={(e) => { e.stopPropagation(); onToggleLaneMute(laneId); }}
-                title={muted ? 'Lane mutée — ses événements/courbes ne jouent pas' : 'Mute lane'}
+                title={muted ? 'Lane muted — its events/curves do not play' : 'Mute lane'}
                 className={`w-3 h-3 rounded-sm border ${muted ? 'bg-stagespace-warning/80 border-stagespace-warning' : 'border-gray-600'}`}
               />
               <span className={`text-[9px] font-bold tracking-wide flex-1 truncate ${muted ? 'text-gray-600 line-through' : isCond ? 'text-gray-300' : isOsc ? 'text-stagespace-osc' : isGfx ? 'text-stagespace-modulation' : isSfx ? 'text-gray-400' : 'text-stagespace-modulation'}`}>
@@ -256,7 +256,7 @@ export const ScoreTimeline: React.FC<{
               {(isCond || isOsc) && (
                 <button
                   onClick={(e) => { e.stopPropagation(); onOpenPicker(laneId, e.clientX, e.clientY); }}
-                  title={isCond ? 'Ajouter une cue / stop / panic' : 'Ajouter un message OSC-out'}
+                  title={isCond ? 'Add cue / stop / panic' : 'Add OSC-out message'}
                   className="text-gray-500 hover:text-white text-sm leading-none"
                 >+</button>
               )}
@@ -273,7 +273,7 @@ export const ScoreTimeline: React.FC<{
               className={`shrink-0 flex items-center gap-1 px-2 border-b border-gray-800 cursor-pointer ${sel ? 'bg-stagespace-accent/10 ring-1 ring-stagespace-accent' : 'hover:bg-gray-800/40'}`}
               style={{ height: laneLayout.get(lane.id)?.height ?? laneH }}
               onClick={() => onSelectLane(lane.id)}
-              title={`Lane T${lane.trackId} — clips + courbes depth/canaux (clic = édition des courbes)`}
+              title={`Lane T${lane.trackId} — clips + depth/channel curves (click = edit curves)`}
               onContextMenu={(e) => {
                 e.preventDefault();
                 onContextMenu({ kind: 'lane', laneId: lane.id, trackId: lane.trackId }, e.clientX, e.clientY);
@@ -281,27 +281,27 @@ export const ScoreTimeline: React.FC<{
             >
               <button
                 onClick={() => onToggleLaneMute(lane.id)}
-                title={muted ? 'Lane mutée — ses objets sont exclus des clips' : 'Mute lane'}
+                title={muted ? 'Lane muted — its objects are excluded from clips' : 'Mute lane'}
                 className={`w-3 h-3 rounded-sm border ${muted ? 'bg-stagespace-warning/80 border-stagespace-warning' : 'border-gray-600'}`}
               />
               <button
                 onClick={() => onSetLaneMode(lane.id, stacked ? 'exclusive' : 'stacked')}
                 title={stacked
-                  ? 'Stacked — les clips simultanés composent (moves superposés)'
-                  : 'Exclusive — un clip à la fois (last-wins, sémantique console)'}
+                  ? 'Stacked — simultaneous clips compose (overlapping moves)'
+                  : 'Exclusive — one clip at a time (last-wins, console semantics)'}
                 className={`text-[8px] font-mono px-0.5 rounded border ${stacked ? 'border-stagespace-accent text-stagespace-accent' : 'border-gray-700 text-gray-600 hover:text-gray-400'}`}
               >
                 {stacked ? 'STK' : 'EXC'}
               </button>
               <span
                 className={`text-[10px] font-bold flex-1 truncate ${muted ? 'text-gray-600 line-through' : lane.ghost ? 'text-stagespace-derived' : 'text-gray-300'}`}
-                title={lane.ghost ? `Objet ${lane.trackId} non patché — les clips qui le couvrent y sont muets` : `track_id ${lane.trackId}`}
+                title={lane.ghost ? `Object ${lane.trackId} not patched — clips covering it are silent here` : `track_id ${lane.trackId}`}
               >
                 T{lane.trackId}{lane.ghost ? ' ⚠' : ''}
               </span>
               <button
                 onClick={(e) => onOpenPicker(lane.id, e.clientX, e.clientY)}
-                title="Ajouter un clip (slot/cue) — sa couverture suit l'assignation"
+                title="Add a clip (slot/cue) — coverage follows the assignment"
                 className="text-gray-500 hover:text-white text-sm leading-none"
               >+</button>
             </div>
@@ -359,7 +359,7 @@ export const ScoreTimeline: React.FC<{
               <div
                 className="absolute top-0 bottom-0 bg-stagespace-target/15 cursor-grab"
                 style={{ left: ms2px(loopStartMs), width: ms2px(loopEndMs - loopStartMs) }}
-                title="Région de boucle — glisser pour déplacer, poignées pour ajuster"
+                title="Loop region — drag to move, handles to adjust"
                 onPointerDown={(e) => captureDrag(e, { mode: 'loopMove', startX: e.clientX, origStart: loopStartMs, origEnd: loopEndMs })}
                 {...rulerDragProps}
               >
@@ -367,7 +367,7 @@ export const ScoreTimeline: React.FC<{
                   <div
                     key={edge}
                     className={`absolute top-0 bottom-0 w-2 cursor-ew-resize ${edge === 'start' ? 'left-0' : 'right-0'} bg-stagespace-target/40 hover:bg-stagespace-target/80`}
-                    title={edge === 'start' ? 'Début de boucle' : 'Fin de boucle'}
+                    title={edge === 'start' ? 'Loop start' : 'Loop end'}
                     onPointerDown={(e) => captureDrag(e, { mode: 'loopEdge', edge })}
                     {...rulerDragProps}
                   />
@@ -381,7 +381,7 @@ export const ScoreTimeline: React.FC<{
                 key={m.id}
                 className="absolute top-0 bottom-0 cursor-grab group"
                 style={{ left: ms2px(m.ms) }}
-                title={`${m.name} — ${fmtMs(m.ms)} (drag = déplacer)`}
+                title={`${m.name} — ${fmtMs(m.ms)} (drag = move)`}
                 onPointerDown={(e) => captureDrag(e, { mode: 'marker', id: m.id })}
                 {...rulerDragProps}
                 onContextMenu={(e) => {
@@ -487,7 +487,7 @@ export const ScoreTimeline: React.FC<{
                     key={`blast-${c.id}`}
                     className="absolute top-0 bottom-0 w-0.5 bg-stagespace-conduite/50 pointer-events-none"
                     style={{ left: ms2px(c.startMs) }}
-                    title={`${clipLabel(c)} — touche T${lane.trackId}`}
+                    title={`${clipLabel(c)} — hits T${lane.trackId}`}
                   />
                 ))}
                 {/* Appartenance aux poses (clipLaneIds → conductor ;
@@ -507,14 +507,14 @@ export const ScoreTimeline: React.FC<{
                       key={`poseblast-${c.id}`}
                       className="absolute top-0 bottom-0 w-0.5 bg-stagespace-target/50 pointer-events-none"
                       style={{ left: ms2px(c.startMs) }}
-                      title={`${clipLabel(c)} — snap T${lane.trackId} à la pose`}
+                      title={`${clipLabel(c)} — snap T${lane.trackId} to pose`}
                     />
                   ) : (
                     <div
                       key={`poseblast-${c.id}`}
                       className="absolute top-1 bottom-1 rounded-sm bg-stagespace-target/15 border-l-2 border-stagespace-target/60 pointer-events-none"
                       style={{ left: ms2px(c.startMs), width: Math.max(3, ms2px(c.startMs + spanMs) - ms2px(c.startMs)) }}
-                      title={`${clipLabel(c)} — T${lane.trackId} en transit vers la pose`}
+                      title={`${clipLabel(c)} — T${lane.trackId} in transit to pose`}
                     />
                   );
                 })}
@@ -584,7 +584,7 @@ export const ScoreTimeline: React.FC<{
           {(cursorHeads ?? []).map((h) => (
             <div key={h.id} className="absolute top-0 bottom-0 pointer-events-none" style={{ left: ms2px(h.ms) }}>
               <div className="absolute top-0 bottom-0 w-px bg-stagespace-osc/70" />
-              <div className="sticky top-0 -ml-1 w-2 h-2 rotate-45 bg-stagespace-osc/90" title={`Curseur ${h.id}`} />
+              <div className="sticky top-0 -ml-1 w-2 h-2 rotate-45 bg-stagespace-osc/90" title={`Cursor ${h.id}`} />
             </div>
           ))}
           <div className="absolute top-0 bottom-0 w-px bg-stagespace-accent pointer-events-none" style={{ left: ms2px(displayCursor) }} />

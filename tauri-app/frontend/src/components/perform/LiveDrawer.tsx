@@ -29,12 +29,12 @@ const PoseAnchorPicker: React.FC<{ slotId: string; value: string }> = ({ slotId,
   return (
     <select
       value={value}
-      title="Pose de départ — la trajectoire démarre là où la pose place les objets (fallback position live par objet absent)"
+      title="Start pose — the trajectory starts where the pose places objects (live position fallback for absent objects)"
       onChange={(e) => setSlotAnchorPose(slotId, e.target.value)}
       className="mt-1 w-full py-1 px-2 text-xs rounded bg-gray-800 text-gray-300"
     >
       <option value="">— pose —</option>
-      {!known && value && <option value={value}>{value} (absente)</option>}
+      {!known && value && <option value={value}>{value} (missing)</option>}
       {poses.map((p) => (
         <option key={p.name} value={p.name}>{p.name}</option>
       ))}
@@ -161,11 +161,11 @@ export const LiveDrawer: React.FC = () => {
         {scopeBtn('audio', <><AudioLines size={12} className="inline -mt-0.5" /> Audio</>, true,
           'Audio-reactive mods of the selected move')}
         {scopeBtn('osc', <>OSC IN</>, false,
-          'Mappings OSC entrants (fader→param) + learn')}
+          'Incoming OSC mappings (fader→param) + learn')}
         {scopeBtn('global', <><Globe size={12} className="inline -mt-0.5" /> Global transform</>, false,
-          'Global transform — merge scope, affecte TOUS les moves live')}
+          'Global transform — merge scope, affects ALL live moves')}
         {scopeBtn('confidence', <>Conf</>, false,
-          'Confidence view — qui pilote chaque objet, depuis quand, fraîcheur tracker')}
+          'Confidence view — who drives each object, since when, tracker freshness')}
 
         {!slot && playingSlots.length === 0 && (
           <span className="text-gray-400 text-xs ml-2">
@@ -208,7 +208,7 @@ export const LiveDrawer: React.FC = () => {
               return src ? (
                 <span
                   key={t}
-                  title={`objet ${t} : ${src}${stale ? ' (flux figé!)' : ''} — dernier envoyé${emittedStr}`}
+                  title={`obj ${t}: ${src}${stale ? ' (stale stream!)' : ''} — last sent${emittedStr}`}
                   className={`px-1 rounded ${stale ? 'bg-stagespace-warning/30 text-stagespace-warning animate-pulse' : colors[src] ?? colors.track}`}
                 >
                   {t}·{src}{stale ? '✕' : ''}
@@ -294,7 +294,7 @@ export const LiveDrawer: React.FC = () => {
               </div>
             </div>
             <div>
-              <div className="text-gray-500 text-xs uppercase tracking-wider mb-1" title="Fin de one-shot : hold fige la dernière position (chaînage), revert revient à la base">End</div>
+              <div className="text-gray-500 text-xs uppercase tracking-wider mb-1" title="One-shot end: hold freezes the last position (chaining), revert returns to origin">End</div>
               <div className="flex gap-1">
                 {(['revert', 'hold'] as const).map((m) => (
                   <button
@@ -312,7 +312,7 @@ export const LiveDrawer: React.FC = () => {
               </div>
             </div>
             <div>
-              <div className="text-gray-500 text-xs uppercase tracking-wider mb-1" title="Ancre : current part de la position courante de chaque objet, origin de l'origine du move">Anchor</div>
+              <div className="text-gray-500 text-xs uppercase tracking-wider mb-1" title="Anchor: current starts from each object's current position, origin from the move's origin">Anchor</div>
               <div className="flex gap-1">
                 {(['origin', 'current', 'follow', 'pose'] as const).map((m) => (
                   <button
@@ -329,7 +329,7 @@ export const LiveDrawer: React.FC = () => {
                 ))}
               </div>
               {slot.anchorMode === 'follow' && (
-                <div className="mt-1" title="Track cible suivie (numéro de track)">
+                <div className="mt-1" title="Followed target track (track number)">
                   <NumField
                     min={0}
                     step={1}
@@ -337,7 +337,7 @@ export const LiveDrawer: React.FC = () => {
                     nullable
                     value={slot.anchorTarget ?? null}
                     onChange={(v) => setSlotAnchorTarget(slot.id, v ?? 0)}
-                    aria-label="Track cible suivie"
+                    aria-label="Followed target track"
                   />
                 </div>
               )}
@@ -422,7 +422,7 @@ export const LiveDrawer: React.FC = () => {
           />
           {slot.movementId && (
             <div className="text-stagespace-derived text-xs mt-1">
-              live — toggles appliqués via hot-swap, depth/phase via update_animation_state
+              live — toggles applied via hot-swap, depth/phase via update_animation_state
             </div>
           )}
         </div>

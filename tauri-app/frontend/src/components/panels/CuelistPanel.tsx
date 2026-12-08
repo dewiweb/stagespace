@@ -269,7 +269,7 @@ export const CuelistPanel: React.FC<{ readonly?: boolean; canStore?: boolean }> 
               { value: 'update-full' as const, label: 'upd full' },
             ]}
             onChange={(v) => setCaptureOp(v)}
-            aria-label="Capture operation — capture=complète, cap scope=filtrée, store=le programmer, update=maintenance de la cue courante"
+            aria-label="Capture operation — capture=full, cap scope=filtered, store=programmer, update=current cue maintenance"
           />
         </div>
         <input
@@ -297,7 +297,7 @@ export const CuelistPanel: React.FC<{ readonly?: boolean; canStore?: boolean }> 
             onClick={handleUpdateCue}
             disabled={cues.length === 0}
             className="flex-shrink-0 px-2 py-1 text-xs bg-stagespace-conduite hover:opacity-90 text-gray-950 rounded disabled:opacity-30 font-medium"
-            title="Update — les catégories scopées de la cue armée/courante sont remplacées par l'état courant (le programmer n'est PAS relâché)"
+            title="Update — scoped categories of the armed/current cue are replaced with the current state (the programmer is NOT released)"
           >
             ⟳ Update
           </button>
@@ -307,14 +307,14 @@ export const CuelistPanel: React.FC<{ readonly?: boolean; canStore?: boolean }> 
               onClick={() => handleStoreCue()}
               disabled={!newCueName.trim()}
               className="flex-shrink-0 px-2 py-1 text-xs bg-stagespace-tracking hover:opacity-90 text-gray-950 rounded disabled:opacity-30 font-medium"
-              title={captureOp === 'store' ? 'Store — capture le programmer seul (tenues + positions + moves en jeu) et le relâche' : captureOp === 'scope' ? 'Capture filtrée par les catégories cochées' : "Capture complète de l’état"}
+              title={captureOp === 'store' ? 'Store — capture the programmer alone (holds + positions + playing moves), then release it' : captureOp === 'scope' ? 'Capture filtered by the checked categories' : 'Full capture of the current state'}
             >
               {captureOp === 'store' ? '★ Store' : '● Cap'}
             </button>
             <button
               onClick={() => handleStoreCue(`Cue ${cues.length + 1}`)}
               className="flex-shrink-0 px-2 py-1 text-xs bg-stagespace-tracking/25 hover:bg-stagespace-tracking/40 text-stagespace-tracking rounded font-medium active:scale-95"
-              title={`Capture instantanée — stocke l'état en « Cue ${cues.length + 1} » (renommable après)`}
+              title={`Instant capture — store the current state as "Cue ${cues.length + 1}" (rename later)`}
             >
               ⚡
             </button>
@@ -324,7 +324,7 @@ export const CuelistPanel: React.FC<{ readonly?: boolean; canStore?: boolean }> 
       {isScoped && (
         <div className="flex flex-wrap gap-x-2 gap-y-0.5 pb-0.5">
           {(Object.keys(FULL_SCOPE) as (keyof CueScope)[]).map((k) => (
-            <label key={k} className="flex items-center gap-0.5 cursor-pointer" title={`Catégorie ${k}`}>
+            <label key={k} className="flex items-center gap-0.5 cursor-pointer" title={`Category ${k}`}>
               <input
                 type="checkbox"
                 checked={scopeFlags[k]}
@@ -421,7 +421,7 @@ export const CuelistPanel: React.FC<{ readonly?: boolean; canStore?: boolean }> 
                         stop > 0 && `−${stop}m`,
                         pos > 0 && `${pos}pos`,
                       ].filter(Boolean).join(' ');
-                      return parts ? <span className="text-[9px] text-stagespace-derived font-mono" title="audition : ce que la cue va toucher (scope-respecté)">{parts}</span> : null;
+                      return parts ? <span className="text-[9px] text-stagespace-derived font-mono" title="audition: what the cue will touch (scope-respecting)">{parts}</span> : null;
                     })()}
                     {cue.mode === 'Tracking' && (
                       <Badge className="bg-stagespace-tracking/25 text-stagespace-tracking">TRK</Badge>
@@ -524,7 +524,7 @@ export const CuelistPanel: React.FC<{ readonly?: boolean; canStore?: boolean }> 
           title="Delete the cue"
           message={
             <>
-              Delete <span className="text-white font-semibold">« {pendingDelete.name} »</span> ?
+              Delete <span className="text-white font-semibold">"{pendingDelete.name}"</span> ?
               <br />
               <span className="text-gray-500">Permanent — the cue cannot be recovered.</span>
             </>

@@ -70,7 +70,7 @@ const EnvelopeEditor: React.FC<{
         <line x1={x(end)} y1={H - 4} x2={x(end + fades.outMs)} y2={H - 4} stroke={UI_HEX.modulation} strokeOpacity={0.6} />
       )}
       <text x={x(0) + 2} y={H - 10} className="fill-gray-500" fontSize="9">0</text>
-      <text x={x(end) + 2} y={12} className="fill-stagespace-modulation" fontSize="9">fin clip</text>
+      <text x={x(end) + 2} y={12} className="fill-stagespace-modulation" fontSize="9">clip end</text>
       {fades.outMs > 0 && (
         <text x={x(end + fades.outMs) - 30} y={H - 10} className="fill-stagespace-modulation" fontSize="9">
           +{(fades.outMs / 1000).toFixed(1)}s tail
@@ -201,12 +201,12 @@ export const ScoreCurvePane: React.FC<{
     /// contexte de sélection.
     if (view === 'dopesheet')
       return dopesheet ?? (
-        <span className="text-[11px] text-gray-600 italic">Dopesheet — vue d'ensemble de la partition.</span>
+        <span className="text-[11px] text-gray-600 italic">Dopesheet — score overview.</span>
       );
     if (view === 'biblio')
       return explorerInfo ?? (
         <span className="text-[11px] text-gray-600 italic">
-          Sélectionnez un move ou une cue ci-contre — fiche, drag &amp; drop vers la timeline, insertion au playhead.
+          Select a move or cue in the library — details, drag &amp; drop to the timeline, insert at playhead.
         </span>
       );
     if (selLaneIsGlobalFx) {
@@ -225,7 +225,7 @@ export const ScoreCurvePane: React.FC<{
       if (!effParam)
         return (
           <span className="text-[11px] text-gray-600 italic">
-            Nommez une valeur ci-contre (ex. /score/energy) — un node SignalOsc du même nom la lit dans le graph Mods.
+            Name a value in the left column (e.g. /score/energy) — a SignalOsc node with the same name reads it in the Mods graph.
           </span>
         );
       const p = modDefs.find((d) => d.id === effParam) ?? { id: effParam, min: -1, max: 1, def: 0 };
@@ -266,16 +266,16 @@ export const ScoreCurvePane: React.FC<{
     if (!selClip)
       return (selGlobal ? dopesheet : explorerInfo ?? dopesheet) ?? (
         <span className="text-[11px] text-gray-600 italic">
-          Sélectionnez un clip ou une lane globale — les courbes s'affichent ici.
+          Select a clip or global lane — curves appear here.
         </span>
       );
     if (effParam === 'clip' || !isSlot)
       return clipParams ?? (
         <span className="text-[11px] text-gray-500">
-          {selClipLabel ?? 'clip'} — événement ponctuel, pas de courbe éditable.
+          {selClipLabel ?? 'clip'} — point event, no editable curve.
         </span>
       );
-    if (effParam !== 'enveloppe' && isSlot) {
+    if (effParam !== 'envelope' && isSlot) {
       const p = [...nodeDefs, ...clipDefs, ...MERGE_BLEND_DEFS].find((d) => d.id === effParam) ?? clipDefs[0];
       return (
         <CurveEditor
@@ -306,19 +306,19 @@ export const ScoreCurvePane: React.FC<{
           <>
             {view === 'context' && selLaneIsGlobalFx && (
               <>
-                <span className="text-[10px] text-stagespace-modulation">GLOBALFX — transform global (merge)</span>
+                <span className="text-[10px] text-stagespace-modulation">GLOBALFX — global transform (merge)</span>
               </>
             )}
-            {view === 'context' && selLaneIsMod && <span className="text-[10px] text-stagespace-modulation">MODULATION — valeurs SignalOsc</span>}
+            {view === 'context' && selLaneIsMod && <span className="text-[10px] text-stagespace-modulation">MODULATION — SignalOsc values</span>}
             {view === 'context' && selLaneIsSpatialFx && (
-              <span className="text-[10px] text-gray-400">SPATIALFX — scalaires des contraintes (zones/règles installées par clip)</span>
+              <span className="text-[10px] text-gray-400">SPATIALFX — constraint scalars (zones/rules installed by clips)</span>
             )}
             {view === 'context' && selObjLane && (
-              <span className="text-[10px] text-gray-400">{selObjLane} — canaux spatiaux + depth</span>
+              <span className="text-[10px] text-gray-400">{selObjLane} — spatial channels + depth</span>
             )}
             {view === 'context' && selClip && !selGlobal && <span className="text-[10px] text-gray-500 truncate">{selClipLabel} — per-move</span>}
-            {view === 'dopesheet' && <span className="text-[10px] text-gray-600">toutes les courbes + événements</span>}
-            {view === 'biblio' && <span className="text-[10px] text-gray-600">explorer — moves &amp; cues</span>}
+            {view === 'dopesheet' && <span className="text-[10px] text-gray-600">all curves + events</span>}
+            {view === 'biblio' && <span className="text-[10px] text-gray-600">library — moves &amp; cues</span>}
           </>
         }
         showStrategy={selLaneIsGlobalFx}
@@ -341,7 +341,7 @@ export const ScoreCurvePane: React.FC<{
       {/* Poignée de partage paramètres/éditeur */}
       <div
         className="w-1 shrink-0 cursor-col-resize bg-gray-800 hover:bg-stagespace-accent/60"
-        title="Glisser pour régler le partage paramètres / éditeur"
+        title="Drag to adjust parameters / editor split"
         onPointerDown={(e) => {
           e.preventDefault();
           (e.target as HTMLElement).setPointerCapture(e.pointerId);
@@ -360,9 +360,9 @@ export const ScoreCurvePane: React.FC<{
         style={{ flexGrow: 1 - paramFrac, flexBasis: 0 }}
       >
         <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">
-          Éditeur — {view === 'dopesheet' ? 'dopesheet' : view === 'biblio' ? 'bibliothèque'
+          Editor — {view === 'dopesheet' ? 'dopesheet' : view === 'biblio' ? 'library'
             : !selClip && !selLaneIsGlobalFx && !selLaneIsMod && !selLaneIsSpatialFx && !selObjLane
-            ? (!selGlobal && explorerInfo ? 'bibliothèque' : 'dopesheet')
+            ? (!selGlobal && explorerInfo ? 'library' : 'dopesheet')
             : selGlobal || (effParam === 'clip' || !isSlot ? selClipLabel ?? 'clip' : effParam)}
         </span>
         {inner}

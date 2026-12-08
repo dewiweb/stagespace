@@ -156,12 +156,12 @@ export default function AnimationList() {
               <span
                 className="text-white text-xs font-medium flex-1 truncate cursor-text"
                 onDoubleClick={() => startRename(current)}
-                title="Double-clic pour renommer"
+                title="Double-click to rename"
               >{current.name}</span>
             )}
             <div className="flex items-center gap-0.5">
               {current.graph_json?.nodes && (
-                <span className="text-stagespace-modulation text-xs font-mono bg-stagespace-modulation/15 px-1 rounded" title="Graphe custom"><Hexagon size={9} /></span>
+                <span className="text-stagespace-modulation text-xs font-mono bg-stagespace-modulation/15 px-1 rounded" title="Custom graph"><Hexagon size={9} /></span>
               )}
               {current.assignments.length > 0 && (
                 <span className="text-stagespace-dim text-xs font-mono bg-gray-800/60 px-1 rounded" title={`${current.assignments.length} tracks`}>
@@ -217,12 +217,12 @@ export default function AnimationList() {
                     <span
                       className="text-white text-xs flex-1 truncate"
                       onDoubleClick={(e) => { e.stopPropagation(); startRename(anim); }}
-                      title="Double-clic pour renommer"
+                      title="Double-click to rename"
                     >{anim.name}</span>
                   )}
                   <div className="flex items-center gap-0.5">
                     {hasGraph && (
-                      <span className="text-stagespace-modulation text-xs font-mono bg-stagespace-modulation/15 px-1 rounded" title="Graphe custom (node editor)"><Hexagon size={9} /></span>
+                      <span className="text-stagespace-modulation text-xs font-mono bg-stagespace-modulation/15 px-1 rounded" title="Custom graph (node editor)"><Hexagon size={9} /></span>
                     )}
                     {anim.assignments.length > 0 && (
                       <span className="text-stagespace-dim text-xs font-mono bg-gray-800/60 px-1 rounded" title={`${anim.assignments.length} tracks`}>
@@ -243,7 +243,7 @@ export default function AnimationList() {
           Templates &amp; library = presets applied to the selected slot
           <div className="mt-0.5">
             {editingSlotId ? 'Loading → writes into the editing slot' : 'No slot selected → creates a new move'}
-            {' '}· double-clic pour renommer
+            {' '}· double-click to rename
           </div>
         </div>
       </div>

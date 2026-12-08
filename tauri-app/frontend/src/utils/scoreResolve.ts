@@ -132,7 +132,7 @@ export async function resolveScoreClips(doc: ScoreDoc): Promise<ResolveResult> {
     switch (c.ref.type) {
       case 'slot': {
         const raw = gs.moveSlots.find((s) => s.id === (c.ref as { slotId: string }).slotId);
-        if (!raw) { errors.push(`Clip ${c.id}: slot introuvable — supprimé ?`); break; }
+        if (!raw) { errors.push(`Clip ${c.id}: slot not found — deleted?`); break; }
         // L'assignation du clip remplace celle du slot — sous-ensemble
         // ou extension, le spawn ne couvre que les objets du clip.
         const slot = normalizeSlot({ ...raw, trackIds: activeTids });
@@ -157,7 +157,7 @@ export async function resolveScoreClips(doc: ScoreDoc): Promise<ResolveResult> {
       case 'cue': {
         const cueId = (c.ref as { cueId: string }).cueId;
         const cue = cs.cues.find((q) => String(q.id) === String(cueId));
-        if (!cue) { errors.push(`Clip ${c.id}: cue introuvable — supprimée ?`); break; }
+        if (!cue) { errors.push(`Clip ${c.id}: cue not found — deleted?`); break; }
         // Wire : `Cue.id`/`cue_number` sont String côté backend — un
         // snapshot à id numérique (vieux show, seed, édit manuel)
         // ferait échouer la désérialisation de TOUTE la partition.

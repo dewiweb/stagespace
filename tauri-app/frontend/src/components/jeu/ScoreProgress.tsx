@@ -55,7 +55,7 @@ export const ScoreProgress: React.FC = () => {
   return (
     <span
       className="flex items-center gap-2 flex-shrink-0 min-w-0"
-      title="Score — progression de la partition (lecture seule : édition dans la surface Score)"
+      title="Score — playback progress (read-only: edit in the Score surface)"
     >
       <span className="text-gray-500 uppercase text-[10px]">Score</span>
       <span className={`text-[11px] font-mono tabular-nums ${playing ? 'text-stagespace-live' : 'text-gray-500'}`}>
@@ -72,7 +72,7 @@ export const ScoreProgress: React.FC = () => {
         </span>
       )}
       {upcoming.length === 0 && playing && (
-        <span className="text-[10px] text-gray-600 truncate">→ fin de partition</span>
+        <span className="text-[10px] text-gray-600 truncate">→ end of score</span>
       )}
     </span>
   );
