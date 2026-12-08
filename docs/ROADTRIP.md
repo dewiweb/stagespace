@@ -264,3 +264,31 @@ Mappings OSC IN profonds (nécessite un contrôleur), draw mode radar, fenêtres
 détachées (limites window.open en automation), édition de courbes
 d'automation, tab Modulation du node editor, run complet de l'epilogue en
 Conduite, export/import de la tape positions.
+
+## Résolutions des findings critiques (2026-12-08)
+
+- **R4 — corrigé.** Défense à deux couches : arrondi + clamp à l'entrée des
+  mutations de temps (`addClip`/`moveClip`/`resizeClip`, keyframes via
+  `setClipCurve`/`setLaneCurve`, seek/play/cursor) **et** nouvel arrondi à la
+  frontière wire (`resolveScoreClips`, `wireMs`) — plus rien de fractionnaire
+  ne peut atteindre serde `u64`, y compris les docs legacy restaurés qui
+  bypassent les mutations. Le recorder passe par les mêmes entonnoirs
+  (matérialisation via `addClip`, courbes via `setLaneCurve`) — couvert.
+  Régression verrouillée par `scoreTimeline.test.ts` (4 tests) ; validation
+  live : clic droit à position fractionnaire → PLAY → transport OK, plus de
+  rejet serde.
+- **R1 — corrigé.** Backfill robuste d'`oscIndex` partagé
+  (`backfillOscIndexes` dans `moveSlotsTypes.ts`) appliqué aux deux chemins :
+  chargement `.hfg` et boot localStorage — les mirrors déjà corrompus
+  s'auto-guérissent au boot. Zéros et collisions comblés sans écraser les
+  identités existantes (l'oscIndex reste stable et ne suit pas les
+  réordonnancements). Régression verrouillée par `persistenceSlice.test.ts` ;
+  validation live : le clic `S` du pad 1 (le geste exact du finding) solo
+  correctement — fade-out des autres, UNSOLO proposé.
+- **R3 — corrigé.** `saveSetlistToStorage` est maintenant appelé dans le
+  chemin de chargement `.hfg`. Validation live du round-trip complet :
+  chargement → mirror écrit (15 entrées) → reload de page → `SETLIST 0/15`
+  au lieu du `0/0 · end of setlist` original.
+
+**Toujours ouverts :** R5 (cosmétique — undo ne re-dérive pas l'affichage
+« Linked Tracks »), et le reste de la série F hors F1/F2/F7.

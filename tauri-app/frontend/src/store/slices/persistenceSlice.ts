@@ -15,6 +15,7 @@ import {
 import { toast } from '../../utils/toast-helpers';
 import type { MoveSlot } from './moveSlotsSlice';
 import { normalizeSlot, saveSlotsToStorage } from './moveSlotsSlice';
+import { backfillOscIndexes, saveSetlistToStorage } from './moveSlotsTypes';
 import type { CueData } from '../useCuelistStore';
 import type { HolProject } from '../types/index';
 import type { OscMapping } from '../../types/generated/OscMapping';
@@ -572,14 +573,22 @@ export const createPersistenceSlice: StateCreator<PersistenceStore, [], [], Pers
     //    normalizeSlot backfill les champs ajoutés après coup (un .hfg écrit
     //    par une ancienne version n'a pas fadeIn/assignments/audioMods…).
     if (raw.slots) {
-      const slots = raw.slots.map(normalizeSlot);
+      // backfillOscIndexes — les .hfg legacy (et tous les shows exemples
+      // livrés) n'ont pas d'oscIndex : normalizeSlot défaut à 0 et le
+      // numéro affiché sur le pad ne résout plus dans doSolo/doSlot
+      // (« Slot 'n' not found », R1). Même règle que le boot localStorage.
+      const slots = backfillOscIndexes(raw.slots.map(normalizeSlot));
+      const setlistOrder = raw.setlistOrder ?? slots.map((sl) => sl.id);
       set({
         moveSlots: slots,
-        setlistOrder: raw.setlistOrder ?? slots.map((sl) => sl.id),
+        setlistOrder,
         currentSetlistIndex: raw.currentSetlistIndex ?? -1,
         editingSlotId: raw.editingSlotId ?? null,
       });
       saveSlotsToStorage(slots);
+      // Mirror setlist — sans lui l'ordre du show chargé est perdu au
+      // reload de page alors que le manuel le documente survivant (R3).
+      saveSetlistToStorage(setlistOrder);
     }
 
     // 3. Cues — frontend-owned (localStorage), juste à restaurer

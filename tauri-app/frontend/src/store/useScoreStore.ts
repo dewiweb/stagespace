@@ -35,6 +35,20 @@ export const SPATIALFX_LANE = 'spatialfx';
 /// Lane du chef d'orchestre — événements-barrières (cue recall,
 /// stopAll, panic) : transitions d'état globales, pas du contenu
 /// composable (design §Cues on the timeline). Même id côté backend.
+
+/// Toute valeur ms destinée au wire backend est un `u64` serde — un
+/// float JSON (`4533.33`) fait échouer la désérialisation de TOUTE la
+/// commande (R4 — « invalid type: floating point, expected u64 »). Le
+/// document du score ne manipule donc que des ms entières : arrondi à
+/// chaque mutation (positions pixel→ms fractionnaires par nature) +
+/// arrondi défensif à la résolution wire pour les docs legacy.
+export const wireMs = (v: number): number => Math.max(0, Math.round(v));
+
+/// Keyframes arrondis — défense wire pour les docs legacy (le curve
+/// editor arrondit déjà à l'édition interactive).
+const roundCurveKfs = (curves: Record<string, { t: number; v: number }[]> | undefined) =>
+  Object.fromEntries(Object.entries(curves ?? {}).map(([p, kfs]) => [p, kfs.map((k) => ({ ...k, t: wireMs(k.t) }))]));
+
 export const CONDUCTOR_LANE = 'conductor';
 /// Lane OSC-OUT — le score orchestre le show entier : clips portant
 /// un message OSC arbitraire (lumières, vidéo, consoles externes)
@@ -643,9 +657,9 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
       // Pas de trackIds par défaut → le clip suit l'entité vivante
       // (couverture dérivée live) ; opts.trackIds = override gelé.
       ...(opts?.trackIds !== undefined ? { trackIds: [...opts.trackIds] } : {}),
-      startMs: Math.max(0, startMs),
-      durationMs: opts?.durationMs,
-      repeatEveryMs: opts?.repeatEveryMs,
+      startMs: wireMs(startMs),
+      durationMs: opts?.durationMs === undefined ? undefined : wireMs(opts.durationMs),
+      repeatEveryMs: opts?.repeatEveryMs === undefined ? undefined : wireMs(opts.repeatEveryMs),
       ref,
     };
     set((s) => ({ clips: [...s.clips, clip] }));
@@ -668,7 +682,7 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
   moveClip: (id, startMs) =>
     set((s) => {
       const before = s.clips.find((c) => c.id === id);
-      const snappedStart = Math.max(0, Math.min(s.durationMs, startMs));
+      const snappedStart = Math.min(s.durationMs, wireMs(startMs));
       if (!before || !s.rippleMode) {
         return { clips: s.clips.map((c) => (c.id === id ? { ...c, startMs: snappedStart } : c)) };
       }
@@ -689,11 +703,11 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
     }),
   resizeClip: (id, durationMs) =>
     set((s) => ({
-      clips: s.clips.map((c) => (c.id === id ? { ...c, durationMs } : c)),
+      clips: s.clips.map((c) => (c.id === id ? { ...c, durationMs: durationMs === undefined ? undefined : wireMs(durationMs) } : c)),
     })),
   setClipRepeat: (id, repeatEveryMs) =>
     set((s) => ({
-      clips: s.clips.map((c) => (c.id === id ? { ...c, repeatEveryMs } : c)),
+      clips: s.clips.map((c) => (c.id === id ? { ...c, repeatEveryMs: repeatEveryMs === undefined ? undefined : wireMs(repeatEveryMs) } : c)),
     })),
   setClipFades: (id, fadeInMs, fadeOutMs) =>
     set((s) => ({
@@ -707,7 +721,7 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
           if (c.id !== id) return c;
           const curves = { ...(c.curves ?? {}) };
           if (keyframes === undefined) delete curves[paramId];
-          else curves[paramId] = [...keyframes].sort((a, b) => a.t - b.t);
+          else curves[paramId] = [...keyframes].map((k) => ({ ...k, t: wireMs(k.t) })).sort((a, b) => a.t - b.t);
           return { ...c, curves };
         }),
       };
@@ -719,7 +733,7 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
         // Lane objet — map imbriquée laneId → param → keyframes.
         const lane = { ...(s.objectCurves?.[laneId] ?? {}) };
         if (keyframes === undefined) delete lane[paramId];
-        else lane[paramId] = [...keyframes].sort((a, b) => a.t - b.t);
+        else lane[paramId] = [...keyframes].map((k) => ({ ...k, t: wireMs(k.t) })).sort((a, b) => a.t - b.t);
         return { objectCurves: { ...(s.objectCurves ?? {}), [laneId]: lane } };
       }
       // Routing explicite — un laneId inconnu retomberait en GLOBALFX
@@ -735,7 +749,7 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
       if (!field) return {};
       const curves = { ...(s[field] ?? {}) };
       if (keyframes === undefined) delete curves[paramId];
-      else curves[paramId] = [...keyframes].sort((a, b) => a.t - b.t);
+      else curves[paramId] = [...keyframes].map((k) => ({ ...k, t: wireMs(k.t) })).sort((a, b) => a.t - b.t);
       return { [field]: curves };
     }),
   curveUndo: (target) => {
@@ -848,24 +862,26 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
       return { clips: s.clips.flatMap((x) => (x.id === id ? [left, right] : [x])) };
     }),
   setLoop: (startMs, endMs) => {
-    set({ loopStartMs: startMs, loopEndMs: endMs });
+    const s0 = startMs === undefined ? undefined : wireMs(startMs);
+    const e0 = endMs === undefined ? undefined : wireMs(endMs);
+    set({ loopStartMs: s0, loopEndMs: e0 });
     // Resync backend immédiat (hors play) — l'état transport reflète
     // la loop armée même arrêtée.
-    invoke('score_timeline_set_loop', { startMs: startMs ?? null, endMs: endMs ?? null }).catch(silentCatch);
+    invoke('score_timeline_set_loop', { startMs: s0 ?? null, endMs: e0 ?? null }).catch(silentCatch);
   },
-  setDurationMs: (ms) => set({ durationMs: Math.max(1000, ms) }),
+  setDurationMs: (ms) => set({ durationMs: Math.max(1000, wireMs(ms)) }),
   // Marqueurs de règle — repères nommés (M = poser au curseur, drag =
   // déplacer, menu = renommer/supprimer). Jamais lus par le backend.
   addMarker: (ms, name) =>
     set((s) => ({
       markers: [...(s.markers ?? []), {
         id: uid(),
-        ms: Math.max(0, ms),
+        ms: wireMs(ms),
         name: name ?? `M${(s.markers?.length ?? 0) + 1}`,
       }],
     })),
   moveMarker: (id, ms) =>
-    set((s) => ({ markers: s.markers?.map((m) => (m.id === id ? { ...m, ms: Math.max(0, ms) } : m)) })),
+    set((s) => ({ markers: s.markers?.map((m) => (m.id === id ? { ...m, ms: wireMs(ms) } : m)) })),
   renameMarker: (id, name) =>
     set((s) => ({ markers: s.markers?.map((m) => (m.id === id ? { ...m, name: name || m.name } : m)) })),
   removeMarker: (id) =>
@@ -904,16 +920,16 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
         clips,
         durationMs: s.durationMs,
         // Lane globale mutée → ses courbes ne jouent pas.
-        globalFxCurves: s.laneStates?.[GLOBALFX_LANE]?.muted ? {} : (s.globalFxCurves ?? {}),
-        modulationCurves: s.laneStates?.[MODULATION_LANE]?.muted ? {} : (s.modulationCurves ?? {}),
-        spatialFxCurves: s.laneStates?.[SPATIALFX_LANE]?.muted ? {} : (s.spatialFxCurves ?? {}),
+        globalFxCurves: s.laneStates?.[GLOBALFX_LANE]?.muted ? {} : roundCurveKfs(s.globalFxCurves),
+        modulationCurves: s.laneStates?.[MODULATION_LANE]?.muted ? {} : roundCurveKfs(s.modulationCurves),
+        spatialFxCurves: s.laneStates?.[SPATIALFX_LANE]?.muted ? {} : roundCurveKfs(s.spatialFxCurves),
         objectCurves,
         curveEndModes: endModesWire,
       });
       // `load` remet le curseur backend à 0 — on re-pose le seek pour
       // que play démarre depuis le curseur courant (play-from-cursor).
       if (s.cursorMs > 0) {
-        await invoke('score_timeline_seek', { ms: s.cursorMs });
+        await invoke('score_timeline_seek', { ms: wireMs(s.cursorMs) });
       }
       await invoke('score_timeline_set_loop', { startMs: s.loopStartMs ?? null, endMs: s.loopEndMs ?? null });
       await invoke('score_timeline_play');
@@ -946,9 +962,9 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
       await invoke('score_timeline_update', {
         clips,
         durationMs: s.durationMs,
-        globalFxCurves: s.laneStates?.[GLOBALFX_LANE]?.muted ? {} : (s.globalFxCurves ?? {}),
-        modulationCurves: s.laneStates?.[MODULATION_LANE]?.muted ? {} : (s.modulationCurves ?? {}),
-        spatialFxCurves: s.laneStates?.[SPATIALFX_LANE]?.muted ? {} : (s.spatialFxCurves ?? {}),
+        globalFxCurves: s.laneStates?.[GLOBALFX_LANE]?.muted ? {} : roundCurveKfs(s.globalFxCurves),
+        modulationCurves: s.laneStates?.[MODULATION_LANE]?.muted ? {} : roundCurveKfs(s.modulationCurves),
+        spatialFxCurves: s.laneStates?.[SPATIALFX_LANE]?.muted ? {} : roundCurveKfs(s.spatialFxCurves),
         objectCurves,
         curveEndModes: endModesWire,
         deadClipIds: dead,
@@ -962,7 +978,8 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
     }
   },
   seekScore: (ms) => {
-    invoke('score_timeline_seek', { ms }).then(() => set({ cursorMs: ms })).catch(silentCatch);
+    const msInt = wireMs(ms);
+    invoke('score_timeline_seek', { ms: msInt }).then(() => set({ cursorMs: msInt })).catch(silentCatch);
   },
   tcChase: safeParseStoredJson<boolean>(SCORE_TC_CHASE_KEY, false),
   setTcChase: (on) => {
@@ -1044,7 +1061,7 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
     void invoke('score_cursor_set_rate', { id, rate });
   },
   seekScoreCursor: (id, ms) => {
-    void invoke('score_cursor_seek', { id, ms });
+    void invoke('score_cursor_seek', { id, ms: wireMs(ms) });
   },
   restoreScoreCursors: async (arrangement) => {
     // Validation légère côté frontend — le backend revalide de toute

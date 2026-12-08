@@ -322,3 +322,53 @@ describe('score — curseurs + end-modes dans l’enveloppe (PT4)', () => {
     expect(call?.args?.cursors).toEqual([{ id: 'c2', rate: 2.0 }]);
   });
 });
+
+describe('R1/R3 — loadShowEnvelope : oscIndex backfillé + setlist mirrorée', () => {
+  const envelopeWithSlots = (slots: any[]) => ({
+    version: 2,
+    format: 'stagespace-show',
+    nodes: [],
+    edges: [],
+    slots,
+    setlistOrder: slots.map((s) => s.id),
+    cues: [],
+    tracks: { manualOscIds: [1, 2, 3, 4] },
+  }) as never;
+
+  beforeEach(() => {
+    clearInvokeCalls();
+    localStorage.removeItem('stagespace-move-setlist');
+  });
+
+  it('slots sans oscIndex (shows exemples) → indexes uniques non-nuls au chargement', async () => {
+    // Le cas exact du road-trip : les .hfg livrés n'ont pas d'oscIndex,
+    // normalizeSlot défaut à 0 — solo/jeu-par-numéro cassés.
+    const slots = ['a', 'b', 'c'].map((id) => makeSlot({ id, oscIndex: undefined }));
+    await useGraphStore.getState().loadShowEnvelope(envelopeWithSlots(slots));
+    const loaded = useGraphStore.getState().moveSlots;
+    const indexes = loaded.map((s) => s.oscIndex);
+    expect(indexes.every((n) => n > 0)).toBe(true);
+    expect(new Set(indexes).size).toBe(loaded.length);
+  });
+
+  it('oscIndex existants préservés (stabilité console), zéros comblés sans collision', async () => {
+    const slots = [
+      makeSlot({ id: 'a', oscIndex: 5 }),   // programmé sur la console — intangible
+      makeSlot({ id: 'b', oscIndex: 0 }),   // legacy → doit prendre une valeur libre ≠ 5
+      makeSlot({ id: 'c', oscIndex: undefined }),
+    ];
+    await useGraphStore.getState().loadShowEnvelope(envelopeWithSlots(slots));
+    const loaded = useGraphStore.getState().moveSlots;
+    expect(loaded[0].oscIndex).toBe(5);
+    const indexes = loaded.map((s) => s.oscIndex);
+    expect(indexes.every((n) => n > 0)).toBe(true);
+    expect(new Set(indexes).size).toBe(3);
+  });
+
+  it('la setlist chargée est mirrorée en localStorage (survit au reload)', async () => {
+    const slots = ['a', 'b'].map((id) => makeSlot({ id }));
+    await useGraphStore.getState().loadShowEnvelope(envelopeWithSlots(slots));
+    const mirror = JSON.parse(localStorage.getItem('stagespace-move-setlist') ?? 'null');
+    expect(mirror).toEqual(['a', 'b']);
+  });
+});

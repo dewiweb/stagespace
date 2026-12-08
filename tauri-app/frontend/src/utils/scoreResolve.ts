@@ -53,6 +53,14 @@ export interface ResolveResult {
   objectCurves: Record<number, Record<string, { t: number; v: number }[]>>;
 }
 
+
+/// Tout ms du wire est `u64` côté serde — arrondi défensif à la
+/// frontière pour les documents legacy/chargés (le store arrondit
+/// déjà à la mutation, mais un .hfg écrit avant ce fix peut porter
+/// des fractions — R4).
+const wireMs = (v: number): number => Math.max(0, Math.round(v));
+const roundKfs = (kfs: { t: number; v: number }[]) => kfs.map((k) => ({ ...k, t: wireMs(k.t) }));
+
 export async function resolveScoreClips(doc: ScoreDoc): Promise<ResolveResult> {
   const gs = useGraphStore.getState();
   const cs = useCuelistStore.getState();
@@ -70,7 +78,7 @@ export async function resolveScoreClips(doc: ScoreDoc): Promise<ResolveResult> {
     const obj = gs.manualOscIds.indexOf(trackId);
     if (obj < 0 || laneState(laneId)?.muted) continue;
     const entries = Object.entries(params).filter(([, kfs]) => kfs.length);
-    if (entries.length) objectCurves[obj] = Object.fromEntries(entries);
+    if (entries.length) objectCurves[obj] = Object.fromEntries(entries.map(([p, kfs]) => [p, roundKfs(kfs)]));
   }
 
   for (const c of doc.clips) {
@@ -113,10 +121,13 @@ export async function resolveScoreClips(doc: ScoreDoc): Promise<ResolveResult> {
       (id) => ({ id, ...(laneState(id)?.mode === 'stacked' ? { stacked: true } : {}) }),
     );
     const base = {
-      id: c.id, lanes, start_ms: c.startMs,
-      repeat_every_ms: c.repeatEveryMs,
-      fade_in_ms: c.fadeInMs, fade_out_ms: c.fadeOutMs,
-      ...(c.curves && Object.keys(c.curves).length ? { curves: c.curves } : {}),
+      id: c.id, lanes, start_ms: wireMs(c.startMs),
+      repeat_every_ms: c.repeatEveryMs === undefined ? undefined : wireMs(c.repeatEveryMs),
+      fade_in_ms: c.fadeInMs === undefined ? undefined : wireMs(c.fadeInMs),
+      fade_out_ms: c.fadeOutMs === undefined ? undefined : wireMs(c.fadeOutMs),
+      ...(c.curves && Object.keys(c.curves).length
+        ? { curves: Object.fromEntries(Object.entries(c.curves).map(([p, kfs]) => [p, roundKfs(kfs)])) }
+        : {}),
     };
     switch (c.ref.type) {
       case 'slot': {
@@ -132,7 +143,7 @@ export async function resolveScoreClips(doc: ScoreDoc): Promise<ResolveResult> {
           );
           clips.push({
             ...base,
-            duration_ms: c.durationMs,
+            duration_ms: c.durationMs === undefined ? undefined : wireMs(c.durationMs),
             payload: {
               kind: 'Slot',
               data: { request, macros: globalMacros },

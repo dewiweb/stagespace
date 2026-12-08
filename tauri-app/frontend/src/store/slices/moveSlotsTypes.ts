@@ -231,11 +231,38 @@ export function normalizeSlot(s: Partial<MoveSlot>): MoveSlot {
   // isValidAudioMod, pas dans le type statique (donnée legacy par nature).
 }
 
+
+/// Backfill oscIndex — l'index est une identité STABLE (1-based, le n de
+/// `/stagespace/slot <n>`) : une valeur existante ne change jamais (ce que
+/// la console a programmé reste valide). Les slots sans index (shows
+/// legacy, .hfg écrits avant le champ — normalizeSlot défaut à 0) prennent
+/// les plus petites valeurs libres, sans collision avec les existantes ;
+/// les doublons éventuels sont dédupliqués (première occurrence gagnante).
+/// Sans ce backfill au chargement, le numéro affiché sur le pad (repli
+/// positionnel) ne résout plus dans doSolo/doSlot — « Slot 'n' not found ».
+export function backfillOscIndexes(slots: MoveSlot[]): MoveSlot[] {
+  const seen = new Set<number>();
+  let next = 1;
+  const takeNext = () => {
+    while (seen.has(next)) next++;
+    seen.add(next);
+    return next;
+  };
+  return slots.map((s) => {
+    if (s.oscIndex > 0 && !seen.has(s.oscIndex)) {
+      seen.add(s.oscIndex);
+      return s;
+    }
+    return { ...s, oscIndex: takeNext() };
+  });
+}
+
 export function loadSlotsFromStorage(): MoveSlot[] {
   const slots = safeParseStoredJson<Partial<MoveSlot>[]>(SLOTS_STORAGE_KEY, []);
   if (!Array.isArray(slots)) return [];
-  // Backfill : les slots pré-oscIndex prennent leur position (index+1).
-  return slots.map(normalizeSlot).map((s, i) => (s.oscIndex ? s : { ...s, oscIndex: i + 1 }));
+  // Backfill : les slots pré-oscIndex prennent les plus petites valeurs
+  // libres (position en pratique pour un show entièrement legacy).
+  return backfillOscIndexes(slots.map(normalizeSlot));
 }
 
 /// Projette un slot en `Move` — la forme que l'Inspector édite via

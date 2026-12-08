@@ -970,3 +970,58 @@ describe('curseurs additionnels (S4/PT3 — poly-temporel)', () => {
     expect(cmds).not.toContain('score_cursor_set_rate');
   });
 });
+
+describe('R4 — les temps wire sont des entiers (u64 serde)', () => {
+  beforeEach(() => {
+    resetStore();
+    clearInvokeCalls();
+    useScoreStore.getState().clearScore();
+    useGraphStore.setState({
+      manualOscIds: [1, 2, 3, 4],
+      moveSlots: [slot('s1', 'Orbe'), slot('s2', 'Duo', [2, 3])],
+    } as never);
+  });
+
+  it('addClip/moveClip/resizeClip arrondissent les ms fractionnaires', () => {
+    const st = useScoreStore.getState();
+    // Clic droit « Ajouter un clip à 00:04.53… » — la position pixel
+    // convertie est fractionnaire (le bug du road-trip).
+    const c = st.addClip({ type: 'slot', slotId: 's1' }, 4533.333333333333, { trackIds: [1] });
+    expect(Number.isInteger(useScoreStore.getState().clips[0].startMs)).toBe(true);
+    expect(useScoreStore.getState().clips[0].startMs).toBe(4533);
+    useScoreStore.getState().moveClip(c.id, 2000.7);
+    expect(useScoreStore.getState().clips[0].startMs).toBe(2001);
+    useScoreStore.getState().resizeClip(c.id, 5000.4);
+    expect(useScoreStore.getState().clips[0].durationMs).toBe(5000);
+  });
+
+  it('resolveScoreClips émet des entiers même depuis un doc fractionnaire (défense legacy)', async () => {
+    const st = useScoreStore.getState();
+    const c = st.addClip({ type: 'slot', slotId: 's1' }, 0, { trackIds: [1] });
+    // Simule un doc legacy/corrompu — état fractionnaire injecté directement.
+    useScoreStore.setState({
+      clips: [{ ...c, startMs: 4533.333, durationMs: 2000.9, fadeInMs: 250.5 }],
+    });
+    const { clips } = await resolveScoreClips(useScoreStore.getState());
+    expect(clips).toHaveLength(1);
+    expect(Number.isInteger(clips[0].start_ms)).toBe(true);
+    expect(Number.isInteger(clips[0].duration_ms)).toBe(true);
+    expect(Number.isInteger(clips[0].fade_in_ms)).toBe(true);
+    expect(clips[0].start_ms).toBe(4533);
+  });
+
+  it('seekScore arrondit avant le wire', () => {
+    useScoreStore.getState().seekScore(4533.333);
+    const seek = getInvokeCalls().find((c) => c.cmd === 'score_timeline_seek');
+    expect(seek).toBeTruthy();
+    expect(Number.isInteger(seek?.args?.ms)).toBe(true);
+  });
+
+  it('setLoop arrondit les bornes avant le wire', () => {
+    useScoreStore.getState().setLoop(1000.4, 5000.6);
+    const loop = getInvokeCalls().find((c) => c.cmd === 'score_timeline_set_loop');
+    expect(loop).toBeTruthy();
+    expect(Number.isInteger(loop?.args?.startMs)).toBe(true);
+    expect(Number.isInteger(loop?.args?.endMs)).toBe(true);
+  });
+});
