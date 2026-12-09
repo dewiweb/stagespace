@@ -116,21 +116,25 @@ mod tests {
         });
 
         let reader = thread::spawn(move || {
-            let mut last_x = -1.0;
-            // Borné mais assez grand pour que le writer finisse ses 100 writes
-            // même si le reader est schedulé en premier (race de scheduling —
-            // 100 reads peuvent terminer avant le premier write).
-            for _ in 0..100_000 {
+            // Anti-flake : le spin borné en ITÉRATIONS pouvait s'épuiser avant
+            // que le writer soit schedulé une seule fois (runner CI chargé à
+            // 2 cœurs — aucun nombre d'itérations ne borne une race de
+            // scheduling). yield_now() offre une opportunité de scheduling au
+            // writer à chaque tour, et les writes persistent dans le buffer :
+            // une fois le premier write passé, chaque read réussit. La borne
+            // temporelle de 5 s n'est qu'un garde anti-hang — en pratique le
+            // premier read non-vide arrive en µs.
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            loop {
                 let positions = buf_reader.read();
                 if !positions.is_empty() {
-                    last_x = positions[0].1.x;
-                    // Une frame non-vide lue — condition remplie
-                    if last_x >= 0.0 {
-                        break;
-                    }
+                    break positions[0].1.x;
                 }
+                if std::time::Instant::now() > deadline {
+                    break -1.0;
+                }
+                thread::yield_now();
             }
-            last_x
         });
 
         writer.join().unwrap();
