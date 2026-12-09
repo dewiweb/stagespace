@@ -43,7 +43,7 @@ mod recall_tests {
             schema_version: None,
             name: "Test".to_string(),
             description: String::new(),
-            graph: stagespace_engines::GraphJson::default(),
+            graph: Some(stagespace_engines::GraphJson::default()),
             timestamp: 0.0,
             macros: None,
             track_indices: vec![],

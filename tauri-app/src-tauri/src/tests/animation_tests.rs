@@ -1137,7 +1137,7 @@ mod tests {
             schema_version: None,
             name: "Test Cue".to_string(),
             description: "Phase 3 test".to_string(),
-            graph: stagespace_engines::GraphJson::default(),
+            graph: Some(stagespace_engines::GraphJson::default()),
             timestamp: 100.0,
             macros: Some(MacroSnapshot {
                 speed: 1.5,

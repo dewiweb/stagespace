@@ -59,9 +59,9 @@ pub struct StoreCueRequest {
     /// Portée d'une cue Tracking — ignorée en mode Full
     #[serde(default)]
     pub scope: stagespace_engines::CueScope,
-    /// Attente avant exécution (s)
+    /// Attente avant exécution (s) — null = pas d'attente (contrat frontend)
     #[serde(default)]
-    pub pre_wait: f64,
+    pub pre_wait: Option<f64>,
     /// Follow : auto-GO cue suivante après N s (None = off)
     #[serde(default)]
     pub follow: Option<f64>,
@@ -296,7 +296,7 @@ pub(crate) fn store_cue_inner(
         schema_version: Some(stagespace_engines::CUE_SCHEMA_VERSION),
         name: request.name,
         description: request.description,
-        graph: request.graph,
+        graph: Some(request.graph),
         timestamp: std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs_f64())
@@ -406,7 +406,7 @@ pub struct StoreScoreCueRequest {
     #[serde(default)]
     pub scope: stagespace_engines::CueScope,
     #[serde(default)]
-    pub pre_wait: f64,
+    pub pre_wait: Option<f64>,
     #[serde(default)]
     pub follow: Option<f64>,
     #[serde(default)]
@@ -449,7 +449,7 @@ pub async fn store_score_cue(
         description: request.description,
         // Champ legacy (sub-graph unique) — les moves portent leurs
         // propres graph_json ; vide honnêtement.
-        graph: stagespace_engines::GraphJson::default(),
+        graph: Some(stagespace_engines::GraphJson::default()),
         timestamp: std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs_f64())

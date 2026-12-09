@@ -112,7 +112,7 @@ mod show_control_e2e_tests {
         let mut cue = Cue {
             id: "cue-tc".to_string(),
             name: "TC".to_string(),
-            graph: stagespace_engines::GraphJson::default(),
+            graph: Some(stagespace_engines::GraphJson::default()),
             timestamp: 0.0,
             track_indices: vec![1],
             fade_duration: 0.0,

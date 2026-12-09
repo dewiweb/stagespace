@@ -60,7 +60,7 @@ export const ScoreExplorerInfo: React.FC<{
             {Object.keys(c.manual_positions ?? {}).length > 0 && (
               <Row k="manual pos.">{Object.keys(c.manual_positions).length}</Row>
             )}
-            {c.pre_wait > 0 && <Row k="pre-wait">{c.pre_wait}s</Row>}
+            {c.pre_wait != null && c.pre_wait > 0 && <Row k="pre-wait">{c.pre_wait}s</Row>}
             {c.follow != null && <Row k="follow">{c.follow}s</Row>}
             {c.timecode != null && <Row k="timecode">{c.timecode}</Row>}
           </>

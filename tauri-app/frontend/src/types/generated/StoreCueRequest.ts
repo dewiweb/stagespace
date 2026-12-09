@@ -62,9 +62,9 @@ mode: CueMode,
  */
 scope: CueScope, 
 /**
- * Attente avant exécution (s)
+ * Attente avant exécution (s) — null = pas d'attente (contrat frontend)
  */
-pre_wait: number, 
+pre_wait: number | null, 
 /**
  * Follow : auto-GO cue suivante après N s (None = off)
  */

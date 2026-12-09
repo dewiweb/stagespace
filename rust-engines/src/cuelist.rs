@@ -119,8 +119,11 @@ pub struct Cue {
     pub name: String,
     pub description: String,
     /// Sub-graph du move principal (contrat `GraphJson` — legacy accepté,
-    /// version rejetée si > courante au recall).
-    pub graph: GraphJson,
+    /// version rejetée si > courante au recall). Optionnel : les cues
+    /// post-Phase5 vivent dans `moves` et portent `graph: null` — le backend
+    /// ne consomme ce champ que pour l'écho vers le replay legacy frontend.
+    #[serde(default)]
+    pub graph: Option<GraphJson>,
     pub timestamp: f64,
     /// Macros au moment du store (speed, scale, shift, rotation)
     #[serde(default)]
@@ -198,9 +201,11 @@ pub struct Cue {
     pub scope: CueScope,
 
     /// Attente avant exécution (secondes) — jouée par le frontend avant
-    /// d'appeler le recall.
+    /// d'appeler le recall. Optionnelle : le frontend écrit `null` quand
+    /// il n'y a pas d'attente (les .hfg en circulation portent le null
+    /// explicite) — le backend ne consomme pas ce champ, il le relaye.
     #[serde(default)]
-    pub pre_wait: f64,
+    pub pre_wait: Option<f64>,
 
     /// Follow : auto-GO de la cue suivante ce nombre de secondes après
     /// l'exécution (None = pas de follow).
@@ -419,6 +424,110 @@ mod tests {
         assert_eq!(manager.len(), 0);
     }
 
+    /// Régression T7 — une cue moderne (post-Phase5) porte `graph: null`
+    /// explicite : le graphe legacy n'a de sens que pour les cues pré-Phase5
+    /// sans moves. Le backend ne doit pas rejeter le recall pour ça — les
+    /// cues ORBE du show exemple sont exactement dans ce cas et étaient
+    /// impossibles à rappeler (null traversant l'IPC recall_cue).
+    #[test]
+    fn test_cue_deserializes_with_null_graph() {
+        let payload = serde_json::json!({
+            "id": "cue-modern",
+            "name": "Élévation",
+            "description": "",
+            "graph": null,
+            "timestamp": 0.0,
+            "cue_number": "7",
+            "moves": []
+        });
+        let cue: Result<Cue, _> = serde_json::from_value(payload);
+        assert!(
+            cue.is_ok(),
+            "une cue moderne graph:null doit désérialiser — err: {:?}",
+            cue.err()
+        );
+        assert!(cue.unwrap().graph.is_none());
+    }
+
+    /// Régression T7-bis — les nulls ne s'arrêtent pas à `graph` : une cue
+    /// moderne porte AUSSI `pre_wait: null` explicite (le frontend écrit
+    /// null pour "pas d'attente"). `#[serde(default)]` ne couvre que les
+    /// champs absents, pas les null — le champ doit être Option.
+    #[test]
+    fn test_cue_deserializes_with_null_pre_wait() {
+        let payload = serde_json::json!({
+            "id": "cue-pw",
+            "name": "NullPreWait",
+            "description": "",
+            "timestamp": 0.0,
+            "pre_wait": null,
+            "follow": null,
+            "timecode": null
+        });
+        let cue: Result<Cue, _> = serde_json::from_value(payload);
+        assert!(
+            cue.is_ok(),
+            "pre_wait:null doit désérialiser — err: {:?}",
+            cue.err()
+        );
+        assert_eq!(cue.unwrap().pre_wait, None);
+    }
+
+    /// Contrat end-to-end sur la donnée réelle : le show exemple ORBE
+    /// livré dans le repo doit désérialiser en entier. C'est lui qui a
+    /// révélé T7 — chaque cue est null-heavy (graph/pre_wait/macros/
+    /// zones…) parce que le frontend écrit les absences en null explicite.
+    #[test]
+    fn test_orbe_example_show_cues_deserialize() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../examples/orbe-acousmatique.hfg");
+        let raw = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("orbe-acousmatique.hfg illisible: {e}"));
+        let show: serde_json::Value = serde_json::from_str(&raw).expect("orbe json invalide");
+        let cues = show
+            .get("cues")
+            .and_then(|c| c.as_array())
+            .expect("orbe doit porter un tableau cues");
+        assert!(!cues.is_empty(), "orbe sans cues — fichier inattendu");
+        for c in cues {
+            let name = c.get("name").and_then(|n| n.as_str()).unwrap_or("?");
+            let res: Result<Cue, _> = serde_json::from_value(c.clone());
+            assert!(
+                res.is_ok(),
+                "cue orbe '{name}' doit désérialiser — err: {:?}",
+                res.err()
+            );
+        }
+    }
+
+    /// Le graphe legacy présent continue de désérialiser (chemin de replay
+    /// frontend des cues pré-Phase5).
+    #[test]
+    fn test_cue_deserializes_with_legacy_graph() {
+        let payload = serde_json::json!({
+            "id": "cue-legacy",
+            "name": "Legacy",
+            "description": "",
+            "graph": {"nodes": [], "edges": []},
+            "timestamp": 0.0
+        });
+        let cue: Cue = serde_json::from_value(payload).unwrap();
+        assert!(cue.graph.is_some());
+    }
+
+    /// Champ graph carrément absent (cue partielle) — même exigence.
+    #[test]
+    fn test_cue_deserializes_without_graph_field() {
+        let payload = serde_json::json!({
+            "id": "cue-bare",
+            "name": "Bare",
+            "description": "",
+            "timestamp": 0.0
+        });
+        let cue: Cue = serde_json::from_value(payload).unwrap();
+        assert!(cue.graph.is_none());
+    }
+
     #[test]
     fn test_add_cue() {
         let mut manager = CuelistManager::new();
@@ -427,7 +536,7 @@ mod tests {
             schema_version: None,
             name: "Test Cue".to_string(),
             description: "Test".to_string(),
-            graph: serde_json::from_value(serde_json::json!({})).unwrap(),
+            graph: Some(serde_json::from_value(serde_json::json!({})).unwrap()),
             timestamp: 0.0,
             macros: None,
             track_indices: vec![],
@@ -458,7 +567,7 @@ mod tests {
             schema_version: None,
             name: "Test Cue".to_string(),
             description: "Test".to_string(),
-            graph: serde_json::from_value(serde_json::json!({})).unwrap(),
+            graph: Some(serde_json::from_value(serde_json::json!({})).unwrap()),
             timestamp: 0.0,
             macros: None,
             track_indices: vec![],
@@ -493,7 +602,7 @@ mod tests {
             schema_version: None,
             name: "Extended Cue".to_string(),
             description: "Test with Phase 3 fields".to_string(),
-            graph: serde_json::from_value(serde_json::json!({"nodes": []})).unwrap(),
+            graph: Some(serde_json::from_value(serde_json::json!({"nodes": []})).unwrap()),
             timestamp: 12345.0,
             macros: Some(MacroSnapshot {
                 speed: 1.5,
@@ -567,7 +676,7 @@ mod tests {
             schema_version: None,
             name: "Phase4".to_string(),
             description: String::new(),
-            graph: serde_json::from_value(serde_json::json!({})).unwrap(),
+            graph: Some(serde_json::from_value(serde_json::json!({})).unwrap()),
             timestamp: 0.0,
             macros: None,
             track_indices: vec![],
@@ -666,7 +775,7 @@ mod tests {
             schema_version: None,
             name: "Test Cue".to_string(),
             description: "Test".to_string(),
-            graph: serde_json::from_value(serde_json::json!({})).unwrap(),
+            graph: Some(serde_json::from_value(serde_json::json!({})).unwrap()),
             timestamp: 0.0,
             macros: None,
             track_indices: vec![],
@@ -698,7 +807,7 @@ mod tests {
             schema_version: None,
             name: "Test Cue".to_string(),
             description: "Test".to_string(),
-            graph: serde_json::from_value(serde_json::json!({})).unwrap(),
+            graph: Some(serde_json::from_value(serde_json::json!({})).unwrap()),
             timestamp: 0.0,
             macros: None,
             track_indices: vec![],
@@ -731,7 +840,7 @@ mod tests {
             schema_version: None,
             name: "Test Cue".to_string(),
             description: "Test".to_string(),
-            graph: serde_json::from_value(serde_json::json!({})).unwrap(),
+            graph: Some(serde_json::from_value(serde_json::json!({})).unwrap()),
             timestamp: 0.0,
             macros: None,
             track_indices: vec![],
@@ -763,7 +872,7 @@ mod tests {
             schema_version: None,
             name: "Test Cue".to_string(),
             description: "Test".to_string(),
-            graph: serde_json::from_value(serde_json::json!({})).unwrap(),
+            graph: Some(serde_json::from_value(serde_json::json!({})).unwrap()),
             timestamp: 0.0,
             macros: None,
             track_indices: vec![],
@@ -789,7 +898,7 @@ mod tests {
             schema_version: None,
             name: "Updated Cue".to_string(),
             description: "Updated".to_string(),
-            graph: serde_json::from_value(serde_json::json!({})).unwrap(),
+            graph: Some(serde_json::from_value(serde_json::json!({})).unwrap()),
             timestamp: 1.0,
             macros: None,
             track_indices: vec![],
@@ -822,7 +931,7 @@ mod tests {
             schema_version: None,
             name: "Test Cue".to_string(),
             description: "Test".to_string(),
-            graph: serde_json::from_value(serde_json::json!({})).unwrap(),
+            graph: Some(serde_json::from_value(serde_json::json!({})).unwrap()),
             timestamp: 0.0,
             macros: None,
             track_indices: vec![],

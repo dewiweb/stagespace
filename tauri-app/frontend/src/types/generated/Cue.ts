@@ -21,9 +21,11 @@ export type Cue = { id: string,
 schema_version?: number | null, name: string, description: string, 
 /**
  * Sub-graph du move principal (contrat `GraphJson` — legacy accepté,
- * version rejetée si > courante au recall).
+ * version rejetée si > courante au recall). Optionnel : les cues
+ * post-Phase5 vivent dans `moves` et portent `graph: null` — le backend
+ * ne consomme ce champ que pour l'écho vers le replay legacy frontend.
  */
-graph: GraphJson, timestamp: number, 
+graph: GraphJson | null, timestamp: number, 
 /**
  * Macros au moment du store (speed, scale, shift, rotation)
  */
@@ -101,9 +103,11 @@ mode: CueMode,
 scope: CueScope, 
 /**
  * Attente avant exécution (secondes) — jouée par le frontend avant
- * d'appeler le recall.
+ * d'appeler le recall. Optionnelle : le frontend écrit `null` quand
+ * il n'y a pas d'attente (les .hfg en circulation portent le null
+ * explicite) — le backend ne consomme pas ce champ, il le relaye.
  */
-pre_wait: number, 
+pre_wait: number | null, 
 /**
  * Follow : auto-GO de la cue suivante ce nombre de secondes après
  * l'exécution (None = pas de follow).
