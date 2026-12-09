@@ -66,6 +66,10 @@ jobs:
             ~/.cargo/git
             rust-engines/target
           key: rust-engines-${{ runner.os }}-${{ hashFiles('rust-engines/Cargo.lock') }}
+          # Fallback préfixe : un Cargo.lock modifié (même trivial — bump
+          # de version) ne doit plus repartir en build 100% à froid, sinon
+          # le job explose le timeout 30 min (cas release v1.1.2 annulée).
+          restore-keys: rust-engines-${{ runner.os }}-
 
       - name: Check formatting
         run: cargo fmt -- --check
@@ -85,7 +89,7 @@ jobs:
   tauri-backend:
     name: Tauri Backend
     runs-on: ubuntu-22.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: tauri-app/src-tauri
@@ -144,6 +148,7 @@ jobs:
             tauri-app/src-tauri/target
             rust-engines/target
           key: tauri-backend-${{ runner.os }}-${{ hashFiles('tauri-app/src-tauri/Cargo.lock', 'rust-engines/Cargo.lock') }}
+          restore-keys: tauri-backend-${{ runner.os }}-
 
       - name: Check formatting
         run: cargo fmt -- --check
