@@ -709,3 +709,89 @@ cluster, boucle traversant les objets. Leçon : le grep de la permutation
 naïve `(x, z, y)` aurait dû faire partie de T6 — les conversions inline
 sans commentaire sont la classe de reliquat à auditer après toute migration
 de repère.
+
+## Série U — run de l'épilogue en conditions opérateur (2026-12-09)
+
+Méthode : bridge v1.1.2 frais, `conduite-epilogue.hfg` conduit en DRY-RUN
+(la répétition documentée) avec timecode roulant injecté par OSC
+(`.scratch/tc-pump.mjs` — HH:MM:SS:FF 25 fps, 4 envois/s) — le format
+compressé : sauts de TC juste avant les cues au lieu des 1 h 25 réelles.
+
+### Validé — la mécanique de spectacle tient
+
+- **TC chase** : cues tirées au franchissement exact du timecode (Pre-show
+  à 0, Houselights à 570, Ouverture à 600) — horloge affichée, chip TC•,
+  log throttlé `Timecode(x) ×598`.
+- **Cue Tracking (2 Houselights)** : la formation survit — le move Orbit
+  n'est pas tué, scope respecté.
+- **Follow 5→6** : Tempête tirée à 1170, Calme auto-enchaîné ~20 s après
+  (wall-clock, documenté).
+- **GO manuel** (cue 7 volontairement hors-TC) : Pendule spawné, chaîne
+  NOW/NEXT correcte. Log « Cue next ».
+- **S1 safety** : `/stagespace/cue/recall S1` — résolution du cue_number
+  alphabétique, `mv-safe` activé. Le filet documenté fonctionne.
+- **Respawn réel** : la chaîne backend orbit→montee→duo→tempete→calme→
+  pendule→safety prouve que chaque cue remplace la formation.
+- **T7 régression** : recall OSC cue_number "7" sur ORBE + double-clic GUI —
+  les deux passent (vérification indépendante du fix upstream).
+
+### U1 — rebind cue→pad cassé dans 4 shows sur 6 (sévérité haute)
+
+Après chaque recall, les moves respawnés deviennent orphelins : pads sans
+contrôle, indicateur Jeu à IDLE pendant le jeu, chip « +N ⚠ re-attach » à
+cliquer manuellement — à CHAQUE cue nouvelle (le self-heal par
+lastMovementId ne couvre que les re-recalls du même snapshot). Cause :
+`syncSlotMovements` rebind par `lastMovementId` exact (impossible au
+premier recall — les ids live sont `mv-<timestamp>-<rand>` alors que les
+snapshots portent des ids sémantiques `mv-orbit`) puis par **nom exact** —
+or les shows scriptés nomment leurs slots en prose (« Canon — trajet ×4 »)
+et leurs moves court (« Canon »). Mesuré : orbe/sillage/traverse/grid =
+**0 %** de match, epilogue 12/17, feature-tour 12/12 (ce qui masquait le
+défaut au road-trip précédent). Pistes : le snapshot devrait porter
+l'identité du slot d'origine (rebind exact), ou les shows aligner les noms.
+Effet de bord aggravant : l'orphelin invisible bloque le chargement de show
+(« stop all moves first » alors que les pads semblent stoppés).
+
+### U2 — CRITIQUE contenu : l'épilogue ne peut pas jouer tel quel
+
+`conduite-epilogue.hfg` — le show phare documenté — ne porte **aucune
+venue** : `tracks: {}` vide, pas de holProject ni manualOscIds. Pire : la
+section présente-mais-vide **vide la venue existante** au chargement
+(`if (raw.tracks)` truthy → `manualOscIds: []`), détruisant exactement ce
+dont le show a besoin. Résultat : tout recall échoue « track_index 0 hors
+de la liste OSC globale (0 entrées) ». Reproduit en chaîne complète ; la
+copie venue-24 (`.scratch/epilogue-venue24.hfg`) joue parfaitement — la
+remédiation est prouvée. Deux volets : (a) le fichier doit embarquer sa
+venue (24 objets) — aucun .hol ne shippe avec ; (b) le loader ne devrait
+pas traiter une section vide comme « venue vide explicite ».
+
+### U3 — diagnostic trompeur « Check the spatializer »
+
+Le toast de recall partiel dit « Check the spatializer » quand la vraie
+cause est l'absence d'objets configurés — et en DRY-RUN le spatializer est
+hors sujet par construction. Le message envoie l'opérateur au mauvais
+endroit ; la cause backend (« mapping stale, re-sélectionner les tracks »)
+est exacte mais ne remonte pas.
+
+### Observations mineures
+
+- Sous-titre NOW « + X busked » affiché aussi quand X est le propre move de
+  la cue courante — se lit comme une contradiction (« 6 Calme » + « Calme
+  busked »). Pendant le crossfade les deux moves vivent, l'info est vraie
+  mais le mot prête à confusion.
+- Saut de TC large : le chase tire **toutes** les cues intermédiaires en
+  cascade (mv-duo activé lors du saut 640→1167). Défendable pour l'ordre
+  des side-effects, mais un « locate » droit à la cue due serait le
+  comportement attendu d'une reprise en cours de spectacle — question de
+  design ouverte.
+- Le log opérationnel enregistre la **réception** des commandes, pas leur
+  aboutissement : le premier `ShowLoad` refusé (moves en jeu) y figure
+  comme une ligne normale — trompeur à la relecture.
+- pkill/pgrep self-match : les scripts de harness doivent utiliser le trick
+  `tc-pum[p]` — le pattern brut tue le shell appelant (piège tooling).
+
+### Non couvert cette session
+
+Surfaces audio, venue adaptation UI, plugins .ssx, throw radar, poses goto
+animées, cue 16 (swap de global graph — activé mais non inspecté
+visuellement), fin du run (cues 8-18 — même mécanique que les validées).
