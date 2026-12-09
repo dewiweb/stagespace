@@ -299,13 +299,31 @@ jobs:
         uses: actions/download-artifact@v6
         with:
           name: arch-tarball
-      - name: Attach to draft release
+      - name: Heal draft tag (matrix race) + attach arch tarball
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         # -R explicite : pas de checkout dans ce job — gh déduirait le repo
         # d'un remote git inexistant (cause de l'échec exit 1 sur v1.1.1).
+        #
+        # Auto-heal de la race matrix : chaque leg tauri-action crée la draft
+        # concurremment — elle peut finir attachée à un pseudo-tag
+        # `untagged-*` (cas sur v1.1.1). Sans retarget, `gh release upload
+        # "$TAG"` échoue : la release n'est pas trouvable par son vrai tag.
+        # On la rattache AVANT l'upload.
         run: |
           ls STAGESPACE_*_x86_64-arch-linux.tar.gz
+          REPO="${{ github.repository }}"
+          DRAFT=$(gh api "repos/$REPO/releases" --jq ".[] | select(.draft==true) | select(.name // "" | contains("$TAG")) | [.id, .tag_name] | @tsv" | head -1)
+          if [ -n "$DRAFT" ]; then
+            ID=$(echo "$DRAFT" | cut -f1)
+            CTAG=$(echo "$DRAFT" | cut -f2)
+            if [ "$CTAG" != "$TAG" ]; then
+              echo "::warning::Draft $ID attachée au pseudo-tag '$CTAG' — retarget vers $TAG"
+              gh api -X PATCH "repos/$REPO/releases/$ID" -f tag_name="$TAG" -f target_commitish="$TAG" --jq '.tag_name'
+            fi
+          else
+            echo "::warning::Aucune draft trouvée pour $TAG — l'upload va probablement échouer"
+          fi
           gh release upload "$TAG" STAGESPACE_*_x86_64-arch-linux.tar.gz --clobber --repo "${{ github.repository }}"
 
   # Si un leg de la matrix échoue (build ou smoke test), tauri-action a déjà
