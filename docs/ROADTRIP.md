@@ -671,3 +671,20 @@ vectoriel, upstage → −z three).
 **Harness prêt** : `.scratch/capture-hero2.py` (charge ORBE + recall OSC + capture) — sert de repro visuel une fois corrigé. NOTE : Élévation dure 8s — capturer à +4s max après recall sinon le move est fini (cause des captures IDLE initiales, fausse piste).
 
 **Fichiers de la session** : captures candidates dans `.scratch/hero-candidates/` (toutes IDLE à cause de ce bug).
+
+## T6-bis — reliquats miroir du centroïde live et de la boucle de formation (CORRIGÉ)
+
+Retour terrain post-1.1.1 : avec un move transform shifté, les tracks et la
+trajectoire partaient d'un côté mais le centroïde de l'autre — connecteurs
+traversant la scène. T6 avait migré les helpers centralisés mais deux
+conversions inline pré-T6 survivaient dans `useRenderLoop` : le centroïde
+live (`(x,z,y)` en dur au lieu de toThree) et la boucle instantanée de
+formation (même permutation dans le buffer). Fix : extraction du centroïde
+en helper pur testable `liveCentroidToThree` (formationVisual.ts) + toThree
+centralisé pour la boucle. Régression : formationVisual.test.ts (4 tests —
+y backend doit partir en −z three, jamais +z). Validé live : shiftX+shiftY
+massifs sur un move en jeu — octaèdre du centroïde au centre exact du
+cluster, boucle traversant les objets. Leçon : le grep de la permutation
+naïve `(x, z, y)` aurait dû faire partie de T6 — les conversions inline
+sans commentaire sont la classe de reliquat à auditer après toute migration
+de repère.

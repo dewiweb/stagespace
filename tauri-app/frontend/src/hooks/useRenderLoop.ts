@@ -8,7 +8,7 @@ import { strongestZoneInfluence, zoneInfluence, zoneAppliesTo, restDisplayPositi
 import { toThree, fromThree } from '../utils/coords';
 import { sampleSpline } from '../utils/splineCore';
 import { VIZ } from '../utils/uiColors';
-import type { OfflineFormationCentroid } from '../utils/formationVisual';
+import { liveCentroidToThree, type OfflineFormationCentroid } from '../utils/formationVisual';
 
 /// Cache un mesh ET ses labels CSS2DObject enfants.
 /// ATTENTION : CSS2DRenderer teste object.visible du CSS2DObject lui-même,
@@ -768,11 +768,11 @@ export function useRenderLoop({
             offlineCentroid[0], offlineCentroid[1], offlineCentroid[2],
           );
         } else if (pos.length > 0) {
-          // Les positions sont déjà transformées par le backend — pas de macros frontend
-          const cx = pos.reduce((s, p) => s + p.x, 0) / pos.length;
-          const cy = pos.reduce((s, p) => s + p.z, 0) / pos.length; // z=up → y
-          const cz = pos.reduce((s, p) => s + p.y, 0) / pos.length; // y=depth → z
-          handleRef.current.position.set(cx, cy, cz);
+          // Les positions sont déjà transformées par le backend — pas de
+          // macros frontend. Conversion dans le helper pur testé —
+          // l'inline était un reliquat miroir pré-T6.
+          const c = liveCentroidToThree(pos);
+          if (c) handleRef.current.position.set(c[0], c[1], c[2]);
         }
 
         if (pos.length > 0) {
@@ -796,15 +796,19 @@ export function useRenderLoop({
           }
           const arr = (line.geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array;
           for (let i = 0; i < pos.length; i++) {
-            arr[i * 3] = pos[i].x;
-            arr[i * 3 + 1] = pos[i].z; // backend z=up → three y
-            arr[i * 3 + 2] = pos[i].y; // backend y=depth → three z
+            // toThree centralisé — la permutation inline était le même
+            // reliquat miroir pré-T6 que le centroïde ci-dessus.
+            const [tx, ty, tz] = toThree(pos[i].x, pos[i].y, pos[i].z);
+            arr[i * 3] = tx;
+            arr[i * 3 + 1] = ty;
+            arr[i * 3 + 2] = tz;
           }
           if (pos.length > 2) {
             const last = pos.length * 3;
-            arr[last] = pos[0].x;
-            arr[last + 1] = pos[0].z;
-            arr[last + 2] = pos[0].y;
+            const [tx, ty, tz] = toThree(pos[0].x, pos[0].y, pos[0].z);
+            arr[last] = tx;
+            arr[last + 1] = ty;
+            arr[last + 2] = tz;
           }
           const posAttr = line.geometry.getAttribute('position') as THREE.BufferAttribute;
           posAttr.needsUpdate = true;
