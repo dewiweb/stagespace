@@ -795,3 +795,123 @@ est exacte mais ne remonte pas.
 Surfaces audio, venue adaptation UI, plugins .ssx, throw radar, poses goto
 animées, cue 16 (swap de global graph — activé mais non inspecté
 visuellement), fin du run (cues 8-18 — même mécanique que les validées).
+
+## Étude UX — features invisibles : le silence audio et le chemin de croix du draw (2026-12-10)
+
+Commande owner : étudier la visibilité/accessibilité de deux parcours qui
+« peuvent sembler cachés ». Méthode : chemin du débutant confronté au code
+et à l'UI live, chaque friction datée et localisée.
+
+### Étude 1 — le silence audio : une feature qui ne dit pas pourquoi elle ne marche pas
+
+**Le parcours du débutant, minute par minute.** Il découvre l'onglet Audio
+du drawer live (Jeu) — interface propre et invitante : « + Add audio mod »,
+source Bass, cible Radius Scale, intensité. Il clique Add. Le mod apparaît.
+Et puis **rien. Pour toujours.** Aucun message, aucun indice, aucune
+activité. Le mod affiche deux sliders (Intensity, « Lissage » — reliquat
+F4) mais pas même la valeur live de sa source — impossible de voir que Bass
+vaut 0 ou que rien n'écoute.
+
+**La chaîne de prérequis cachés, vérifiée dans le code :**
+1. La capture ne démarre **jamais** seule — `audioListening: false` initial,
+   aucun auto-start au chargement d'un show pourtant construit sur des mods
+   audio, aucun auto-start au boot alors que le device choisi est persisté.
+2. L'activation vit dans l'**Atelier** — une autre surface que celle où
+   l'on crée les mods.
+3. Le panneau AUDIO IN est **replié par défaut** (`ss-layout-audioExpanded`
+   initial false) au premier lancement.
+4. À l'intérieur, « Audio Input » est un **second niveau** de section
+   repliée — deux clics de dépliage avant de voir le bouton Start.
+5. `audioListening` n'est consommé que par AudioPanel — **aucun indicateur
+   de capture** statusbar, drawer, ou ailleurs. Le silence est total.
+6. Circonstance aggravante : les mods s'attachent au move **en contexte
+   d'édition** (chip « editing: X » discrète) — l'utilisateur peut croire
+   le mod global, et même capture active + mod créé, si ce move-là ne joue
+   pas, silence encore.
+
+**Ce qui est validé et bon** : la capture elle-même marche (BPM 99 à 52 %
+de confiance, RMS/bandes vivants sur device ALC1220 réel), les mods
+persistent à la navigation, le modèle cible-macro est cohérent avec le
+reste du système.
+
+**Propositions par coût/impact :**
+- **P1 — le drawer Audio signale et agit** (petit, transforme tout) : quand
+  la capture est inactive et que des mods existent, bandeau « Audio input
+  inactive — les mods sont figés » avec le bouton **Start directement là**
+  (l'action store est indépendante de la surface). Bonus : valeur live de
+  la source sur chaque rangée de mod (« Bass 42 % ») — la chaîne devient
+  visible d'un coup d'œil, le debug devient trivial.
+- **P2 — auto-start** : si le device persisté existe et que des mods sont
+  présents (au chargement du show ou au boot), démarrer la capture —
+  opt-out en préférence. Un show audio ne devrait pas démarrer muet.
+- **P3 — indicateur statusbar** : chip micro cohérent avec TC/OSC —
+  l'état d'une ressource live ne devrait jamais être invisible.
+- **P4 — scope explicite** : l'onglet Audio devrait nommer sa cible
+  (« mods de Orbit Ensemble ») plutôt que dépendre de la chip d'édition.
+
+### Étude 2 — le draw : un chemin de croix en 5 verrous non signalés
+
+**Le modèle mental du débutant** : « je veux dessiner ma trajectoire » →
+il cherche une action *Draw*. Ce qu'il trouve :
+
+**Verrou 1 — le bouton.** Un crayon de 13 px dans une strip verticale
+étroite du canvas 3D, désactivé à 30 % d'opacité — visuellement du bruit
+de fond. Sa seule explication est un tooltip au survol : « No drawable
+node — add a DrawSpline / EvaluateSpline / VectorField(drawn) node first ».
+Ce tooltip suppose la connaissance de **toute l'architecture node** :
+qu'il faut un move en édition, que le mode Expert existe, où sont les
+nodes, comment on les ajoute. Et ne dit pas *où* aller.
+
+**Verrou 2 — la recherche morte.** Réflexe naturel : bibliothèque de
+templates, taper « draw ». Vérifié dans le code : name/description/tags —
+« draw » ne matche **rien**. « Spline Path » se décrit « Objects follow a
+Catmull-Rom spline through control points » — jargon mathématique (spline,
+Catmull-Rom, control points), tags « organic/geometric ». Le mot que tout
+utilisateur tape est absent de toute la chaîne de recherche.
+
+**Verrou 3 — le mismatch de modèle.** Même en trouvant la catégorie
+« spline » : dessiner est une *action*, la bibliothèque est une *librairie*
+— le débutant ne cherche pas un preset, il cherche un crayon. Le preset
+« Spline Path » est pourtant **exactement ce qu'il lui faut** (graphe
+pré-câblé DrawSpline→EvaluateSpline→Output, vérifié dans shapePresets) —
+mais rien ne l'y conduit.
+
+**Verrou 4 — le contexte d'édition invisible.** Le dessin atterrit dans le
+move en cours d'édition — sans indication à l'écran au moment critique.
+Dessiner dans le mauvais move = trajectoire perdue sans comprendre pourquoi.
+
+**Verrou 5 — le câblage manuel.** Hors preset, ajouter DrawSpline ne
+suffit pas : il faut câbler DrawSpline→EvaluateSpline→Output — expertise
+node-graph complète requise pour un geste que l'utilisateur imagine simple
+comme un dessin.
+
+**Ce qui est validé et bon** : le spline studio lui-même (T3, e2e), les
+trois outils freehand/place/edit, les primitives, l'undo, le hot-swap
+live du dessin, la persistance — la mécanique est solide une fois
+l'entrée franchie. Le problème est purement un problème de porte d'entrée.
+
+**Propositions par coût/impact :**
+- **P1 — transformer le verrou en porte** (petit, transforme tout) : le
+  bouton Draw désactivé devient un appel à l'action — clic (ou bouton
+  visible à côté) → « Créer un move dessinable ? » qui applique le preset
+  Spline Path au slot courant/nouveau. Le cul-de-sac devient le chemin
+  rapide ; le tooltip reste pour l'expert.
+- **P2 — réparer la recherche** (trivial) : tags « draw/drawn/hand-drawn »
+  sur les presets spline + nommage en langage utilisateur (« Drawn Path —
+  draw it yourself ») + description « a path you draw by hand in the 3D
+  view ». La recherche « draw » doit répondre.
+- **P3 — contexte visible pendant l'action** : overlay d'une ligne dans le
+  canvas en draw mode — « drawing into ⟨nom du move⟩ — Esc to finish ».
+- **P4 — confirmation post-dessin** : toast « spline captured — ▶ le pad »
+  ou auto-preview, pour boucler la boucle « j'ai dessiné → ça joue ».
+
+### Pattern commun — la leçon de design
+
+Les deux études partagent la même maladie : **la feature existe, est
+solide, mais son prérequis est invisible et son silence est total**.
+Ni l'audio ni le draw ne sont cassés — ils sont *introuvables ou muets
+sans explication*. Le principe correctif transverse : tout contrôle
+désactivé/inerte doit dire pourquoi, proposer l'action qui le débloque,
+et idéalement la faire lui-même — « disabled is a dead end; make it a
+door ». Candidat pour une passe systémique (même famille que l'audit
+des mirrors F1/R1/R3).
