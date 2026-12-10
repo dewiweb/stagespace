@@ -11,6 +11,27 @@ pub(crate) const MAX_BUNDLE_DEPTH: usize = 8;
 /// arbitraires (/track/*/gain) pourrait faire croître la map sans limite.
 pub(crate) const MAX_FEEDBACK_KEYS: usize = 4096;
 
+/// Fenêtre d'échantillonnage des flux non-matchés (noise lane) — une adresse
+/// verdictée "bruit" n'est traitée qu'une fois par fenêtre : largement assez
+/// pour la fraîcheur des nodes `OSCInput` (le graphe tick au frame rate) et
+/// pour le learn, et le coût devient négligeable quelle que soit la cadence
+/// du flux parasite. Les flux MATCHÉS ne sont jamais échantillonnés — les
+/// aspects delta/velocity exigent chaque message.
+pub(crate) const NOISE_SAMPLE_WINDOW: Duration = Duration::from_millis(20);
+
+/// Borne mémoire du cache de verdicts noise — au-delà, reset complet
+/// (amorti, auto-cicatrisant) plutôt qu'une éviction fine : les adresses
+/// réapparaissent au prochain message et sont re-verdictées en un scan.
+pub(crate) const MAX_NOISE_KEYS: usize = 2048;
+
+/// Verdict noise lane par adresse : instant du dernier échantillon traité
+/// + compteur de drops (visibilité opérateur des flux tenus à l'écart).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct NoiseEntry {
+    pub last_passed: Instant,
+    pub dropped: u64,
+}
+
 // ─── Transform ──────────────────────────────────────────────────────────────
 
 /// Transformation appliquée à chaque valeur OSC entrante.
@@ -326,6 +347,11 @@ pub struct OscInStats {
     /// Datagrams UDP reçus mais indécodables (malformés / non-OSC) —
     /// avant : silencieusement ignorés.
     pub decode_errors: AtomicU64,
+    /// Messages droppés par la noise lane (flux non-matchés échantillonnés)
+    /// — distinct de `messages_dropped` (suppression anti-loop / OSC-IN
+    /// désactivé) : c'est la preuve chiffrée qu'un flux parasite est tenu
+    /// à l'écart du pipeline.
+    pub noise_dropped: AtomicU64,
 }
 
 /// Snapshot sérialisable des stats
@@ -342,4 +368,19 @@ pub struct OscInStatsSnapshot {
     pub messages_dropped: u64,
     #[ts(type = "number")]
     pub decode_errors: u64,
+    #[ts(type = "number")]
+    pub noise_dropped: u64,
+    /// Flux non-matchés les plus droppés (adresse, nombre de drops) —
+    /// visibilité directe des streams inconsistents tenus à l'écart.
+    /// Top 8 par volume de drops.
+    pub top_noise: Vec<NoiseSource>,
+}
+
+/// Un flux non-matché tenu à l'écart par la noise lane.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NoiseSource {
+    pub address: String,
+    #[ts(type = "number")]
+    pub dropped: u64,
 }

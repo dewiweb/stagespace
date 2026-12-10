@@ -1012,3 +1012,87 @@ hors de la liste OSC globale — re-sélectionner les tracks »). Tolérant
   comme filet.
 - Rebind des moves buskés : pas de slot d'origine par définition —
   hors scope (ils n'ont jamais été pad-pilotés).
+
+## Série L — le flood OSC-IN et la noise lane (2026-12-10)
+
+### Le constat — deux pièges environnementaux en chaîne
+
+Le run épilogue bloqué a révélé une mécanique de mort silencieuse du
+canal de contrôle, entièrement reconstituée et vérifiée dans le code :
+
+1. **Le spatializer inonde le port d'entrée** — HOLOPHONIX Designer
+   (logiciel légitime) arrose 127.0.0.1:8001 de streams UDP continus
+   (positions des 24 objets). Stats relevées sur le bridge : 18 447
+   paquets reçus, 3 920 droppés, **0 matché** — du bruit pur pour un
+   stagespace sans mappings configurés, qui partage le même socket que
+   le canal de contrôle `/stagespace/*`.
+2. **Le fichier show impose son `oscInPort` au chargement** —
+   `persistenceSlice` appelle `set_osc_receiver_port` avec la valeur du
+   fichier (vérifié ligne 741). Correct en production (la console est
+   sur un port fixe connu) — mais en dev/test, charger l'épilogue
+   rebinde le receiver sur 8001, droit dans le flux du spatializer, et
+   toute console configurée ailleurs devient silencieuse **sans aucun
+   signal**. Combiné à la garde anti-rebind pendant le playback, la
+   situation devient inextricable à diagnostiquer depuis l'extérieur.
+3. **Avant le fix, chaque paquet de bruit payait le pipeline complet** —
+   scan de tous les mappings (récursif, avec allocations), écritures
+   cache/learn. Si le reader thread ralentit sous la charge, le buffer
+   kernel UDP déborde et droppe **indistinctement** — y compris un
+   `/stagespace/panic`. Le voyant console n'aurait rien montré : les
+   commandes n'arrivent simplement jamais.
+
+### Le mécanisme — routage par lanes + noise lane
+
+Le receiver route désormais les flux entrants en trois lanes :
+
+- **Contrôle** `/stagespace/*` — jamais throttlé, jamais verdicté : un
+  panic ou un recall traverse toujours, même en rafale, même sous flood.
+- **Signal matché** — pleine cadence toujours : les aspects
+  delta/velocity exigent chaque message, rien n'est jamais échantillonné.
+- **Bruit non-matché** — verdicté au premier scan vide, puis
+  échantillonné à 50 Hz par adresse (NOISE_SAMPLE_WINDOW = 20 ms) :
+  largement assez pour la fraîcheur des nodes OSCInput (le graphe tick
+  au frame rate) et pour le learn. Le reste est droppé pour un hash
+  lookup — et les échantillons **sautent le scan** (le verdict garantit
+  qu'il ne matcherait rien) : le coût du bruit devient marginal quelle
+  que soit sa cadence.
+
+Propriétés clés :
+
+- **Invalidation à toute mutation des mappings** (add/remove/enable/
+  clear) — une adresse classée bruit peut devenir signal ; testé.
+- **Borne mémoire** : 2048 verdicts max, reset amorti auto-cicatrisant
+  au-delà — le garbage à adresses aléatoires ne fait pas gonfler la map.
+- **Injection manuelle hors noise lane** (`handle_message`, CLI/tests) —
+  chaque appel intentionnel est traité pleinement et ne produit pas de
+  verdict.
+- **Migration au rebind** : les verdicts survivent au changement de port
+  (même Arc) — pas de fenêtre de re-scan en plein flood.
+- **Visibilité** : `noise_dropped` + `top_noise` (top 8 adresses
+  droppées, avec volumes) dans `OscInStatsSnapshot` — l'opérateur peut
+  enfin *voir* les streams inconsistents tenus à l'écart au lieu de
+  les subir en silence.
+
+### Tests — 8 nouveaux, dont le test d'acceptation
+
+`flood_never_drowns_show_control` : deux threads de flood multi-adresses
+en rafale continue (le profil exact du spatializer — `/track/N/position`
+×24) **avec 20 mappings configurés** (le cas réel où le bruit paierait
+le plein tarif sans la lane) — les 15 `/stagespace/panic` envoyés
+pendant le flood arrivent **tous** au sink, et plus de 90 % du bruit
+est droppé. Mécanisme unitaire : throttle, échantillon post-fenêtre,
+jamais de throttle sur flux matché, invalidation, visibilité stats,
+borne mémoire, contrôle jamais verdicté. Suite engines : 687/687.
+
+### Reste / hors scope assumé
+
+- Les streams **matchés** à cadence abusive restent du signal légitime —
+  c'est une question de capacité du pipeline, pas de bruit (hors scope
+  volontaire). Si un jour nécessaire : coalescing latest-wins par
+  mapping pour les destinations position (jamais pour delta/velocity).
+- Le trou de diagnostic « contrôle devenu silencieux » (rebind dans un
+  port mort/inondé, console mal configurée) n'est pas comblé : le
+  voyant console montre la réception, rien n'alarme le silence.
+- Un pré-filtre par premier segment (index des mappings) réduirait le
+  coût du scan pour le trafic dense légitime — optimisation indépendante,
+  non nécessaire pour la résilience.

@@ -55,6 +55,12 @@ struct Shared {
     /// `OSCInput` du graphe (indépendant des mappings : une adresse peut
     /// alimenter le graphe sans être routée vers une destination).
     last_by_address: Arc<Mutex<HashMap<String, Vec<f64>>>>,
+    /// Noise lane — verdict "ne matche aucun mapping" caché par adresse,
+    /// avec échantillonnage (NOISE_SAMPLE_WINDOW). Vidé à TOUTE mutation
+    /// des mappings : une adresse-bruit peut devenir signal — et le flood
+    /// d'un spatializer ou d'une console ne noie plus ni le scan ni le
+    /// canal de contrôle (le coût par paquet droppé tient en un hash lookup).
+    noise_filter: Arc<Mutex<HashMap<String, NoiseEntry>>>,
     /// Dernier message OSC reçu hors `/stagespace/` (addr, args, instant) —
     /// capture pour le "learn" : brancher un fader en bougeant une fois.
     last_rx: Arc<Mutex<Option<LastRx>>>,
@@ -117,6 +123,7 @@ impl OscReceiver {
                 mappings: Arc::new(RwLock::new(HashMap::new())),
                 last_values: Arc::new(Mutex::new(HashMap::new())),
                 last_by_address: Arc::new(Mutex::new(HashMap::new())),
+                noise_filter: Arc::new(Mutex::new(HashMap::new())),
                 last_rx: Arc::new(Mutex::new(None)),
                 smooth_state: Arc::new(Mutex::new(HashMap::new())),
                 aspect_state: Arc::new(Mutex::new(HashMap::new())),
@@ -179,6 +186,8 @@ impl OscReceiver {
             ));
         }
         mappings.insert(mapping.address.clone(), mapping);
+        drop(mappings);
+        self.invalidate_noise_filter();
         Ok(())
     }
 
@@ -211,6 +220,9 @@ impl OscReceiver {
         // Learn capture (revue F5) : une adresse apprise doit survivre au
         // rebind — sinon l'opérateur perd sa source en cours d'apprentissage.
         new_receiver.shared.last_rx = self.shared.last_rx.clone();
+        // Noise lane adoptée aussi — sinon chaque rebind rouvre une
+        // fenêtre de quelques scans où le flood repaie le plein tarif.
+        new_receiver.shared.noise_filter = self.shared.noise_filter.clone();
     }
 
     /// FPS utilisé pour la forme string `HH:MM:SS:FF` du timecode
@@ -429,12 +441,17 @@ impl OscReceiver {
 
     /// Supprime un mapping par son adresse pattern
     pub fn remove_mapping(&self, address: &str) -> bool {
-        self.shared
+        let removed = self
+            .shared
             .mappings
             .write()
             .unwrap_or_else(|e| e.into_inner())
             .remove(address)
-            .is_some()
+            .is_some();
+        if removed {
+            self.invalidate_noise_filter();
+        }
+        removed
     }
 
     /// Retourne un mapping par adresse pattern
@@ -449,6 +466,8 @@ impl OscReceiver {
             .unwrap_or_else(|e| e.into_inner());
         if let Some(m) = mappings.get_mut(address) {
             m.enabled = enabled;
+            drop(mappings);
+            self.invalidate_noise_filter();
             true
         } else {
             false
@@ -482,6 +501,7 @@ impl OscReceiver {
             .write()
             .unwrap_or_else(|e| e.into_inner())
             .clear();
+        self.invalidate_noise_filter();
     }
 
     /// Active/désactive globalement l'OSC IN (master switch anti-loop)
@@ -675,14 +695,48 @@ impl OscReceiver {
             values_routed: self.shared.stats.values_routed.load(Ordering::Relaxed),
             messages_dropped: self.shared.stats.messages_dropped.load(Ordering::Relaxed),
             decode_errors: self.shared.stats.decode_errors.load(Ordering::Relaxed),
+            noise_dropped: self.shared.stats.noise_dropped.load(Ordering::Relaxed),
+            top_noise: {
+                let nf = self
+                    .shared
+                    .noise_filter
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                let mut v: Vec<NoiseSource> = nf
+                    .iter()
+                    .filter(|(_, e)| e.dropped > 0)
+                    .map(|(addr, e)| NoiseSource {
+                        address: addr.clone(),
+                        dropped: e.dropped,
+                    })
+                    .collect();
+                v.sort_by_key(|n| std::cmp::Reverse(n.dropped));
+                v.truncate(8);
+                v
+            },
         }
+    }
+
+    /// Invalide les verdicts de la noise lane — à appeler à toute mutation
+    /// des mappings : une adresse classée bruit peut devenir signal (et
+    /// inversement). Un clear total est le choix délibéré : les flux
+    /// toujours bruités sont re-verdictés en un scan par adresse, coût
+    /// négligeable au regard de la correction.
+    fn invalidate_noise_filter(&self) {
+        self.shared
+            .noise_filter
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
     }
 
     /// Traite un message OSC entrant — même pipeline que le thread socket
     /// (transform → routage → feedback). Utilisable directement pour les
     /// tests ou l'injection manuelle.
     pub fn handle_message(&self, addr: &str, args: Vec<f64>) {
-        dispatch_message(addr, args, &self.shared);
+        // Injection manuelle — hors noise lane : chaque appel est
+        // intentionnel, jamais échantillonné, et ne produit pas de verdict.
+        dispatch_message(addr, args, &self.shared, NoiseVerdict::Bypass);
     }
 }
 

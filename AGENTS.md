@@ -47,7 +47,7 @@ stagespace/
 ```bash
 cd rust-engines
 cargo build              # Build
-cargo test --lib         # Run tests (678 tests, incl. ts-rs export tests)
+cargo test --lib         # Run tests (687 tests, incl. ts-rs export tests)
 cargo clippy --all-targets -- -D warnings  # Lint (CI: --all-targets inclut tests/benches)
 cargo fmt -- --check     # Format check
 ```
@@ -175,7 +175,7 @@ CI fails if the committed files drift from the Rust sources.
 
 | Suite | Count |
 |-------|-------|
-| Rust engines | 678 |
+| Rust engines | 687 |
 | Tauri backend | 164 |
 | Frontend (vitest) | 983 |
 | E2E CLI | ~100 assertions |
@@ -192,6 +192,17 @@ CI fails if the committed files drift from the Rust sources.
 - `PerfStats.osc_error_rate` tracked in MergeRuntime (packet failures / total)
 - Frontend polls `get_perf_stats` every 500ms during playback
 - Toast alert when error rate > 5% (shown once per playback session)
+
+### OSC-IN flood protection (noise lane)
+- Incoming traffic is routed in three lanes: `/stagespace/*` control (never
+  throttled), matched signal (always full rate — delta/velocity aspects need
+  every message), unmatched noise (verdicted on first empty scan, then
+  sampled at 50 Hz/address, rest dropped for a hash lookup with the mapping
+  scan skipped)
+- Verdicts are invalidated on ANY mapping mutation and bounded (2048, amortized reset); they survive port rebinds
+- Manual injection (`handle_message`, CLI/tests) bypasses the lane entirely
+- Visibility: `noise_dropped` + `top_noise` (top 8 offending addresses) in
+  `OscInStatsSnapshot` — use it to diagnose a flooding spatializer/console
 
 ### Cue Recall Atomicity
 - `recall_in_progress: AtomicBool` in AppState prevents concurrent recalls

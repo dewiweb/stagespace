@@ -102,6 +102,46 @@ pub(crate) fn extract_args(args: &[OscType]) -> Vec<f64> {
         .collect()
 }
 
+/// Verdict de la noise lane pour une adresse entrante.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NoiseVerdict {
+    /// Verdicté bruit, dans sa fenêtre d'échantillonnage → dropper sans
+    /// autre traitement (coût total du drop : un hash lookup).
+    Throttled,
+    /// Verdicté bruit, fenêtre échue → traiter en échantillon (maj
+    /// `last_by_address` / learn pour les nodes `OSCInput`) mais SAUTER
+    /// le scan des mappings : le verdict garantit qu'il ne matcherait rien.
+    NoiseSample,
+    /// Pas de verdict — chemin complet avec scan ; si le scan ne matche
+    /// rien, l'adresse est verdictée bruit.
+    Unknown,
+    /// Injection manuelle (`handle_message`, CLI/tests) — hors noise lane :
+    /// jamais échantillonné, ne produit pas de verdict.
+    Bypass,
+}
+
+/// Consulte le cache noise pour une adresse — aucun scan, aucune allocation.
+/// Met à jour l'entry en place : drop compté si throttlé, fenêtre rouverte
+/// si échantillon. Le thread socket est unique lecteur, pas de race.
+pub(crate) fn noise_check(addr: &str, shared: &Shared) -> NoiseVerdict {
+    let mut nf = shared
+        .noise_filter
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    match nf.get_mut(addr) {
+        None => NoiseVerdict::Unknown,
+        Some(entry) => {
+            if entry.last_passed.elapsed() < NOISE_SAMPLE_WINDOW {
+                entry.dropped += 1;
+                NoiseVerdict::Throttled
+            } else {
+                entry.last_passed = Instant::now();
+                NoiseVerdict::NoiseSample
+            }
+        }
+    }
+}
+
 pub(crate) fn handle_packet(
     packet: OscPacket,
     shared: &Shared,
@@ -117,7 +157,17 @@ pub(crate) fn handle_packet(
                 handle_show_command(&msg, src, shared);
                 return;
             }
-            dispatch_message(&msg.addr, extract_args(&msg.args), shared);
+            // Noise lane — AVANT l'extraction des args : un flux parasite
+            // déjà verdicté ne coûte qu'un hash lookup par paquet droppé,
+            // le scan des mappings et les allocations sont sautés. Le canal
+            // de contrôle `/stagespace/*` ci-dessus n'est jamais soumis à
+            // la noise lane : un panic ou un recall traverse toujours.
+            match noise_check(&msg.addr, shared) {
+                NoiseVerdict::Throttled => {
+                    shared.stats.noise_dropped.fetch_add(1, Ordering::Relaxed);
+                }
+                verdict => dispatch_message(&msg.addr, extract_args(&msg.args), shared, verdict),
+            }
         }
         OscPacket::Bundle(bundle) => {
             if depth >= MAX_BUNDLE_DEPTH {
@@ -226,8 +276,11 @@ pub(crate) fn handle_show_command(msg: &OscMessage, src: std::net::SocketAddr, s
 }
 
 /// Pipeline complet : enable/suppression → match → transform+smooth →
-/// feedback (last_values) → routage vers la destination.
-pub(crate) fn dispatch_message(addr: &str, args: Vec<f64>, shared: &Shared) {
+/// feedback (last_values) → routage vers la destination. `verdict` pilote
+/// la noise lane : `NoiseSample` saute le scan (verdict "ne matche rien"
+/// en cache), `Unknown` scanne et produit un verdict si rien ne matche,
+/// `Bypass` (injection manuelle) scanne sans jamais produire de verdict.
+pub(crate) fn dispatch_message(addr: &str, args: Vec<f64>, shared: &Shared, verdict: NoiseVerdict) {
     shared
         .stats
         .packets_received
@@ -259,109 +312,138 @@ pub(crate) fn dispatch_message(addr: &str, args: Vec<f64>, shared: &Shared) {
         }
     }
 
-    // Itération sous read lock — pas de clone de la map par message.
-    // Pas de risque de deadlock : rien dans la boucle n'acquiert
-    // mappings.write() (add_mapping ne tient aucun autre lock).
-    let mappings_guard = shared.mappings.read().unwrap_or_else(|e| e.into_inner());
+    // NoiseSample : le scan est sauté entièrement — le verdict en cache
+    // garantit qu'aucun mapping ne matcherait ; seules les maj
+    // last_by_address/learn ci-dessus sont effectuées pour l'échantillon.
+    let skip_scan = matches!(verdict, NoiseVerdict::NoiseSample);
+    let mut any_matched = false;
+    if !skip_scan {
+        // Itération sous read lock — pas de clone de la map par message.
+        // Pas de risque de deadlock : rien dans la boucle n'acquiert
+        // mappings.write() (add_mapping ne tient aucun autre lock).
+        let mappings_guard = shared.mappings.read().unwrap_or_else(|e| e.into_inner());
 
-    for mapping in mappings_guard.values() {
-        // enabled d'abord : un mapping désactivé ne paie même pas le match.
-        if !mapping.enabled {
-            continue;
-        }
-        let Some(captures) = match_address(&mapping.address, addr) else {
-            continue;
-        };
-        shared
-            .stats
-            .messages_matched
-            .fetch_add(1, Ordering::Relaxed);
+        for mapping in mappings_guard.values() {
+            // enabled d'abord : un mapping désactivé ne paie même pas le match.
+            if !mapping.enabled {
+                continue;
+            }
+            let Some(captures) = match_address(&mapping.address, addr) else {
+                continue;
+            };
+            any_matched = true;
+            shared
+                .stats
+                .messages_matched
+                .fetch_add(1, Ordering::Relaxed);
 
-        // Aspect de la source (D2) — dérivation sur la valeur brute par
-        // rapport au message précédent de ce mapping. Premier message :
-        // delta/vélocité = 0 (pas de référence, pas de saut en aval).
-        // dt nul ou négatif (rafale de bundle) → vélocité 0, jamais d'inf.
-        let raw: &[f64] = &args;
-        let aspect;
-        let source_values: &[f64] = match mapping.source {
-            MappingSource::Value => raw,
-            MappingSource::Delta | MappingSource::Velocity => {
-                let now = Instant::now();
-                let mut st = shared
-                    .aspect_state
+            // Aspect de la source (D2) — dérivation sur la valeur brute par
+            // rapport au message précédent de ce mapping. Premier message :
+            // delta/vélocité = 0 (pas de référence, pas de saut en aval).
+            // dt nul ou négatif (rafale de bundle) → vélocité 0, jamais d'inf.
+            let raw: &[f64] = &args;
+            let aspect;
+            let source_values: &[f64] = match mapping.source {
+                MappingSource::Value => raw,
+                MappingSource::Delta | MappingSource::Velocity => {
+                    let now = Instant::now();
+                    let mut st = shared
+                        .aspect_state
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner());
+                    let entry = st
+                        .entry(mapping.address.clone())
+                        .or_insert_with(|| (Vec::new(), now));
+                    let (prev, prev_t) = &*entry;
+                    let dt = now.duration_since(*prev_t).as_secs_f64();
+                    aspect = raw
+                        .iter()
+                        .enumerate()
+                        .map(|(i, &v)| {
+                            let delta = v - prev.get(i).copied().unwrap_or(v);
+                            if mapping.source == MappingSource::Delta || dt <= 0.0 {
+                                delta
+                            } else {
+                                delta / dt
+                            }
+                        })
+                        .collect::<Vec<_>>();
+                    *entry = (raw.to_vec(), now);
+                    &aspect
+                }
+            };
+
+            // deadzone → affine → clamp
+            let mut values: Vec<f64> = source_values
+                .iter()
+                .map(|&v| mapping.transform.apply(v))
+                .collect();
+
+            // Lissage one-pole (état conservé par adresse de mapping)
+            if mapping.transform.smooth > 0.0 {
+                let alpha = mapping.transform.smooth;
+                let mut ss = shared
+                    .smooth_state
                     .lock()
                     .unwrap_or_else(|e| e.into_inner());
-                let entry = st
-                    .entry(mapping.address.clone())
-                    .or_insert_with(|| (Vec::new(), now));
-                let (prev, prev_t) = &*entry;
-                let dt = now.duration_since(*prev_t).as_secs_f64();
-                aspect = raw
-                    .iter()
-                    .enumerate()
-                    .map(|(i, &v)| {
-                        let delta = v - prev.get(i).copied().unwrap_or(v);
-                        if mapping.source == MappingSource::Delta || dt <= 0.0 {
-                            delta
-                        } else {
-                            delta / dt
-                        }
-                    })
-                    .collect::<Vec<_>>();
-                *entry = (raw.to_vec(), now);
-                &aspect
-            }
-        };
-
-        // deadzone → affine → clamp
-        let mut values: Vec<f64> = source_values
-            .iter()
-            .map(|&v| mapping.transform.apply(v))
-            .collect();
-
-        // Lissage one-pole (état conservé par adresse de mapping)
-        if mapping.transform.smooth > 0.0 {
-            let alpha = mapping.transform.smooth;
-            let mut ss = shared
-                .smooth_state
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
-            let state = ss.entry(mapping.address.clone()).or_default();
-            if state.len() != values.len() {
-                *state = values.clone();
-            } else {
-                for (i, v) in values.iter_mut().enumerate() {
-                    state[i] = alpha * state[i] + (1.0 - alpha) * *v;
-                    *v = state[i];
+                let state = ss.entry(mapping.address.clone()).or_default();
+                if state.len() != values.len() {
+                    *state = values.clone();
+                } else {
+                    for (i, v) in values.iter_mut().enumerate() {
+                        state[i] = alpha * state[i] + (1.0 - alpha) * *v;
+                        *v = state[i];
+                    }
                 }
             }
-        }
 
-        // Feedback — la valeur transformée est visible via get_last_value.
-        // Borné à MAX_FEEDBACK_KEYS : les clés incluant l'index résolu, un
-        // wildcard storm ne doit pas faire croître la map sans limite.
-        {
-            let key = mapping.destination.feedback_key(&captures);
-            let mut lv = shared.last_values.lock().unwrap_or_else(|e| e.into_inner());
-            if lv.len() < MAX_FEEDBACK_KEYS || lv.contains_key(&key) {
-                lv.insert(key, values.clone());
+            // Feedback — la valeur transformée est visible via get_last_value.
+            // Borné à MAX_FEEDBACK_KEYS : les clés incluant l'index résolu, un
+            // wildcard storm ne doit pas faire croître la map sans limite.
+            {
+                let key = mapping.destination.feedback_key(&captures);
+                let mut lv = shared.last_values.lock().unwrap_or_else(|e| e.into_inner());
+                if lv.len() < MAX_FEEDBACK_KEYS || lv.contains_key(&key) {
+                    lv.insert(key, values.clone());
+                }
+            }
+
+            // Routage vers la destination active
+            let routed = {
+                let targets = shared.targets.read().unwrap_or_else(|e| e.into_inner());
+                route_destination(
+                    &mapping.destination,
+                    &values,
+                    &captures,
+                    &targets,
+                    max_objects,
+                )
+            };
+            if routed {
+                shared.stats.values_routed.fetch_add(1, Ordering::Relaxed);
             }
         }
+    }
 
-        // Routage vers la destination active
-        let routed = {
-            let targets = shared.targets.read().unwrap_or_else(|e| e.into_inner());
-            route_destination(
-                &mapping.destination,
-                &values,
-                &captures,
-                &targets,
-                max_objects,
-            )
-        };
-        if routed {
-            shared.stats.values_routed.fetch_add(1, Ordering::Relaxed);
+    // Verdict noise : rien n'a matché → l'adresse est classée bruit et les
+    // messages suivants ne paieront qu'un hash lookup (fenêtre d'échantillonnage)
+    // — jusqu'à la prochaine mutation des mappings, qui invalide le cache.
+    // `Bypass` (injection manuelle) ne produit jamais de verdict.
+    if matches!(verdict, NoiseVerdict::Unknown) && !any_matched {
+        let mut nf = shared
+            .noise_filter
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if nf.len() >= MAX_NOISE_KEYS && !nf.contains_key(addr) {
+            nf.clear();
         }
+        nf.insert(
+            addr.to_string(),
+            NoiseEntry {
+                last_passed: Instant::now(),
+                dropped: 0,
+            },
+        );
     }
 }
 

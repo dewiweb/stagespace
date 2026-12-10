@@ -1006,3 +1006,287 @@ fn test_receiver_survives_icmp_port_unreachable() {
     );
     r.stop();
 }
+
+// ── Noise lane (routage anti-flood) ──
+//
+// Un flux non-matché (spatializer qui cause, console en stream continu,
+// garbage réseau) ne doit ni payer le scan des mappings à pleine cadence,
+// ni noyer le canal de contrôle `/stagespace/*`. La noise lane verdicté
+// l'adresse au premier scan vide, échantillonne à NOISE_SAMPLE_WINDOW et
+// droppe le reste pour un hash lookup — jusqu'à la prochaine mutation
+// des mappings qui invalide les verdicts.
+
+fn noise_msg(addr: &str, v: f32) -> OscPacket {
+    OscPacket::Message(OscMessage {
+        addr: addr.to_string(),
+        args: vec![OscType::Float(v)],
+    })
+}
+
+fn noise_src() -> std::net::SocketAddr {
+    "127.0.0.1:1111".parse().unwrap()
+}
+
+fn noise_dropped(r: &OscReceiver) -> u64 {
+    r.shared.stats.noise_dropped.load(Ordering::Relaxed)
+}
+
+#[test]
+fn noise_lane_throttles_unmatched_stream() {
+    let r = recv();
+    // Rafale de 50 messages sur une adresse non-matchée — le premier passe
+    // (scan + verdict), les suivants dans la fenêtre sont droppés.
+    for _ in 0..50 {
+        handle_packet(noise_msg("/noise/stream", 1.0), &r.shared, 0, noise_src());
+    }
+    let dropped = noise_dropped(&r);
+    assert!(
+        dropped >= 40,
+        "la rafale non-matchée devrait être majoritairement droppée, got {dropped}"
+    );
+    // L'échantillon initial a alimenté le cache par adresse (nodes OSCInput).
+    let lv = r.shared.last_by_address.lock().unwrap();
+    assert_eq!(lv.get("/noise/stream"), Some(&vec![1.0]));
+}
+
+#[test]
+fn noise_lane_samples_pass_after_window() {
+    let r = recv();
+    handle_packet(noise_msg("/noise/slow", 1.0), &r.shared, 0, noise_src());
+    handle_packet(noise_msg("/noise/slow", 1.5), &r.shared, 0, noise_src());
+    assert_eq!(noise_dropped(&r), 1, "dans la fenêtre → droppé");
+    // Fenêtre échue → échantillon traité, valeur fraîche dans le cache.
+    std::thread::sleep(NOISE_SAMPLE_WINDOW + Duration::from_millis(15));
+    handle_packet(noise_msg("/noise/slow", 2.0), &r.shared, 0, noise_src());
+    assert_eq!(
+        noise_dropped(&r),
+        1,
+        "l'échantillon post-fenêtre ne droppe pas"
+    );
+    let lv = r.shared.last_by_address.lock().unwrap();
+    assert_eq!(
+        lv.get("/noise/slow"),
+        Some(&vec![2.0]),
+        "l'échantillon doit rafraîchir la valeur lue par les nodes OSCInput"
+    );
+}
+
+#[test]
+fn noise_lane_never_throttles_matched_traffic() {
+    let r = recv();
+    r.add_mapping(channel_mapping(
+        "/fader/1",
+        SpatialChannel::Gain,
+        ObjectRef::Index(0),
+    ))
+    .unwrap();
+    // Un flux MATCHÉ à pleine cadence — chaque message compte (aspects
+    // delta/velocity) : rien ne doit être droppé, tout doit matcher.
+    for i in 0..50 {
+        handle_packet(noise_msg("/fader/1", i as f32), &r.shared, 0, noise_src());
+    }
+    assert_eq!(noise_dropped(&r), 0);
+    assert_eq!(
+        r.shared.stats.messages_matched.load(Ordering::Relaxed),
+        50,
+        "un flux matché ne passe jamais par la noise lane"
+    );
+    // Et aucun verdict bruit ne doit exister pour cette adresse.
+    assert!(r
+        .shared
+        .noise_filter
+        .lock()
+        .unwrap()
+        .get("/fader/1")
+        .is_none());
+}
+
+#[test]
+fn noise_verdict_invalidated_on_mapping_add() {
+    let r = recv();
+    for _ in 0..10 {
+        handle_packet(noise_msg("/future/fader", 1.0), &r.shared, 0, noise_src());
+    }
+    assert!(noise_dropped(&r) > 0, "verdict bruit posé");
+    // L'opérateur branche un mapping sur cette adresse — elle devient signal.
+    r.add_mapping(channel_mapping(
+        "/future/fader",
+        SpatialChannel::Gain,
+        ObjectRef::Index(0),
+    ))
+    .unwrap();
+    let before = noise_dropped(&r);
+    for i in 0..10 {
+        handle_packet(
+            noise_msg("/future/fader", i as f32),
+            &r.shared,
+            0,
+            noise_src(),
+        );
+    }
+    assert_eq!(
+        noise_dropped(&r),
+        before,
+        "plus aucun drop après le mapping"
+    );
+    assert_eq!(
+        r.shared.stats.messages_matched.load(Ordering::Relaxed),
+        10,
+        "tous les messages post-mapping sont traités à pleine cadence"
+    );
+}
+
+#[test]
+fn noise_stats_expose_top_offenders() {
+    let r = recv();
+    for _ in 0..30 {
+        handle_packet(noise_msg("/spam/a", 1.0), &r.shared, 0, noise_src());
+    }
+    for _ in 0..10 {
+        handle_packet(noise_msg("/spam/b", 1.0), &r.shared, 0, noise_src());
+    }
+    let snap = r.stats();
+    assert!(snap.noise_dropped > 0);
+    assert_eq!(
+        snap.top_noise.first().map(|n| n.address.as_str()),
+        Some("/spam/a"),
+        "le plus gros flux parasite doit être visible en tête des stats"
+    );
+    assert!(snap.top_noise.iter().any(|n| n.address == "/spam/b"));
+}
+
+#[test]
+fn noise_filter_memory_stays_bounded() {
+    let r = recv();
+    // Plus d'adresses distinctes que la capacité — le reset amorti borne
+    // la mémoire quelle que soit la diversité du garbage reçu.
+    for i in 0..(MAX_NOISE_KEYS + 100) {
+        handle_packet(
+            noise_msg(&format!("/garbage/{i}"), 1.0),
+            &r.shared,
+            0,
+            noise_src(),
+        );
+    }
+    let len = r.shared.noise_filter.lock().unwrap().len();
+    assert!(
+        len <= MAX_NOISE_KEYS,
+        "le cache de verdicts reste borné ({len} <= {MAX_NOISE_KEYS})"
+    );
+}
+
+#[test]
+fn show_control_never_enters_noise_lane() {
+    let r = recv();
+    for _ in 0..30 {
+        handle_packet(
+            noise_msg("/stagespace/panic", 0.0),
+            &r.shared,
+            0,
+            noise_src(),
+        );
+    }
+    assert_eq!(
+        noise_dropped(&r),
+        0,
+        "une commande de contrôle n'est jamais throttlée, même en rafale"
+    );
+    assert!(r
+        .shared
+        .noise_filter
+        .lock()
+        .unwrap()
+        .get("/stagespace/panic")
+        .is_none());
+}
+
+/// Le test d'acceptation du mécanisme : sous un flood massif de streams
+/// inconsistents (plusieurs adresses, cadence maximale), le canal de
+/// contrôle reste intégralement fonctionnel — chaque commande envoyée
+/// arrive au sink — et la quasi-totalité du bruit est droppée pour
+/// un coût marginal.
+#[test]
+fn flood_never_drowns_show_control() {
+    let mut r = OscReceiver::new(0);
+    let (tx, rx) = std::sync::mpsc::channel();
+    r.set_show_sink(move |cmd, _addr| {
+        let _ = tx.send(cmd);
+    });
+    // Des mappings configurés — le cas réel où le bruit paierait le plein
+    // tarif sans la noise lane (scan + transform + routage par message).
+    for i in 0..20 {
+        r.add_handler_mapping(format!("/valid/fader{i}"), format!("f{i}"))
+            .unwrap();
+    }
+    r.start().unwrap();
+    let port = r.port;
+
+    // Deux threads de flood : streams inconsistents multi-adresses en rafale
+    // continue — le profil exact du spatializer qui a noyé le port 8001.
+    let stop = Arc::new(AtomicBool::new(false));
+    let mut flooders = Vec::new();
+    for t in 0..2 {
+        let stop = stop.clone();
+        flooders.push(std::thread::spawn(move || {
+            let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
+            let mut n = 0u32;
+            while !stop.load(Ordering::Relaxed) {
+                for track in 1..=12 {
+                    let pkt = OscPacket::Message(OscMessage {
+                        addr: format!("/track/{track}/position"),
+                        args: vec![
+                            OscType::Float((n % 100) as f32 * 0.01),
+                            OscType::Float(0.0),
+                            OscType::Float(0.0),
+                        ],
+                    });
+                    let bytes = encode(&pkt).unwrap();
+                    let _ = sock.send_to(&bytes, ("127.0.0.1", port));
+                    n += 1;
+                }
+            }
+            n
+        }));
+        let _ = t;
+    }
+
+    // Pendant le flood : rafale de commandes de contrôle espacées.
+    let n_commands = 15;
+    for _ in 0..n_commands {
+        send_udp("/stagespace/panic", vec![], port);
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    std::thread::sleep(Duration::from_millis(150));
+    stop.store(true, Ordering::Relaxed);
+    let sent: u64 = flooders.into_iter().map(|h| h.join().unwrap() as u64).sum();
+
+    // TOUTES les commandes sont arrivées — le canal de contrôle n'a
+    // ni perdu ni noyé sous le bruit.
+    let mut received = 0;
+    while let Ok(ShowCommand::Panic) = rx.try_recv() {
+        received += 1;
+    }
+    assert_eq!(
+        received, n_commands,
+        "chaque panic envoyé sous le flood doit arriver au sink"
+    );
+
+    // Le flood a été massivement throttlé — preuve que le coût du bruit
+    // est resté marginal (sinon le reader serait à la traîne et les
+    // commandes se perdraient dans le buffer kernel).
+    let noise = noise_dropped(&r);
+    assert!(
+        sent > 1000,
+        "le flood doit être massif pour que le test soit significatif (sent={sent})"
+    );
+    assert!(
+        noise as f64 > sent as f64 * 0.9,
+        "au moins 90% du bruit non-matché devrait être droppé (noise={noise} sent={sent})"
+    );
+    let snap = r.stats();
+    assert!(
+        !snap.top_noise.is_empty(),
+        "les streams tenus à l'écart sont visibles dans les stats"
+    );
+    r.stop();
+}
