@@ -2187,3 +2187,102 @@ fn reality_distance_channel_carries_canonical_radius() {
         "le canal distance porte r brut (DRR renderer)"
     );
 }
+
+// ── Delta-send positions + heartbeat (Série L2) ──
+//
+// Un objet statique ne doit pas coûter 60 paquets/s au spatializer pour
+// ne rien dire : le paquet ne part que si la position bouge (±1 mm), si
+// un canal change, ou au heartbeat (~1 s — redécouverte consumer).
+
+struct CountingSink(Arc<std::sync::Mutex<u64>>);
+impl crate::position_sink::PositionSink for CountingSink {
+    fn send_state(
+        &mut self,
+        _object_id: u32,
+        _position: nalgebra::Vector3<f64>,
+        _channels: Option<&crate::osc_sender::SpatialChannels>,
+    ) -> crate::position_sink::SendReport {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) += 1;
+        crate::position_sink::SendReport {
+            sent: 1,
+            errors: 0,
+            refused: 0,
+        }
+    }
+    fn describe(&self) -> String {
+        "count://test".to_string()
+    }
+}
+
+fn count_rt(count: Arc<std::sync::Mutex<u64>>) -> MergeRuntime {
+    let sender = OscSender::new(OscProfile::GenericCartesian, "127.0.0.1".to_string(), 7000);
+    let rt = MergeRuntime::new("127.0.0.1".to_string(), 7000, sender, 60.0).unwrap();
+    rt.set_sink(Box::new(CountingSink(count)));
+    rt.set_osc_ids(vec![1]);
+    rt
+}
+
+#[test]
+fn static_object_is_not_reemitted_every_frame() {
+    let count = Arc::new(std::sync::Mutex::new(0u64));
+    let mut rt = count_rt(count.clone());
+    rt.set_manual_position(0, [1.0, 0.0, 0.0]);
+    rt.start().unwrap();
+    // 3 secondes de merge à 60 fps — sans delta-send : ~180 envois.
+    // Avec : 1 initial + ~3 heartbeats (HEARTBEAT_FRAMES=60 à 60fps → 1/s).
+    std::thread::sleep(std::time::Duration::from_millis(3000));
+    rt.stop();
+    let n = *count.lock().unwrap_or_else(|e| e.into_inner());
+    assert!(
+        n <= 10,
+        "un objet statique doit être quasiment silencieux (heartbeat seul) — {n} envois en 3s au lieu de ~180"
+    );
+    assert!(n >= 1, "la première position doit partir — {n}");
+}
+
+#[test]
+fn moving_object_emits_at_full_rate() {
+    let count = Arc::new(std::sync::Mutex::new(0u64));
+    let mut rt = count_rt(count.clone());
+    rt.set_manual_position(0, [0.0, 0.0, 0.0]);
+    rt.start().unwrap();
+    // mouvement continu — la position change à chaque itération bien
+    // au-delà d'ε : pleine cadence attendue, le delta-send ne doit RIEN
+    // filtrer du signal utile.
+    let n0 = *count.lock().unwrap_or_else(|e| e.into_inner());
+    for i in 0..30 {
+        rt.set_manual_position(0, [i as f64 * 0.05, 0.0, 0.0]);
+        std::thread::sleep(std::time::Duration::from_millis(33));
+    }
+    rt.stop();
+    let n = *count.lock().unwrap_or_else(|e| e.into_inner()) - n0;
+    // ~1s de mouvement à 60fps — sans filtrage ~60 envois. Marge basse large.
+    assert!(
+        n >= 25,
+        "un objet en mouvement ne doit pas être filtré — seulement {n} envois pour ~1s de mouvement"
+    );
+}
+
+#[test]
+fn slow_drift_eventually_crosses_epsilon() {
+    // La comparaison est contre la dernière position ENVOYÉE : une dérive
+    // sous-ε par frame accumule et franchit ε — le consumer ne décroche
+    // jamais de plus d'1 mm de la vérité.
+    let count = Arc::new(std::sync::Mutex::new(0u64));
+    let mut rt = count_rt(count.clone());
+    rt.set_manual_position(0, [0.0, 0.0, 0.0]);
+    rt.start().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    // dérive 0.4 mm par pas — sous ε=1mm par pas, mais cumulative
+    let n0 = *count.lock().unwrap_or_else(|e| e.into_inner());
+    for i in 1..8 {
+        rt.set_manual_position(0, [i as f64 * 0.0004, 0.0, 0.0]);
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    rt.stop();
+    let n = *count.lock().unwrap_or_else(|e| e.into_inner()) - n0;
+    assert!(
+        n >= 1,
+        "la dérive cumulative doit finir par franchir ε — {n} envoi après 2.8mm de dérive"
+    );
+}

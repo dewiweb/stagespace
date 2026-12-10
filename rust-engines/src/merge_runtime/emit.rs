@@ -63,6 +63,7 @@ pub(super) fn emit_osc_frame(
     lock_profiling: bool,
 ) {
     let mut wait_ns = 0u64;
+    flow.tick_frame();
     let object_channels = timed_lock!(
         wait_ns,
         lock_sites,
@@ -227,12 +228,29 @@ pub(super) fn emit_osc_frame(
                         }
                         // Delta-send : un canal identique (±ε) au dernier
                         // envoi ne repart pas — la position seule suffit.
-                        let ch_out = flow.channels_to_send(*obj_idx, eff_out);
-                        sink_guard.send_state(osc_id, send_pos, ch_out.as_ref())
+                        // Delta-send positions + heartbeat — le paquet ne
+                        // part que si la position a bougé (±1 mm), si un
+                        // canal a changé, ou si le heartbeat est dû (le
+                        // consumer redémarré redécouvre l'état complet —
+                        // d'où les canaux forcés en entier au heartbeat,
+                        // pas seulement leur delta).
+                        let pos_arr = [send_pos.x, send_pos.y, send_pos.z];
+                        let pos_changed = flow.position_changed(*obj_idx, pos_arr);
+                        let heartbeat = flow.needs_heartbeat(*obj_idx);
+                        let ch_delta = flow.channels_to_send(*obj_idx, eff_out);
+                        if pos_changed || heartbeat || ch_delta.is_some() {
+                            flow.mark_sent(*obj_idx);
+                            let ch_send = if heartbeat { eff_out } else { ch_delta };
+                            Some(sink_guard.send_state(osc_id, send_pos, ch_send.as_ref()))
+                        } else {
+                            None
+                        }
                     };
-                    flow.sent += report.sent as u64;
-                    flow.errors += report.errors as u64;
-                    flow.refused += report.refused as u64;
+                    if let Some(report) = report {
+                        flow.sent += report.sent as u64;
+                        flow.errors += report.errors as u64;
+                        flow.refused += report.refused as u64;
+                    }
                 }
             }
         }

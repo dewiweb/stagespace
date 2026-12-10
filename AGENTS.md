@@ -47,7 +47,7 @@ stagespace/
 ```bash
 cd rust-engines
 cargo build              # Build
-cargo test --lib         # Run tests (687 tests, incl. ts-rs export tests)
+cargo test --lib         # Run tests (690 tests, incl. ts-rs export tests)
 cargo clippy --all-targets -- -D warnings  # Lint (CI: --all-targets inclut tests/benches)
 cargo fmt -- --check     # Format check
 ```
@@ -175,7 +175,7 @@ CI fails if the committed files drift from the Rust sources.
 
 | Suite | Count |
 |-------|-------|
-| Rust engines | 687 |
+| Rust engines | 690 |
 | Tauri backend | 164 |
 | Frontend (vitest) | 983 |
 | E2E CLI | ~100 assertions |
@@ -203,6 +203,15 @@ CI fails if the committed files drift from the Rust sources.
 - Manual injection (`handle_message`, CLI/tests) bypasses the lane entirely
 - Visibility: `noise_dropped` + `top_noise` (top 8 offending addresses) in
   `OscInStatsSnapshot` — use it to diagnose a flooding spatializer/console
+
+### OSC-OUT delta-send (positions + channels)
+- Outgoing emission is delta-filtered: a packet goes out only if the object
+  moved (>1 mm since last SENT position — slow drift accumulates), or a
+  channel changed, or the ~1 s heartbeat is due (full state re-send — a
+  restarted renderer rediscovers everything without intervention)
+- A static held/manual object costs ~1 packet/s instead of 60 — a 24-object
+  static scene emits ~24 packets/s instead of 1440. Moving objects always
+  emit at full frame rate
 
 ### Cue Recall Atomicity
 - `recall_in_progress: AtomicBool` in AppState prevents concurrent recalls

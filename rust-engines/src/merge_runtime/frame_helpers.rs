@@ -254,7 +254,26 @@ pub(super) struct OscFlow {
     /// Derniers canaux spatiaux envoyés par objet — delta-send : un canal
     /// inchangé (±ε) ne repart pas sur le fil à chaque frame.
     last_channels: std::collections::HashMap<usize, crate::osc_sender::SpatialChannels>,
+    /// Dernières positions envoyées par objet — même delta-send que les
+    /// canaux. Un objet statique (hold, manuel, repos) ne doit pas coûter
+    /// 60 paquets/s au spatializer pour ne rien dire : à volumétrie égale,
+    /// le consumer externe a une file d'entrée finie — le bruit statique
+    /// la remplit sans aucune information nouvelle.
+    last_positions: std::collections::HashMap<usize, [f64; 3]>,
+    /// Frame du dernier envoi par objet — heartbeat : un consumer qui
+    /// redémarre (ou des paquets perdus) ne connaît plus l'état ; tout
+    /// objet présent est réémis en entier au moins une fois par
+    /// HEARTBEAT_FRAMES frames.
+    last_sent_frame: std::collections::HashMap<usize, u64>,
+    /// Compteur de frames d'émission — référence du heartbeat.
+    frame_ctr: u64,
 }
+
+/// Cadence du heartbeat en frames d'émission (~1 s à 60 fps) — assez
+/// rare pour être négligeable (24 objets statiques ≈ 24 paquets/s au lieu
+/// de 1440), assez fréquent pour qu'un spatializer redémarré retrouve
+/// l'état complet sans intervention.
+pub(super) const HEARTBEAT_FRAMES: u64 = 60;
 
 impl OscFlow {
     pub fn new() -> Self {
@@ -266,7 +285,50 @@ impl OscFlow {
             circuit_open: false,
             last_probe: Instant::now() - Duration::from_secs(1),
             last_channels: std::collections::HashMap::new(),
+            last_positions: std::collections::HashMap::new(),
+            last_sent_frame: std::collections::HashMap::new(),
+            frame_ctr: 0,
         }
+    }
+
+    /// Tick d'une frame d'émission — référence temps du heartbeat.
+    pub(super) fn tick_frame(&mut self) {
+        self.frame_ctr += 1;
+    }
+
+    /// Position delta-send : true si la position a changé de plus d'ε
+    /// depuis le dernier envoi — auquel cas elle devient la nouvelle
+    /// référence. La comparaison se fait toujours contre la dernière
+    /// position ENVOYÉE : une dérive lente accumule jusqu'à franchir ε
+    /// au lieu de passer sous ε à chaque frame sans jamais partir.
+    /// 1 mm — inaudible pour un spatializer, et le statique exact
+    /// (positions figées déterministes) est filtré intégralement.
+    pub(super) fn position_changed(&mut self, obj_idx: usize, pos: [f64; 3]) -> bool {
+        const EPS: f64 = 1e-3;
+        let changed = match self.last_positions.get(&obj_idx) {
+            Some(p) => {
+                (p[0] - pos[0]).abs() > EPS
+                    || (p[1] - pos[1]).abs() > EPS
+                    || (p[2] - pos[2]).abs() > EPS
+            }
+            None => true,
+        };
+        if changed {
+            self.last_positions.insert(obj_idx, pos);
+        }
+        changed
+    }
+
+    /// Heartbeat dû pour cet objet ?
+    pub(super) fn needs_heartbeat(&self, obj_idx: usize) -> bool {
+        self.frame_ctr
+            .saturating_sub(*self.last_sent_frame.get(&obj_idx).unwrap_or(&0))
+            >= HEARTBEAT_FRAMES
+    }
+
+    /// Marque l'envoi effectif de l'objet sur cette frame.
+    pub(super) fn mark_sent(&mut self, obj_idx: usize) {
+        self.last_sent_frame.insert(obj_idx, self.frame_ctr);
     }
 
     /// Delta-send des canaux : renvoie les canaux à émettre (Some) ou

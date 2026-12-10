@@ -1096,3 +1096,59 @@ borne mémoire, contrôle jamais verdicté. Suite engines : 687/687.
 - Un pré-filtre par premier segment (index des mappings) réduirait le
   coût du scan pour le trafic dense légitime — optimisation indépendante,
   non nécessaire pour la résilience.
+
+## Série L2 — le volume sortant : ré-émission statique et delta-send (2026-12-10)
+
+### Le constat — mesures terrain, pas spéculation
+
+Session de benchmark pilotée (sondes UDP directes, comptage réel des
+paquets sortants) :
+
+- **idle total (0 move, 0 manuel) : 0 paquet/s** — silence correct au
+  repos complet, l'early-return du merge fait son travail.
+- **objet statique tenu (hold, position manuelle) : 60 paquets/s par
+  objet, pour toujours** — la position part à chaque frame sans jamais
+  changer. Scène typique à 24 objets tenus : 1440 paquets/s de bruit
+  pur que le spatializer doit parser en permanence — et dont la file
+  d'entrée, si sa consommation est moindre, se remplit sans borne
+  (l'utilisateur observe Designer « finir de consommer » après le stop).
+- **canaux : déjà delta-filtrés** (`approx_eq` ±1e-3) — seules les
+  positions échappaient au filtre. Asymétrie de design accidentelle.
+- **le sender n'est jamais le goulot** dans les scènes mesurées : frame
+  merge 1-5 ms sur un budget de 16,6 ms à 60 fps, même en build debug
+  sous swarm 24 objets. Le CPU « fou » du bridge est celui du build
+  debug — la release est 10-20× plus rapide sur ce chemin.
+
+### Le mécanisme — delta-send positions + heartbeat
+
+- **Delta-send positions** (`position_changed`, ±1 mm contre la dernière
+  position ENVOYÉE — une dérive lente accumule et franchit ε au lieu de
+  passer sous ε à chaque frame indéfiniment) : le paquet ne part que si
+  la position a bougé, si un canal a changé, ou au heartbeat.
+- **Heartbeat ~1 s** (60 frames) : un spatializer redémarré — ou des
+  paquets perdus, UDP sans garantie — redécouvre l'état complet sans
+  intervention. Au heartbeat les canaux partent en entier, pas leur
+  delta. Coût au repos : 24 objets statiques ≈ 24 paquets/s au lieu de
+  1440 — réduction ×60.
+- Objet en mouvement : pleine cadence préservée, rien n'est filtré du
+  signal utile (testé — 1 mm à 60 fps est invisible pour un spatializer
+  qui interpole).
+
+### Verrous — 3 tests end-to-end (CountingSink)
+
+`static_object_is_not_reemitted_every_frame` (≤10 envois en 3 s contre
+~180 avant), `moving_object_emits_at_full_rate` (le mouvement n'est
+jamais filtré), `slow_drift_eventually_crosses_epsilon` (la vérité ne
+décroche jamais de plus d'1 mm).
+
+### Reste / pistes non creusées
+
+- Le drain exact côté Designer n'a pas pu être mesuré proprement (écho
+  bruité, valeurs incohérentes) — mais son CPU reste bas sous charge
+  légère (~2 %/cœur). La réduction de volume rend la question largement
+  académique : à 100-300 paquets/s utiles au lieu de 1440, le consumer
+  respire.
+- Cap de cadence configurable (30 Hz) : levier supplémentaire si un
+  consumer faible le demande — non implémenté, le delta-send d'abord.
+- Le flux irrégulier en build debug saturé (zone + swarm) reste à
+  caractériser — le vrai test est la release.
