@@ -1165,8 +1165,8 @@ la position émise (`get_emitted_positions`) et la position appliquée
 la noise lane et la rend lisible par `osc_get_all_values`). À 4,7 m/s,
 100 ms de lag = 47 cm d'écart — mesure très sensible. Le test de drain
 (arrêt net du stimulus → temps pendant lequel l'écho continue de bouger)
-révèle le backlog. Scripts : `.scratch/bench-ramp.py`, `bench-sustained.py`,
-`bench-128.py`. Attention au piège : le sniff UDP partagé Windows ne
+révèle le backlog. Scripts versionnés : `tools/bench/` (bench-ramp, bench-sustained,
+bench-128). Attention au piège : le sniff UDP partagé Windows ne
 voit PAS le trafic d'un socket déjà bindé — passer par les mappings du
 receiver, pas par un second bind.
 
