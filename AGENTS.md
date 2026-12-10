@@ -47,7 +47,7 @@ stagespace/
 ```bash
 cd rust-engines
 cargo build              # Build
-cargo test --lib         # Run tests (617 tests, incl. ts-rs export tests)
+cargo test --lib         # Run tests (678 tests, incl. ts-rs export tests)
 cargo clippy --all-targets -- -D warnings  # Lint (CI: --all-targets inclut tests/benches)
 cargo fmt -- --check     # Format check
 ```
@@ -57,7 +57,7 @@ cargo fmt -- --check     # Format check
 ```bash
 cd tauri-app/src-tauri
 cargo build              # Build
-cargo test --lib         # Run tests (129 tests)
+cargo test --lib         # Run tests (164 tests)
 cargo clippy --all-targets -- -D warnings  # Lint (CI: --all-targets inclut tests)
 
 # Bridge — backend over HTTP/SSE for a plain browser, two modes:
@@ -89,7 +89,7 @@ cd tauri-app/frontend
 npm install              # Install deps
 npm run dev              # Dev server (Vite)
 npm run build            # Production build (tsc + vite build)
-npm test                 # Run tests (670 tests, vitest)
+npm test                 # Run tests (983 tests, vitest)
 npm run contracts        # Regenerate TS types from Rust (ts-rs → src/types/generated/)
 npm run test:watch       # Watch mode
 npx tsc -b               # Type check (build mode — `tsc --noEmit` is vacuous on the solution-style root tsconfig)
@@ -175,11 +175,11 @@ CI fails if the committed files drift from the Rust sources.
 
 | Suite | Count |
 |-------|-------|
-| Rust engines | 617 |
-| Tauri backend | 129 |
-| Frontend (vitest) | 670 |
+| Rust engines | 678 |
+| Tauri backend | 164 |
+| Frontend (vitest) | 983 |
 | E2E CLI | ~100 assertions |
-| **Total** | **~1515** |
+| **Total** | **~1925** |
 
 ## Live Show Safety Features
 

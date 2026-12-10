@@ -215,6 +215,7 @@ mod recall_tests {
             anchor_target: None,
             anchor_pose: None,
             macros: None,
+            slot_id: None,
         }];
         recall_cue_inner(cue, sh.clone()).expect("recall with respawn");
 
@@ -299,6 +300,7 @@ mod recall_tests {
             anchor_target: None,
             anchor_pose: None,
             macros: None,
+            slot_id: None,
         }];
         recall_cue_inner(cue, sh.clone()).expect("recall");
 

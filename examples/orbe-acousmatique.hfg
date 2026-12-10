@@ -1553,7 +1553,8 @@
      "origin": null,
      "duration": 60,
      "loop_mode": "loop",
-     "direction": "forward"
+     "direction": "forward",
+     "slot_id": "slot-socle"
     }
    ],
    "mode": "Full",
@@ -1700,7 +1701,8 @@
      "origin": null,
      "duration": 20,
      "loop_mode": "loop",
-     "direction": "forward"
+     "direction": "forward",
+     "slot_id": "slot-loom"
     }
    ],
    "mode": "Full",
@@ -1891,7 +1893,8 @@
      "origin": null,
      "duration": 12,
      "loop_mode": "loop",
-     "direction": "forward"
+     "direction": "forward",
+     "slot_id": "slot-canon"
     }
    ],
    "mode": "Full",
@@ -2070,7 +2073,8 @@
      "origin": null,
      "duration": 20,
      "loop_mode": "loop",
-     "direction": "forward"
+     "direction": "forward",
+     "slot_id": "slot-elevation"
     }
    ],
    "mode": "Full",
@@ -2226,7 +2230,8 @@
      "origin": null,
      "duration": 30,
      "loop_mode": "loop",
-     "direction": "forward"
+     "direction": "forward",
+     "slot_id": "slot-scatter"
     }
    ],
    "mode": "Full",

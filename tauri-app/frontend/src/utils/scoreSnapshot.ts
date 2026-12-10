@@ -147,6 +147,9 @@ export async function snapshotScoreAt(
         pitch: slot.macros.pitch,
         roll: slot.macros.roll,
       },
+      // U1 — le clip référence le slot explicitement : l'identité est
+      // connue à la source, le rebind au recall sera exact.
+      slot_id: slot.id,
     });
     unionTracks = [...new Set([...unionTracks, ...((req.track_indices ?? []) as number[])])];
   }

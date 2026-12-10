@@ -59,7 +59,11 @@ export const useAudioStateListener = () => {
 export const useCueRecallListener = () => {
   const refreshMovements = useGraphStore((s) => s.refreshMovements);
   React.useEffect(() => {
-    const unlisten = listen<{ cue_id: string; cue_index?: number; failed_moves: string[] }>(
+    const unlisten = listen<{
+      cue_id: string;
+      cue_index?: number;
+      failed_moves: Array<{ id: string; error?: string } | string>;
+    }>(
       'cue-recalled',
       (event) => {
         refreshMovements();
@@ -74,10 +78,28 @@ export const useCueRecallListener = () => {
             useCuelistStore.setState({ currentCueIndex: idx });
           }
         }
-        const failed = event.payload?.failed_moves ?? [];
+        // failed_moves : {id, error}[] — la cause backend est remontée car un
+        // échec de respawn est toujours antérieur à l'émission OSC (tracks hors
+        // liste, graphe invalide…) : pointer le spatializer serait un faux
+        // diagnostic qui envoie l'opérateur au mauvais endroit (U3).
+        const failed = (event.payload?.failed_moves ?? []) as Array<
+          { id: string; error?: string } | string
+        >;
         if (failed.length > 0) {
+          const ids = failed.map((f) => (typeof f === 'string' ? f : f.id));
+          const causes = [
+            ...new Set(
+              failed
+                .map((f) => (typeof f === 'string' ? undefined : f.error))
+                .filter((e): e is string => !!e),
+            ),
+          ];
+          const detail =
+            causes.length > 0
+              ? ` — ${causes[0]}${causes.length > 1 ? ` (+${causes.length - 1} other cause(s))` : ''}`
+              : '';
           toast.error(
-            `Cue recall partial — ${failed.length} move(s) failed to restart (${failed.join(', ')}). Check the spatializer.`,
+            `Cue recall partial — ${failed.length} move(s) failed to restart (${ids.join(', ')})${detail}`,
             0,
           );
         }

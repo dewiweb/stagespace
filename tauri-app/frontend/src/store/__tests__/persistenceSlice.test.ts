@@ -200,6 +200,45 @@ describe('loadGraphFromFile v2 — restore complet', () => {
     ).rejects.toThrow('playback');
   });
 
+  // U2 — une section tracks vide ne dit rien sur la venue : elle ne doit pas
+  // effacer la venue configurée (sinon tous les track_index deviennent
+  // invalides au chargement — le cas conduite-epilogue avant son correctif).
+  it('keeps the configured venue when the show carries an empty tracks array (artefact form)', async () => {
+    useGraphStore.setState({
+      manualOscIds: [1, 2, 3, 4],
+      selectedTrackIds: new Set([1, 2]),
+    } as any);
+    setInvokeResponse('load_graph_from_file', {
+      format: 'stagespace-show',
+      version: 2,
+      savedAt: 0,
+      nodes: [],
+      edges: [],
+      tracks: [],
+    });
+
+    await useGraphStore.getState().loadGraphFromFile('/tmp/no-venue.hfg');
+
+    expect(useGraphStore.getState().manualOscIds).toEqual([1, 2, 3, 4]);
+    expect(Array.from(useGraphStore.getState().selectedTrackIds)).toEqual([1, 2]);
+  });
+
+  it('keeps the configured venue when the show carries an object-form but empty tracks section', async () => {
+    useGraphStore.setState({ manualOscIds: [5, 6, 7] } as any);
+    setInvokeResponse('load_graph_from_file', {
+      format: 'stagespace-show',
+      version: 2,
+      savedAt: 0,
+      nodes: [],
+      edges: [],
+      tracks: { holProject: null, manualOscIds: [], manualPositions: {}, selectedTrackIds: [] },
+    });
+
+    await useGraphStore.getState().loadGraphFromFile('/tmp/no-venue.hfg');
+
+    expect(useGraphStore.getState().manualOscIds).toEqual([5, 6, 7]);
+  });
+
   it('still loads legacy v0/v1 graph-only files', async () => {
     const graph = makeSimpleGraph(2);
     // v1 enveloppe

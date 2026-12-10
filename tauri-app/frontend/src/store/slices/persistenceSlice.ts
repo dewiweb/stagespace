@@ -560,13 +560,22 @@ export const createPersistenceSlice: StateCreator<PersistenceStore, [], [], Pers
 
     // 1. Tracks — source de vérité des positions/IDs (origins, preview 3D).
     //    L'effet pushGlobalOscIds réagit au changement d'état automatiquement.
+    //    Une section vide (artefact `tracks: []`, ou objet sans holProject ni
+    //    manualOscIds) n'est PAS une venue vide explicite : elle ne dit rien
+    //    sur la venue — on conserve celle en place au lieu de l'effacer
+    //    (U2 — charger un show sans venue ne doit pas invalider tous les
+    //    track_index d'un coup).
     if (raw.tracks) {
-      set({
-        holProject: raw.tracks.holProject ?? null,
-        manualOscIds: raw.tracks.manualOscIds ?? [],
-        manualPositions: raw.tracks.manualPositions ?? {},
-        selectedTrackIds: new Set(raw.tracks.selectedTrackIds ?? []),
-      });
+      const carriesVenue =
+        raw.tracks.holProject != null || (raw.tracks.manualOscIds?.length ?? 0) > 0;
+      if (carriesVenue) {
+        set({
+          holProject: raw.tracks.holProject ?? null,
+          manualOscIds: raw.tracks.manualOscIds ?? [],
+          manualPositions: raw.tracks.manualPositions ?? {},
+          selectedTrackIds: new Set(raw.tracks.selectedTrackIds ?? []),
+        });
+      }
     }
 
     // 2. Slots + setlist + slot en édition — persistés comme d'habitude.

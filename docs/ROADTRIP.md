@@ -943,3 +943,72 @@ Les P1 des deux parcours sont implémentées, testées et validées en live :
   désormais le bon preset. Test filterPresets.
 - Correction de l'étude ci-dessus : la recherche n'était pas morte mais
   trompeuse (variantes expertes seules visibles) — verrou 2 amendé.
+
+## Résolutions U1/U2/U3 — rebind structural, venue épilogue, diagnostic recall (2026-12-10)
+
+Les trois findings ouverts de la série U sont corrigés — vérifiés toujours
+d'actualité dans le code avant correction (rien n'avait bougé depuis
+l'analyse).
+
+### U2 (CRITIQUE) — l'épilogue embarque sa venue + le loader ne vide plus
+
+- **Contenu** : `conduite-epilogue.hfg` porte désormais sa venue 24 objets
+  (`manualOscIds` 1-24 + `selectedTrackIds`) — la forme exacte déjà
+  éprouvée d'ORBE, cohérente avec la doc compagnon (« Holophonix, 24
+  objects ») et le catalogue du welcome modal qui promettait 24 tracks.
+- **Loader** (`persistenceSlice.ts`) : une section tracks qui ne dit rien
+  sur la venue (artefact `[]`, ou objet sans holProject ni manualOscIds)
+  n'est plus traitée comme une venue vide explicite — la venue en place
+  est conservée. Une vraie venue continue de s'appliquer (sémantique
+  document intacte). Compat : les vieux fichiers utilisateurs en forme
+  liste chargent toujours, simplement sans effet destructeur.
+- Verrous : 2 tests de régression loader (forme liste + forme objet vide)
+  + le test catalogue resserré — un show livré DOIT embarquer sa venue en
+  schéma objet (le fallback par trackIds des slots masquait exactement
+  cette régression).
+
+### U1 — le snapshot porte l'identité du slot (rebind exact)
+
+Leçon de la mesure : full-feature masquait le défaut (noms exacts par
+chance, 12/12) — les 5 autres shows nomment leurs slots en prose. La
+piste retenue parmi les deux : **le snapshot porte le slot_id** plutôt
+que d'aligner les noms (les noms prose sont une feature — lisibilité
+opérateur — pas le bug).
+
+- **Contrat** : `MoveSnapshot.slot_id` (Option, pass-through backend —
+  les slots sont un concept frontend, le backend les ignore). Au store,
+  l'id du snapshot EST l'id runtime du move = `slot.movementId` :
+  l'estampillage est trivial et exact. Chemin score : le clip référence
+  le slot explicitement — estampillé à la source dans `scoreSnapshot`.
+- **Rebind passe 0** dans `syncSlotMovements` : identité exacte par
+  slot_id, la cue courante prime en cas de doublon inter-cues. Insensible
+  aux renommages (passe 2) et aux ids timestampés qui ne recroisent
+  jamais l'id sémantique (passe 1) — les deux passes historiques restent
+  en fallback pour les cues ancien format.
+- **Backfill des 6 shows livrés** : signal d'identité de graphe canonisé
+  (nodes+edges) — mesuré 100 % de match, zéro ambiguïté ; 48 moves
+  estampillés, diffs chirurgicaux (indentation de chaque fichier
+  respectée). La donnée confirme l'intuition d'authorship : les shows
+  ont tous été construits en jouant des slots puis en storeant.
+- Verrous : tests passe 0 (3 — exactitude, slot occupé, fallthrough) +
+  estampillage (2 — dont move buské non estampillé) + test de cohérence
+  catalogue : tout move snapshoté d'un show livré résout un slot existant.
+
+### U3 — la cause backend remonte dans le diagnostic
+
+Un échec de respawn est TOUJOURS antérieur à l'émission OSC (validation
+tracks hors liste, compile graphe, stateful+direction…) — « Check the
+spatializer » était donc un faux diagnostic systématique, pas juste
+parfois. Le payload `cue-recalled` porte désormais `failed_moves:
+[{id, error}]` ; le toast surface la cause dédupliquée (« track_index 0
+hors de la liste OSC globale — re-sélectionner les tracks »). Tolérant
+à l'ancienne forme string[] (bridge dev stale). Tests : 4.
+
+### Dette restante connue
+
+- Les cues stockées AVANT ce fix (shows utilisateurs existants) n'ont pas
+  de slot_id — les passes 1/2 restent leur seul recours ; re-storer les
+  cues estampe. Le message opérateur « +N re-attach » reste disponible
+  comme filet.
+- Rebind des moves buskés : pas de slot d'origine par définition —
+  hors scope (ils n'ont jamais été pad-pilotés).

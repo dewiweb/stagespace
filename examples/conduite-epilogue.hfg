@@ -4244,7 +4244,8 @@
      "origin": null,
      "duration": 4.0,
      "loop_mode": "loop",
-     "direction": "forward"
+     "direction": "forward",
+     "slot_id": "slot-orbit"
     }
    ],
    "mode": "Full",
@@ -4657,7 +4658,8 @@
      "origin": null,
      "duration": 4.0,
      "loop_mode": "loop",
-     "direction": "forward"
+     "direction": "forward",
+     "slot_id": "slot-montee"
     }
    ],
    "mode": "Full",
@@ -5044,7 +5046,8 @@
      "origin": null,
      "duration": 4.0,
      "loop_mode": "loop",
-     "direction": "forward"
+     "direction": "forward",
+     "slot_id": "slot-duo"
     }
    ],
    "mode": "Full",
@@ -5363,7 +5366,8 @@
      "origin": null,
      "duration": 4.0,
      "loop_mode": "loop",
-     "direction": "forward"
+     "direction": "forward",
+     "slot_id": "slot-tempete"
     }
    ],
    "mode": "Full",
@@ -5636,7 +5640,8 @@
      "origin": null,
      "duration": 4.0,
      "loop_mode": "loop",
-     "direction": "forward"
+     "direction": "forward",
+     "slot_id": "slot-calme"
     }
    ],
    "mode": "Full",
@@ -5911,7 +5916,8 @@
      "origin": null,
      "duration": 4.0,
      "loop_mode": "loop",
-     "direction": "forward"
+     "direction": "forward",
+     "slot_id": "slot-pendule"
     }
    ],
    "mode": "Full",
@@ -6186,7 +6192,8 @@
      "origin": null,
      "duration": 4.0,
      "loop_mode": "loop",
-     "direction": "forward"
+     "direction": "forward",
+     "slot_id": "slot-entracte"
     }
    ],
    "mode": "Full",
@@ -6461,7 +6468,8 @@
      "origin": null,
      "duration": 4.0,
      "loop_mode": "loop",
-     "direction": "forward"
+     "direction": "forward",
+     "slot_id": "slot-helix"
     }
    ],
    "mode": "Full",
@@ -6736,7 +6744,8 @@
      "origin": null,
      "duration": 4.0,
      "loop_mode": "loop",
-     "direction": "forward"
+     "direction": "forward",
+     "slot_id": "slot-rose"
     }
    ],
    "mode": "Full",
@@ -7013,7 +7022,8 @@
      "origin": null,
      "duration": 4.0,
      "loop_mode": "loop",
-     "direction": "forward"
+     "direction": "forward",
+     "slot_id": "slot-lissajous"
     }
    ],
    "mode": "Full",
@@ -7288,7 +7298,8 @@
      "origin": null,
      "duration": 4.0,
      "loop_mode": "loop",
-     "direction": "forward"
+     "direction": "forward",
+     "slot_id": "slot-essaim"
     }
    ],
    "mode": "Full",
@@ -7607,7 +7618,8 @@
      "origin": null,
      "duration": 4.0,
      "loop_mode": "loop",
-     "direction": "forward"
+     "direction": "forward",
+     "slot_id": "slot-percussions"
     }
    ],
    "mode": "Full",
@@ -7968,7 +7980,8 @@
      "origin": null,
      "duration": 4.0,
      "loop_mode": "loop",
-     "direction": "forward"
+     "direction": "forward",
+     "slot_id": "slot-suspension"
     }
    ],
    "mode": "Full",
@@ -8243,7 +8256,8 @@
      "origin": null,
      "duration": 4.0,
      "loop_mode": "loop",
-     "direction": "forward"
+     "direction": "forward",
+     "slot_id": "slot-montee"
     }
    ],
    "mode": "Full",
@@ -8632,7 +8646,8 @@
      "origin": null,
      "duration": 4.0,
      "loop_mode": "loop",
-     "direction": "forward"
+     "direction": "forward",
+     "slot_id": "slot-rideau"
     }
    ],
    "mode": "Full",
@@ -8905,7 +8920,8 @@
      "origin": null,
      "duration": 4.0,
      "loop_mode": "loop",
-     "direction": "forward"
+     "direction": "forward",
+     "slot_id": "slot-orbit"
     }
    ],
    "mode": "Full",
@@ -9316,7 +9332,8 @@
      "origin": null,
      "duration": 4.0,
      "loop_mode": "loop",
-     "direction": "forward"
+     "direction": "forward",
+     "slot_id": "slot-orbit"
     }
    ],
    "mode": "Full",
@@ -9386,7 +9403,62 @@
   ],
   "objectChannels": {}
  },
- "tracks": [],
+ "tracks": {
+  "holProject": null,
+  "manualOscIds": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24
+  ],
+  "manualPositions": {},
+  "selectedTrackIds": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24
+  ]
+ },
  "oscMappings": [],
  "macros": {}
 }

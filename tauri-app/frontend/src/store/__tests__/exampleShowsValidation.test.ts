@@ -98,6 +98,27 @@ describe('shows exemples — validation au chargement (C1)', () => {
     }
   });
 
+  // U1 — discipline des shows de référence : chaque move snapshoté est
+  // estampillé du slot qui le produit (rebind exact au recall — sinon les
+  // pads deviennent orphelins à chaque cue). Un move intentionnellement
+  // buské dans un futur show exigera d'assouplir ce test en connaissance
+  // de cause.
+  it('chaque move snapshoté porte un slot_id résolvable vers un slot du show', () => {
+    for (const show of SHOWS) {
+      const envelope = readShow(show) as {
+        slots?: Array<{ id: string }>;
+        cues?: Array<{ moves?: Array<{ id: string; slot_id?: string }> }>;
+      };
+      const slotIds = new Set((envelope.slots ?? []).map((s) => s.id));
+      for (const cue of envelope.cues ?? []) {
+        for (const m of cue.moves ?? []) {
+          expect(m.slot_id, `${show} move ${m.id} slot_id`).toBeTruthy();
+          expect(slotIds.has(m.slot_id!), `${show} move ${m.id} → slot ${m.slot_id}`).toBe(true);
+        }
+      }
+    }
+  });
+
   // Anti-pourriture du catalogue du welcome modal — les compteurs affichés
   // dans le picker (utils/exampleShows.ts) doivent refléter le contenu
   // réel des fichiers, sinon le menteur c'est l'UI.
@@ -114,18 +135,18 @@ describe('shows exemples — validation au chargement (C1)', () => {
       };
       expect(envelope.slots?.length, `${def.file} slots`).toBe(def.slots);
       expect(envelope.cues?.length, `${def.file} cues`).toBe(def.cues);
-      // Tracks : schéma v2 = tracks.manualOscIds ; conduite-epilogue est un
-      // artefact ancien (tracks en liste) — la vérité transverse stable est
-      // le nombre de trackIds distincts référencés par les slots.
-      const distinctTracks = new Set(
-        (envelope.slots ?? []).flatMap((s) =>
-          ((s as { trackIds?: number[] }).trackIds ?? [])),
-      );
-      const manualCount = Array.isArray(envelope.tracks)
-        ? 0
-        : (envelope.tracks?.manualOscIds?.length ?? 0);
-      const effective = manualCount || distinctTracks.size;
-      expect(effective, `${def.file} tracks`).toBe(def.tracks);
+      // Tracks : un show livré DOIT embarquer sa venue en schéma v2
+      // (tracks.manualOscIds) — le fallback sur les trackIds des slots
+      // masquerait exactement la régression U2 (conduite-epilogue shipait
+      // `tracks: []` vide, injouable tel quel). La forme liste est tolérée
+      // au chargement pour les vieux fichiers utilisateurs, pas ici.
+      expect(
+        !Array.isArray(envelope.tracks) && envelope.tracks != null,
+        `${def.file} tracks object-form`,
+      ).toBe(true);
+      const manualCount = (envelope.tracks as { manualOscIds?: unknown[] })
+        ?.manualOscIds?.length ?? 0;
+      expect(manualCount, `${def.file} tracks`).toBe(def.tracks);
     }
   });
 });

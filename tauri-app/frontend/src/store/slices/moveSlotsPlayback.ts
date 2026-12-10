@@ -3,6 +3,7 @@
 /// syncSlotMovements — le chemin critique du show, inchangé.
 import { safeInvoke as invoke, feLog } from '../../utils/tauri';
 import { toast } from '../../utils/toast-helpers';
+import { useCuelistStore } from '../useCuelistStore';
 import type { StateCreator } from 'zustand';
 import type { MoveSlotsSlice, MoveSlotsStore } from './moveSlotsSlice';
 import {
@@ -346,6 +347,33 @@ export const createSlotPlaybackMethods = (set: CreatorArgs[0], get: CreatorArgs[
         }
         const bindings = new Map<string, string>();
         const usedMoves = new Set<string>();
+        // Passe 0 — rebind EXACT par slot_id du snapshot (U1) : le store
+        // estampille chaque move du slot qui le pilotait. L'identité est
+        // stable — insensible aux renommages (passe 2) et aux ids runtime
+        // timestampés qui ne recroisent jamais l'id sémantique du snapshot
+        // (passe 1). La cue courante prime en cas de doublon inter-cues.
+        {
+          const cs = useCuelistStore.getState();
+          const current = cs.currentCueIndex >= 0 ? cs.cues[cs.currentCueIndex] : undefined;
+          const ordered = current ? [current, ...cs.cues] : cs.cues;
+          const slotIdOf = (moveId: string): string | undefined => {
+            for (const cue of ordered) {
+              const snap = cue.moves?.find((mv) => mv.id === moveId && mv.slot_id);
+              if (snap?.slot_id) return snap.slot_id;
+            }
+            return undefined;
+          };
+          for (const m of untracked) {
+            const slotId = slotIdOf(m.id);
+            if (!slotId) continue;
+            const sl = get().moveSlots.find(
+              (s) => s.id === slotId && !s.movementId && !bindings.has(s.id)
+            );
+            if (!sl) continue;
+            bindings.set(sl.id, m.id);
+            usedMoves.add(m.id);
+          }
+        }
         // Passe 1 — rebind EXACT par lastMovementId : un recall respawn
         // les moves du cue sous l'id du snapshot (= l'id que le slot
         // portait au store). Le match par id survit aux renames, à la

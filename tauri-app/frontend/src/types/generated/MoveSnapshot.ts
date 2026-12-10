@@ -86,4 +86,13 @@ anchor_pose: string | null,
  * du move (le modèle console historique n'en avait pas : le spatial
  * était global). `None` = cue ancien format → valeurs neutres.
  */
-macros: MacroSnapshot | null, };
+macros: MacroSnapshot | null, 
+/**
+ * Slot d'origine du move au moment du store (U1) — estampillé par le
+ * frontend (seul détenteur du lien slot↔move, le backend ignore les
+ * slots). Pur pass-through côté backend : au recall le frontend rebind
+ * le pad au move respawné par cette identité exacte, insensible aux
+ * renommages et aux ids runtime timestampés. `None` = move buské ou
+ * cue ancien format.
+ */
+slot_id: string | null, };

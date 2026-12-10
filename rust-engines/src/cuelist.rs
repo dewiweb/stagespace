@@ -289,6 +289,14 @@ pub struct MoveSnapshot {
     /// était global). `None` = cue ancien format → valeurs neutres.
     #[serde(default)]
     pub macros: Option<MacroSnapshot>,
+    /// Slot d'origine du move au moment du store (U1) — estampillé par le
+    /// frontend (seul détenteur du lien slot↔move, le backend ignore les
+    /// slots). Pur pass-through côté backend : au recall le frontend rebind
+    /// le pad au move respawné par cette identité exacte, insensible aux
+    /// renommages et aux ids runtime timestampés. `None` = move buské ou
+    /// cue ancien format.
+    #[serde(default)]
+    pub slot_id: Option<String>,
 }
 
 fn default_move_duration() -> f64 {
@@ -473,30 +481,44 @@ mod tests {
         assert_eq!(cue.unwrap().pre_wait, None);
     }
 
-    /// Contrat end-to-end sur la donnée réelle : le show exemple ORBE
-    /// livré dans le repo doit désérialiser en entier. C'est lui qui a
-    /// révélé T7 — chaque cue est null-heavy (graph/pre_wait/macros/
-    /// zones…) parce que le frontend écrit les absences en null explicite.
+    /// Contrat end-to-end sur la donnée réelle : tous les shows exemples
+    /// livrés dans le repo doivent désérialiser en entier. ORBE a révélé
+    /// T7 — chaque cue est null-heavy (graph/pre_wait/macros/zones…) parce
+    /// que le frontend écrit les absences en null explicite. L'épilogue
+    /// (show phare documenté) a failli être injouable par contenu (U2) —
+    /// la couverture est donc exhaustive, pas échantillonnée.
     #[test]
-    fn test_orbe_example_show_cues_deserialize() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../examples/orbe-acousmatique.hfg");
-        let raw = std::fs::read_to_string(&path)
-            .unwrap_or_else(|e| panic!("orbe-acousmatique.hfg illisible: {e}"));
-        let show: serde_json::Value = serde_json::from_str(&raw).expect("orbe json invalide");
-        let cues = show
-            .get("cues")
-            .and_then(|c| c.as_array())
-            .expect("orbe doit porter un tableau cues");
-        assert!(!cues.is_empty(), "orbe sans cues — fichier inattendu");
-        for c in cues {
-            let name = c.get("name").and_then(|n| n.as_str()).unwrap_or("?");
-            let res: Result<Cue, _> = serde_json::from_value(c.clone());
-            assert!(
-                res.is_ok(),
-                "cue orbe '{name}' doit désérialiser — err: {:?}",
-                res.err()
-            );
+    fn test_shipped_example_shows_cues_deserialize() {
+        const SHOWS: [&str; 6] = [
+            "conduite-epilogue.hfg",
+            "full-feature-show.hfg",
+            "grid-dj-spatial.hfg",
+            "orbe-acousmatique.hfg",
+            "sillage-theatre.hfg",
+            "traverse-multimedia.hfg",
+        ];
+        for file in SHOWS {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../examples")
+                .join(file);
+            let raw =
+                std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{file} illisible: {e}"));
+            let show: serde_json::Value =
+                serde_json::from_str(&raw).unwrap_or_else(|e| panic!("{file} json invalide: {e}"));
+            let cues = show
+                .get("cues")
+                .and_then(|c| c.as_array())
+                .unwrap_or_else(|| panic!("{file} doit porter un tableau cues"));
+            assert!(!cues.is_empty(), "{file} sans cues — fichier inattendu");
+            for c in cues {
+                let name = c.get("name").and_then(|n| n.as_str()).unwrap_or("?");
+                let res: Result<Cue, _> = serde_json::from_value(c.clone());
+                assert!(
+                    res.is_ok(),
+                    "cue {file} '{name}' doit désérialiser — err: {:?}",
+                    res.err()
+                );
+            }
         }
     }
 

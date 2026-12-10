@@ -449,6 +449,68 @@ describe('syncSlotMovements', () => {
     expect(slots[0].movementId).toBe('mv-A');
     expect(slots[1].movementId).toBeNull();
   });
+
+  // U1 — passe 0 : rebind par le slot_id estampillé dans le snapshot au
+  // store. C'est le seul signal qui répare les shows à ids sémantiques
+  // (mv-orbit) dont les slots sont nommés en prose (« Socle — napes
+  // basses ») — 0% de match par nom ni par lastMovementId au 1er recall.
+  describe('passe 0 — rebind par slot_id du snapshot (U1)', () => {
+    const cueWith = (moves: unknown[], id = 'cue-1') => ({
+      id,
+      cue_number: '1',
+      name: 'Cue 1',
+      moves,
+    });
+
+    it('rebinds exactly by stamped slot_id despite prose names and semantic ids', async () => {
+      const { useCuelistStore } = await import('../useCuelistStore');
+      useCuelistStore.setState({
+        cues: [cueWith([{ id: 'mv-socle', name: 'Socle', slot_id: 'slot-1' }])],
+        currentCueIndex: 0,
+      } as any);
+      useGraphStore.setState({
+        moveSlots: [makeSlot({ id: 'slot-1', name: 'Socle — napes basses' })],
+        movements: [{ id: 'mv-socle', name: 'Socle', is_preview: false }],
+      } as any);
+      useGraphStore.getState().syncSlotMovements();
+      expect((useGraphStore.getState() as any).moveSlots[0].movementId).toBe('mv-socle');
+      useCuelistStore.setState({ cues: [], currentCueIndex: -1 } as any);
+    });
+
+    it('does not rebind when the stamped slot is already driving another move', async () => {
+      const { useCuelistStore } = await import('../useCuelistStore');
+      useCuelistStore.setState({
+        cues: [cueWith([{ id: 'mv-socle', name: 'Socle', slot_id: 'slot-1' }])],
+        currentCueIndex: 0,
+      } as any);
+      useGraphStore.setState({
+        moveSlots: [makeSlot({ id: 'slot-1', name: 'Socle — napes basses', movementId: 'mv-other' })],
+        movements: [
+          { id: 'mv-other', name: 'Autre', is_preview: false },
+          { id: 'mv-socle', name: 'Socle', is_preview: false },
+        ],
+      } as any);
+      useGraphStore.getState().syncSlotMovements();
+      expect((useGraphStore.getState() as any).moveSlots[0].movementId).toBe('mv-other');
+      useCuelistStore.setState({ cues: [], currentCueIndex: -1 } as any);
+    });
+
+    it('falls through to name/id passes when the snapshot carries no slot_id', async () => {
+      const { useCuelistStore } = await import('../useCuelistStore');
+      useCuelistStore.setState({
+        cues: [cueWith([{ id: 'mv-orbit', name: 'Orbit' }])],
+        currentCueIndex: 0,
+      } as any);
+      useGraphStore.setState({
+        moveSlots: [makeSlot({ id: 'slot-1', name: 'Orbit' })],
+        movements: [{ id: 'mv-orbit', name: 'Orbit', is_preview: false }],
+      } as any);
+      useGraphStore.getState().syncSlotMovements();
+      // Pas de slot_id → la passe 2 (nom exact) prend le relais.
+      expect((useGraphStore.getState() as any).moveSlots[0].movementId).toBe('mv-orbit');
+      useCuelistStore.setState({ cues: [], currentCueIndex: -1 } as any);
+    });
+  });
 });
 
 describe('duplicateMoveSlot', () => {

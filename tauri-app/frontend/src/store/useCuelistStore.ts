@@ -155,13 +155,24 @@ export const useCuelistStore = create<CuelistState>((set, get) => ({
     try {
       // Appeler le backend pour créer le cue (valide la structure)
       const cue = await invoke<CueData>('store_cue', { request: cueData });
+      const { useGraphStore } = await import('./useGraphStore');
+      // U1 — estampiller chaque move snapshoté du slot qui le pilotait au
+      // moment du store (au store, l'id du snapshot EST l'id runtime du move
+      // = slot.movementId). Au recall le rebind pad↔move se fera par cette
+      // identité exacte — insensible aux renommages et aux ids timestampés.
+      if (cue.moves?.length) {
+        const slots = useGraphStore.getState().moveSlots;
+        for (const m of cue.moves) {
+          const slot = slots.find((sl) => sl.movementId === m.id);
+          if (slot) m.slot_id = slot.id;
+        }
+      }
       const cues = [...get().cues, cue];
       set({ cues });
       saveToStorage(cues);
       // La capture relâche le programmer côté backend (entrer dans la
       // partition relâche — flux Store console) : le panneau FX doit
       // refléter la libération sans attendre la prochaine édition.
-      const { useGraphStore } = await import('./useGraphStore');
       useGraphStore.getState().refreshSpatialFx().catch(() => {});
       return cue;
     } catch (e) {

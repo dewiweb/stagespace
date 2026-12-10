@@ -3378,7 +3378,8 @@
           "direction": "forward",
           "animation_state": null,
           "fade_in": 1,
-          "fade_out": 1
+          "fade_out": 1,
+          "slot_id": "slot-orbit"
         }
       ]
     },
@@ -3878,7 +3879,8 @@
           "direction": "forward",
           "animation_state": null,
           "fade_in": 1,
-          "fade_out": 1
+          "fade_out": 1,
+          "slot_id": "slot-orbit"
         },
         {
           "id": "mv-spiral",
@@ -3997,7 +3999,8 @@
           "direction": "ping_pong",
           "animation_state": null,
           "fade_in": 1.5,
-          "fade_out": 1.5
+          "fade_out": 1.5,
+          "slot_id": "slot-spiral"
         },
         {
           "id": "mv-pursuit",
@@ -4123,7 +4126,8 @@
           "direction": "forward",
           "animation_state": null,
           "fade_in": 0.5,
-          "fade_out": 0.5
+          "fade_out": 0.5,
+          "slot_id": "slot-pursuit"
         }
       ]
     },
@@ -4631,7 +4635,8 @@
           "direction": "forward",
           "animation_state": null,
           "fade_in": 0.5,
-          "fade_out": 0.5
+          "fade_out": 0.5,
+          "slot_id": "slot-bass"
         }
       ]
     },
@@ -5084,7 +5089,8 @@
           "direction": "forward",
           "animation_state": null,
           "fade_in": 1,
-          "fade_out": 1
+          "fade_out": 1,
+          "slot_id": "slot-orbit"
         },
         {
           "id": "mv-bass",
@@ -5234,7 +5240,8 @@
           "direction": "forward",
           "animation_state": null,
           "fade_in": 0.5,
-          "fade_out": 0.5
+          "fade_out": 0.5,
+          "slot_id": "slot-bass"
         }
       ]
     },
@@ -5834,7 +5841,8 @@
           "direction": "forward",
           "animation_state": null,
           "fade_in": 1,
-          "fade_out": 1
+          "fade_out": 1,
+          "slot_id": "slot-mix"
         },
         {
           "id": "mv-sequence",
@@ -6025,7 +6033,8 @@
           "direction": "backward",
           "animation_state": null,
           "fade_in": 0.5,
-          "fade_out": 0.5
+          "fade_out": 0.5,
+          "slot_id": "slot-sequence"
         },
         {
           "id": "mv-fadein",
@@ -6143,7 +6152,8 @@
           "direction": "forward",
           "animation_state": null,
           "fade_in": 0.5,
-          "fade_out": 0.5
+          "fade_out": 0.5,
+          "slot_id": "slot-fadein"
         }
       ]
     },
@@ -6715,7 +6725,8 @@
           "direction": "forward",
           "animation_state": null,
           "fade_in": 0.5,
-          "fade_out": 0.5
+          "fade_out": 0.5,
+          "slot_id": "slot-sidesweep"
         },
         {
           "id": "mv-chain",
@@ -6887,7 +6898,8 @@
           "direction": "forward",
           "animation_state": null,
           "fade_in": 0.5,
-          "fade_out": 0.5
+          "fade_out": 0.5,
+          "slot_id": "slot-chain"
         },
         {
           "id": "mv-gravity",
@@ -7009,7 +7021,8 @@
           "direction": "ping_pong",
           "animation_state": null,
           "fade_in": 0.5,
-          "fade_out": 0.5
+          "fade_out": 0.5,
+          "slot_id": "slot-gravity"
         }
       ]
     },
@@ -7488,7 +7501,8 @@
           "direction": "forward",
           "animation_state": null,
           "fade_in": 0.5,
-          "fade_out": 0.5
+          "fade_out": 0.5,
+          "slot_id": "slot-bpm"
         },
         {
           "id": "mv-vectorfield",
@@ -7627,7 +7641,8 @@
           "direction": "forward",
           "animation_state": null,
           "fade_in": 1,
-          "fade_out": 1
+          "fade_out": 1,
+          "slot_id": "slot-vectorfield"
         }
       ]
     }

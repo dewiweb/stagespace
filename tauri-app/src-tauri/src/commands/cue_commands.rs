@@ -204,6 +204,9 @@ pub(crate) fn store_cue_inner(
                             roll: snap.roll,
                         })
                     },
+                    // Le backend ignore les slots (concept frontend) — le
+                    // stamping U1 est fait côté frontend au retour du store.
+                    slot_id: None,
                 }
             })
             .collect()
@@ -921,7 +924,7 @@ pub(crate) fn recall_cue_inner(
     //    recrée les workers lui-même — un move snapshoté reprend exactement
     //    son graphe, ses tracks, son loop/direction. Champ vide = cue ancien
     //    format → le frontend rejoue `cue.graph` (listener cue-recalled).
-    let mut failed_moves: Vec<String> = Vec::new();
+    let mut failed_moves: Vec<serde_json::Value> = Vec::new();
     if !cue.moves.is_empty() && (!tracking || scope.moves) {
         use crate::commands::merge_commands::{
             parse_direction, parse_loop_mode, spawn_move_for_recall, MoveSpec,
@@ -988,9 +991,16 @@ pub(crate) fn recall_cue_inner(
                 }
                 // Un move qui échoue ne doit pas faire échouer le recall
                 // entier — on log et on continue (partial recall visible).
+                // La cause est embarquée dans le payload (U3) : un échec de
+                // respawn est toujours antérieur à l'émission OSC (validation
+                // tracks, compile du graphe…) — pointer le spatializer serait
+                // un faux diagnostic.
                 Err(e) => {
                     eprintln!("[WARN] recall: failed to respawn move '{}': {e}", snap.id);
-                    failed_moves.push(snap.id.clone());
+                    failed_moves.push(serde_json::json!({
+                        "id": snap.id,
+                        "error": e.to_string(),
+                    }));
                 }
             }
         }
