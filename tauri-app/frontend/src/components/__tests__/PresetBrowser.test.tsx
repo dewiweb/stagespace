@@ -37,6 +37,14 @@ describe('filterPresets — recherche dans la bibliothèque', () => {
     expect(r.length).toBe(8);
     expect(r.every((p) => p.category === 'smalley')).toBe(true);
   });
+  it('recherche « draw » — le preset principal spline doit répondre (porte draw)', () => {
+    // Étude UX roadtrip 2026-12 : « draw » est LE mot que tape l'utilisateur
+    // qui veut dessiner. Les variantes avancées (trim/offset) passaient par
+    // « drawn », mais le preset d'entrée — le simple — en était absent.
+    const r = filterPresets(SHAPE_PRESETS, 'draw', null);
+    expect(r.some((p) => p.id === 'spline-evaluate')).toBe(true);
+  });
+
 });
 
 describe('couverture tags — chaque preset porte le métier', () => {

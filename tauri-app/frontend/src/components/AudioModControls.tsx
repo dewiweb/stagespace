@@ -4,7 +4,34 @@ import { Slider } from './ui/Slider';
 import { IconButton } from './ui/IconButton';
 import type { AudioMod, AudioModTarget } from '../store/useMoveEditorStore';
 import { useMoveEditorStore } from '../store/useMoveEditorStore';
+import { useGraphStore } from '../store/useGraphStore';
 import { audioSourceLabel, audioTargetLabel } from '../utils/audioModLabels';
+import { toast } from '../utils/toast-helpers';
+
+/// Valeur live de la source, formatée pour la rangée du mod — la chaîne
+/// capture→analyse doit être visible d'un coup d'œil, sinon un mod inerte
+/// est indéboguable. Mêmes champs que `get_audio_value` côté moteur.
+function liveSourceDisplay(source: AudioMod['source'], audio: ReturnType<typeof useGraphStore.getState>['audioState']): string | null {
+  if (typeof source === 'string') {
+    switch (source) {
+      case 'bpm':
+        return audio.bpm ? `${audio.bpm.bpm.toFixed(0)} BPM` : null;
+      case 'amplitude_rms':
+        return audio.amplitude ? `${(audio.amplitude.rms * 100).toFixed(0)} %` : null;
+      case 'amplitude_bass':
+        return audio.amplitude ? `${(audio.amplitude.bass * 100).toFixed(0)} %` : null;
+      case 'amplitude_mid':
+        return audio.amplitude ? `${(audio.amplitude.mid * 100).toFixed(0)} %` : null;
+      case 'amplitude_high':
+        return audio.amplitude ? `${(audio.amplitude.high * 100).toFixed(0)} %` : null;
+      default:
+        return null;
+    }
+  }
+  const idx = source.spectrum_band;
+  const v = audio.spectrum?.bands?.[idx] ?? audio.spectrum?.spectrum?.[idx];
+  return v != null ? `${(v * 100).toFixed(0)} %` : null;
+}
 
 // Le delta audio = amount × valeur (dans l'unité native de la macro).
 // Pour yaw/pitch/roll l'unité est le DEGRÉ : un amount de 2 ne donne
@@ -92,10 +119,42 @@ export function AudioModList() {
   const updateCurrent = useMoveEditorStore((s) => s.updateCurrent);
   const addAudioMod = useMoveEditorStore((s) => s.addAudioMod);
   const removeAudioMod = useMoveEditorStore((s) => s.removeAudioMod);
+  const audioListening = useGraphStore((s) => s.audioListening);
+  const audioState = useGraphStore((s) => s.audioState);
+  const startAudioCapture = useGraphStore((s) => s.startAudioCapture);
   const [showAdd, setShowAdd] = React.useState(false);
+  const [starting, setStarting] = React.useState(false);
+
+  // « disabled is a dead end, make it a door » — le prérequis de capture
+  // est signifié LÀ où les mods vivent, avec l'action qui le lève. Sans
+  // ça le mod est inerte en silence (étude UX roadtrip 2026-12).
+  const startInline = async () => {
+    setStarting(true);
+    try {
+      await startAudioCapture();
+    } catch (e) {
+      toast.error(`Audio capture failed: ${e}`);
+    } finally {
+      setStarting(false);
+    }
+  };
 
   return (
     <div className="space-y-1.5">
+      {!audioListening && current.audio_mods.length > 0 && (
+        <div className="flex items-center gap-2 bg-stagespace-warning/10 border border-stagespace-warning/40 rounded px-2 py-1.5">
+          <span className="flex-1 text-stagespace-warning text-xs">
+            Audio input inactive — mods are frozen
+          </span>
+          <button
+            onClick={() => void startInline()}
+            disabled={starting}
+            className="px-2 py-0.5 bg-stagespace-warning text-gray-950 text-xs rounded font-bold disabled:opacity-50"
+          >
+            {starting ? '…' : 'Start'}
+          </button>
+        </div>
+      )}
       {current.audio_mods.length === 0 && !showAdd && (
         <div className="text-gray-400 text-xs py-1">
           No audio mod. Click « + Add » to create an audio mapping.
@@ -107,7 +166,14 @@ export function AudioModList() {
             <span className="text-stagespace-modulation text-xs font-mono">
               {audioSourceLabel(mod.source)} → {audioTargetLabel(mod.target)}
             </span>
-            <button onClick={() => removeAudioMod(i)} className="text-stagespace-danger text-xs"><X size={11} /></button>
+            <span className="flex items-center gap-1.5">
+              {audioListening && liveSourceDisplay(mod.source, audioState) && (
+                <span className="text-stagespace-accent text-[10px] font-mono" title="Live source value">
+                  {liveSourceDisplay(mod.source, audioState)}
+                </span>
+              )}
+              <button onClick={() => removeAudioMod(i)} className="text-stagespace-danger text-xs"><X size={11} /></button>
+            </span>
           </div>
           <Slider label={`Intensity${ROTATION_TARGETS.has(mod.target) ? ' (deg)' : ''}`}
             value={mod.amount} min={0} {...amountRange(mod.target)}
@@ -116,7 +182,7 @@ export function AudioModList() {
               mods[i] = { ...mod, amount: v };
               updateCurrent({ audio_mods: mods });
             }} tone="modulation" />
-          <Slider label="Lissage" value={mod.smoothing} min={0} max={0.95} step={0.05}
+          <Slider label="Smoothing" value={mod.smoothing} min={0} max={0.95} step={0.05}
             onChange={(v) => {
               const mods = [...current.audio_mods];
               mods[i] = { ...mod, smoothing: v };

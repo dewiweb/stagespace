@@ -482,7 +482,7 @@ export const SHAPE_PRESETS: ShapePreset[] = [
     id: 'spline-evaluate',
     name: 'Spline Path',
     icon: ' spline',
-    description: 'Objects follow a Catmull-Rom spline through control points',
+    description: 'Draw the trajectory by hand in the 3D view — objects follow the drawn path (Catmull-Rom spline)',
     category: 'spline',
     tags: ['organic', 'geometric'],
     build: (n) => {

@@ -862,12 +862,15 @@ Ce tooltip suppose la connaissance de **toute l'architecture node** :
 qu'il faut un move en édition, que le mode Expert existe, où sont les
 nodes, comment on les ajoute. Et ne dit pas *où* aller.
 
-**Verrou 2 — la recherche morte.** Réflexe naturel : bibliothèque de
-templates, taper « draw ». Vérifié dans le code : name/description/tags —
-« draw » ne matche **rien**. « Spline Path » se décrit « Objects follow a
+**Verrou 2 — la recherche trompeuse.** Réflexe naturel : bibliothèque de
+templates, taper « draw ». Vérifié dans le code : seules les variantes
+**avancées** répondent (« Spline Trim », « Spline Offset » — via « drawn »
+en substring dans leurs descriptions) — le preset d'entrée, le simple,
+est précisément absent : « Spline Path » se décrit « Objects follow a
 Catmull-Rom spline through control points » — jargon mathématique (spline,
-Catmull-Rom, control points), tags « organic/geometric ». Le mot que tout
-utilisateur tape est absent de toute la chaîne de recherche.
+Catmull-Rom, control points), tags « organic/geometric ». Pire qu'un silence :
+la recherche conduit le débutant vers les variantes expertes et lui cache
+la porte.
 
 **Verrou 3 — le mismatch de modèle.** Même en trouvant la catégorie
 « spline » : dessiner est une *action*, la bibliothèque est une *librairie*
@@ -915,3 +918,28 @@ désactivé/inerte doit dire pourquoi, proposer l'action qui le débloque,
 et idéalement la faire lui-même — « disabled is a dead end; make it a
 door ». Candidat pour une passe systémique (même famille que l'audit
 des mirrors F1/R1/R3).
+
+### Résolutions (2026-12-10, validées live)
+
+Les P1 des deux parcours sont implémentées, testées et validées en live :
+
+- **Audio** — `AudioModList` (partagée Inspector/Perform) : bandeau amber
+  « Audio input inactive — mods are frozen » + bouton **Start inline** dès
+  qu'un mod existe sans capture ; valeur live de la source sur chaque rangée
+  (« 66 % » en vert — la chaîne devient visible d'un coup d'œil) ;
+  « Lissage » → « Smoothing ». Validé live : clic Start inline → capture
+  démarrée, bandeau disparu, valeur live affichée — et cohérence
+  inter-surface (141 BPM visibles dans l'AUDIO IN de l'Atelier).
+  Tests : `AudioModControls.test.tsx` (5).
+- **Draw** — le crayon n'est plus jamais un cul-de-sac : sans node
+  dessinable, clic → modale « Make “⟨move⟩” drawable? » (ton danger si
+  remplacement, ton accent si création — nouveau prop `tone` du
+  ConfirmModal) qui applique le preset Spline Path pré-câblé au move édité
+  ou en crée un, puis **enchaîne directement en draw mode**. Validé live :
+  2 clics du crayon au studio complet (template appliqué, points
+  auto-chargés, Done/Cancel, hints). Tests : `DrawDoor.test.tsx` (4).
+- **Recherche** — description du preset principal en langage utilisateur
+  (« Draw the trajectory by hand in the 3D view… ») : « draw » répond
+  désormais le bon preset. Test filterPresets.
+- Correction de l'étude ci-dessus : la recherche n'était pas morte mais
+  trompeuse (variantes expertes seules visibles) — verrou 2 amendé.

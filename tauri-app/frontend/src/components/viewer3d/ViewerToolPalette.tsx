@@ -4,6 +4,12 @@ import { useGraphStore } from '../../store/useGraphStore';
 import { DRAWABLE_NODE_TYPES } from '../../utils/showFormat';
 import { isDetachedWindow } from '../../utils/safeStorage';
 import { DrawPaletteTools } from './DrawToolbar';
+import { ConfirmModal } from '../ui/ConfirmModal';
+import { toast } from '../../utils/toast-helpers';
+
+const isDrawableNode = (n: { data: { type?: string; params?: Record<string, unknown> } }) =>
+  (DRAWABLE_NODE_TYPES as readonly string[]).includes(n.data.type ?? '') ||
+  (n.data.type === 'VectorField' && n.data.params?.field === 'drawn');
 
 /**
  * Palette d'outils verticale — colonne gauche du layout éditeur.
@@ -29,11 +35,46 @@ export const ViewerToolPalette: React.FC = () => {
   // divergeraient de la fenêtre principale (le broadcast live:state ne
   // couvre pas l'édition).
   const detached = isDetachedWindow();
-  const hasDrawableNode = nodes.some(
-    (n) =>
-      (DRAWABLE_NODE_TYPES as readonly string[]).includes(n.data.type ?? '') ||
-      (n.data.type === 'VectorField' && n.data.params?.field === 'drawn'),
-  );
+  const hasDrawableNode = nodes.some(isDrawableNode);
+  const [drawDoorOpen, setDrawDoorOpen] = React.useState(false);
+
+  // « disabled is a dead end, make it a door » (étude UX roadtrip 2026-12) :
+  // sans node dessinable, le crayon n'est plus muet — il propose d'appliquer
+  // le preset spline (pré-câblé DrawSpline→EvaluateSpline→Output) au move
+  // édité, ou d'en créer un, puis enchaîne directement en draw mode.
+  const enterDrawWhenReady = async () => {
+    for (let i = 0; i < 40; i++) {
+      if (useGraphStore.getState().nodes.some(isDrawableNode)) {
+        useGraphStore.getState().setDrawMode(true);
+        return;
+      }
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    toast.error('Drawable setup did not complete — pick Spline Path in the template browser');
+  };
+
+  const confirmDrawDoor = () => {
+    setDrawDoorOpen(false);
+    const st = useGraphStore.getState();
+    const targetId = st.editingSlotId;
+    if (!targetId) {
+      // Aucun move édité : addMoveSlot sélectionne le nouveau slot de lui-même
+      st.addMoveSlot();
+    }
+    const id = useGraphStore.getState().editingSlotId;
+    if (id) useGraphStore.getState().setSlotTemplate(id, 'spline-evaluate');
+    void enterDrawWhenReady();
+  };
+
+  const onDrawClick = () => {
+    if (drawMode || hasDrawableNode) {
+      setDrawMode(!drawMode);
+      return;
+    }
+    setDrawDoorOpen(true);
+  };
+
+  const editingSlot = useGraphStore((s) => s.moveSlots.find((sl) => sl.id === s.editingSlotId));
 
   const modeBtn = (
     active: boolean,
@@ -82,12 +123,35 @@ export const ViewerToolPalette: React.FC = () => {
           'bg-stagespace-accent text-gray-950',
           hasDrawableNode
             ? 'Draw — spline studio (freehand, place, edit)'
-            : 'No drawable node — add a DrawSpline / EvaluateSpline / VectorField(drawn) node first',
+            : 'Draw — no drawable path in this move yet: click to make it drawable',
           <Pencil size={13} />,
-          () => setDrawMode(!drawMode),
-          !hasDrawableNode,
+          onDrawClick,
         )}
       {drawMode && <DrawPaletteTools />}
+      {drawDoorOpen && (
+        <ConfirmModal
+          title={editingSlot ? `Make “${editingSlot.name}” drawable?` : 'Create a drawable move?'}
+          message={
+            editingSlot ? (
+              <>
+                <span className="font-semibold text-white">{editingSlot.name}</span>'s trajectory is
+                not hand-drawn. Replace it with the <span className="text-white font-semibold">Spline Path</span>{' '}
+                template — you can then draw the shape directly here in the 3D view. The current shape is replaced.
+              </>
+            ) : (
+              <>
+                Drawing needs a move built on a spline path. A new move will be created from the{' '}
+                <span className="text-white font-semibold">Spline Path</span> template — you can then draw
+                its trajectory directly here in the 3D view.
+              </>
+            )
+          }
+          confirmLabel={editingSlot ? 'Make drawable' : 'Create & draw'}
+          tone={editingSlot ? 'danger' : 'accent'}
+          onConfirm={confirmDrawDoor}
+          onCancel={() => setDrawDoorOpen(false)}
+        />
+      )}
     </div>
   );
 };

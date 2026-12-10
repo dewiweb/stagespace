@@ -8,6 +8,10 @@ interface ConfirmModalProps {
   title: string;
   message: React.ReactNode;
   confirmLabel?: string;
+  /// danger (défaut — opération destructive) ou accent (action constructive,
+  /// ex. la porte draw qui crée un move) — le rouge ne doit pas effrayer
+  /// quand rien n'est détruit.
+  tone?: 'danger' | 'accent';
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -16,6 +20,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   title,
   message,
   confirmLabel = 'Delete',
+  tone = 'danger',
   onConfirm,
   onCancel,
 }) => (
@@ -31,7 +36,9 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
         </button>
         <button
           onClick={onConfirm}
-          className="flex-1 py-1.5 bg-stagespace-danger hover:opacity-90 text-white text-xs rounded font-bold"
+          className={`flex-1 py-1.5 hover:opacity-90 text-xs rounded font-bold ${
+            tone === 'accent' ? 'bg-stagespace-accent text-gray-950' : 'bg-stagespace-danger text-white'
+          }`}
         >
           {confirmLabel}
         </button>
