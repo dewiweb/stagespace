@@ -1152,3 +1152,58 @@ décroche jamais de plus d'1 mm).
   consumer faible le demande — non implémenté, le delta-send d'abord.
 - Le flux irrégulier en build debug saturé (zone + swarm) reste à
   caractériser — le vrai test est la release.
+
+## Série L3 — le grand benchmark : qui accumule ? (2026-12-10)
+
+### Méthode — l'écho Designer comme oscilloscope bout-en-bout
+
+HOLOPHONIX Designer reçoit en 9000 et renvoie les positions appliquées
+en 8001 (`/track/N/x|y|z` ~48 Hz/axe — cet écho est le flux qui inondait
+le port, reconverti en capteur). Mesure directe du lag : distance entre
+la position émise (`get_emitted_positions`) et la position appliquée
+(écho, lu via mappings `Handler` passifs — le mapping sort l'adresse de
+la noise lane et la rend lisible par `osc_get_all_values`). À 4,7 m/s,
+100 ms de lag = 47 cm d'écart — mesure très sensible. Le test de drain
+(arrêt net du stimulus → temps pendant lequel l'écho continue de bouger)
+révèle le backlog. Scripts : `.scratch/bench-ramp.py`, `bench-sustained.py`,
+`bench-128.py`. Attention au piège : le sniff UDP partagé Windows ne
+voit PAS le trafic d'un socket déjà bindé — passer par les mappings du
+receiver, pas par un second bind.
+
+### Résultats — rampes et stress test
+
+| Scénario | Charge | Durée | Gap/lag | Drain |
+|---|---|---|---|---|
+| orbite 4→24 obj (rampe) | 241→1437/s | 15 s/niveau | — | 0,02-0,56 s |
+| orbite 24 obj soutenu | 1440/s | 89 s | 0,00-0,02 m stable | — |
+| + distance-reality (canaux modulés, composition zone) | 1440-1544/s | 144 s | suivi parfait constant | 0,03 s |
+| **orbite 128 obj rapide (cycle 4 s ≈ 9,4 m/s)** | **7709/s** | **6 min** | **0,60 m → 0,60 m (plat)** | **1,35 s** |
+
+Sender pendant le stress test 128 : frame moyenne 7 ms (max 12,5) sur
+budget 16,6 ms — en build DEBUG — fps min 59,3, CPU bridge 0,48 cœur.
+Designer : 1,37 cœurs à 128 tracks (1,11 à 24).
+
+### Verdict
+
+**Ni stagespace ni Designer n'accumulent**, même à 5× la charge du
+scénario problématique initial, même en debug, même après 6 minutes.
+Le gap parfaitement plat est la preuve directe : toute consommation
+ne serait-ce que légèrement plus lente que l'arrivée produirait une
+croissance linéaire visible. La désynchro observée par l'utilisateur
+avant le delta-send venait de la ré-émission statique (données mortes
+par-dessus le signal). Le lag constant de ~60 ms à 9,4 m/s inclut
+~30 ms de bruit de mesure (échantillonnage écho 48 Hz + lectures HTTP
+séquentielles) et est sans conséquence aux vitesses réelles.
+
+### Dette / observations secondaires
+
+- Spikes de frame sender montant de ~4 à ~12 ms en fin de stress test
+  (debug, probablement compétition CPU avec le flood d'écho entrant —
+  2100 paquets/s de plus à traiter en entrée). À vérifier en release.
+- `apply_distance_reality` scale les positions par `r^ex` — ex=1.0 à
+  rayon 6 envoie les objets à 36 m. Sémantique extrême mais cohérente ;
+  documenter les paramètres recommandés (ex petit) dans la doc feature.
+- La noise lane throttle à 50 Hz/adresse : l'écho à 48 Hz/axe passe
+  presque entièrement (48% droppé seulement sous flood 128 tracks).
+  Protection efficace contre les rafales, moins contre les flux
+  soutenus juste sous la fenêtre — acceptable (scan mappings cheap).
