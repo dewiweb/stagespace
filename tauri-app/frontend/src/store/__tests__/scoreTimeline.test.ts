@@ -1,6 +1,6 @@
 /// <reference types="vitest/globals" />
 import { describe, expect, it, beforeEach } from 'vitest';
-import { useScoreStore, clipLaneIds, GLOBALFX_LANE, MODULATION_LANE, CONDUCTOR_LANE, OSC_LANE, SPATIALFX_LANE } from '../useScoreStore';
+import { useScoreStore, clipLaneIds, scoreTransportEndMs, GLOBALFX_LANE, MODULATION_LANE, CONDUCTOR_LANE, OSC_LANE, SPATIALFX_LANE } from '../useScoreStore';
 import { resolveScoreClips, cueCoverage, parseOscArgs } from '../../utils/scoreResolve';
 import { useGraphStore, getInvokeCalls, clearInvokeCalls, resetStore } from './testHelpers';
 import { usePoseStore } from '../usePoseStore';
@@ -794,6 +794,82 @@ describe('score TC chase', () => {
     useScoreStore.getState().chaseTimecode(1.5);
     await settle(60);
     expect(cmds()).not.toContain('score_timeline_play');
+  });
+
+  it('fin de contenu : TC qui roule AU-DELÀ ne relance pas le transport mort (boucle collapse→restart)', async () => {
+    // Clip 0→10 s (EndMove à 10 s) — le transport backend meurt au
+    // dernier événement (~10 s), durationMs=120 s est l'étendue
+    // éditable, pas une borne de lecture.
+    useScoreStore.getState().setTcChase(true);
+    useScoreStore.getState().chaseTimecode(5);
+    useScoreStore.getState().chaseTimecode(5.2);
+    await settle(60);
+    expect(cmds()).toContain('score_timeline_play');
+    // Mort naturelle en fin de contenu — l'event backend a figé le
+    // curseur au dernier événement.
+    useScoreStore.getState()._setTransport(false, 10_000);
+    clearInvokeCalls();
+    // TC continue de rouler au-delà de la fin de contenu → aucun
+    // nouveau playScore (sinon load/seek/play à chaque paquet TC).
+    useScoreStore.getState().chaseTimecode(10.5);
+    useScoreStore.getState().chaseTimecode(10.6);
+    await settle(60);
+    expect(cmds()).not.toContain('score_timeline_play');
+    expect(useScoreStore.getState().playing).toBe(false);
+    // Le curseur reste collé au TC (locate local, clampé à la durée).
+    expect(useScoreStore.getState().cursorMs).toBe(10_600);
+  });
+
+  it('fin de contenu : un rewind du TC dans le contenu ré-arme le démarrage', async () => {
+    useScoreStore.getState().setTcChase(true);
+    useScoreStore.getState().chaseTimecode(5);
+    useScoreStore.getState().chaseTimecode(5.2);
+    await settle(60);
+    useScoreStore.getState()._setTransport(false, 10_000);
+    clearInvokeCalls();
+    // TC au-delà → bloqué ; puis rewind sous la fin de contenu →
+    // locate (seek) puis rolling → playScore reprend.
+    useScoreStore.getState().chaseTimecode(10.5);
+    useScoreStore.getState().chaseTimecode(10.6);
+    await settle(30);
+    useScoreStore.getState().chaseTimecode(5);
+    await settle(30);
+    expect(cmds()).toContain('score_timeline_seek');
+    useScoreStore.getState().chaseTimecode(5.1);
+    await settle(60);
+    expect(cmds()).toContain('score_timeline_play');
+  });
+
+  it('fin de contenu + boucle armée → le contenu est infini, le démarrage reste permis', async () => {
+    useScoreStore.getState().setLoop(0, 20_000);
+    useScoreStore.getState().setTcChase(true);
+    clearInvokeCalls();
+    useScoreStore.getState().chaseTimecode(11);
+    useScoreStore.getState().chaseTimecode(11.1);
+    await settle(60);
+    // 11 100 ms > fin de contenu (10 000) mais la boucle arme le
+    // rebouclage : le transport ne meurt jamais → play autorisé.
+    expect(cmds()).toContain('score_timeline_play');
+  });
+
+  it('scoreTransportEndMs — clips bornés, clips ouverts, repeat, queues de courbes', () => {
+    const st = useScoreStore.getState();
+    st.clearScore();
+    // Slot borné 2→12 s : EndMove à 12 s.
+    st.addClip({ type: 'slot', slotId: 's1' }, 2_000, { durationMs: 10_000 });
+    // Clip ouvert (pas de durationMs) à 3 s : tir unique, fin = 3 s.
+    st.addClip({ type: 'stopAll' }, 3_000);
+    // Repeat borné 0→10 s toutes les 2 s : dernier EndMove à 10 s.
+    st.addClip({ type: 'slot', slotId: 's2' }, 0, { durationMs: 10_000, repeatEveryMs: 2_000 });
+    // Queue de courbe absolue à 25 s — au-delà de tout clip.
+    st.setLaneCurve(MODULATION_LANE, '/test', [{ t: 20_000, v: 0 }, { t: 25_000, v: 1 }]);
+    expect(scoreTransportEndMs(useScoreStore.getState())).toBe(25_000);
+    // Sans la courbe, la fin est le dernier EndMove (12 s).
+    st.setLaneCurve(MODULATION_LANE, '/test', undefined);
+    expect(scoreTransportEndMs(useScoreStore.getState())).toBe(12_000);
+    // Partition vide → 0 (le chase ne démarre déjà pas sans clips).
+    st.clearScore();
+    expect(scoreTransportEndMs(useScoreStore.getState())).toBe(0);
   });
 });
 

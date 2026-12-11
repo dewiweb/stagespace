@@ -1005,11 +1005,22 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
         // re-seek le backend post-load depuis cette valeur.
         // Partition vide : pas de démarrage — sinon le toast "Score
         // vide" spammerait à chaque paquet TC.
-        if (!chasePlayPending && s.clips.length > 0) {
+        // Fin de contenu : un transport mort au dernier événement ne
+        // doit PAS repartir tant que le TC reste au-delà — sinon chaque
+        // paquet TC relance load/seek/play → collapse→restart en boucle
+        // (moves tués et re-spawnés à chaque cycle, TC-out coupé).
+        // Le curseur reste collé au TC ; un retour du TC dans le
+        // contenu (rewind, prise suivante) ré-arme le démarrage. Une
+        // boucle armée rend le contenu infini → garde levée.
+        const contentEnd = scoreTransportEndMs(s);
+        const loopArmed = s.loopStartMs != null && s.loopEndMs != null;
+        // Le curseur suit le TC mais jamais au-delà de la durée — même
+        // clamp que le seek backend (un TC de show peut être en heures).
+        set({ cursorMs: Math.min(ms, s.durationMs) });
+        if (!chasePlayPending && s.clips.length > 0 && (loopArmed || ms < contentEnd)) {
           chasePlayPending = true;
           cursorAnchorMs = ms;
           cursorAnchorWall = performance.now();
-          set({ cursorMs: ms });
           void s.playScore().finally(() => { chasePlayPending = false; });
         }
       } else if (Math.abs(ms - s.cursorMs) > CHASE_DEADBAND_MS) {
@@ -1103,4 +1114,41 @@ export function liveScoreCursorMs(id: string): number | undefined {
   const a = cursorAnchors.get(id);
   if (!a) return undefined;
   return a.ms + (performance.now() - a.wall) * a.rate;
+}
+
+/// Fin de contenu du transport — le dernier instant où le scheduler
+/// backend peut encore tirer quelque chose : dernière itération de
+/// clip, EndMove des slots bornés (`start + durationMs`), tir unique
+/// des marqueurs/cues/clips ouverts, plus la queue des courbes de
+/// lanes absolues (dernier keyframe). Au-delà, `play` meurt
+/// immédiatement (scheduler.rs : après le dernier événement, attente
+/// de `curves_end` puis arrêt) — le chase TC ne doit donc pas relancer
+/// un transport mort à TC roulant : ce serait une boucle
+/// collapse→restart à chaque paquet (moves tués et re-spawnés en
+/// boucle). `durationMs` n'entre PAS en jeu : c'est l'étendue éditable
+/// (clamp des seeks), pas une borne de lecture.
+export function scoreTransportEndMs(doc: ScoreDoc): number {
+  let end = 0;
+  const tail = (kfs: ScoreKeyframe[] | undefined) =>
+    kfs?.reduce((m, k) => Math.max(m, k.t), 0) ?? 0;
+  for (const c of doc.clips) {
+    if (c.repeatEveryMs != null && c.repeatEveryMs > 0 && c.durationMs != null) {
+      // Repeat borné : le dernier EndMove d'un slot est start+duration ;
+      // un payload non-slot n'a pas d'EndMove et son dernier tir est le
+      // dernier start+k·every < start+duration — surestimation d'une
+      // période max, inoffensive (un cycle de restart de trop au pire).
+      end = Math.max(end, c.startMs + c.durationMs);
+    } else if (c.ref.type === 'slot' && c.durationMs != null) {
+      end = Math.max(end, c.startMs + c.durationMs); // EndMove
+    } else {
+      end = Math.max(end, c.startMs); // tir unique (marqueur/cue/ouvert)
+    }
+  }
+  for (const curves of [doc.globalFxCurves, doc.modulationCurves, doc.spatialFxCurves]) {
+    for (const kfs of Object.values(curves ?? {})) end = Math.max(end, tail(kfs));
+  }
+  for (const lane of Object.values(doc.objectCurves ?? {})) {
+    for (const kfs of Object.values(lane)) end = Math.max(end, tail(kfs));
+  }
+  return end;
 }
