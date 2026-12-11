@@ -1265,6 +1265,31 @@ montant au radius 6 de l'orbite pendant toute la capture. Le rejeu pur
 backend (load/seek/play exact, sans frontend) : mort à 10,04 s pour un
 seek à 3000 = exactement fin de contenu 13000. **Le transport est sain.**
 
+**Mesures complémentaires (session 2 — trajectoires denses + captures)**
+- Trajectoire curseur dense (150 ms) sur un round complet TC 2→15 :
+  auto-start à +1,2 s, progression 1000,6 ms/s (= rate 1,0 exact après
+  convergence varispeed), **drift chase −3 à −9 ms mesuré** — le varispeed
+  résorbe intégralement le délai de résolution async de playScore
+  (S5-d est un non-problème, retiré).
+- Mort exactement au passage du curseur sur 13000 (fin de contenu) ;
+  aucun restart pendant que le TC roule au-delà — fix vérifié en continu.
+- **Rewind en lecture vérifié** : transport en free-run à 6307, burst TC
+  à 3 → locate franc en arrière (respawn seek-while-playing, moves tués
+  et re-spawnés — sémantique voulue : les moves du mauvais temps n'ont
+  pas à survivre), tracking repris immédiatement à rate 1,0.
+- **S5-a confirmé visuellement** : après la mort naturelle le curseur de
+  la vue Score affiche ~2 s (la dernière ancre) alors que le TC était à
+  8+ et la mort à 13 — capture à l'appui. Cosmétique mais trompeur en
+  exploitation.
+- **Intermittence non expliquée** : certains rounds de burst TC
+  consécutifs n'ont produit aucune commande chase (espion vide) malgré
+  réception backend parfaite (22 pkt/s en show-control) et chase armé.
+  Corrélation suspectée : bursts lancés pendant qu'un transport
+  précédent free-run encore (état playing du store) — le chemin
+  rewind-en-lecture passe alors par la branche playing, pas par
+  l'auto-start. À repréhension propre si ça se reproduit en conditions
+  opérateur réelles.
+
 ### Findings secondaires ouverts (actes 5+)
 
 - **S5-a** — UX : à la mort naturelle, le curseur affiché *recule* à la
@@ -1280,7 +1305,3 @@ seek à 3000 = exactement fin de contenu 13000. **Le transport est sain.**
   finement en fin de capture (amplitude ~4,8 dérivant) — vérifier que
   les EndMove de fin de contenu coupent bien tout (fade tails ? revert
   en cours ? moves orphelins de catch-up ?).
-- **S5-d** — la chase accuracy : le délai de résolution async de
-  playScore (~200-400 ms) décale la lecture d'autant — le transport
-  démarre à la bonne position mais en retard wall-clock, et le drift
-  ne le corrige pas (l'ancre est posée au trigger, pas au play effectif).
