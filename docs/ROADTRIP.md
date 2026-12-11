@@ -1207,3 +1207,80 @@ séquentielles) et est sans conséquence aux vitesses réelles.
   presque entièrement (48% droppé seulement sous flood 128 tracks).
   Protection efficace contre les rafales, moins contre les flux
   soutenus juste sous la fenêtre — acceptable (scan mappings cheap).
+
+## Série S — le roadtrip score : transport, clips, curseurs, chase TC (2026-12-11)
+
+Roadtrip orienté vue Score, piloté via le bridge (`/invoke` + SSE) puis
+le navigateur intégré (captures + espion fetch) pour tout ce qui vit
+côté frontend — le chase TC n'existe que dans la page.
+
+### Actes 1-2 — transport et précision de tir : sains
+
+- Transport play/stop/seek/rate : dérive constante +13 à +18 ms sur 14 s
+  de lecture — l'horloge backend ne dérive pas, le léger offset est le
+  coût fixe de la chaîne de commande.
+- Clips → moves : spawn à +14/+38 ms après l'horaire théorique (dans un
+  tick ≤50 ms — conforme au design) ; mort à fin+fade_out+tick — la
+  queue de fade est voulue (le move reste actif pendant son fade).
+- Exclusivité de lane : la coupe au fire du clip suivant fonctionne
+  (mort exactement à la coupe + fade).
+- Piège environnemental trouvé et documenté : `activate_move` exige les
+  `osc_ids` positionnels — un clip mal résolu échoue en nack `score-nack`
+  explicite (surfacé SSE), pas en silence.
+
+### Acte 3 — poly-temporel : sain
+
+Curseur x2 spawné en cours de lecture : spawn à 0,61 s (= 1000 ms/2 +
+tick), positions en ratio exact 2:1, kill ciblé chirurgical (le master
+continue indemne).
+
+### Acte 4 — chase TC : UN BUG RÉEL CORRIGÉ + une illusion de mesure dissipée
+
+**Le bug (corrigé, commit `63184fd`)** — la boucle collapse→restart.
+Le transport score meurt *par design* au dernier événement + queue de
+courbes (`duration_ms` n'est pas une borne de lecture, c'est l'étendue
+éditable — design doc §294 « le transport vit jusqu'au dernier
+keyframe »). Le chase TC traitait cette mort naturelle comme un stop
+opérateur : chaque paquet TC roulant au-delà de la fin de contenu
+relançait playScore → mort instantanée → re-paquet → boucle à la
+cadence TC. Chaque cycle tuait et re-spawnait les moves `sc-*` et
+coupait le TC-out media-sync. Fix frontend : `scoreTransportEndMs` +
+garde dans `chaseTimecode` — pas d'auto-start au-delà de la fin de
+contenu sauf boucle armée ; rewind dans le contenu ré-arme.
+
+**Vérifié live** (bridge + navigateur intégré + espion fetch + SSE) :
+- TC roulant 13→16 s après mort naturelle à 13000 : **zéro restart**,
+  zéro invoke parasite — l'ancienne boucle est morte.
+- Rewind TC à 5 s : auto-start immédiat, lecture qui suit.
+- Varispeed correct : rate 1.08→1.0 converge en ~200 ms sans seek.
+
+**L'illusion — les « morts prématurées » n'en étaient pas.** Des rounds
+montraient le transport mourir ~100 ms après le play, curseur figé à
+3045/10135. En réalité : le curseur rapporté après mort retombe à la
+**dernière ancre** (`started_at=None` → elapsed=0 → cursor = seek_ms du
+dernier ré-ancrage varispeed), pas à la position de mort. Sans set_rate
+postérieur, l'ancre est le seek initial — d'où l'apparence de mort
+immédiate. Les positions `global-positions` prouvent la vie : amplitude
+montant au radius 6 de l'orbite pendant toute la capture. Le rejeu pur
+backend (load/seek/play exact, sans frontend) : mort à 10,04 s pour un
+seek à 3000 = exactement fin de contenu 13000. **Le transport est sain.**
+
+### Findings secondaires ouverts (actes 5+)
+
+- **S5-a** — UX : à la mort naturelle, le curseur affiché *recule* à la
+  dernière ancre au lieu de rester à la position de mort. Cosmétique
+  mais trompeur — c'est ce qui a illusionné la mesure. Piste : le
+  scheduler pourrait écrire la position finale dans seek_ms avant de
+  fermer `started_at`.
+- **S5-b** — `move-stale-killed "Vague"` observé en pleine session :
+  le watchdog a tué le worker RoseCurve (24 objets). À reproduire en
+  isolation — le catch-up fire avec offset (spawn mid-course) est le
+  suspect principal, sinon la calibration du watchdog en build debug.
+- **S5-c** — à la mort naturelle, des positions continuaient d'évoluer
+  finement en fin de capture (amplitude ~4,8 dérivant) — vérifier que
+  les EndMove de fin de contenu coupent bien tout (fade tails ? revert
+  en cours ? moves orphelins de catch-up ?).
+- **S5-d** — la chase accuracy : le délai de résolution async de
+  playScore (~200-400 ms) décale la lecture d'autant — le transport
+  démarre à la bonne position mais en retard wall-clock, et le drift
+  ne le corrige pas (l'ancre est posée au trigger, pas au play effectif).
