@@ -47,4 +47,35 @@ describe('multi-sélection clips', () => {
     expect(useScoreStore.getState().selClipIds).toEqual([]);
     expect(useScoreStore.getState().selectedClipId).toBeNull();
   });
+
+  it('geste universel — clic simple puis shift+clic : le premier clip entre dans le groupe (S7-a)', () => {
+    useScoreStore.setState({ clips: [mkClip('a', 0), mkClip('b', 2000)] });
+    // Clic simple sur a (selectClip) — puis shift+clic sur b.
+    useScoreStore.getState().selectClip('a');
+    useScoreStore.getState().toggleClipMulti('b');
+    // La convention de tous les éditeurs (DAW, explorateur, Photoshop) :
+    // le groupe inclut l'ancre plain-cliquée — sans ça le drag groupé
+    // abandonne silencieusement le premier clip.
+    expect(useScoreStore.getState().selClipIds).toEqual(['a', 'b']);
+    expect(useScoreStore.getState().selectedClipId).toBe('b');
+  });
+
+  it('seeding sans duplication — shift+clic sur le clip déjà sélectionné', () => {
+    useScoreStore.setState({ clips: [mkClip('a', 0)] });
+    useScoreStore.getState().selectClip('a');
+    useScoreStore.getState().toggleClipMulti('a');
+    expect(useScoreStore.getState().selClipIds).toEqual(['a']);
+  });
+
+  it('pas de seeding quand le groupe existe déjà', () => {
+    useScoreStore.setState({ clips: [mkClip('a', 0), mkClip('b', 2000), mkClip('c', 4000)] });
+    useScoreStore.getState().selectClip('c');
+    useScoreStore.getState().toggleClipMulti('a');
+    useScoreStore.getState().toggleClipMulti('b');
+    // Le groupe formé par les deux shift+clics — c a été seedé au premier
+    // toggle (comportement voulu du geste universel), puis les toggles
+    // accumulent sans re-seeder.
+    expect(useScoreStore.getState().selClipIds).toEqual(['c', 'a', 'b']);
+  });
+
 });

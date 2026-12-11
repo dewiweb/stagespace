@@ -6,6 +6,18 @@ le manuel en ligne (https://dewiweb.github.io/stagespace/), via le dev bridge.
 Règle de lecture : friction **produit** ≠ limite **d'environnement** ≠ erreur
 **auto-infligée** — chaque finding est étiqueté.
 
+**Doctrine d'évaluation (arrêtée par l'owner, 11 déc.)** — les roadtrips
+existent pour éprouver deux questions complémentaires :
+1. **Ce qui peut paraître intuitif** à l'utilisateur qui découvre l'app
+   est-il bien implémenté ? (le geste universel marche-t-il — ex. clic
+   puis shift+clic, Ctrl+S, chercher « draw » dans la bibliothèque)
+2. **Ce qui est moins intuitif est-il bien guidé** — le produit
+   explique-t-il ses prérequis et montre-t-il le chemin au moment du
+   besoin ? (ex. la capture audio inactive, le bouton Draw verrouillé)
+Le corollaire correctif, déjà appliqué : *tout contrôle inerte doit dire
+pourquoi, proposer l'action qui le débloque, idéalement la faire
+lui-même* — « disabled is a dead end, make it a door ».
+
 ## Ce qui est validé — le produit tient les promesses du manuel
 
 1. **Premier lancement** — le modal de bienvenue apparaît, lexique
@@ -1621,3 +1633,72 @@ epilogue-venue24 est obsolète), clips construits par les gestes réels.
   toujours ouvert.
 - S5-b (freeze worker en usage réel) — non reproduit ici, toujours
   le fil chaud.
+
+## Série S — acte 8 : multi-select réparé, S5-b instrumenté, le poison de boot (2026-12-11, machine dewi)
+
+### S7-a RÉSOLU — le geste universel de multi-sélection
+
+`toggleClipMulti` ensemence désormais le groupe avec l'ancre plain-cliquée
+au premier shift+clic (convention DAW/explorateur/Photoshop). Tests de
+régression écrits en échec d'abord (3 nouveaux, 6/6 verts), suite complète
+990/990, validé live : clic parent → shift+clic Ouverture → drag de
+l'Ouverture → le parent suit du même delta (+53px) sans avoir été la cible.
+
+### S5-b — famine CPU ÉLIMINÉE expérimentalement, watchdog instrumenté
+
+Protocole : move RoseCurve 24 objets (le profil exact de « Vague ») en
+boucle dans le bridge instrumenté, stress CPU progressif. Résultats :
+
+- 12 spinners (1/cœur) : fps 60 stable, latence 0,6ms — insensible.
+- 48 spinners (4/cœur) : toujours 60fps — insensible.
+- **200 spinners (~17/cœur)** : dégradation gracieuse (dip à 55fps,
+  pic de latence 4ms, osc rate réduit) mais **aucun stale-kill** — la
+  latence frame reste ~0,7ms, le worker n'a besoin que de 3% d'un cœur.
+- Spam de 30 hot-swaps live (`update_move_graph_merged`, le scénario
+  « l'owner édite pendant le jeu ») : pire swap 41ms, aucun kill.
+- Le panic-per-frame n'est pas reproductible ainsi : le compilateur
+  tolère obj_idx au-delà du n_objects (RoseCurve est analytique, aucune
+  raison algorithmique de geler de toute façon).
+
+**Conclusion** : sur Linux, la famine CPU pure ne reproduit PAS le freeze
+même à des charges absurdement au-delà du réel (Designer+bridge+sondes).
+Le kill exigeait un worker **bloqué** — verrou tenu >0,5s, stall système
+(swap/pression mémoire, plausible sur la machine Windows des observations
+réelles), ou chemin encore non identifié. **Instrumentation livrée** :
+`PositionBuffer` horodate chaque write (coût nul, mutex partagé) et le log
+stale-kill rapporte désormais le gap wall-clock exact en millisecondes —
+la prochaine occurrence distinguera un vrai blocage (~500-600ms = verrou)
+d'un stall machine (>>1s = pression système). Question design posée à
+l'owner : le kill à 0,5s est-il la bonne politique alors que catch_unwind
+protège déjà l'eval — un worker vivant-mais-lent tué est pire qu'un
+zombie qui traîne (proposition : warn à 0,5s, kill bien plus tard).
+
+### S8 — BOOT RACE : un load trop tôt empoisonne le snapshot de TOUS les clients
+
+Séquence reproduite : page fraîche + `/stagespace/show/load` envoyé ~3s
+après ouverture (dist fraîche, boot lent) → les slots s'appliquent mais
+**le score se perd** — et pire : le client empoisonne le snapshot backend
+avec un score VIDE (`clips: 0` constaté dans `get_show_snapshot`), que
+tout client joignant ensuite récupère. Le document score de la partition
+est détruit pour tout le monde par une seule page bootée trop vite.
+Chemin sain vérifié : load sur page stabilisée → 7 clips stables ; boot
+propre contre snapshot sain → restauration exacte (clips, laneStates,
+curseur c2 restauré à rate persisté — la persistence PT4 marche).
+Le mécanisme exact de la race reste à cerner (candidat : le pull initial
+ou un push de l'état vide pré-load qui atterrit après l'apply) — mais la
+leçon de harness « page prête AVANT le load OSC » est promue de piège de
+test à **risque produit réel** : un opérateur qui déclenche le load depuis
+la console au démarrage peut détruire la partition du show.
+
+### Gates et note série L — `flood_never_drowns_show_control` échoue sur CETTE machine
+
+Au commit de l'acte 8 : engines clippy propre, tauri clippy propre,
+backend 168/168, frontend 990/990 + tsc + lint + build. Engines
+689/690 — le seul échec est `flood_never_drowns_show_control`, qui
+échoue **aussi sur upstream vierge** sur cette machine (13/15 panics
+arrivent, constant, même machine au repos). Suspect environnemental :
+`rmem_max` = 208KB seulement — le flood UDP noie le buffer kernel avant
+que le reader ne draine. À trancher un jour : si la perte est au buffer
+kernel, le test est fragile selon les machines (CI verte ?) ; si le
+reader est réellement à la traîne, c'est un vrai reliquat de la série L
+— vérifier en augmentant SO_RCVBUF du socket de test ou rmem système.

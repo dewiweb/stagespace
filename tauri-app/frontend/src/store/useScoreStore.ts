@@ -618,10 +618,24 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
   toggleClipMulti: (id) =>
     set((s) => {
       const has = s.selClipIds.includes(id);
+      if (has) {
+        return {
+          selClipIds: s.selClipIds.filter((x) => x !== id),
+          // Le dernier cliqué devient le primary (paneau params).
+          selectedClipId: s.selectedClipId === id ? (s.selClipIds.find((x) => x !== id) ?? null) : s.selectedClipId,
+        };
+      }
+      // Geste universel (S7-a) — clic simple puis shift+clic : l'ancre
+      // plain-cliquée entre dans le groupe au premier toggle. Sans ça le
+      // drag groupé abandonnait silencieusement le premier clip, contre
+      // la convention de tous les éditeurs (DAW, explorateur, Photoshop).
+      const seed =
+        s.selClipIds.length === 0 && s.selectedClipId && s.selectedClipId !== id
+          ? [s.selectedClipId]
+          : [];
       return {
-        selClipIds: has ? s.selClipIds.filter((x) => x !== id) : [...s.selClipIds, id],
-        // Le dernier cliqué devient le primary (paneau params).
-        selectedClipId: has ? (s.selectedClipId === id ? (s.selClipIds.find((x) => x !== id) ?? null) : s.selectedClipId) : id,
+        selClipIds: [...seed, ...s.selClipIds, id],
+        selectedClipId: id,
       };
     }),
   moveClipsBy: (ids, deltaMs) =>

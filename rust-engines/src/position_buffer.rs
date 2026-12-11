@@ -7,6 +7,7 @@
 //! Pas de double buffer front/back : la copie prend des nanoses.
 
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 /// Position d'un objet : (object_index, position 3D)
 pub type IndexedPosition = (usize, nalgebra::Vector3<f64>);
@@ -19,16 +20,21 @@ pub type IndexedPosition = (usize, nalgebra::Vector3<f64>);
 /// Si le worker n'a pas encore écrit (ou a crashé), `read()` retourne un Vec vide.
 pub struct PositionBuffer {
     positions: Mutex<Vec<IndexedPosition>>,
-    /// Frame count — incrémenté à chaque write. Permet au merge thread
-    /// de détecter si un worker est stale (pas de write depuis > 2 frames).
-    frame_count: Mutex<u64>,
+    /// Frame count — incrémenté à chaque write, couplé à l'instant du
+    /// dernier write (même mutex — un seul lock pour les deux). Permet au
+    /// merge thread de détecter les workers stale/crashés ET de logger la
+    /// famine wall-clock exacte au moment d'un stale-kill (S5-b — le
+    /// diagnostic « frames de merge » masque la vraie question : combien
+    /// de millisecondes le worker n'a plus écrit, et le merge tournait-il
+    /// normalement pendant ce temps).
+    frame_count: Mutex<(u64, Option<Instant>)>,
 }
 
 impl PositionBuffer {
     pub fn new() -> Self {
         PositionBuffer {
             positions: Mutex::new(Vec::new()),
-            frame_count: Mutex::new(0),
+            frame_count: Mutex::new((0, None)),
         }
     }
 
@@ -37,7 +43,8 @@ impl PositionBuffer {
         let mut guard = self.positions.lock().unwrap_or_else(|e| e.into_inner());
         *guard = positions;
         let mut fc = self.frame_count.lock().unwrap_or_else(|e| e.into_inner());
-        *fc += 1;
+        fc.0 += 1;
+        fc.1 = Some(Instant::now());
     }
 
     /// Lit les positions les plus récentes (appelé par le merge thread).
@@ -50,7 +57,20 @@ impl PositionBuffer {
     /// Retourne le nombre de frames écrites depuis la création du buffer.
     /// Utilisé par le merge thread pour détecter les workers stale/crashés.
     pub fn frame_count(&self) -> u64 {
-        *self.frame_count.lock().unwrap_or_else(|e| e.into_inner())
+        self.frame_count.lock().unwrap_or_else(|e| e.into_inner()).0
+    }
+
+    /// Temps écoulé depuis le dernier write du worker — `None` si le
+    /// worker n'a jamais écrit. Instrumentation S5-b : au moment d'un
+    /// stale-kill, c'est LA mesure qui distingue une famine CPU (gros
+    /// gap wall-clock) d'un merge thread lui-même ralenti (gap modeste
+    /// mais frames comptées lentement).
+    pub fn since_last_write(&self) -> Option<Duration> {
+        self.frame_count
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .1
+            .map(|t| t.elapsed())
     }
 
     /// Efface les positions (remet à zéro).

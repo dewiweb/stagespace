@@ -257,8 +257,19 @@ impl MergeRuntime {
                             STALE_FRAME_LIMIT
                         };
                         if state.stale_frames > stale_limit {
+                            // Instrumentation S5-b — la famine wall-clock
+                            // exacte du worker au moment du kill. Distinctif
+                            // clé : ~0.5 s = calibration nominale (vrai
+                            // freeze) ; >> 0.5 s = merge lui-même ralenti
+                            // (machine saturée — les frames s'y comptent
+                            // plus lentement que le temps réel).
+                            let gap_ms = buffers
+                                .get(move_id)
+                                .and_then(|b| b.since_last_write())
+                                .map(|d| d.as_millis())
+                                .unwrap_or(0);
                             crate::logging::log_osc_error(&format!(
-                                "MergeRuntime: move {move_id} retiré — worker inactif depuis {} frames",
+                                "MergeRuntime: move {move_id} retiré — worker inactif depuis {} frames ({gap_ms} ms wall-clock sans write)",
                                 state.stale_frames
                             ));
                             state.is_active = false;
