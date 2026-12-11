@@ -66,6 +66,36 @@ pub(crate) fn namespace_clips(clips: &[ScoreClip], cursor_id: &str) -> Vec<Score
         .collect()
 }
 
+/// Réécrit les movement_ids pour la passe `cycle` d'une lecture
+/// bouclée — reconstruite à chaque passe depuis la copie immuable du
+/// thread (jamais de composition `-c1-c2`). Le cycle 0 garde les ids
+/// nus : comportement strictement identique hors boucle et à la
+/// première passe. À partir du premier wrap, le suffixe `-c<cycle>`
+/// rend chaque incarnation distincte — le re-fire d'un clip placé au
+/// début de la boucle ne collisionne plus avec l'instance du cycle
+/// précédent encore en fade-out (la désactivation du hard-cut est
+/// asynchrone : sans suffixe le spawn était refusé — conflict — et la
+/// boucle jouait silencieuse un cycle sur deux, S5-e). Le fade du
+/// cycle mourant se termine pendant que la nouvelle incarnation joue —
+/// fondu propre au rebouclage, jamais de clic. Le compteur vit dans
+/// l'état curseur et survit aux respawns : inheritance et EndMove
+/// restent exacts après un hot-swap en cours de boucle.
+pub(crate) fn cycle_suffix_clips(clips: &[ScoreClip], cycle: u64) -> Vec<ScoreClip> {
+    if cycle == 0 {
+        return clips.to_vec();
+    }
+    clips
+        .iter()
+        .map(|c| {
+            let mut c = c.clone();
+            if let ScoreClipPayload::Slot { request, .. } = &mut c.payload {
+                request.movement_id = format!("{}-c{cycle}", request.movement_id);
+            }
+            c
+        })
+        .collect()
+}
+
 pub(crate) fn publish_active(
     tl_arc: &Arc<Mutex<ScoreTimeline>>,
     gen: u64,
@@ -462,7 +492,23 @@ fn spawn_cursor_thread(
                         .map(cursor_pos_ms)
                         .unwrap_or(0)
                 };
-                for (t, ev) in build_events(&clips, cycle_start) {
+                // Passe courante — ids suffixés par cycle de boucle
+                // (S5-e). Le compteur est relu dans l'état partagé à
+                // chaque passe : source unique, cohérent même si un
+                // respawn a recréé le thread en cours de boucle.
+                let cycle = {
+                    let tl = lock_or_recover(&tl_arc);
+                    if !thread_alive(&tl) {
+                        return;
+                    }
+                    tl.cursors
+                        .iter()
+                        .find(|c| c.id == cursor_id)
+                        .map(|c| c.cycle)
+                        .unwrap_or(0)
+                };
+                let pass_clips = cycle_suffix_clips(&clips, cycle);
+                for (t, ev) in build_events(&pass_clips, cycle_start) {
                     // Borne de boucle relue : un set_loop pendant la
                     // lecture s'applique dès le prochain événement.
                     let lp = {
@@ -509,12 +555,12 @@ fn spawn_cursor_thread(
                         Ev::Fire(i, k, offset) => {
                             // Hot-swap : un move hérité (clip inchangé)
                             // n'est pas re-spawné — il continue sa vie.
-                            let inherited = expected_move_id(&clips[i], k).is_some_and(|id| {
+                            let inherited = expected_move_id(&pass_clips[i], k).is_some_and(|id| {
                                 lane_active.values().flatten().any(|(x, _, _)| *x == id)
                             });
                             if !inherited {
                                 fire_clip(
-                                    &clips[i],
+                                    &pass_clips[i],
                                     k,
                                     offset,
                                     &sh,
@@ -631,10 +677,14 @@ fn spawn_cursor_thread(
                                 return;
                             }
                             // Ré-ancrage du SEUL curseur concerné — les
-                            // autres cursent leur propre boucle.
+                            // autres cursent leur propre boucle. Le
+                            // compteur de cycle avance avec le wrap :
+                            // la passe suivante tire des ids suffixés
+                            // distincts (S5-e — cf. cycle_suffix_clips).
                             if let Some(c) = tl.cursors.iter_mut().find(|c| c.id == cursor_id) {
                                 c.seek_ms = lstart;
                                 c.started_at = Some(Instant::now());
+                                c.cycle += 1;
                             }
                         }
                         if is_master {

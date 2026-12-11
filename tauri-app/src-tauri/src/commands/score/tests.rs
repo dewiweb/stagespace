@@ -1021,6 +1021,7 @@ fn two_cursors_fire_the_same_partition_independently() {
             clock_rate: 2.0,
             loop_region: None,
             generation: 0,
+            cycle: 0,
         });
     }
 
@@ -1260,6 +1261,7 @@ fn push_cursor(tl: &mut ScoreTimeline, id: &str, rate: f64) {
         clock_rate: rate,
         loop_region: None,
         generation: 0,
+        cycle: 0,
     });
 }
 
@@ -1580,4 +1582,78 @@ mod replace_arrangement_tests {
         assert_eq!(c2.generation, 7, "le curseur conservé n'est PAS recréé");
         assert_eq!(c2.seek_ms, 4200, "sa position survit au re-taux");
     }
+}
+
+#[test]
+fn cycle_suffix_clips_leaves_cycle_zero_untouched() {
+    let clips = vec![slot_clip("c1", 0, Some(1000), None)];
+    let out = super::scheduler::cycle_suffix_clips(&clips, 0);
+    if let ScoreClipPayload::Slot { request, .. } = &out[0].payload {
+        assert_eq!(request.movement_id, "sc-c1", "cycle 0 = ids nus");
+    } else {
+        panic!("slot attendu");
+    }
+}
+
+#[test]
+fn cycle_suffix_clips_suffixes_slot_ids_per_cycle() {
+    let clips = vec![slot_clip("c1", 0, Some(1000), None)];
+    let c2 = super::scheduler::cycle_suffix_clips(&clips, 2);
+    let c3 = super::scheduler::cycle_suffix_clips(&clips, 3);
+    let id2 = match &c2[0].payload {
+        ScoreClipPayload::Slot { request, .. } => request.movement_id.clone(),
+        _ => panic!("slot attendu"),
+    };
+    let id3 = match &c3[0].payload {
+        ScoreClipPayload::Slot { request, .. } => request.movement_id.clone(),
+        _ => panic!("slot attendu"),
+    };
+    assert_eq!(id2, "sc-c1-c2");
+    assert_eq!(id3, "sc-c1-c3");
+    assert_ne!(id2, id3, "chaque cycle est une incarnation distincte");
+    // La source n'est jamais mutée — pas de composition -c2-c3.
+    if let ScoreClipPayload::Slot { request, .. } = &clips[0].payload {
+        assert_eq!(request.movement_id, "sc-c1");
+    }
+}
+
+/// Régression S5-e — une boucle dont le clip commence au loop_start
+/// re-tire à CHAQUE cycle. Pré-fix : le hard-cut désactivait le move
+/// en fade asynchrone, le re-fire immédiat collisionnait avec l'id
+/// encore actif → spawn refusé (conflict) → la boucle jouait
+/// silencieuse un cycle sur deux. Le compteur de cycle suffixe les
+/// ids : chaque incarnation est distincte, le spawn réussit toujours.
+#[test]
+fn loop_wrap_refire_spawns_distinct_ids_each_cycle() {
+    use super::scheduler::spawn_score_thread;
+    let sh = cursor_harness();
+    {
+        let mut tl = lock_or_recover(&sh.score_timeline);
+        tl.duration_ms = 600;
+        // Clip à 0 (= loop_start), durée 1500 — il spanne toute la
+        // boucle de 600 ms : chaque wrap le coupe ET le re-tire
+        // immédiatement, le scénario exact du conflit S5-e.
+        tl.clips = vec![circular_clip("c1", 0)];
+        tl.cursors[0].loop_region = Some((0, 600));
+    }
+    spawn_score_thread(&sh, &sh.score_timeline.clone()).expect("spawn");
+    // ~4 cycles de 600 ms — collecte des ids vus en continu.
+    let mut seen = std::collections::HashSet::new();
+    for _ in 0..75 {
+        std::thread::sleep(std::time::Duration::from_millis(40));
+        let movements = lock_or_recover(&sh.movements);
+        for id in movements.keys().filter(|id| id.starts_with("sc-")) {
+            seen.insert(id.clone());
+        }
+    }
+    lock_or_recover(&sh.score_timeline).generation += 1;
+    assert!(seen.contains("sc-c1"), "cycle 0 — id nu — vu: {seen:?}");
+    assert!(
+        seen.contains("sc-c1-c1"),
+        "cycle 1 — le re-fire au wrap doit réussir sous un id suffixé — vu: {seen:?}"
+    );
+    assert!(
+        seen.contains("sc-c1-c2"),
+        "cycle 2 — la boucle re-tire en continu — vu: {seen:?}"
+    );
 }

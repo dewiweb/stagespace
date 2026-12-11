@@ -1315,21 +1315,45 @@ Mesures nominales d'abord :
 - Seek spam ×20 en lecture : transport vivant, curseur cohérent.
 - Cycles catch-up rapides play/stop ×10 : 8/10 propres.
 
-**S5-e CONFIRMÉ (bug, capture à l'appui) — le re-fire de boucle perd la
-course contre le hard-cut.** Le toast en pleine boucle : « Score: clip
-sc2 skipped — [conflict] Move 'sc-sc2' is already active or being
+**S5-e CONFIRMÉ puis CORRIGÉ — le re-fire de boucle perdait la course
+contre le hard-cut.** Le toast en pleine boucle : « Score: clip sc2
+skipped — [conflict] Move 'sc-sc2' is already active or being
 activated ». La séquence fautive : au wrap, le scheduler coupe les moves
-du cycle (`deactivate_move_arc` — asynchrone, le worker met du temps à
-mourir / l'id reste enregistré dans le merge pendant la désactivation),
-reboucle le curseur à loop_start, et le premier événement du cycle —
-un clip placé exactement à loop_start — tire immédiatement : l'id est
-encore actif → conflit → **le clip est skippé pour tout le cycle**. La
-boucle est visuellement parfaite (curseur) mais le move ne re-joue pas —
-silence à chaque cycle après le premier. Même mécanisme pour les 2/10
-cycles sans move du stress rapide play/stop. Pistes : attendre la fin
-effective de la désactivation avant le rebase, réserver le kill au fire
-suivant (le mode exclusive le fait déjà par lane), ou réécrire l'id par
-itération de boucle (suffixe cycle comme le repeat `-k`).
+du cycle (`deactivate_move_arc` — asynchrone, l'id reste enregistré
+pendant toute la durée du fade ~0,5-1 s), reboucle le curseur à
+loop_start, et le premier événement du cycle — un clip placé exactement
+à loop_start — tire immédiatement : l'id est encore actif → conflit →
+**le clip était skippé pour tout le cycle**. La boucle était
+visuellement parfaite (curseur) mais le move ne re-jouait qu'un cycle
+sur deux — silence audible en boucle. Même mécanisme pour les 2/10
+cycles sans move du stress rapide play/stop.
+
+**Fix (ids suffixés par cycle, précédent repeat `-k`)** — chaque curseur
+porte un compteur `cycle` (runtime pur, jamais persisté) incrémenté à
+chaque hard-wrap. Le scheduler reconstruit à chaque passe sa copie de
+clips avec les movement_ids suffixés `-c<cycle>` (`cycle_suffix_clips`,
+miroir de `namespace_clips`) : cycle 0 = ids nus inchangés (comportement
+strictement identique hors boucle), passes suivantes = incarnations
+distinctes — le re-fire ne collisionne jamais avec l'instance
+précédente encore en fade-out. Le fade du cycle mourant se termine
+pendant que la nouvelle incarnation joue : **fondu propre au
+rebouclage, pas de clic** — mieux qu'un cut synchrone. Le compteur vit
+dans l'état curseur (pas dans le thread) : il survit aux respawns —
+hot-swap et seeks gardent des ids cohérents, l'inheritance et les
+EndMove restent exacts en cours de boucle. Deux durcissements connexes
+: `stop` bump aussi le cycle (ses kills honorent les fades async — un
+replay rapide dans la fenêtre de fade collisionnait pareil) ; `load`
+reset à 0 (kill synchrone fade-0 — ids libres, numérotation propre par
+document).
+
+**Vérification** — test de régression intégré
+`loop_wrap_refire_spawns_distinct_ids_each_cycle` (scheduler réel,
+boucle 600 ms, clip spannant tout le cycle) + live bridge :
+wraps exacts à 4,66/8,74/12,26 s ; incarnations `sc-sc2` (0,3→5,4 s),
+`sc-sc2-c1` (4,7→9,3), `-c2` (8,5→12,3), `-c3` — **le chevauchement
+4,7-5,4 s est le fade propre en action** ; 39/39 sondes mobiles dans la
+boucle (zéro figée) ; zéro nack. 167/167 tests backend, clippy/fmt
+verts.
 
 **S5-b requalifié** — le `move-stale-killed "Vague"` observé en session
 n'est pas reproduit en conditions contrôlées (offsets O(1) innocents,

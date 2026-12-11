@@ -34,8 +34,13 @@ pub async fn score_timeline_load(
     tl.master_mut().started_at = None;
     tl.master_mut().seek_ms = 0;
     // Load = reset complet : les moves score du doc précédent sont
-    // coupés net (un nouveau doc ne doit pas hériter de l'ancien).
+    // coupés net (un nouveau doc ne doit pas hériter de l'ancien). Le
+    // kill est synchrone (fade 0 — les ids sont libres à la sortie) :
+    // la numérotation des cycles repart propre avec le nouveau document.
     kill_score_moves(&sh, &mut tl, true);
+    for c in tl.cursors.iter_mut() {
+        c.cycle = 0;
+    }
     let mut sorted = clips;
     sorted.sort_by_key(|c| c.start_ms);
     // Keyframes triés par t — l'évaluation fait un partition_point.
@@ -215,8 +220,13 @@ pub async fn score_timeline_stop(state: State<'_, AppState>) -> Result<(), IpcEr
         // Stop = transport global — TOUS les curseurs gèlent (leurs
         // threads meurent à la génération ; sans le clear ils resteraient
         // des horloges zombies dont la position rapportée dériverait).
+        // Le compteur de cycle avance aussi : les fades du stop sont
+        // asynchrones — sans le bump, un replay rapide dans la fenêtre
+        // de fade re-tirerait les mêmes ids que les instances encore
+        // mourantes (même conflit que S5-e, cf. cycle_suffix_clips).
         for c in tl.cursors.iter_mut() {
             c.started_at = None;
+            c.cycle += 1;
         }
         tl.master_mut().clock_rate = 1.0; // le slew meurt avec le transport
                                           // Stop = comme dans les autres modes : les moves que le score a
@@ -414,6 +424,7 @@ pub async fn score_cursor_add(
             clock_rate: rate,
             loop_region: None,
             generation: 0,
+            cycle: 0,
         });
         let spawn = if playing {
             // Données copiées sous le même lock — spawn immédiat après.
@@ -651,6 +662,7 @@ pub async fn score_cursors_replace(
                     clock_rate: spec.rate,
                     loop_region: None,
                     generation: 0,
+                    cycle: 0,
                 });
                 if playing {
                     spawns.push(spec.id.clone());

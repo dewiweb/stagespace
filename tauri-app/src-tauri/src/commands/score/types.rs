@@ -303,6 +303,17 @@ pub struct ScoreCursor {
     /// sans emporter les autres (le seek maître reste global via
     /// `ScoreTimeline::generation`).
     pub generation: u64,
+    /// Compteur de cycles de boucle — incrémenté à chaque hard-wrap,
+    /// jamais remis à zéro (runtime pur, non persisté). Les ids de
+    /// moves des passes ≥1 sont suffixés `-c<cycle>` : le re-fire au
+    /// début de la boucle ne collisionne jamais avec l'instance du
+    /// cycle précédent encore en fade-out (la désactivation du cut
+    /// est asynchrone — sans suffixe le spawn était refusé et la
+    /// boucle jouait silencieuse dès le second cycle, S5-e). Vivant
+    /// dans l'état curseur (pas dans le thread) pour survivre aux
+    /// respawns — hot-swap et seeks gardent des ids cohérents,
+    /// l'inheritance reste exacte.
+    pub cycle: u64,
 }
 
 impl ScoreCursor {
@@ -314,6 +325,7 @@ impl ScoreCursor {
             clock_rate: 1.0,
             loop_region: None,
             generation: 0,
+            cycle: 0,
         }
     }
 }
