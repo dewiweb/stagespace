@@ -1305,3 +1305,37 @@ seek à 3000 = exactement fin de contenu 13000. **Le transport est sain.**
   finement en fin de capture (amplitude ~4,8 dérivant) — vérifier que
   les EndMove de fin de contenu coupent bien tout (fade tails ? revert
   en cours ? moves orphelins de catch-up ?).
+
+### Acte 5 — stress/endurance : UN BUG CONFIRMÉ + mesures nominales
+
+**S5-b résolu — ce n'était pas le freeze, c'est le conflit de wrap.**
+Mesures nominales d'abord :
+- Boucle 9000-13000 : wraps à 2,23 / 6,08 / 10,05 s — cycles exacts de
+  ~4 s, infinie, jamais de mort (trajectoire dense).
+- Seek spam ×20 en lecture : transport vivant, curseur cohérent.
+- Cycles catch-up rapides play/stop ×10 : 8/10 propres.
+
+**S5-e CONFIRMÉ (bug, capture à l'appui) — le re-fire de boucle perd la
+course contre le hard-cut.** Le toast en pleine boucle : « Score: clip
+sc2 skipped — [conflict] Move 'sc-sc2' is already active or being
+activated ». La séquence fautive : au wrap, le scheduler coupe les moves
+du cycle (`deactivate_move_arc` — asynchrone, le worker met du temps à
+mourir / l'id reste enregistré dans le merge pendant la désactivation),
+reboucle le curseur à loop_start, et le premier événement du cycle —
+un clip placé exactement à loop_start — tire immédiatement : l'id est
+encore actif → conflit → **le clip est skippé pour tout le cycle**. La
+boucle est visuellement parfaite (curseur) mais le move ne re-joue pas —
+silence à chaque cycle après le premier. Même mécanisme pour les 2/10
+cycles sans move du stress rapide play/stop. Pistes : attendre la fin
+effective de la désactivation avant le rebase, réserver le kill au fire
+suivant (le mode exclusive le fait déjà par lane), ou réécrire l'id par
+itération de boucle (suffixe cycle comme le repeat `-k`).
+
+**S5-b requalifié** — le `move-stale-killed "Vague"` observé en session
+n'est pas reproduit en conditions contrôlées (offsets O(1) innocents,
+cycles propres) — probablement environnemental (charge machine, build
+debug + Designer + sondes). Reste ouvert si re-observé.
+
+**S5-c résolu (non-issue)** — les EndMove de fin de contenu coupent
+correctement : move actif pendant sa queue de fade (~0,7-1 s) puis
+nettoyé — les positions résiduelles observées étaient les fades/revert.
