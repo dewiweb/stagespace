@@ -1504,3 +1504,94 @@ jamais conclure un bug produit depuis les pixels avant d'avoir éliminé
 le piège de harness (les fausses « morts prématurées » de l'acte 4 et
 le « drag sans effet » de l'acte 6 étaient tous deux des artefacts de
 mesure — la vérité est dans le document/espion, pas les pixels).
+
+## Série S — acte 7 : grammaire d'édition avancée + lanes comportementales + multi-curseur UI (2026-12-11, machine dewi)
+
+Reprise sur la machine Linux de l'owner — bridge + navigateur intégré,
+leçons de harness de la série S relues. Fixture reconstruite de zéro :
+`examples/conduite-epilogue.hfg` copié en `.scratch/show-score-test.hfg`
+(la venue y est désormais embarquée upstream — le contournement
+epilogue-venue24 est obsolète), clips construits par les gestes réels.
+
+### Grammaire d'édition — tout exact (vérité = .hfg sauvegardé, au ms)
+
+- **Copy/paste** — Ctrl+C puis Ctrl+V : le clone atterrit exactement à
+  la position curseur (9550 ms espionné = 9550 ms persisté), repeat
+  hérité du move loop.
+- **Drag de groupe multi-sélection** — shift+clic ×2 puis drag : les
+  deux clips bougent d'un delta strictement identique (+4300 ms chacun).
+- **Ripple** — activé, drag de clip1 : le clip suivant subit le même
+  delta au ms (+3050 partout). La sémantique « tous les clips à la
+  position d'origine ou après » est exacte.
+- **Detach T5** — la couverture live du parent se fige à 23 pistes
+  moins T5, nouveau clip indépendant [5] au même startMs.
+- **Detach → new move** — clone créé dans la banque
+  (« Orbit Ensemble ▸ T6 », nommage lisible), le clip détaché suit le
+  nouveau slot.
+- **Unique** — le badge « ×3 » compte correctement les clips partagés ;
+  seul le clip sélectionné est re-ciblé sur le clone
+  (« Orbit Ensemble ▸ unique »), les autres gardent l'original.
+- **Follow/frozen** — bascule exacte : live → 24 pistes explicites
+  persistées.
+- **Flatten d'un cue clip** — CUE 3 Ouverture (1 move Montée) explosé :
+  nouveau slot « Ouverture·Montee » matérialisé dans la banque, le clip
+  le suit (suffixe `-0` pour l'index du move dans la cue).
+
+### Findings UX d'édition
+
+- **S7-a (UX, confirmé)** — le geste universel « clic simple puis
+  shift+clic » ne constitue PAS le groupe : `selectClip` peuple
+  `selectedClipId` sans ensemencer `selClipIds`, le shift+clic suivant
+  ne contient que lui. L'opérateur doit shift+cliquer les DEUX clips —
+  contraire à tous les éditeurs (DAW, explorateurs, Photoshop). Le drag
+  abandonne alors silencieusement le premier clip. Fix proposé (1-2
+  lignes) : `toggleClipMulti` ensemence avec `selectedClipId` quand il
+  existe et n'est pas déjà membre.
+- **S7-b (harness, consigné pour les prochains runs)** — un eval qui
+  timeout côté outil NE signifie PAS que les opérations page n'ont pas
+  abouti : le paste d'un eval « mort » a atterri en différé, créant un
+  clip fantôme (`sc-mxjcfnhw`) présent au store mais pas au fichier
+  sauvegardé — divergence store/fichier purement artifactuelle.
+  Découper les gestes en evals courts et relire l'état après chaque.
+- **S7-c (harness)** — `get_emitted_positions` est une HashMap
+  obj_index→xyz sérialisée en clés STRING triées alphabétiquement
+  (« 1 »,'10','11','2'…) ; la convertir en liste par `values()` et
+  indexer `[0]` ne lit PAS obj0 mais obj1 — fausse alerte « le mute ne
+  marche pas » dissipée. Depuis le delta-send upstream, un objet
+  statique n'est tout simplement pas émis : key absente = frozen, pas
+  bug (obj0 absent pendant que obj1-23 orbitent = preuve que le mute
+  tient).
+
+### Comportemental des lanes — exact aux deux modes
+
+- **Mute** — la lane T1 mutée est exclue dès la résolution : le payload
+  espionné montre le clip sans lane obj-1, osc_ids track [2,3,4,7…]
+  cohérents avec track_indices positions [1,2,3,6…] (le contrat
+  ids/positions est exact — PAS d'off-by-one, le log [ACTIVATE]
+  imprime les positions). Runtime : obj0 jamais émis pendant la lecture.
+- **Exclusif** — deux clips T5 en chevauchement (44100 / 45400) : le
+  premier tiré est coupé au feu du second — un seul move T5 vivant à
+  46s+ (l'original), la copie tuée.
+- **Stacked** — même arrangement après bascule du chip EXC→STK : les
+  DEUX copies T5 vivent simultanément (5 moves actifs au lieu de 3).
+
+### Multi-curseur piloté depuis la vue — validé
+
+- « + cursor » crée le chip C2 avec input de rate — passé à ×2 par
+  édition directe. À la lecture : spawn namespacé `sc~c2-sc-mxjbuls8`
+  (la Montée flattened tirée par le curseur ×2 selon sa propre horloge,
+  prouvé au log backend), DEUX têtes de lecture distinctes visibles
+  dans la vue. L'arrangement canon 1×/2× du design S4 est donc
+  joignable entièrement depuis l'UI.
+
+### Reste à couvrir (acte 8 candidats)
+
+- Interp/bezier des keyframes (l'éditeur supporte linear/step/smooth/
+  bezier — jamais exercé), poignées de fade clip (drag d'angle),
+  marqueurs (poser/déplacer/renommer), courbes de lanes object
+  (pos.x/y/z!) et modulation en lecture, end-modes hold/release,
+  copy/paste multi-clips, drag library→lane (MIME custom).
+- S5-a (curseur qui recule à la mort naturelle) — non reproduit ici,
+  toujours ouvert.
+- S5-b (freeze worker en usage réel) — non reproduit ici, toujours
+  le fil chaud.
