@@ -1377,3 +1377,70 @@ debug + Designer + sondes). Reste ouvert si re-observé.
 **S5-c résolu (non-issue)** — les EndMove de fin de contenu coupent
 correctement : move actif pendant sa queue de fade (~0,7-1 s) puis
 nettoyé — les positions résiduelles observées étaient les fades/revert.
+
+### Acte 6 — édition e2e dans la vraie vue Score : toute la grammaire validée
+
+La surface éditoriale (jamais exercée bout-en-bout jusqu'ici) testée au
+navigateur intégré dans la vue réelle, avec double vérification : le
+payload `score_timeline_load` espionné au play (vérité du document
+résolu) et le `.hfg` sauvegardé (vérité persistée). Toutes les mesures
+sont **exactes**, pas approximatives :
+
+**Création de clip par menu contextuel + picker** — clic-droit sur lane
+vide à 14,7 s → « Add clip at 00:14.70 » (position calculée exacte) →
+picker → « Montée » : clip créé à **startMs 14700 exactement**. La
+sélection révèle l'inspecteur complet (enveloppe, params Spiral,
+transform per-move).
+
+**Duplication** — bouton `⧉ dup` : copie indépendante créée, compteur
+3→4 clips.
+
+**Drag de déplacement** — pointer events synthétiques sur le clip :
+`startMs` 14700 → **13350** (−1350 ms au snap près). Premier essai
+« non mesuré » = artefact de mesure (deux clips superposés — la sonde
+lisait celui de derrière) ; la vérité du payload a innocenté le
+produit.
+
+**Resize par la poignée droite** — scan pixel fin localise la poignée
+(`right-0 top-0`, ~4 px) ; drag vers la gauche : `durationMs` 20000 →
+**17300** (−2700 ms).
+
+**Peinture de keyframes** — sélection lane GLOBALFX → éditeur « click
+to place a keyframe — speed » : deux clics posent deux keyframes,
+l'interpolation se dessine en direct (triangle complet avec la clé de
+base auto à t=0). Persistés **exacts** dans le .hfg :
+`{"speed": [{"t":0,"v":1},{"t":2400,"v":2.45},{"t":5350,"v":1.27}]}`.
+
+**Split** — `✂ split` désactivé tant que le curseur est hors du clip
+sélectionné (title « Cursor outside selected clip » — le produit se
+défend correctement ; le scrub de règle exige un **drag**, pas un clic
+simple — deux pièges de harness, pas des bugs). Curseur scrubbed à
+15,65 s dans le clip, split cliqué : 4→5 clips, et le fichier montre la
+coupe **mathématiquement exacte** — le clip (13350, dur 17300) devient
+gauche (13350, dur **2300**) + droite (**15650**, dur **15000**) :
+2300+15000 = 17300 préservé, la droite démarre exactement au point de
+coupe.
+
+**Persistence round-trip complet** — Ctrl+S sauve directement (chemin
+connu après load-from-path, pas de dialog) ; le `.hfg` relu contient
+tout : 5 clips aux positions éditées, keyframes de courbe, et
+**région de boucle** `loopStartMs 0 / loopEndMs 15000` (armée par le
+bouton ⟲ LOOP du transport). Reload par `/stagespace/show/load` :
+la vue restaure tout — bande teal « from 0.0s to 15.0s », courbe
+triangle intacte dans l'éditeur, clips en place. Le `null` de boucle
+observé en chemin était un artefact de séquence (loop armée par IPC
+backend → perdue au reload avant sauvegarde), pas un trou de
+persistence du chemin opérateur.
+
+**Non exercé e2e** — ripple/detach/unique/copy-paste (même pattern
+bouton → action store que dup/split, risque faible), drag depuis la
+library (MIME custom + biblioDragRef — WebView2), multi-sélection
+shift-click, édition d'enveloppe fade par les poignées.
+
+**S5-b re-confirmé en conditions réelles** — pendant la boucle e2e de
+l'acte 5, le toast « Move "Vague" was stopped — its engine worker
+froze » est réapparu en production réelle (Designer + bridge +
+sondes actifs). Le freeze worker existe bien — non reproduit en
+conditions contrôlées mais observé deux fois en usage réel : à
+investiguer comme finding ouvert (charge machine ? timeout watchdog
+trop court sous build debug ?).
