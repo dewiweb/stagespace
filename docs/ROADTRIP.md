@@ -1355,6 +1355,20 @@ wraps exacts à 4,66/8,74/12,26 s ; incarnations `sc-sc2` (0,3→5,4 s),
 boucle (zéro figée) ; zéro nack. 167/167 tests backend, clippy/fmt
 verts.
 
+**Vérification e2e (vraie vue Score, chemin opérateur complet)** —
+show chargé par `/stagespace/show/load` → `loadShowFromPath` frontend,
+boucle armée 9-13 s (reflet exact dans l'UI — bande teal, bouton LOOP,
+« from 9.0s to 13.0s »), **PLAY pressé dans la vue** → résolution
+`scoreResolve` frontend → scheduler. Captures : curseur traversant le
+clip Vague en lecture (9,26 puis 11,73), status « 1 live / SCORE ▶ /
+1441 osc/s », **aucun toast nack** (le coin bas-droit reste vide —
+pré-fix il explosait à chaque wrap). Sonde backend parallèle : wraps à
+1,69/5,77/9,72/13,83, incarnations `sc-sc2-c4`→`c8` distinctes par
+cycle (le compteur part de c4 — preuve vivante de sa persistance à
+travers les plays), overlap de fade ~0,8 s visible entre incarnations,
+50/50 sondes mobiles. La chaîne e2e complète est validée : résolution
+frontend, scheduler fixé, rendu de la vue, sortie OSC.
+
 **S5-b requalifié** — le `move-stale-killed "Vague"` observé en session
 n'est pas reproduit en conditions contrôlées (offsets O(1) innocents,
 cycles propres) — probablement environnemental (charge machine, build
