@@ -1584,6 +1584,32 @@ epilogue-venue24 est obsolète), clips construits par les gestes réels.
   dans la vue. L'arrangement canon 1×/2× du design S4 est donc
   joignable entièrement depuis l'UI.
 
+### Addendum acte 7 — courbes bezier, fades, et la leçon du modal fuîté
+
+- **Courbes clip (per-move speed)** — peinture de keyframes par clic
+  dans l'éditeur, sélection au point, conversion bezier (tangentes
+  horizontales automatiques au tiers du segment), drag de keyframe et
+  drag de poignée tangente avec miroir colinéaire — tout persiste au
+  millième/décimale près dans le .hfg (`tin`/`tout` non horizontaux
+  après drag, v déplacée 3.05→3.52). La chaîne éditeur → store →
+  fichier est intègre.
+- **Poignée fadeIn** — drag horizontal du triangle d'angle → fadeInMs
+  persisté (6400) sur le bon clip. (fadeOut = même mécanique, tail.)
+- **S7-d (harness, MAJEUR — déjà rencontré et re-rencontré)** — le
+  modalGuard est une stack JS module-privée : un clic synthétique
+  imparfait peut y laisser une entrée fuîtée, et alors TOUS les
+  accélérateurs fichier (Ctrl+S/O/N) sont silencieusement bloqués
+  (`isModalOpen()` true) — le symptôme exact « Ctrl+S ne fait rien »,
+  sans rien de visible à l'écran. Le File>Save du menu contourne (pas
+  de garde), et N×Esc dépile. Diagnostic rapide : dispatcher un
+  ctrl+s synthétique et regarder si `save_graph_to_file` part dans
+  l'espion. Question produit ouverte : un modal dont le close ne
+  démonte pas le composant laisserait la même entrée en usage réel —
+  audit des consommateurs useModalGuard à faire (S8).
+- **S7-e (harness)** — le fetch-spy est installé sur `window` : TOUT
+  reload de page le détruit silencieusement. Après chaque reload,
+  réinstaller avant de conclure quoi que ce soit d'une absence d'IPC.
+
 ### Reste à couvrir (acte 8 candidats)
 
 - Interp/bezier des keyframes (l'éditeur supporte linear/step/smooth/
