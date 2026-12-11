@@ -271,3 +271,53 @@ initial hydrate un navigateur frais au premier accès.
 - Events forwardés : liste `EVENTS` dans `bridge_server.rs` (ajouter
   ici tout nouvel event écouté par le frontend). `show-state-changed`
   y figure.
+
+## Automation navigateur — leçons du roadtrip score (2026-12-11)
+
+Leçons éprouvées en pilotant la vraie vue Score par les outils browser
+(actes 4-6 du roadtrip, cf. `docs/ROADTRIP.md`) — à relire avant toute
+session e2e pour ne pas re-payer les pièges :
+
+**IPC et chargement de show**
+
+- Le body POST est `{"cmd": "...", "args": {...}}` — les réponses sont
+  wrappées `{"ok": ...}` / `{"err": ...}` : toujours déwrapper avant
+  assertion. Utiliser `payload` au lieu de `args` produit de faux
+  échecs silencieux.
+- **Charger un show n'est pas une commande IPC** — c'est orchestré
+  frontend. Le chemin e2e réel : OSC `/stagespace/show/load <path>`
+  (UDP port OSC-IN) → le frontend route vers `loadShowFromPath`.
+  ⚠️ la page doit être **prête** avant l'envoi, sinon la commande est
+  perdue (renvoyer après chargement de la vue).
+- IPC venue : `set_global_osc_ids` avec la clé camelCase `oscIds`.
+
+**Pilotage souris par événements synthétiques — ça marche**, à condition
+de respecter la mécanique React/pointer :
+
+- `new PointerEvent(type, {bubbles: true, cancelable: true, clientX,
+  clientY, pointerId: 1, isPrimary: true, button: 0, buttons: 1})`
+  dispatché sur l'élément trouvé par `document.elementFromPoint(x, y)`.
+  Le drag de clip et le resize par poignée fonctionnent ainsi (acte 6).
+- **Le scrub de règle exige un drag** (down + *moves* + up) — un clic
+  simple ne cherche rien : le scrub est dans le handler `pointermove`.
+- Les boutons d'édition se défendent correctement : `✂ split` est
+  `disabled` tant que le curseur est hors du clip sélectionné — un clic
+  sans effet sur bouton désactivé n'est PAS un bug produit, vérifier
+  `.disabled` et `.title` avant de conclure.
+- **Piège de mesure des clips superposés** : après dup/deux clips au
+  même endroit, `elementFromPoint` ne voit que le dessus — un « drag
+  sans effet » peut être une mesure du clip de derrière. La vérité est
+  le document, pas les pixels.
+
+**Vérités terrain disponibles dans la page** (le document score n'est
+pas exposé sur `window` — ces deux sondes le remplacent) :
+
+- **Espion fetch** — wrapper `window.fetch` en début de session,
+  filtrer `/invoke` + `JSON.parse(init.body)` : capture le payload
+  `score_timeline_load` exact que le frontend résout au play (positions
+ /durations de clips au millième). La preuve la plus forte d'édition.
+- **Le `.hfg` sauvegardé** — après un load-from-path, Ctrl+S sauve
+  **directement sans dialog** (chemin connu, le backend écrit sur sa
+  machine) : relire le fichier = vérité persistée (clips, courbes,
+  région de boucle). Ctrl+S est dispatchable par
+  `window.dispatchEvent(new KeyboardEvent('keydown', {key:'s', ctrlKey:true, bubbles:true}))`.

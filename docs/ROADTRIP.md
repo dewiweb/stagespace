@@ -1308,7 +1308,10 @@ seek à 3000 = exactement fin de contenu 13000. **Le transport est sain.**
 
 ### Acte 5 — stress/endurance : UN BUG CONFIRMÉ + mesures nominales
 
-**S5-b résolu — ce n'était pas le freeze, c'est le conflit de wrap.**
+**S5-b partiellement expliqué — une partie des cycles dégradés était le
+conflit de wrap (S5-e), mais le freeze worker lui-même reste OUVERT :
+ré-observé en conditions réelles pendant l'acte 6 — voir la section
+« Où reprendre » en fin de série.**
 Mesures nominales d'abord :
 - Boucle 9000-13000 : wraps à 2,23 / 6,08 / 10,05 s — cycles exacts de
   ~4 s, infinie, jamais de mort (trajectoire dense).
@@ -1369,10 +1372,10 @@ travers les plays), overlap de fade ~0,8 s visible entre incarnations,
 50/50 sondes mobiles. La chaîne e2e complète est validée : résolution
 frontend, scheduler fixé, rendu de la vue, sortie OSC.
 
-**S5-b requalifié** — le `move-stale-killed "Vague"` observé en session
+**S5-b requalifié puis RE-CONFIRMÉ** — le `move-stale-killed "Vague"`
 n'est pas reproduit en conditions contrôlées (offsets O(1) innocents,
-cycles propres) — probablement environnemental (charge machine, build
-debug + Designer + sondes). Reste ouvert si re-observé.
+cycles propres), MAIS ré-observé en usage réel pendant l'acte 6 — le
+finding reste ouvert, voir « Où reprendre » ci-dessous.
 
 **S5-c résolu (non-issue)** — les EndMove de fin de contenu coupent
 correctement : move actif pendant sa queue de fade (~0,7-1 s) puis
@@ -1444,3 +1447,60 @@ sondes actifs). Le freeze worker existe bien — non reproduit en
 conditions contrôlées mais observé deux fois en usage réel : à
 investiguer comme finding ouvert (charge machine ? timeout watchdog
 trop court sous build debug ?).
+
+### Où reprendre — état des lieux de la série S au 2026-12-11
+
+**La série score est complète : 6 actes, 2 bugs réels corrigés, toute la
+chaîne validée e2e.** Si tu reprends le travail score, lis d'abord
+`docs/dev-bridge.md` section « Automation navigateur — leçons du
+roadtrip score » — elle épargne de re-payer tous les pièges de harness.
+
+**Environnement de reprise** (recette éprouvée) :
+
+1. Bridge headless : `cd tauri-app/src-tauri && cargo test --test dev_bridge -- --ignored`
+   (recompiler d'abord si le backend a changé — le bridge sert le dist
+   frontend depuis le disque, penser à `npm run build` si le frontend a changé).
+2. Ouvrir `http://localhost:4173/` dans le navigateur intégré, attendre
+   la vue, PUIS envoyer le show par OSC :
+   `/stagespace/show/load C:/Users/Administrateur/Documents/GitHub/stagespace/.scratch/show-score-test.hfg`
+   (UDP port OSC-IN). ⚠️ ce fichier a été réécrit par l'acte 6 : il
+   contient maintenant 5 clips (dont les Montée éditées/splittées), la
+   courbe speed triangle et la boucle 0-15 s — le régénérer depuis git
+   ou l'adapter si un état vierge est requis.
+3. Venue : `{"cmd":"set_global_osc_ids","args":{"oscIds":[1..24]}}`.
+
+**Findings ouverts, par priorité** :
+
+- **S5-b — freeze worker en usage réel** (le seul vrai fil chaud). Le
+  toast « Move "Vague" was stopped — its engine worker froze » est
+  apparu **deux fois en conditions réelles** (Designer Holophonix ouvert
+  + bridge + sondes python actifs, boucle score en lecture) — jamais en
+  conditions contrôlées. Le watchdog tue après ~0,5 s sans write du
+  worker. Hypothèses à trancher : (a) la machine chargée (build debug +
+  Designer + probes) affame le thread worker au-delà du timeout —
+  reproduire en chargeant volontairement la machine ; (b) le timeout
+  est trop court pour les graphes lourds en debug — mesurer le pire
+  frame time d'un worker réel sous charge ; (c) un vrai blocage
+  (deadlock/contention) — instrumenter le watchdog pour logger le
+  frame count exact et le graphe du move tué. Piste d'investigation :
+  `rust-engines` watchdog stale, seuil 30 frames.
+- **S5-a — cosmétique UX** : à la mort naturelle du transport, le
+  curseur affiché *recule* à la dernière ancre varispeed au lieu de
+  rester à la position de mort — trompeur en debug (a fait croire à des
+  morts prématurées pendant tout l'acte 4). Fix probable : clamp
+  curseur à la position courante au `break` du thread, pas à l'ancre.
+- **Surfaces e2e non exercées** (acte 6) : ripple/detach/unique/copy-paste
+  (même pattern store-action que dup/split — risque faible), drag depuis
+  la library (MIME custom + `biblioDragRef`, spécifique WebView2),
+  multi-sélection shift-click en drag groupe, poignées de fade de
+  l'enveloppe, édition bezier des keyframes, lanes mute/mode exclusif.
+- **Curseurs multiples en UI** — validés backend (poly-temporel exact)
+  mais jamais pilotés depuis la vue.
+
+**Méthode qui a payé** — à réutiliser pour les prochains territoires :
+mesurer par sondes numériques (positions OSC, trajectoires de curseur,
+payloads espionnés) + confronter au rendu visuel par captures ; ne
+jamais conclure un bug produit depuis les pixels avant d'avoir éliminé
+le piège de harness (les fausses « morts prématurées » de l'acte 4 et
+le « drag sans effet » de l'acte 6 étaient tous deux des artefacts de
+mesure — la vérité est dans le document/espion, pas les pixels).
