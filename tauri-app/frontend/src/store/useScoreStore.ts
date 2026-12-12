@@ -13,6 +13,7 @@ import { create } from 'zustand';
 import { toast } from '../utils/toast-helpers';
 import { useSessionStore } from './useSessionStore';
 import { safeInvoke as invoke, silentCatch } from '../utils/tauri';
+import { markScoreKnown } from '../utils/showSyncState';
 import { safeParseStoredJson, safeSetItem } from '../utils/safeStorage';
 import type { Zone } from '../types/generated/Zone';
 import type { ChannelModulation } from '../types/generated/ChannelModulation';
@@ -309,7 +310,8 @@ export interface ScoreCursorState {
 
 const uid = () => `sc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
-const emptyDoc = (): ScoreDoc => ({
+export const emptyScoreDoc = (): ScoreDoc => ({
+  
   laneStates: {},
   clips: [],
   durationMs: 120_000,
@@ -323,6 +325,8 @@ const emptyDoc = (): ScoreDoc => ({
   curveEndModes: {},
   markers: [],
 });
+
+const emptyDoc = emptyScoreDoc;
 
 interface ScoreState extends ScoreDoc {
   // Transport — runtime (pas dans l'enveloppe)
@@ -879,6 +883,10 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
     const s0 = startMs === undefined ? undefined : wireMs(startMs);
     const e0 = endMs === undefined ? undefined : wireMs(endMs);
     set({ loopStartMs: s0, loopEndMs: e0 });
+    // Édition utilisateur de contenu sauvegardé — ce client devient une
+    // source honnête pour la section score (S8 : le transit de l'écho
+    // transport, lui, ne marque pas — voir showSync).
+    markScoreKnown();
     // Resync backend immédiat (hors play) — l'état transport reflète
     // la loop armée même arrêtée.
     invoke('score_timeline_set_loop', { startMs: s0 ?? null, endMs: e0 ?? null }).catch(silentCatch);

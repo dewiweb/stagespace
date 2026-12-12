@@ -133,3 +133,28 @@ export function envelopeComparable(env: unknown): string {
   }
   return JSON.stringify(canon(target, idMap));
 }
+
+/// S8 — « ce client connaît le score » : le doc ne persiste pas en
+/// localStorage, donc un boot part d'un emptyDoc qui n'est PAS une
+/// vérité — pousser cette enveloppe empoisonnerait le snapshot de tous
+/// les clients (partition détruite par une page bootée trop vite, race
+/// constatée au roadtrip acte 8). Le flag bascule dès qu'un document
+/// transite par le store — load fichier, apply d'un pull, ou édition
+/// locale : à partir de là le client est une source honnête.
+let scoreKnown = false;
+export const markScoreKnown = () => {
+  scoreKnown = true;
+};
+export const isScoreKnown = () => scoreKnown;
+
+/// Enveloppe à pousser — sans la section score tant que ce client n'en
+/// a jamais connue une. L'omission est sûre des deux côtés : l'apply
+/// ignore une clé absente (garde persistenceSlice) et le backend
+/// conserve la dernière section connue (merge set_show_snapshot).
+export function envelopeForSyncPush<T extends { score?: unknown }>(envelope: T, known: boolean): T {
+  if (known) return envelope;
+  if (!('score' in envelope)) return envelope;
+  const copy = { ...envelope };
+  delete copy.score;
+  return copy;
+}

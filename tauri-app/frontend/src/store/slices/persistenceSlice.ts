@@ -429,6 +429,14 @@ export const createPersistenceSlice: StateCreator<PersistenceStore, [], [], Pers
       throw new Error('Cannot load show during playback');
     }
     const raw = await invoke<ShowFileEnvelope>('load_graph_from_file', { filePath });
+    // Fichier legacy antérieur au séquenceur — pas de section score :
+    // la vérité du fichier prime, le score courant est remplacé par un
+    // document vide (distinction S8 : ici l'absence signifie « vide »,
+    // pas « inconnu » comme dans la sync).
+    if (!('score' in raw)) {
+      const { emptyScoreDoc } = await import('../useScoreStore');
+      raw.score = emptyScoreDoc();
+    }
     await get().loadShowEnvelope(raw);
     const { useSessionStore } = await import('../useSessionStore');
     useSessionStore.getState().markClean(filePath);
@@ -626,12 +634,21 @@ export const createPersistenceSlice: StateCreator<PersistenceStore, [], [], Pers
     //     nouveau show. `stop` est idempotent — safe même arrêté.
     const { useScoreStore } = await import('../useScoreStore');
     useScoreStore.getState().stopScore();
-    useScoreStore.getState().setScoreDoc(raw.score);
-    // Arrangement poly-temporel (PT4) — remplacement atomique backend.
-    // Les shows legacy sans champ `cursors` restaurent un arrangement
-    // vide : les curseurs de la session sont retirés (le document est
-    // la vérité de la composition, pas la session).
-    await useScoreStore.getState().restoreScoreCursors(raw.score?.cursors ?? []);
+    // S8 — clé absente ≠ clé vide : un client qui n'a jamais connu le
+    // score (boot avant tout pull/load — le doc ne persiste pas en
+    // localStorage) l'OMET de son enveloppe plutôt que de pousser un
+    // vide empoisonné. À la réception, une clé absente ne touche pas la
+    // partition courante ; une clé vide explicite reste un vrai effacement.
+    // Les fichiers legacy sans section score sont normalisés en vide
+    // explicite par loadGraphFromFile (la vérité du fichier prime).
+    if ('score' in raw) {
+      useScoreStore.getState().setScoreDoc(raw.score);
+      // Arrangement poly-temporel (PT4) — remplacement atomique backend.
+      // Les shows legacy sans champ `cursors` restaurent un arrangement
+      // vide : les curseurs de la session sont retirés (le document est
+      // la vérité de la composition, pas la session).
+      await useScoreStore.getState().restoreScoreCursors(raw.score?.cursors ?? []);
+    }
 
     // 3b. OSC IN mappings — clear + replay (le fichier remplace l'état).
     //     Rollback sur l'état précédent si le replay échoue à mi-parcours :

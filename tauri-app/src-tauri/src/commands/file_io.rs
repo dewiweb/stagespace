@@ -99,12 +99,38 @@ pub async fn load_graph_from_file(file_path: String) -> Result<serde_json::Value
 /// le backend émet `show-state-changed` pour que les *autres* clients
 /// appliquent (last-writer-wins). `client_id` identifie l'émetteur — les
 /// clients ignorent leur propre écho. État de session, pas de disque.
+/// S8 — merge de la section `score` : une enveloppe qui l'omet (client
+/// n'ayant jamais connu le document — le score ne persiste pas côté
+/// frontend) ne détruit pas la dernière version connue. Une clé présente,
+/// même vide, prime toujours : l'omission est une absence d'opinion,
+/// la clé vide un effacement délibéré.
+pub(crate) fn merge_snapshot_preserving_score(
+    existing: Option<serde_json::Value>,
+    incoming: serde_json::Value,
+) -> serde_json::Value {
+    let Some(existing) = existing else {
+        return incoming;
+    };
+    if incoming.get("score").is_some() {
+        return incoming;
+    }
+    let Some(score) = existing.get("score") else {
+        return incoming;
+    };
+    let mut merged = incoming;
+    if let Some(obj) = merged.as_object_mut() {
+        obj.insert("score".to_string(), score.clone());
+    }
+    merged
+}
+
 #[tauri::command]
 pub fn set_show_snapshot(state: State<AppState>, client_id: String, envelope: serde_json::Value) {
-    *state
+    let mut snap = state
         .show_snapshot
         .lock()
-        .unwrap_or_else(|e| e.into_inner()) = Some(envelope);
+        .unwrap_or_else(|e| e.into_inner());
+    *snap = Some(merge_snapshot_preserving_score(snap.take(), envelope));
     let sink = state.event_sink.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(sink) = sink.as_ref() {
         sink(
@@ -132,6 +158,40 @@ mod tests {
             .join(format!("stagespace-file-{}.json", uuid::Uuid::new_v4()))
             .to_string_lossy()
             .into_owned()
+    }
+
+    /// S8 — un client qui n'a jamais connu le score pousse une enveloppe
+    /// qui l'omet : le backend conserve la dernière section connue au lieu
+    /// de la perdre (le poison d'un boot trop rapide détruisait la
+    /// partition pour tous les clients).
+    #[test]
+    fn snapshot_merge_preserves_score_when_omitted() {
+        let with_score = serde_json::json!({
+            "format": "stagespace-show",
+            "slots": [],
+            "score": { "clips": [{"id": "sc-1"}], "laneStates": {} }
+        });
+        let omitted = serde_json::json!({
+            "format": "stagespace-show",
+            "slots": [{"id": "s1"}]
+        });
+        let merged =
+            super::merge_snapshot_preserving_score(Some(with_score.clone()), omitted.clone());
+        assert_eq!(merged["score"], with_score["score"]);
+        assert_eq!(
+            merged["slots"], omitted["slots"],
+            "le reste vient du nouvel enveloppe"
+        );
+
+        // Clé présente (même vide) = vérité du pousseur — un vrai effacement prime.
+        let explicit_empty = serde_json::json!({ "slots": [], "score": { "clips": [] } });
+        let merged2 =
+            super::merge_snapshot_preserving_score(Some(with_score.clone()), explicit_empty);
+        assert_eq!(merged2["score"]["clips"], serde_json::json!([]));
+
+        // Pas d'existant → l'enveloppe passe tel quel.
+        let merged3 = super::merge_snapshot_preserving_score(None, omitted.clone());
+        assert_eq!(merged3, omitted);
     }
 
     #[test]

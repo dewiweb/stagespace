@@ -1690,6 +1690,62 @@ leçon de harness « page prête AVANT le load OSC » est promue de piège de
 test à **risque produit réel** : un opérateur qui déclenche le load depuis
 la console au démarrage peut détruire la partition du show.
 
+### S8 RÉSOLU — le poison de boot est mort en trois couches (2026-12-12)
+
+Le mécanisme exact, démasqué par double-sonde (DOM + `get_show_snapshot`)
+sur bridge frais : **42.5s — AVANT tout load — `snap-clips=0`** : la page
+fraîche elle-même poussait une enveloppe à score vide dès le boot. La
+chaîne causale : le score ne persiste PAS en localStorage (contrairement
+aux slots) → tout boot part d'`emptyDoc` → les pushes d'hydratation
+emportent ce vide comme vérité → poison. Et la garde `initialPullDone`
+— conçue pour protéger — tuait la récupération : les pushes corrects du
+load précoce étaient droppés sans jamais être rejoués.
+
+**La réparation en trois couches** :
+
+1. **Omission côté push** (`showSync` + `envelopeForSyncPush` dans
+   `showSyncState`) : un client qui n'a jamais connu le score (ni load,
+   ni pull-apply, ni édition) OMET la section de son enveloppe au lieu
+   de pousser son emptyDoc de boot. Le flag `scoreKnown` bascule au
+   premier transit de contenu réel.
+2. **Distinction clé-absente/clé-vide côté apply** (`loadShowEnvelope`) :
+   `'score' in raw` — une clé absente ne touche PAS la partition courante
+   ; une clé vide explicite reste un vrai effacement. Les fichiers legacy
+   sans section score sont normalisés en vide explicite par
+   `loadGraphFromFile` (la vérité du fichier prime) — `emptyScoreDoc`
+   exporté pour l'occasion.
+3. **Mémoire collective côté backend** (`merge_snapshot_preserving_score`
+   dans `set_show_snapshot`) : une enveloppe qui omet `score` ne détruit
+   pas la dernière version connue — la clé présente, même vide, prime
+   toujours. L'omission est une absence d'opinion, pas un effacement.
+
+**S8-bis — l'écho transport, faux positif de la couche 1** : la première
+repro après fix a montré le poison INTACT même sans aucun load. Cause :
+`_setTransport` au premier poll écrit `loopStartMs/loopEndMs`
+(undefined → null) — les loop points sont du contenu sauvegardé MAIS
+aussi mirrorés par l'écho transport. Le transit d'écho marquait le client
+sachant → poison garanti à CHAQUE boot. Correction : la subscription
+distingue transit de contenu (marque + pousse) et transit de loop
+(pousse seule — la resync reste utile) ; le marquage des loop points
+utilisateur vit dans `setLoop` lui-même.
+
+**Validation live des trois couches** (bridge frais, snapshot vierge,
+probes 3-4/s) :
+
+- boot sans aucun load : **zéro occurrence** de la clé score sur 30
+  sondes — l'omission est étanche (avant : poison permanent)
+- reload + `/stagespace/show/load` à +1.2s (fenêtre du poison original) :
+  **zéro ligne `clips=0`**, la clé apparaît DIRECTEMENT avec 7 clips et
+  reste stable — le cycle ignorant → omission → load → sachant → vérité
+- mémoire collective : snapshot à 7 clips + reboot ignorant sans load →
+  **30/30 sondes à 7 clips**, le backend n'a jamais rien perdu ; le
+  client réapprend par pull (75 éléments de clips dans le DOM)
+
+Tests : 3 vitest apply-side (clé absente/vide/peuplée), 3 vitest
+`envelopeForSyncPush`, 3 vitest boot-echo (`showSyncBootEcho`), 1 rust
+`merge_snapshot_preserving_score` — tous verrouillés en échec d'abord.
+Gates : frontend 999/999 + tsc + lint, tauri 168+1 clippy/fmt propres.
+
 ### Gates et note série L — `flood_never_drowns_show_control` échoue sur CETTE machine
 
 Au commit de l'acte 8 : engines clippy propre, tauri clippy propre,

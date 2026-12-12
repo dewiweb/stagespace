@@ -13,6 +13,9 @@ import {
   isDuplicateSyncContent,
   envelopeComparable,
   isApplying,
+  envelopeForSyncPush,
+  isScoreKnown,
+  markScoreKnown,
 } from './showSyncState';
 
 const PUSH_DEBOUNCE_MS = 800;
@@ -25,7 +28,7 @@ async function pushNow() {
   if (isApplying()) return;
   const { useGraphStore } = await import('../store/useGraphStore');
   const { buildShowEnvelope } = await import('../store/slices/persistenceSlice');
-  const envelope = await buildShowEnvelope(useGraphStore.getState());
+  const envelope = envelopeForSyncPush(await buildShowEnvelope(useGraphStore.getState()), isScoreKnown());
   const json = envelopeComparable(envelope);
   if (isDuplicateSyncContent(json)) return;
   try {
@@ -134,17 +137,29 @@ export async function initShowSync() {
   // Doc score = contenu de show — le transport (playing/cursorMs) ne
   // pousse pas, il est runtime.
   useScoreStore.subscribe((s, p) => {
-    if (
+    const contentChanged =
       s.clips !== p.clips ||
       s.laneStates !== p.laneStates ||
       s.durationMs !== p.durationMs ||
-      s.loopStartMs !== p.loopStartMs ||
-      s.loopEndMs !== p.loopEndMs ||
       s.globalFxCurves !== p.globalFxCurves ||
       s.modulationCurves !== p.modulationCurves ||
       s.objectCurves !== p.objectCurves ||
-      s.spatialFxCurves !== p.spatialFxCurves
-    ) schedulePush();
+      s.spatialFxCurves !== p.spatialFxCurves;
+    // Les loop points sont du contenu sauvegardé MAIS aussi mirrorés
+    // par l'écho transport (`_setTransport` au premier poll : undefined
+    // → null) — un transit d'écho n'est ni un load, ni un apply, ni une
+    // édition : il pousse (resync) mais NE marque PAS le client sachant
+    // (S8-bis — sinon toute page bootée empoisonne le snapshot). Le
+    // marquage des loop points utilisateur vit dans `setLoop` lui-même.
+    const loopEcho = s.loopStartMs !== p.loopStartMs || s.loopEndMs !== p.loopEndMs;
+    if (contentChanged) {
+      // Tout transit de contenu — apply load/pull comme édition locale —
+      // fait de ce client une source honnête pour la section (S8).
+      markScoreKnown();
+      schedulePush();
+    } else if (loopEcho) {
+      schedulePush();
+    }
   });
 
   // Fin du jeu → rejouer un pull bloqué (apply refusé pendant playback).

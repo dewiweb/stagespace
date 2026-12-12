@@ -11,6 +11,7 @@ import {
   setInvokeResponse,
 } from './testHelpers';
 import { useCuelistStore } from '../useCuelistStore';
+import { useScoreStore } from '../useScoreStore';
 
 beforeEach(() => {
   resetStore();
@@ -409,5 +410,58 @@ describe('R1/R3 — loadShowEnvelope : oscIndex backfillé + setlist mirrorée',
     await useGraphStore.getState().loadShowEnvelope(envelopeWithSlots(slots));
     const mirror = JSON.parse(localStorage.getItem('stagespace-move-setlist') ?? 'null');
     expect(mirror).toEqual(['a', 'b']);
+  });
+});
+
+describe('S8 — clé score absente ≠ vide : un client ignorant ne détruit pas la partition', () => {
+  const baseEnvelope = (withScore: 'absent' | 'empty' | 'clips') => {
+    const env: Record<string, unknown> = {
+      version: 2,
+      format: 'stagespace-show',
+      nodes: [],
+      edges: [],
+      slots: [],
+      setlistOrder: [],
+      cues: [],
+      tracks: { manualOscIds: [1, 2, 3, 4] },
+    };
+    if (withScore !== 'absent') {
+      env.score = {
+        clips: withScore === 'clips'
+          ? [{ id: 'sc-1', ref: { type: 'slot', slotId: 'x' }, startMs: 1000, durationMs: 2000 }]
+          : [],
+        laneStates: {},
+        durationMs: 60000,
+      };
+    }
+    return env as never;
+  };
+
+  const seedScore = () => {
+    useScoreStore.getState().setScoreDoc({
+      clips: [{ id: 'sc-keep', ref: { type: 'slot', slotId: 'x' }, startMs: 500, durationMs: 1000 }],
+      laneStates: { 'obj-1': { muted: true } },
+      durationMs: 60000,
+    } as never);
+  };
+
+  it('enveloppe SANS clé score → la partition existante survit (le client ignorant ne la touche pas)', async () => {
+    seedScore();
+    await useGraphStore.getState().loadShowEnvelope(baseEnvelope('absent'));
+    const s = useScoreStore.getState();
+    expect(s.clips.map((c: { id: string }) => c.id)).toEqual(['sc-keep']);
+    expect(s.laneStates?.['obj-1']?.muted).toBe(true);
+  });
+
+  it('enveloppe AVEC score peuplé → appliqué (comportement nominal préservé)', async () => {
+    seedScore();
+    await useGraphStore.getState().loadShowEnvelope(baseEnvelope('clips'));
+    expect(useScoreStore.getState().clips.map((c: { id: string }) => c.id)).toEqual(['sc-1']);
+  });
+
+  it('enveloppe avec score VIDE explicite → vidage appliqué (un vrai effacement reste un effacement)', async () => {
+    seedScore();
+    await useGraphStore.getState().loadShowEnvelope(baseEnvelope('empty'));
+    expect(useScoreStore.getState().clips).toEqual([]);
   });
 });
