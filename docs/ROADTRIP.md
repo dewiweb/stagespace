@@ -1851,3 +1851,42 @@ cas « moins intuitif → doit être guidé » de la doctrine. Réparation :
 section « Score timeline » complète (9 verbes clavier + 5 gestes),
 validée visuellement — les chips kbd M/L/I/O/S rendent la couche
 visible. Tests verrouillés en échec d'abord, 1001/1001 verts.
+
+## Série S — acte 9 (suite) : courbes de lanes objet — VALIDÉES en lecture (2026-12-12, machine dewi)
+
+### pos.x authored-trajectory — exacte à 0.03 près, jamais exercée avant
+
+Première validation live de la puissance créative centrale du score :
+une courbe pos.x peinte sur la lane obj-2 ((0,0) → (4.7s, +5.24) →
+(8.8s, 0)) pilote l'objet en lecture — mesures corrélées timecode/
+manual_positions dans la page : 7 échantillons exacts à ±0.03 sur les
+deux segments (montée ET descente). La chaîne complète est saine :
+peinture pointerdown → store → resolveScoreClips (conversion
+track_id→obj_index correcte) → score_timeline_load → scheduler Rust →
+sample_curve au tick → set_manual_position → merge → émission.
+
+### Leçon harness majeure — l'« anomalie » était la mesure, pas le produit
+
+Deux sondes aveugles ont d'abord montré une décroissance exponentielle
+sans montée — reproduction nette, inquiétante. La vérité : le curseur
+n'était pas revenu à zéro dans la chaîne stop→rewind→play cliquée à
+l'aveugle — la lecture repartait au MILIEU du segment descendant (la
+pente mesurée −1.28/s était exactement celle de la courbe, preuve
+rétrospective que tout marchait déjà). La position initiale x≈3 était
+le leftover du clip Orbit précédent (hold de fin de clip), relaxé par
+le lissage cinématique. Doctrine harness : **toute mesure de lecture
+score exige une sonde corrélée curseur/positions dans la page** — les
+clics de transport aveugles enchaînés par setTimeout ne sont pas une
+base expérimentale.
+
+### Découvrabilité des courbes — correcte sur le papier
+
+Tooltip de lane objet : « clips + depth/channel curves (click = edit
+curves) » — le guidage existe. Le catalogue complet des 11 params
+(pos.x/y/z, depth, gain, spread, distance, presence, yaw, aperture,
+lfe) est visible au clic de lane, l'éditeur porte le hint « click to
+place a keyframe ». Piège de peinture confirmé : les keyframes se
+posent au pointerdown (PAS au click) — un utilisateur qui clique
+pose, un utilisateur qui « clique-drag » peut marqueter sans le
+vouloir ; acceptable pour un séquenceur mais à surveiller en test
+utilisateur.
