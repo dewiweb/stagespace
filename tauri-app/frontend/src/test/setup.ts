@@ -14,6 +14,11 @@ export const mockAnimState = {
   renameAnimation: (_id: string, _name: string) => {},
   deleteAnimation: (_id: string) => {},
   addAnimation: (_anim: any) => {},
+  // Surface courante — les menus sont contextuels à la surface (MEN-02/03)
+  // et la navigation clavier active de vraies entrées (MEN-01) : le mock
+  // doit porter la surface comme il porte showExpert.
+  surface: 'atelier' as 'atelier' | 'conduite' | 'jeu' | 'score',
+  setSurface: (surface: 'atelier' | 'conduite' | 'jeu' | 'score') => { mockAnimState.surface = surface; },
 };
 // Create a callable function that also has getState/setState (mimics Zustand)
 const useMoveEditorStoreHook: any = (selector?: (s: typeof mockAnimState) => any) => {

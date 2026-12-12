@@ -65,6 +65,20 @@ interface Menu {
   entries: Entry[];
 }
 
+/// Prochaine entrée activable dans une liste — wrap-around, saute les
+/// separators et les disabled. Retourne null si rien n'est activable.
+function nextEnabledIndex(entries: Entry[], from: number, dir: 1 | -1): number | null {
+  const n = entries.length;
+  for (let step = 1; step <= n; step++) {
+    const i = (((from + dir * step) % n) + n) % n;
+    const e = entries[i];
+    if ('separator' in e && e.separator) continue;
+    if ((e as Item).disabled) continue;
+    return i;
+  }
+  return null;
+}
+
 /// Panneau flyout d'un sous-menu — portal en position fixed mesurée depuis
 /// le rect du trigger (un `absolute` dans le menu serait clippé par le
 /// garde-fou overflow du conteneur). Clampé au viewport comme ContextMenu.
@@ -73,7 +87,8 @@ const SubMenuPanel: React.FC<{
   entries: Entry[];
   onRun: (item: Item) => void;
   onHover?: () => void;
-}> = ({ anchor, entries, onRun, onHover }) => {
+  highlight?: number | null;
+}> = ({ anchor, entries, onRun, onHover, highlight = null }) => {
   const ref = React.useRef<HTMLDivElement | null>(null);
   const [pos, setPos] = React.useState<{ x: number; y: number }>({ x: anchor.right, y: anchor.top });
 
@@ -109,12 +124,15 @@ const SubMenuPanel: React.FC<{
             disabled={(entry as Item).disabled}
             title={(entry as Item).disabled ? (entry as Item).disabledReason : undefined}
             onClick={() => onRun(entry as Item)}
+            {...(highlight === i ? { 'data-menu-highlight': true } : {})}
             className={`w-full flex items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors ${
-              (entry as Item).disabled
-                ? 'text-gray-600 cursor-default'
-                : (entry as Item).danger
-                  ? 'text-stagespace-danger hover:bg-stagespace-danger/15'
-                  : 'text-gray-300 hover:bg-gray-700/60'
+              highlight === i
+                ? 'bg-gray-700/60 text-white'
+                : (entry as Item).disabled
+                  ? 'text-gray-600 cursor-default'
+                  : (entry as Item).danger
+                    ? 'text-stagespace-danger hover:bg-stagespace-danger/15'
+                    : 'text-gray-300 hover:bg-gray-700/60'
             }`}
           >
             <span className="flex-1">{(entry as Item).label}</span>
@@ -134,6 +152,11 @@ export const MenuBar: React.FC = () => {
   const [openSub, setOpenSub] = React.useState<string | null>(null);
   const barRef = React.useRef<HTMLDivElement | null>(null);
   const subTriggerRefs = React.useRef(new Map<string, HTMLButtonElement>());
+  // Navigation clavier (MEN-01) — highlight dans le menu ouvert et dans
+  // le sous-menu ouvert. Les deux sont des INDEX dans les entries
+  // correspondantes ; null = pas de highlight (navigation souris pure).
+  const [highlight, setHighlight] = React.useState<number | null>(null);
+  const [subHighlight, setSubHighlight] = React.useState<number | null>(null);
   // Fermeture retardée du sous-menu (hover-intent ~300ms) : viser une
   // entrée basse du flyout depuis le trigger traverse les entrées sous
   // celui-ci — sans le délai le flyout se referme avant d'être atteint.
@@ -690,6 +713,119 @@ export const MenuBar: React.FC = () => {
     item.onClick?.();
   };
 
+  // Navigation clavier de la menubar (MEN-01) — conventions desktop :
+  // ↑↓ déplacent le highlight (wrap, sautent separators+disabled), Enter
+  // active, ←→ transfèrent entre menus voisins, → entre dans le sous-menu
+  // d'un trigger, ← en ressort. Le menu ouvert est modal (modalGuard) —
+  // aucun raccourci live ne verra ces touches (garde isModalOpen).
+  React.useEffect(() => {
+    if (!openMenu) {
+      setHighlight(null);
+      setSubHighlight(null);
+      return;
+    }
+    const menuIdx = menus.findIndex((m) => m.label === openMenu);
+    if (menuIdx < 0) return;
+    const menu = menus[menuIdx];
+    const subEntry = openSub
+      ? (() => {
+          const idx = Number(openSub.split(':').pop());
+          const e = menu.entries[idx];
+          return e && 'submenu' in (e as Item) && (e as Item).submenu ? { idx, items: (e as Item).submenu! } : null;
+        })()
+      : null;
+
+    const openNeighbor = (dir: 1 | -1) => {
+      const next = menus[(((menuIdx + dir) % menus.length) + menus.length) % menus.length];
+      setOpenMenu(next.label);
+      setOpenSub(null);
+      setSubHighlight(null);
+      // Feedback immédiat du transfert — la première entrée activable est
+      // highlightée (l'absence de feedback était le cœur du trou).
+      setHighlight(nextEnabledIndex(next.entries, -1, 1) ?? null);
+    };
+
+    const onKey = (e: KeyboardEvent) => {
+      if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Enter'].includes(e.key)) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const inSub = subEntry !== null && subHighlight !== null;
+
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const dir = e.key === 'ArrowDown' ? 1 : -1;
+        if (inSub) {
+          setSubHighlight((h) => nextEnabledIndex(subEntry!.items, h ?? (dir === 1 ? -1 : 0), dir));
+          return;
+        }
+        const next = nextEnabledIndex(menu.entries, highlight ?? (dir === 1 ? -1 : 0), dir);
+        setHighlight(next);
+        // Traverser un trigger de sous-menu au clavier l'ouvre (convention
+        // desktop) ; en quitter un referme le flyout.
+        if (next != null) {
+          const e2 = menu.entries[next] as Item;
+          const key2 = `${menu.label}:${next}`;
+          if (e2.submenu && !e2.disabled) {
+            setOpenSub(key2);
+          } else if (openSub) {
+            setOpenSub(null);
+            setSubHighlight(null);
+          }
+        }
+        return;
+      }
+
+      if (e.key === 'ArrowRight') {
+        if (inSub) {
+          openNeighbor(1);
+          return;
+        }
+        // Trigger de sous-menu highlighté → entrer dans le flyout
+        if (subEntry && highlight === subEntry.idx) {
+          setSubHighlight(nextEnabledIndex(subEntry.items, -1, 1) ?? null);
+          return;
+        }
+        openNeighbor(1);
+        return;
+      }
+
+      if (e.key === 'ArrowLeft') {
+        if (inSub) {
+          // Sortir du sous-menu — retour au trigger parent
+          setSubHighlight(null);
+          setOpenSub(null);
+          setHighlight(subEntry!.idx);
+          return;
+        }
+        openNeighbor(-1);
+        return;
+      }
+
+      if (e.key === 'Enter') {
+        if (inSub) {
+          const target = subEntry!.items[subHighlight!] as Item;
+          if (target && !target.disabled && !('separator' in target && target.separator)) run(target);
+          return;
+        }
+        if (highlight == null) return;
+        const entry = menu.entries[highlight] as Item;
+        if (!entry || entry.disabled || ('separator' in entry && entry.separator)) return;
+        if (entry.submenu) {
+          // Enter sur un trigger ouvre le flyout et y entre
+          setOpenSub(`${menu.label}:${highlight}`);
+          setSubHighlight(nextEnabledIndex(entry.submenu, -1, 1) ?? null);
+          return;
+        }
+        run(entry);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+    // menus est reconstruit à chaque render mais stable en contenu pendant
+    // qu'un menu est ouvert — les deps réelles sont les états de navigation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openMenu, openSub, highlight, subHighlight]);
+
   return (
     <div ref={barRef} className="flex items-center" role="menubar">
       {menus.map((menu) => (
@@ -744,10 +880,11 @@ export const MenuBar: React.FC = () => {
                           if (!item.disabled) setOpenSub(subKey);
                         }}
                         onClick={() => !item.disabled && setOpenSub(openSub === subKey ? null : subKey)}
+                        {...(highlight === i && subHighlight === null ? { 'data-menu-highlight': true } : {})}
                         className={`w-full flex items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors ${
                           item.disabled
                             ? 'text-gray-600 cursor-default'
-                            : openSub === subKey
+                            : openSub === subKey || (highlight === i && subHighlight === null)
                               ? 'bg-gray-700/60 text-white'
                               : 'text-gray-300 hover:bg-gray-700/60'
                         }`}
@@ -762,6 +899,7 @@ export const MenuBar: React.FC = () => {
                           entries={item.submenu}
                           onRun={(sub) => run(sub)}
                           onHover={cancelSubClose}
+                          highlight={subHighlight}
                         />
                       )}
                     </React.Fragment>
@@ -777,12 +915,15 @@ export const MenuBar: React.FC = () => {
                     // sinon il resterait ouvert en travers du menu parent.
                     onMouseEnter={() => openSub && scheduleSubClose()}
                     onClick={() => run(item)}
+                    {...(highlight === i && subHighlight === null ? { 'data-menu-highlight': true } : {})}
                     className={`w-full flex items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors ${
-                      item.disabled
-                        ? 'text-gray-600 cursor-default'
-                        : item.danger
-                          ? 'text-stagespace-danger hover:bg-stagespace-danger/15'
-                          : 'text-gray-300 hover:bg-gray-700/60'
+                      highlight === i && subHighlight === null
+                        ? 'bg-gray-700/60 text-white'
+                        : item.disabled
+                          ? 'text-gray-600 cursor-default'
+                          : item.danger
+                            ? 'text-stagespace-danger hover:bg-stagespace-danger/15'
+                            : 'text-gray-300 hover:bg-gray-700/60'
                     }`}
                   >
                     <span className="w-3 text-center text-[10px]">
