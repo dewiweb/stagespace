@@ -42,6 +42,8 @@ cours · ✅ résolu · ⏸️ accepté/différé (décision documentée).
 | UX-007 | P3 | Score | ctrl+D ne duplique pas — duplication seulement par boutons toolbar/menu (vérif code : aucun handler) | 🔍 | 12 |
 | UX-008 | P3 | Score | glue/merge de clips adjacents absent — zéro verbe (vérif code : aucune occurrence) | 🔍 | 12 |
 | UX-009 | P3 | Score | zoom ± sans ancre — ne suit ni curseur ni souris, dilate depuis le bord gauche | 🔍 | 12 |
+| UX-010 | P1 | Atelier | undo graphe cassé à double titre : (1) le load show reset `_historyIndex:-1` SANS baseline → le 1er ctrl+z est toujours inerte (garde `idx<=0`) ; (2) la restauration `_history[idx-1]` est décalée d'un cran (push capture l'avant-mutation) → quand il répond, l'undo saute DEUX états d'un coup. Preuve live native CDP : ctrl+z après 1er ajout inerte, après 2e ajout enlève les deux nodes ensemble | 🔍 | 12 |
+| UX-011 | P3 | Atelier | box-select shift+drag non découvrable (défaut ReactFlow actif, vérif code) — non guidé nulle part, non reproductible en harness synthétique | 🔍 | 12 |
 
 ---
 
@@ -75,12 +77,12 @@ Attentes vierges — aucune n'a été éprouvée expectation-first :
 
 | attente | verdict | preuve |
 |---------|---------|--------|
-| drag fond → pan ; molette → zoom au pointeur | ⬜ | |
-| drag fond → box-select multi-nodes | ⬜ | |
+| drag fond → pan ; molette → zoom au pointeur | ✅ acte 12 | pan visuel confirmé ; zoom scale 1.5→2.0 avec compensation translate (signature pointeur) |
+| drag fond → box-select multi-nodes | ≈ acte 12 | défaut ReactFlow actif mais non reproductible harness — UX-011 découvrabilité |
 | delete chaîne → reconnexion auto | ⬜ | |
-| ctrl+Z undo édition graphe | ⬜ (documenté existant — à éprouver) | |
-| double-clic fond → palette rapide | ⬜ | |
-| drop fil sur fil → insertion | ⬜ | |
+| ctrl+Z undo édition graphe | ❌ acte 12 | UX-010 P1 — double cassure prouvée live |
+| double-clic fond → palette rapide | ✅ acte 12 | ctrl+K validé visuellement (modal Add node riche, navigation documentée) ; dblclick câblé (vérif code) |
+| drop fil sur fil → insertion | ✅ acte 12 | mieux : double-clic fil → QuickAdd filtré aux types des 2 bouts (vérif code) |
 | copier/coller cross-tabs | ⬜ | |
 | zoom-to-fit (tout le graphe visible, touche dédiée) | ⬜ | |
 | renommage instance simple | ⬜ | |

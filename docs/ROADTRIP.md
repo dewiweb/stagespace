@@ -2041,3 +2041,44 @@ Le bouton « ⇄ follow/frozen » de la toolbar est le COVERAGE du clip
 sélectionné, pas le follow-scroll — collision de vocabulaire « follow »
 dans la même surface. À noter pour une clarification future (P3 latent —
 non versé au registre, à confirmer par usage réel).
+
+---
+
+## Acte 12b — expectation-first Atelier batch 1 (éditeur nodal)
+
+### Verdicts rendus (preuves visuelles)
+
+- **Pan drag-fond ✅** — vue dérivée visuellement pendant le drag
+- **Zoom au pointeur ✅** — scale 1.498→2.0 en 3 ticks, translate compensé
+  (signature du zoom-centré-souris), minZoom 0.15 gros graphes
+- **Ctrl+K QuickAdd ✅** — modal « Add node » avec descriptions par node,
+  navigation ↑↓/Enter/Esc documentée en pied, insertion validée live
+- **Issues live ✅ (découverte bonus)** — l'ajout d'un node non connecté
+  allume immédiatement « 1 warning » — diagnostic graphe en continu
+- **Undo graphe ❌ P1 — UX-010** — double cassure prouvée en events
+  clavier NATIFS CDP (pas du synthétique) :
+  1. ctrl+z après le 1er ajout de node : **inerte** — le load show reset
+     l'historique sans baseline, la garde `idx<=0` avale le 1er undo
+  2. ctrl+z après le 2e ajout : **enlève les deux nodes d'un coup** —
+     restauration `hist[idx-1]` décalée d'un cran (push capture l'avant)
+  Le cheatsheet documente « Ctrl+Z Undo graph edit » — promesse brisée.
+  Chemin du trou : persistenceSlice reset sans baseline vs moveSlotsCrud
+  qui la pose (incohérence des chemins) + sémantique d'index décalée.
+
+### Leçons harness majeures (consignées doctrine)
+
+- **Events clavier : window ≠ document ≠ body** — les listeners sont
+  attachés à des cibles différentes (useGraphClipboard=document,
+  useLiveShortcuts=window, ScoreView=window capture) ; un event dispatché
+  sur window n'atteint JAMAIS document. Dispatch sur body avec bubbles
+  pour couvrir les deux mondes.
+- **Contamination modal** — un modal resté ouvert (cheatsheet non fermé
+  par un clic synthétique raté) inactive TOUS les raccourcis live :
+  toute série de tests clavier exige la preuve visuelle de l'absence de
+  modal AVANT le verdict.
+- **Input CDP natif disponible** — browser_tab `key`/`left_click` envoie
+  du vrai input trusted : tranche les cas où le synthétique JS est
+  suspect (ReactFlow keypress tracking, etc.).
+- Le ctrl+z validé dans la surface Score passait par le handler CAPTURE
+  de ScoreView — indépendant de useLiveShortcuts : un succès dans une
+  surface ne prouve rien pour les autres.
