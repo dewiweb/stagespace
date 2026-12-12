@@ -18,7 +18,7 @@
 ///   ScoreClipPicker.tsx popup d'ajout de clip
 ///   ScoreDopesheet.tsx  vue d'ensemble éditable (aucune sélection)
 ///   ScoreClipParams.tsx params du clip (ex-inspector, zone haute)
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   useScoreStore, liveScoreCursorMs, GLOBALFX_LANE, MODULATION_LANE, CONDUCTOR_LANE, OSC_LANE, SPATIALFX_LANE, laneIdOf,
   type ScoreClipDoc, type ScoreLaneMode,
@@ -37,6 +37,7 @@ import { ScoreCurvePane } from './ScoreCurvePane';
 import type { ParamGroup } from './ScoreParamsPanel';
 import { ScoreTransport } from './ScoreTransport';
 import { ScoreTimeline, type ScoreLaneLayout, type ScoreMenuTarget } from './ScoreTimeline';
+import { chooseZoomAnchor, zoomScrollLeft } from './scoreZoom';
 import ContextMenu, { type ContextMenuItem } from '../ui/ContextMenu';
 import { detachLaneFromClip, makeClipUnique, sharedClipCount } from '../../utils/scoreDetach';
 import { flattenCueClip, reportFlatten } from '../../utils/scoreFlatten';
@@ -82,6 +83,43 @@ const ScoreView: React.FC = () => {
   const cues = useCuelistStore((s) => s.cues);
 
   const [pxPerSec, setPxPerSec] = useState(60);
+  /// UX-004/UX-009 — zoom ancré. Le conteneur scrollable est partagé
+  /// avec ScoreTimeline : le ctrl+molette y est écouté (pinch trackpad
+  /// inclus — le navigateur le traduit en ctrl+wheel) et l'ancre y est
+  /// restaurée après chaque zoom. `pendingZoomAnchor` transporte le
+  /// couple (ms ancre, x écran) du déclencheur au useLayoutEffect.
+  const scoreScrollRef = useRef<HTMLDivElement>(null);
+  const pendingZoomAnchor = useRef<{ ms: number; viewportX: number } | null>(null);
+  const applyZoomAnchored = (newPxPerSec: number, anchorMs: number, viewportX: number) => {
+    pendingZoomAnchor.current = { ms: anchorMs, viewportX };
+    setPxPerSec(newPxPerSec);
+  };
+  useLayoutEffect(() => {
+    const pending = pendingZoomAnchor.current;
+    const el = scoreScrollRef.current;
+    if (!pending || !el) return;
+    pendingZoomAnchor.current = null;
+    el.scrollLeft = zoomScrollLeft(pending.ms, pending.viewportX, pxPerSec);
+  }, [pxPerSec]);
+  /// ctrl+molette sur la timeline — zoom centré sur la SOURIS (réflexe
+  /// DAW/pincement). preventDefault exige un listener non-passif.
+  useEffect(() => {
+    const el = scoreScrollRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const rect = el.getBoundingClientRect();
+      const viewportX = e.clientX - rect.left;
+      const contentX = viewportX + el.scrollLeft;
+      const anchorMs = (contentX / pxPerSec) * 1000;
+      const factor = e.deltaY < 0 ? 1.25 : 1 / 1.25;
+      applyZoomAnchored(Math.min(400, Math.max(10, pxPerSec * factor)), anchorMs, viewportX);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [pxPerSec]);
   /// Suivi du playhead en lecture (auto-scroll) — préférence persistée.
   const [follow, setFollow] = useState(() => localStorage.getItem('stagespace.score.follow') !== '0');
   /// Renommage inline d'un marqueur — input posé au point du menu.
@@ -318,6 +356,16 @@ const ScoreView: React.FC = () => {
         e.preventDefault();
         pasteClips(displayCursor);
       }
+      // Ctrl+D — duplication de la sélection (réflexe DAW/éditeurs,
+      // UX-007). Multi-aware comme Delete/Ctrl+C : le groupe sélectionné
+      // se duplique membre à membre, chaque copie décalée de sa durée.
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'd' || e.key === 'D') && selected) {
+        if (isModalOpen() || isTextEntryTarget(e.target)) return;
+        e.preventDefault();
+        const multi = useScoreStore.getState().selClipIds;
+        const targets = multi.length > 1 && multi.includes(selected) ? multi : [selected];
+        for (const id of targets) duplicateClip(id);
+      }
       // ── Transport & règle (verbes séquenceur) ──
       if (isModalOpen() || isTextEntryTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       const nudge = snapMs > 0 ? snapMs : 1000;
@@ -359,7 +407,7 @@ const ScoreView: React.FC = () => {
     };
     window.addEventListener('keydown', h, true);
     return () => window.removeEventListener('keydown', h, true);
-  }, [selected, removeClip, splitClip, copyClips, pasteClips, displayCursor, clearScoreSelection, snapMs, loopStartMs, loopEndMs, durationMs, markers, seekScore, setLoop, addMarker]);
+  }, [selected, removeClip, duplicateClip, splitClip, copyClips, pasteClips, displayCursor, clearScoreSelection, snapMs, loopStartMs, loopEndMs, durationMs, markers, seekScore, setLoop, addMarker]);
 
   const addToLane = (ref: ScoreClipDoc['ref'], opts?: { durationMs?: number; trackIds?: number[]; repeatEveryMs?: number }) => {
     addClip(ref, picker?.startMs ?? displayCursor, opts);
@@ -1117,7 +1165,16 @@ const ScoreView: React.FC = () => {
         onPlayStop={() => (playing ? stopScore() : void playScore())}
         onSetDurationMs={setDurationMs}
         onSetLoop={setLoop}
-        onZoom={(dir) => setPxPerSec((z) => dir > 0 ? Math.min(400, z * 1.4) : Math.max(10, z / 1.4))}
+        onZoom={(dir) => {
+          const el = scoreScrollRef.current;
+          if (!el) {
+            setPxPerSec((z) => (dir > 0 ? Math.min(400, z * 1.4) : Math.max(10, z / 1.4)));
+            return;
+          }
+          const anchor = chooseZoomAnchor(displayCursor, el.scrollLeft, el.clientWidth, pxPerSec);
+          const z = pxPerSec;
+          applyZoomAnchored(dir > 0 ? Math.min(400, z * 1.4) : Math.max(10, z / 1.4), anchor.ms, anchor.viewportX);
+        }}
         onLaneH={setLaneH}
         onCaptureCue={() => {
           // Re-capture arrangement→cue : état de la partition au curseur
@@ -1190,6 +1247,7 @@ const ScoreView: React.FC = () => {
         onMoveMarker={moveMarker}
         snapMs={snapMs}
         follow={follow}
+        scrollRef={scoreScrollRef}
         lanes={lanes}
         laneLayout={laneLayout}
         laneModeOf={laneModeOf}
@@ -1203,7 +1261,13 @@ const ScoreView: React.FC = () => {
         selected={selected}
         onSelectLane={(laneId) => { selectGlobalLane(laneId); setPicker(null); }}
         onClearSelection={() => { clearScoreSelection(); setPicker(null); }}
-        onOpenPicker={(laneId, x, y) => setPicker({ laneId, x, y })}
+        onOpenPicker={(laneId, x, y, startMs) => {
+          // Les lanes à courbes (globalfx/modulation/spatialfx) s'éditent
+          // dans le paneau haut — pas de création de clip, même garde que
+          // le menu contextuel.
+          if (laneId === GLOBALFX_LANE || laneId === MODULATION_LANE || laneId === SPATIALFX_LANE) return;
+          setPicker({ laneId, x, y, startMs });
+        }}
         onToggleLaneMute={toggleLaneMute}
         onSetLaneMode={setLaneMode}
         clipOrphan={clipOrphan}

@@ -59,6 +59,7 @@ const SCORE_KEYS: { keys: string; action: string }[] = [
   { keys: 'Home / End', action: 'Jump to score start / end' },
   { keys: '\u2190 / \u2192', action: 'Nudge the playhead by snap step (Shift \u00d710)' },
   { keys: 'Ctrl+C / Ctrl+V', action: 'Copy / paste clip(s) at the playhead — multi-select aware' },
+  { keys: 'Ctrl+D', action: 'Duplicate the selected clip(s) — each copy lands after its source' },
   { keys: 'Ctrl+Z / Ctrl+Y', action: 'Undo / redo score edits — clips, markers, curves (drag bursts collapse to one step)' },
   { keys: 'Delete', action: 'Delete the selected clip(s)' },
 ];
@@ -67,8 +68,10 @@ const SCORE_KEYS: { keys: string; action: string }[] = [
 /// poignées. Tout aussi invisibles sans guide.
 const SCORE_GESTURES: { gesture: string; action: string }[] = [
   { gesture: 'Library row drag', action: 'Drop onto a lane to place a clip — moves onto object lanes, cues & poses onto CONDUCTOR' },
-  { gesture: 'Right-click a lane', action: 'Insert menu — clip exactly at that time' },
+  { gesture: 'Right-click / double-click a lane', action: 'Insert clip exactly at that time' },
+  { gesture: 'Drag empty lane space', action: 'Marquee select — clips whose time span AND lane cross the rectangle' },
   { gesture: 'Shift+click clips', action: 'Multi-select — the group drags together' },
+  { gesture: 'Ctrl+wheel / pinch', action: 'Zoom centered on the mouse — buttons zoom on the playhead' },
   { gesture: 'Drag clip top corners', action: 'Fade in / out handles' },
   { gesture: 'Drag clip body / edges', action: 'Move in time / trim' },
 ];

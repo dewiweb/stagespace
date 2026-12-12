@@ -35,15 +35,15 @@ cours · ✅ résolu · ⏸️ accepté/différé (décision documentée).
 |----|-----|---------|------|--------|------|
 | UX-001 | P1 | Score | ~~pas d'undo pour les éditions de clips~~ — pile snapshot interceptant le `set` zustand, coalescence par signature+rythme (drag = un pas), ctrl+Z/Y routés dans la surface score. 9 tests + preuve visuelle delete→ctrl+Z→clip restauré | ✅ | 11 |
 | UX-002 | P2 | Score | marquee/sélection rectangulaire absente de la timeline (existe dans CurveEditor seulement) | 🔍 | 10 |
-| UX-003 | P3 | Score | double-clic sur lane vide ne crée pas de clip (alt guidée : clic-droit lane → insert) | 🔍 | 10 |
-| UX-004 | P3 | Score | ctrl+molette ne zoome pas (boutons −/+ seulement, zéro handler wheel) | 🔍 | 10 |
+| UX-003 | P3 | Score | ~~double-clic lane inerte~~ — RÉSOLU : ouvre le picker au ms cliqué, garde lanes-courbes. Validé live natif (picker positionné + insertion au ms exact) | ✅ | 10 |
+| UX-004 | P3 | Score | ~~ctrl+molette inerte~~ — RÉSOLU : listener non-passif sur la timeline, pinch trackpad inclus, ×1.25 par cran. Validé live : 60→75px/s | ✅ | 10 |
 | UX-005 | P3 | Score | démarrage playScore async sans feedback — un second appui impatient annule (double-toggle) | 🔍 | 10 |
 | UX-006 | P1 | Score | ~~surface Score invisible au panneau `?`~~ | ✅ | 9 |
-| UX-007 | P3 | Score | ctrl+D ne duplique pas — duplication seulement par boutons toolbar/menu (vérif code : aucun handler) | 🔍 | 12 |
+| UX-007 | P3 | Score | ~~ctrl+D absent~~ — RÉSOLU : multi-aware (même pattern que ctrl+C), chaque copie décalée de sa durée. Validé live natif : 1→2 clips | ✅ | 12 |
 | UX-008 | P3 | Score | glue/merge de clips adjacents absent — zéro verbe (vérif code : aucune occurrence) | 🔍 | 12 |
-| UX-009 | P3 | Score | zoom ± sans ancre — ne suit ni curseur ni souris, dilate depuis le bord gauche | 🔍 | 12 |
+| UX-009 | P3 | Score | ~~zoom sans ancre~~ — RÉSOLU : molette centrée souris (écart 0px mesuré), boutons centrés curseur visible sinon centre viewport (écart 2ms). Géométrie pure scoreZoom 6/6 | ✅ | 12 |
 | UX-010 | P1 | Atelier | ~~undo graphe cassé à double titre~~ — baseline posée en fin de load + invariant corrigé (recyclage de l'entrée quittée pour le redo, restauration `hist[idx]` sans décalage). 5 verrous graphUndoModel + test undoRedo réaligné sur la sémantique capture-avant de production. 1015/1015. **Validé live en production** : 2 ajouts → ctrl+z retire exactement 1 node par coup (plus de saut double), borne baseline respectée (undo inerte au graphe chargé), redo symétrique — preuves visuelles ×4 | ✅ | 12 |
-| UX-011 | P3 | Atelier | box-select shift+drag non découvrable (défaut ReactFlow actif, vérif code) — non guidé nulle part, non reproductible en harness synthétique | 🔍 | 12 |
+| UX-011 | P3 | Atelier | box-select shift+drag : défaut ReactFlow v12 actif (shift désactive le pan — preuve circonstancielle live), non reproductible en harness synthétique, non guidé nulle part. **À trancher par un geste humain réel** (5 s) — si fonctionnel, reste le trou de découvrabilité | ⏸️ | 12 |
 | UX-012 | P3 | Atelier | delete d'un node en chaîne : aucune reconnexion auto (standard Blender = ctrl+X dédié — ici ctrl+X = cut clipboard, pas reconnect) et aucune variante offerte. Feedback validation présent mais réparation 100% manuelle (re-drag endpoint) | 🔍 | 13 |
 | UX-013 | P3 | Jeu | pads non réorganisables — aucun drag/swap/reorder n'existe ; la grille est figée à l'ordre de création des slots (muscle memory busking impossible) | 🔍 | 13 |
 | UX-014 | P2 | Conduite | ~~Enter piégé~~ — RÉSOLU test-first : Enter contextuel (Conduite = cueGo armée/suivante, ailleurs = setlist inchangé), 3 verrous useLiveShortcuts, tooltip CUE GO + cheatsheet documentés. 1018/1018 | 🩹 (live à re-valider) | 13 |
@@ -69,8 +69,8 @@ Acte 10 — premiers verdicts rendus (voir ROADTRIP). Reste à éprouver :
 | trim des bords avec aperçu du contenu | ≈ acte 12 | resize live même mécanique que move (vérif code — poignées câblées) ; pas d'aperçu du contenu sous le bord |
 | glue/merge de clips adjacents | ❌ acte 12 | UX-008 |
 | ripple delete (fermer le trou) | ✅ acte 12 | move ripplé exact au pixel (+120px/4 clips, delta net 2.0s) ; implémentation removeClip présente |
-| duplication ctrl+D | ❌ acte 12 | UX-007 |
-| zoom suit le curseur de lecture / la souris | ❌ acte 12 | UX-009 |
+| duplication ctrl+D | ✅ acte 12→14 | UX-007 résolu — validé live |
+| zoom suit le curseur de lecture / la souris | ✅ acte 14 | UX-009 résolu — curseur si visible, centre sinon |
 | scroll horizontal automatique en lecture (follow) | ✅ acte 12 | défaut ON persisté, page-flip ré-ancre à 20% — vue scrollée 00:32-50 en lecture (screenshot) |
 | pinch trackpad zoom | ⏸️ acte 12 | non testable en harness — ctrl+wheel absent de toute façon (UX-004) |
 | muting lane évident visuellement sur les clips couverts | ✅ acte 12 | opacity 0.4 lane entière + nom barré + carré orange — screenshot T1/T2 vs T3+ |

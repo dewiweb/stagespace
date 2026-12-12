@@ -76,7 +76,7 @@ export const ScoreTimeline: React.FC<{
   selected: string | null;
   onSelectLane: (laneId: string) => void;
   onClearSelection: () => void;
-  onOpenPicker: (laneId: string, x: number, y: number) => void;
+  onOpenPicker: (laneId: string, x: number, y: number, startMs?: number) => void;
   onToggleLaneMute: (laneId: string) => void;
   onSetLaneMode: (laneId: string, mode: ScoreLaneMode) => void;
   clipOrphan: (c: ScoreClipDoc) => boolean;
@@ -93,10 +93,13 @@ export const ScoreTimeline: React.FC<{
   /// Drop d'un item de bibliothèque sur une lane (payload
   /// SCORE_DRAG_MIME) — la validation lane↔ref est côté parent.
   onLaneDrop?: (laneId: string, ms: number, payload: string) => void;
+  /// Ref du conteneur scrollable — fournie par le parent (UX-009 : le
+  /// zoom ancré ajuste scrollLeft depuis ScoreView).
+  scrollRef?: React.RefObject<HTMLDivElement | null>;
 }> = ({
   grow, durationMs, displayCursor, cursorHeads, playing, laneH, rowH,
   ms2px, px2ms, loopStartMs, loopEndMs, seekScore,
-  onSetLoop, markers, onMoveMarker, snapMs, follow,
+  onSetLoop, markers, onMoveMarker, snapMs, follow, scrollRef,
   lanes, laneLayout, laneModeOf, laneMutedOf,
   clips, globalFxCurves, modulationCurves, spatialFxCurves, objectCurves,
   selGlobal, selected, onSelectLane, onClearSelection, onOpenPicker,
@@ -174,14 +177,31 @@ export const ScoreTimeline: React.FC<{
     window.addEventListener('pointerup', onUp);
   };
 
+  /// UX-003 — double-clic sur le fond d'une lane = créer un clip à
+  /// cet instant (réflexe DAW). Même chemin que le clic-droit guidé :
+  /// le picker s'ouvre positionné au ms cliqué. La garde « fond de
+  /// rangée » épouse celle du marquee — double-cliquer un clip garde
+  /// son comportement propre.
+  const onLaneDoubleClick = (e: React.MouseEvent) => {
+    const target = e.target as HTMLElement;
+    if (!target.hasAttribute('data-lane-row')) return;
+    const laneId = target.getAttribute('data-lane-row');
+    if (!laneId) return;
+    const rect = target.getBoundingClientRect();
+    const ms = Math.max(0, px2ms(e.clientX - rect.left));
+    onOpenPicker(laneId, e.clientX, e.clientY, ms);
+  };
+
   /// En-têtes de lanes — scrollTop synchronisé avec la timeline
   /// (les rangées ont les mêmes hauteurs : ruler 24 + 2×24
   /// lanes globales + hauteur de lane). overflow-y: hidden mais
   /// scrollable par code.
   const laneHeadRef = useRef<HTMLDivElement>(null);
   /// Conteneur scrollable de la timeline — le scroll horizontal pilote
-  /// le follow du playhead en lecture.
-  const tlScrollRef = useRef<HTMLDivElement>(null);
+  /// le follow du playhead en lecture. Ref externe si le parent la
+  /// fournit (zoom ancré UX-009), interne sinon.
+  const internalScrollRef = useRef<HTMLDivElement>(null);
+  const tlScrollRef = (scrollRef ?? internalScrollRef) as React.RefObject<HTMLDivElement>;
   /// Drag en cours sur la règle — scrub du playhead (fonctionne en
   /// lecture : `score_timeline_seek` rebase live), déplacement des
   /// bornes/corps de la région de boucle, déplacement d'un marqueur.
@@ -253,7 +273,7 @@ export const ScoreTimeline: React.FC<{
     if (x < el.scrollLeft + m || x > el.scrollLeft + el.clientWidth - m) {
       el.scrollLeft = Math.max(0, x - el.clientWidth * 0.2);
     }
-  }, [displayCursor, playing, follow, ms2px]);
+  }, [displayCursor, playing, follow, ms2px, tlScrollRef]);
 
   /// Graduation adaptative — majeure labellisée ~80-160px + mineures.
   const { minorMs, majorMs } = rulerTicks(ms2px(1000));
@@ -386,7 +406,7 @@ export const ScoreTimeline: React.FC<{
         }}
         onClick={onClearSelection}
       >
-        <div ref={contentRef} className="relative" style={{ width: ms2px(durationMs) + 200, minHeight: '100%' }} onPointerDown={onMarqueePointerDown}>
+        <div ref={contentRef} className="relative" style={{ width: ms2px(durationMs) + 200, minHeight: '100%' }} onPointerDown={onMarqueePointerDown} onDoubleClick={onLaneDoubleClick}>
           {/* Ruler — sticky en haut (reste visible au scroll down),
               fond opaque pour ne pas laisser passer les clips.
               Drag = scrub du playhead (marche en lecture : seek =
