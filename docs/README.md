@@ -8,6 +8,8 @@ Entry point for all project documentation.
 docs/
 ├── ROADMAP.md      — the single living roadmap (canonical)
 ├── EPROUVE.md      — guided owner validation session (the ressenti gate)
+├── ROADTRIP.md     — mechanic-proving sessions log (what is implemented, works)
+├── UX-AUDIT.md     — expectation-first gap registry across all interfaces (screenshot-proven)
 ├── CONTINUITE.md   — session continuity — where the work stands
 ├── dev-bridge.md   — remote UI / headless bridge how-to
 ├── README.md       — this index

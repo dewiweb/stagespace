@@ -1,0 +1,146 @@
+# UX-AUDIT.md — registre expectation-first de toutes les interfaces
+
+Document vivant. Complément de ROADTRIP.md (qui éprouve la mécanique :
+« ce qui est implémenté fonctionne-t-il ») — ici on éprouve l'**attente** :
+« ce qu'un utilisateur s'attend à trouver existe-t-il, et sinon, est-ce
+guidé ». Doctrine rappelée : les gestes intuitifs doivent fonctionner ;
+ce qui ne l'est pas doit être guidé/découvrable.
+
+## Méthode (non négociable — acte 10 a prouvé pourquoi)
+
+1. **Attentes listées AVANT toute lecture de code** — depuis les
+   conventions du domaine (DAW, consoles lumière, éditeurs nodaux,
+   visualiseurs 3D). Les listes ci-dessous ont été écrites « vierges » :
+   ne pas les modifier après les tests pour se donner raison.
+2. **Preuve visuelle obligatoire** — screenshot avant/après chaque
+   verdict. Les sondes DOM/heuristiques de classes produisent des faux
+   positifs (menu portal invisible, démarrage async trop lent pour la
+   fenêtre d'observation — deux cas réels à l'acte 10).
+3. **Vérification croisée code APRÈS le test aveugle** — jamais avant.
+   Elle tranche les limites du harness (scroll natif, pointer capture)
+   et documente l'intention.
+4. **Un trou n'est un trou que s'il est reproduit** et sa sévérité
+   estimée du point de vue de l'utilisateur en show, pas du développeur.
+
+Sévérités : **P1** trou doctrine majeur (perte de données, réflexe
+universel brisé, danger en show) — **P2** attente forte absente sans
+alternative guidée — **P3** friction/micro-découvrabilité.
+
+Statuts : ⬜ non testé · 🔍 testé, verdict rendu · 🩹 réparation en
+cours · ✅ résolu · ⏸️ accepté/différé (décision documentée).
+
+## Registre central des trous
+
+| ID | sév | surface | trou | statut | acte |
+|----|-----|---------|------|--------|------|
+| UX-001 | P1 | Score | pas d'undo pour les éditions de clips (delete/move/paste irréversibles — la pile n'existe pas dans le store, undo courbes local seul) | 🔍 | 10 |
+| UX-002 | P2 | Score | marquee/sélection rectangulaire absente de la timeline (existe dans CurveEditor seulement) | 🔍 | 10 |
+| UX-003 | P3 | Score | double-clic sur lane vide ne crée pas de clip (alt guidée : clic-droit lane → insert) | 🔍 | 10 |
+| UX-004 | P3 | Score | ctrl+molette ne zoome pas (boutons −/+ seulement, zéro handler wheel) | 🔍 | 10 |
+| UX-005 | P3 | Score | démarrage playScore async sans feedback — un second appui impatient annule (double-toggle) | 🔍 | 10 |
+| UX-006 | P1 | Score | ~~surface Score invisible au panneau `?`~~ | ✅ | 9 |
+
+---
+
+## Surfaces et attentes à éprouver
+
+Légende actes : quand un roadtrip éprouve une surface, il coche les
+attentes (remplies ✅ / absentes ❌ / partielles ≈) avec renvoi screenshot
+et verse les trous au registre central.
+
+### 1. Score (timeline) — domaine : DAW (Reaper, Live, Logic)
+
+Acte 10 — premiers verdicts rendus (voir ROADTRIP). Reste à éprouver :
+
+| attente | verdict | preuve |
+|---------|---------|--------|
+| drag clip avec preview live du drop (snapping visible) | ⬜ | |
+| trim des bords avec aperçu du contenu | ⬜ | |
+| glue/merge de clips adjacents | ⬜ | |
+| ripple delete (fermer le trou) | ⬜ | |
+| duplication ctrl+D | ⬜ | |
+| zoom suit le curseur de lecture / la souris | ⬜ | |
+| scroll horizontal automatique en lecture (follow) | ⬜ | |
+| pinch trackpad zoom | ⬜ | |
+| muting lane évident visuellement sur les clips couverts | ⬜ | |
+| undo couvre TOUTES les mutations (UX-001) | ❌ acte 10 | |
+| marquee multi-select (UX-002) | ❌ acte 10 | |
+
+### 2. Atelier (éditeur nodal) — domaine : Blender, Max/MSP, TouchDesigner
+
+Attentes vierges — aucune n'a été éprouvée expectation-first :
+
+| attente | verdict | preuve |
+|---------|---------|--------|
+| drag fond → pan ; molette → zoom au pointeur | ⬜ | |
+| drag fond → box-select multi-nodes | ⬜ | |
+| delete chaîne → reconnexion auto | ⬜ | |
+| ctrl+Z undo édition graphe | ⬜ (documenté existant — à éprouver) | |
+| double-clic fond → palette rapide | ⬜ | |
+| drop fil sur fil → insertion | ⬜ | |
+| copier/coller cross-tabs | ⬜ | |
+| zoom-to-fit (tout le graphe visible, touche dédiée) | ⬜ | |
+| renommage instance simple | ⬜ | |
+| feedback visuel de l'activité (nodes vivants animés) | ⬜ | |
+| désalignement/grille — position libre mais rangement possible | ⬜ | |
+
+### 3. Jeu (pads live) — domaine : Launchpad, Ableton Session, ailes de régie
+
+| attente | verdict | preuve |
+|---------|---------|--------|
+| tap pad → play/stop, état visible immédiat | ⬜ | |
+| feedback positions/objets en temps réel | ⬜ | |
+| PANIC toujours visible et atteignable | ⬜ | |
+| drag pour réorganiser les pads | ⬜ | |
+| hold momentary découvrable | ⬜ | |
+| réponse tactile <100ms (pas de latence perçue) | ⬜ | |
+| les objets tenus/override sont évidents | ⬜ | |
+| gestes (explode/converge/orbit) guidés | ⬜ | |
+
+### 4. Conduite (cue list) — domaine : QLab, grandMA, ETC Eos
+
+| attente | verdict | preuve |
+|---------|---------|--------|
+| GO énorme, toujours visible, Enter/Espace | ⬜ | |
+| cue armée visuellement distincte de la cue courante | ⬜ | |
+| prochaine cue lisible sans scroll | ⬜ | |
+| fade time éditable inline | ⬜ | |
+| réordonner par drag | ⬜ | |
+| double-clic ne tue pas la scène par accident | ⬜ (documenté protégé) | |
+| état timecode/chase visible | ⬜ | |
+| feedback post-recall (ce qui s'est passé) | ⬜ | |
+
+### 5. Viewer 3D / radar — domaine : Blender, visualiseurs (L-ISA, SPAT)
+
+| attente | verdict | preuve |
+|---------|---------|--------|
+| orbite au drag, pan shift/middle, zoom molette | ⬜ | |
+| clic objet → sélection + inspecteur | ⬜ | |
+| clic vide → désélection | ⬜ | |
+| cadrer la sélection (F ou équivalent) | ⬜ | |
+| vues ortho dessus/face/côté | ⬜ | |
+| repère d'échelle/grille | ⬜ | |
+| release/park découvrable depuis le viewer | ⬜ | |
+
+### 6. Transversal — toutes surfaces
+
+| attente | verdict | preuve |
+|---------|---------|--------|
+| indicateur dirty (modifications non sauvées) | ⬜ | |
+| confirmation avant destruction (nouveau show, clear) | ⬜ | |
+| Esc cohérent partout (dépile avant panic) | ⬜ | |
+| undo cohérent entre surfaces (ou périmètre explicite) | ⬜ | |
+| les erreurs backend sont visibles (toasts) | ⬜ | |
+| raccourcis inactifs en saisie texte | ⬜ | |
+| le premier lancement guide (état vide non muet) | ⬜ | |
+
+---
+
+## Journal des actes
+
+- **acte 9** (ROADTRIP) — mécaniques Score validées + découvrabilité `?`
+  réparée (UX-006 fermé)
+- **acte 10** (ROADTRIP) — premier audit expectation-first, Score :
+  méthode forgée, UX-001..005 versés, 2 faux positifs harness démasqués
+- prochains actes proposés : compléter Score (drag preview, follow,
+  ripple), puis Atelier (plus grosse surface nodal), puis Conduite
