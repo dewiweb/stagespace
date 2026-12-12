@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { useGraphStore } from '../store/useGraphStore';
 import { useMoveEditorStore } from '../store/useMoveEditorStore';
 import { useCuelistStore } from '../store/useCuelistStore';
@@ -49,6 +50,9 @@ interface Item {
   disabled?: boolean;
   disabledReason?: string;
   onClick?: () => void;
+  /// Sous-menu flyout (MEN-04) — l'entrée devient un trigger « ▸ » qui
+  /// ouvre le panneau au survol/clic au lieu d'exécuter une action.
+  submenu?: Entry[];
   separator?: false;
 }
 interface Sep {
@@ -61,9 +65,92 @@ interface Menu {
   entries: Entry[];
 }
 
+/// Panneau flyout d'un sous-menu — portal en position fixed mesurée depuis
+/// le rect du trigger (un `absolute` dans le menu serait clippé par le
+/// garde-fou overflow du conteneur). Clampé au viewport comme ContextMenu.
+const SubMenuPanel: React.FC<{
+  anchor: DOMRect;
+  entries: Entry[];
+  onRun: (item: Item) => void;
+  onHover?: () => void;
+}> = ({ anchor, entries, onRun, onHover }) => {
+  const ref = React.useRef<HTMLDivElement | null>(null);
+  const [pos, setPos] = React.useState<{ x: number; y: number }>({ x: anchor.right, y: anchor.top });
+
+  React.useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    // Flip à gauche du menu parent si débordement à droite — les menus de
+    // droite de la barre (Help) en ont besoin sur petit écran.
+    const x = anchor.right + r.width + 8 > window.innerWidth
+      ? Math.max(4, anchor.left - r.width)
+      : anchor.right;
+    const y = Math.min(anchor.top - 4, window.innerHeight - r.height - 8);
+    setPos({ x, y: Math.max(4, y) });
+  }, [anchor, entries.length]);
+
+  return createPortal(
+    <div
+      ref={ref}
+      role="menu"
+      data-menubar-flyout
+      onMouseEnter={onHover}
+      className="fixed z-50 min-w-[200px] max-h-[calc(100vh-2rem)] overflow-y-auto bg-gray-900 border border-gray-700 rounded-md shadow-xl py-1"
+      style={{ left: pos.x, top: pos.y }}
+    >
+      {entries.map((entry, i) =>
+        'separator' in entry && entry.separator ? (
+          <div key={i} className="my-1 border-t border-gray-700/60" />
+        ) : (
+          <button
+            key={i}
+            role="menuitem"
+            disabled={(entry as Item).disabled}
+            title={(entry as Item).disabled ? (entry as Item).disabledReason : undefined}
+            onClick={() => onRun(entry as Item)}
+            className={`w-full flex items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors ${
+              (entry as Item).disabled
+                ? 'text-gray-600 cursor-default'
+                : (entry as Item).danger
+                  ? 'text-stagespace-danger hover:bg-stagespace-danger/15'
+                  : 'text-gray-300 hover:bg-gray-700/60'
+            }`}
+          >
+            <span className="flex-1">{(entry as Item).label}</span>
+          </button>
+        ),
+      )}
+    </div>,
+    document.body,
+  );
+};
+
 export const MenuBar: React.FC = () => {
   const [openMenu, setOpenMenu] = React.useState<string | null>(null);
+  // Sous-menu ouvert — clé `${menu.label}:${index}` ; refermé dès qu'on
+  // survole une autre entrée (comportement menubar desktop standard) ou
+  // que le menu change/se ferme.
+  const [openSub, setOpenSub] = React.useState<string | null>(null);
   const barRef = React.useRef<HTMLDivElement | null>(null);
+  const subTriggerRefs = React.useRef(new Map<string, HTMLButtonElement>());
+  // Fermeture retardée du sous-menu (hover-intent ~300ms) : viser une
+  // entrée basse du flyout depuis le trigger traverse les entrées sous
+  // celui-ci — sans le délai le flyout se referme avant d'être atteint.
+  const subCloseTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scheduleSubClose = React.useCallback(() => {
+    if (subCloseTimer.current) clearTimeout(subCloseTimer.current);
+    subCloseTimer.current = setTimeout(() => setOpenSub(null), 300);
+  }, []);
+  const cancelSubClose = React.useCallback(() => {
+    if (subCloseTimer.current) {
+      clearTimeout(subCloseTimer.current);
+      subCloseTimer.current = null;
+    }
+  }, []);
+  React.useEffect(() => () => {
+    if (subCloseTimer.current) clearTimeout(subCloseTimer.current);
+  }, []);
 
   const surface = useMoveEditorStore((s) => s.surface);
   const setSurface = useMoveEditorStore((s) => s.setSurface);
@@ -106,9 +193,15 @@ export const MenuBar: React.FC = () => {
   // overlay : sans ça, Esc fermait le menu ET paniquait le spectacle
   // (roadtrip F1 — les deux listeners tiraient sur le même keydown).
   useModalGuardOn(openMenu !== null, () => setOpenMenu(null));
+  React.useEffect(() => setOpenSub(null), [openMenu]);
   React.useEffect(() => {
     if (!openMenu) return;
     const onDown = (e: MouseEvent) => {
+      // Les clics dans le flyout d'un sous-menu ne sont PAS « dehors » —
+      // le panneau vit en portal hors de barRef : sans cette exception le
+      // mousedown fermait le menu parent avant que le click n'atteigne
+      // l'entrée visée (preuve live MEN-04 : detach jamais exécuté).
+      if ((e.target as Element).closest?.('[data-menubar-flyout]')) return;
       if (barRef.current && !barRef.current.contains(e.target as Node)) setOpenMenu(null);
     };
     window.addEventListener('mousedown', onDown);
@@ -385,16 +478,29 @@ export const MenuBar: React.FC = () => {
                   onClick: () => { sc.removeClip(c.id); sc.clearScoreSelection(); },
                 },
                 { separator: true },
-                ...eff.flatMap((tid): Entry[] => [
-                  {
-                    label: `Detach T${tid} to own clip`,
-                    ...(canDetach ? { onClick: () => detachLaneFromClip(c.id, tid, false) } : detachDis),
-                  },
-                  {
-                    label: `Detach T${tid} → new move`,
-                    ...(canDetach ? { onClick: () => detachLaneFromClip(c.id, tid, true) } : detachDis),
-                  },
-                ]),
+                // Detach regroupé en sous-menu (MEN-04) — 2 verbes × N
+                // pistes en ligne débordaient du viewport dès 8-10 pistes
+                // et rendaient Make unique/Flatten/Freeze inaccessibles.
+                // Même pattern de regroupement que le « ⇱ detach ▾ » de
+                // la toolbar score, déjà familier de l'opérateur.
+                {
+                  label: `Detach track (${eff.length})`,
+                  ...(canDetach
+                    ? {
+                        submenu: eff.flatMap((tid): Entry[] => [
+                          {
+                            label: `T${tid} — to own clip`,
+                            onClick: () => detachLaneFromClip(c.id, tid, false),
+                          },
+                          {
+                            label: `T${tid} — → new move`,
+                            onClick: () => detachLaneFromClip(c.id, tid, true),
+                          },
+                        ]),
+                        onClick: () => {},
+                      }
+                    : { ...detachDis, submenu: [] as Entry[], onClick: () => {} }),
+                },
                 { separator: true },
                 {
                   label: c.ref.type === 'cue' ? 'Make unique — duplicate cue' : 'Make unique — clone move',
@@ -548,36 +654,88 @@ export const MenuBar: React.FC = () => {
           {openMenu === menu.label && (
             <div
               role="menu"
-              className="absolute left-0 top-full mt-0.5 min-w-[240px] bg-gray-900 border border-gray-700 rounded-md shadow-xl py-1 z-50"
+              // Garde-fou universel (MEN-04) — aucun menu ne doit plus
+              // pouvoir dépasser le viewport, quel que soit son contenu
+              // dynamique (recents, pistes, cues…). Le débordement devient
+              // un scroll interne plutôt que des entrées inaccessibles.
+              className="absolute left-0 top-full mt-0.5 min-w-[240px] max-h-[calc(100vh-2.5rem)] overflow-y-auto bg-gray-900 border border-gray-700 rounded-md shadow-xl py-1 z-50"
             >
-              {menu.entries.map((entry, i) =>
-                'separator' in entry && entry.separator ? (
-                  <div key={i} className="my-1 border-t border-gray-700/60" />
-                ) : (
+              {menu.entries.map((entry, i) => {
+                if ('separator' in entry && entry.separator) {
+                  return <div key={i} className="my-1 border-t border-gray-700/60" />;
+                }
+                const item = entry as Item;
+                const subKey = `${menu.label}:${i}`;
+                if (item.submenu) {
+                  const triggerRect = subTriggerRefs.current.get(subKey)?.getBoundingClientRect() ?? null;
+                  return (
+                    <React.Fragment key={i}>
+                      <button
+                        ref={(el) => {
+                          if (el) subTriggerRefs.current.set(subKey, el);
+                          else subTriggerRefs.current.delete(subKey);
+                        }}
+                        role="menuitem"
+                        aria-haspopup="menu"
+                        aria-expanded={openSub === subKey}
+                        disabled={item.disabled}
+                        title={item.disabled ? item.disabledReason : undefined}
+                        onMouseEnter={() => {
+                          cancelSubClose();
+                          if (!item.disabled) setOpenSub(subKey);
+                        }}
+                        onClick={() => !item.disabled && setOpenSub(openSub === subKey ? null : subKey)}
+                        className={`w-full flex items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors ${
+                          item.disabled
+                            ? 'text-gray-600 cursor-default'
+                            : openSub === subKey
+                              ? 'bg-gray-700/60 text-white'
+                              : 'text-gray-300 hover:bg-gray-700/60'
+                        }`}
+                      >
+                        <span className="w-3 text-center text-[10px]" />
+                        <span className="flex-1">{item.label}</span>
+                        <span className="text-[10px] text-gray-500">▸</span>
+                      </button>
+                      {openSub === subKey && triggerRect && (
+                        <SubMenuPanel
+                          anchor={triggerRect}
+                          entries={item.submenu}
+                          onRun={(sub) => run(sub)}
+                          onHover={cancelSubClose}
+                        />
+                      )}
+                    </React.Fragment>
+                  );
+                }
+                return (
                   <button
                     key={i}
                     role="menuitem"
-                    disabled={(entry as Item).disabled}
-                    title={(entry as Item).disabled ? (entry as Item).disabledReason : undefined}
-                    onClick={() => run(entry as Item)}
+                    disabled={item.disabled}
+                    title={item.disabled ? item.disabledReason : undefined}
+                    // Survoler une entrée ordinaire referme le sous-menu —
+                    // sinon il resterait ouvert en travers du menu parent.
+                    onMouseEnter={() => openSub && scheduleSubClose()}
+                    onClick={() => run(item)}
                     className={`w-full flex items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors ${
-                      (entry as Item).disabled
+                      item.disabled
                         ? 'text-gray-600 cursor-default'
-                        : (entry as Item).danger
+                        : item.danger
                           ? 'text-stagespace-danger hover:bg-stagespace-danger/15'
                           : 'text-gray-300 hover:bg-gray-700/60'
                     }`}
                   >
                     <span className="w-3 text-center text-[10px]">
-                      {(entry as Item).checked ? '✓' : ''}
+                      {item.checked ? '✓' : ''}
                     </span>
-                    <span className="flex-1">{(entry as Item).label}</span>
-                    {(entry as Item).shortcut && (
-                      <span className="text-[10px] text-gray-500">{(entry as Item).shortcut}</span>
+                    <span className="flex-1">{item.label}</span>
+                    {item.shortcut && (
+                      <span className="text-[10px] text-gray-500">{item.shortcut}</span>
                     )}
                   </button>
-                )
-              )}
+                );
+              })}
             </div>
           )}
         </div>
