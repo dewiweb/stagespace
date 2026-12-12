@@ -10,6 +10,8 @@ import { formatLogLabel } from '../../utils/liveActionsShared';
 import type { ConduiteHandlers, ConduiteViewState } from './types';
 import { SOURCE_OUTLINE } from '../../utils/sourceColors';
 import { CueAuditionRadar } from '../cues/CueAuditionRadar';
+import ContextMenu from '../ui/ContextMenu';
+import { ConfirmModal } from '../ui/ConfirmModal';
 
 /// UX-015 — fade éditable inline dans la rangée conduite : chip compacte
 /// (「2s」) qui devient input au clic — Enter/blur committent (clamp 0-30,
@@ -75,6 +77,8 @@ export const ConduiteView: React.FC<{
   onTcChaseToggle,
   onSetCueFade,
   onMoveCue,
+  onDuplicateCue,
+  onDeleteCue,
 }) => {
   // Auto-scroll du log — seulement si l'opérateur est déjà près du bas :
   // remonter lire l'historique ne doit pas être arraché par le TC roulant.
@@ -120,6 +124,12 @@ export const ConduiteView: React.FC<{
   // non-déplaçante (même leçon que le mur de pads — mesurer des cellules
   // qu'on déplace est une feedback loop), rangée source estompée.
   const listRef = React.useRef<HTMLDivElement>(null);
+  // MEN-07 — menu contextuel cue (C18) : la surface live par excellence
+  // doit rendre ses verbes découvrables au clic-droit. Les verbes sont
+  // dynamiques (Arm/Disarm) et la destruction passe par confirmation —
+  // doctrine CuelistPanel. La vue reste pure : tout part par les handlers.
+  const [ctxMenu, setCtxMenu] = React.useState<{ x: number; y: number; id: string; label: string; armed: boolean } | null>(null);
+  const [pendingDelete, setPendingDelete] = React.useState<{ id: string; label: string } | null>(null);
   const [cueDrag, setCueDrag] = React.useState<{
     id: string;
     targetIndex: number;
@@ -270,6 +280,12 @@ export const ConduiteView: React.FC<{
                   if (suppressNextClick.current) { suppressNextClick.current = false; return; }
                   setArmedCueId(null);
                   onRecallCue(c.id);
+                }}
+                onContextMenu={(e) => {
+                  // Clic-droit = menu, jamais d'armement — le verbe Arm
+                  // est une entrée explicite du menu (découverte C18).
+                  e.preventDefault();
+                  setCtxMenu({ x: e.clientX, y: e.clientY, id: c.id, label: c.label, armed: c.id === armedCueId });
                 }}
                 className={`px-3 py-2.5 cursor-pointer text-sm flex items-center ${
                   cueDrag?.id === c.id ? 'opacity-40 ' : ''
@@ -428,6 +444,63 @@ export const ConduiteView: React.FC<{
           ))}
         </div>
       </div>
+
+      {/* MEN-07 — menu contextuel cue. Verbes console : Arm/Disarm
+          (dynamique), Recall (même effet que le double-clic), puis les
+          verbes structurels de la doctrine CuelistPanel. */}
+      {ctxMenu && (
+        <ContextMenu
+          x={ctxMenu.x}
+          y={ctxMenu.y}
+          header={ctxMenu.label}
+          onClose={() => setCtxMenu(null)}
+          items={[
+            {
+              label: ctxMenu.armed ? 'Disarm' : 'Arm',
+              title: ctxMenu.armed ? 'Release the armed cue — GO falls back to the next one' : 'Arm this cue — GO will fire it',
+              onClick: () => setArmedCueId(ctxMenu.armed ? null : ctxMenu.id),
+            },
+            {
+              label: 'Recall now',
+              title: 'RECALL — replaces the whole scene (same as double-click)',
+              onClick: () => {
+                setArmedCueId(null);
+                onRecallCue(ctxMenu.id);
+              },
+            },
+            { separator: true },
+            {
+              label: 'Duplicate',
+              title: 'Copy this cue — inserted right after it',
+              onClick: () => onDuplicateCue(ctxMenu.id),
+            },
+            {
+              label: 'Delete…',
+              danger: true,
+              title: 'Delete this cue — asks for confirmation',
+              onClick: () => setPendingDelete({ id: ctxMenu.id, label: ctxMenu.label }),
+            },
+          ]}
+        />
+      )}
+
+      {pendingDelete && (
+        <ConfirmModal
+          title="Delete the cue"
+          message={
+            <>
+              Delete <span className="text-white font-semibold">{pendingDelete.label}</span> ?
+              <br />
+              <span className="text-gray-500">Permanent — the cue cannot be recovered.</span>
+            </>
+          }
+          onConfirm={() => {
+            onDeleteCue(pendingDelete.id);
+            setPendingDelete(null);
+          }}
+          onCancel={() => setPendingDelete(null)}
+        />
+      )}
     </div>
   );
 };

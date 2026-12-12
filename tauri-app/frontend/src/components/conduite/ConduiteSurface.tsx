@@ -104,6 +104,8 @@ export const ConduiteSurface: React.FC = () => {
         if (cue) useCuelistStore.getState().updateCue({ ...cue, fade_duration: seconds });
       }}
       onMoveCue={(id, targetIndex) => useCuelistStore.getState().moveCueToIndex(id, targetIndex)}
+      onDuplicateCue={(id) => useCuelistStore.getState().duplicateCue(id)}
+      onDeleteCue={(id) => useCuelistStore.getState().deleteCue(id)}
       onUnpark={(obj) => doUnpark(obj, 'conduite')}
       onUnsolo={() => doUnsolo('conduite')}
       onDetach={() => detachWindow('conduite', 'STAGESPACE — Conduite', 1100, 720)}

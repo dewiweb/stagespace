@@ -7,6 +7,7 @@ import EmptyState from './ui/EmptyState';
 import { StatusChip } from './ui/StatusChip';
 import { SlotTile } from './show/SlotTile';
 import { PosePadWall } from './perform/PosePadWall';
+import { PadContextMenu } from './perform/PadContextMenu';
 import { LiveDrawer } from './perform/LiveDrawer';
 import { useShowStatusStore, startShowStatusPolling } from '../store/useShowStatusStore';
 import { cueLabel, tcStr } from '../utils/showFormat';
@@ -46,6 +47,8 @@ export const PerformView: React.FC = () => {
   const pendingPlays = useGraphStore((s) => s.pendingPlays);
   const addMoveSlot = useGraphStore((s) => s.addMoveSlot);
   const addToSetlist = useGraphStore((s) => s.addToSetlist);
+  const removeFromSetlist = useGraphStore((s) => s.removeFromSetlist);
+  const duplicateMoveSlot = useGraphStore((s) => s.duplicateMoveSlot);
   const isRecalling = useCuelistStore((s) => s.isRecalling);
   const cues = useCuelistStore((s) => s.cues);
   const currentCueIndex = useCuelistStore((s) => s.currentCueIndex);
@@ -84,6 +87,10 @@ export const PerformView: React.FC = () => {
   const moveSlotToIndex = useGraphStore((s) => s.moveSlotToIndex);
   const [reorgMode, setReorgMode] = React.useState(false);
   const [padDrag, setPadDrag] = React.useState<{ slotId: string; targetIndex: number; bar: { x: number; y: number; h: number } | null } | null>(null);
+  // MEN-07 — menu contextuel pad (C17) : le clic-droit sur un slot
+  // (mur ou rows) offre les verbes du move. Pas de Delete — doctrine
+  // surface live (« tout ce qui peut casser le show » est à l'Atelier).
+  const [padMenu, setPadMenu] = React.useState<{ x: number; y: number; slotId: string } | null>(null);
   const padGridRef = React.useRef<HTMLDivElement>(null);
   // Esc ou bascule de vue terminent le mode — jamais de mode piégé.
   React.useEffect(() => {
@@ -224,6 +231,10 @@ export const PerformView: React.FC = () => {
         onPlay={() => void playSlot(slot.id)}
         onStop={() => void stopSlotWithFade(slot.id, slot.fadeOut ?? 1)}
         onSolo={() => (soloId === slot.id ? doUnsolo() : doSolo(oscNum))}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setPadMenu({ x: e.clientX, y: e.clientY, slotId: slot.id });
+        }}
       />
     );
   };
@@ -251,6 +262,10 @@ export const PerformView: React.FC = () => {
         onSolo={() => doSolo(oscNum)}
         onSelect={() => selectSlotForEditing(isSelected ? null : slot.id)}
         onAddToSetlist={() => addToSetlist(slot.id)}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setPadMenu({ x: e.clientX, y: e.clientY, slotId: slot.id });
+        }}
       />
     );
   };
@@ -634,6 +649,35 @@ export const PerformView: React.FC = () => {
 
       {/* ═══ Bottom : chips live + drawer params ═══ */}
       <LiveDrawer />
+
+      {/* MEN-07 — menu contextuel pad/slot (C17). Verbes sûrs
+          uniquement : la destruction structurelle reste à l'Atelier
+          (doctrine surface live de l'en-tête). */}
+      {padMenu && (() => {
+        const slot = moveSlots.find((sl) => sl.id === padMenu.slotId);
+        if (!slot) return null;
+        const isPlaying = !!slot.movementId || pendingPlays.includes(slot.id);
+        const inSetlist = setlistOrder.includes(slot.id);
+        const oscNum = slot.oscIndex || moveSlots.indexOf(slot) + 1;
+        return (
+          <PadContextMenu
+            x={padMenu.x}
+            y={padMenu.y}
+            slotName={slot.name}
+            oscNum={oscNum}
+            isPlaying={isPlaying}
+            inSetlist={inSetlist}
+            onClose={() => setPadMenu(null)}
+            onPlay={() => void playSlot(slot.id)}
+            onStop={() => void stopSlotWithFade(slot.id, slot.fadeOut ?? 1)}
+            onInspect={() => selectSlotForEditing(slot.id)}
+            onToggleSetlist={() =>
+              inSetlist ? removeFromSetlist(slot.id) : addToSetlist(slot.id)
+            }
+            onDuplicate={() => duplicateMoveSlot(slot.id)}
+          />
+        );
+      })()}
 
     </div>
   );

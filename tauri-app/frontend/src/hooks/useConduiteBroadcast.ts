@@ -126,6 +126,16 @@ export function dispatchConduiteCommand(p: string) {
         if (Number.isFinite(idx)) useCuelistStore.getState().moveCueToIndex(id, idx);
         return;
       }
+      // cuedup/cuedel — MEN-07 verbes structurels du menu cue depuis la
+      // fenêtre détachée ; l'id ne contient jamais ':' (cue-<ts>-<n>).
+      if (p.startsWith('cuedup:')) {
+        useCuelistStore.getState().duplicateCue(p.slice(7));
+        return;
+      }
+      if (p.startsWith('cuedel:')) {
+        useCuelistStore.getState().deleteCue(p.slice(7));
+        return;
+      }
       if (p.startsWith('macro:')) {
         const [name, v] = p.slice(6).split(':');
         void doMacro(name, Number(v), 'conduite-window');

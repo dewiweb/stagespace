@@ -77,6 +77,11 @@ export type ConduiteHandlers = {
   onSetCueFade: (id: string, seconds: number) => void;
   /// UX-016 — réordonnement par drag : insertion à l'index cible.
   onMoveCue: (id: string, targetIndex: number) => void;
+  /// MEN-07 — duplication de la cue (clic-droit row) : la copie porte
+  /// le nom suffixed selon duplicateCue, insérée après l'original.
+  onDuplicateCue: (id: string) => void;
+  /// MEN-07 — suppression de la cue après confirmation dans la vue.
+  onDeleteCue: (id: string) => void;
   /// Présent uniquement dans la fenêtre principale — la conduite déjà
   /// détachée ne peut pas se détacher elle-même (bouton ⧉ du header).
   onDetach?: () => void;

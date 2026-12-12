@@ -130,6 +130,8 @@ export const ConduitePage: React.FC = () => {
         onGoSetlist={() => cmd('go')}
         onSetCueFade={(id, seconds) => cmd(`cutfade:${id}:${seconds}`)}
         onMoveCue={(id, targetIndex) => cmd(`cuemove:${id}:${targetIndex}`)}
+        onDuplicateCue={(id) => cmd(`cuedup:${id}`)}
+        onDeleteCue={(id) => cmd(`cuedel:${id}`)}
         onUnpark={(obj) => cmd(`unpark:${obj}`)}
         onUnsolo={() => cmd('unsolo')}
       />

@@ -28,6 +28,10 @@ interface SlotTileProps {
   canSolo?: boolean;
   onPlay: () => void;
   onStop: () => void;
+  /// MEN-07 — clic-droit = menu contextuel du move (C17). L'événement
+  /// est transmis brut : le consommateur fait preventDefault et ouvre
+  /// son menu — SlotTile ne connaît pas les verbes.
+  onContextMenu?: (e: React.MouseEvent) => void;
   onSolo?: () => void;
   onSelect?: () => void;
   onAddToSetlist?: () => void;
@@ -69,7 +73,11 @@ export const SlotTile: React.FC<SlotTileProps> = (p) => {
     const fading = p.fadeState != null && p.fadeState.until > Date.now();
     return (
       <div
-        onPointerDown={() => {
+        onPointerDown={(e) => {
+          // Bouton non-gauche — le clic-droit (menu MEN-07) ni le clic
+          // milieu n'arment le hold-bump : un droit maintenu >350ms
+          // tirerait le move pendant que le menu est ouvert.
+          if (e.button !== 0) return;
           // Reset du flag : il ne doit étouffer que le click DU GESTE qui
           // l'a armé — sinon un release hors pad le laisse armé et le
           // prochain tap est avalé en silence (revue M1).
@@ -111,6 +119,7 @@ export const SlotTile: React.FC<SlotTileProps> = (p) => {
             ? 'bg-stagespace-live/25 border-stagespace-live/60 text-stagespace-live'
             : 'bg-gray-800/80 border-gray-700 text-gray-200 hover:bg-gray-700/80'
         } ${fading ? (p.fadeState!.dir === 'in' ? 'animate-pulse border-stagespace-live' : 'animate-pulse border-stagespace-warning') : ''} ${p.isSelected ? 'ring-2 ring-inset ring-stagespace-accent/80' : ''}`}
+        onContextMenu={p.onContextMenu}
         role="button"
         aria-label={`slot ${oscNum} ${slot.name} ${isPlaying ? 'stop' : 'play'}`}
         title={`OSC: /stagespace/slot ${oscNum} · slot/stop ${oscNum} · solo ${oscNum}`}
@@ -186,6 +195,7 @@ export const SlotTile: React.FC<SlotTileProps> = (p) => {
   return (
     <div
       onClick={p.onSelect}
+      onContextMenu={p.onContextMenu}
       title="Live params of this move"
       className={`group flex items-center gap-2 px-3 py-2.5 cursor-pointer border-b border-gray-800/40 transition-colors ${
         p.isSelected
