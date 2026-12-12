@@ -9,6 +9,7 @@ import {
   type HandleType,
   type ReactFlowInstance,
   type FinalConnectionState,
+  type NodeChange,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useGraphStore, NodeType } from '../store/useGraphStore';
@@ -47,7 +48,6 @@ const nodeTypes: NodeTypes = { custom: CustomNode, frame: FrameNode };
 export const NodeEditor: React.FC = () => {
   const nodes = useGraphStore((s) => s.nodes);
   const edges = useGraphStore((s) => s.edges);
-  const onNodesChange = useGraphStore((s) => s.onNodesChange);
   const onEdgesChange = useGraphStore((s) => s.onEdgesChange);
   const storeConnect = useGraphStore((s) => s.onConnect);
   const applyShapePreset = useGraphStore((s) => s.applyShapePreset);
@@ -349,7 +349,7 @@ export const NodeEditor: React.FC = () => {
   /// mid-chain supprimé au Delete recoud ses voisins quand les types de
   /// port correspondent (1 entrée + 1 sortie compatibles).
   const handleNodesChange = useCallback(
-    (changes: Parameters<typeof onNodesChange>[0]) => {
+    (changes: NodeChange<Node>[]) => {
       const removed = new Set(
         changes.filter((c) => c.type === 'remove').map((c) => c.id),
       );

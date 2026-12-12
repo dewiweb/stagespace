@@ -618,3 +618,64 @@ describe('stateful graph playback guards', () => {
     expect((useGraphStore.getState() as any).moveSlots[0].phaseSpread).toBe(0.5);
   });
 });
+
+describe('moveSlotToIndex — UX-013 réorganisation des pads', () => {
+  const setup3 = () => {
+    useGraphStore.setState({
+      moveSlots: [makeSlot({ id: 'a' }), makeSlot({ id: 'b' }), makeSlot({ id: 'c' })],
+    });
+  };
+  const ids = () => useGraphStore.getState().moveSlots.map((s) => s.id);
+
+  it('déplace un slot vers un index plus grand (insertion, pas swap)', () => {
+    setup3();
+    useGraphStore.getState().moveSlotToIndex('a', 2);
+    expect(ids()).toEqual(['b', 'c', 'a']);
+  });
+
+  it('déplace un slot vers un index plus petit', () => {
+    setup3();
+    useGraphStore.getState().moveSlotToIndex('c', 0);
+    expect(ids()).toEqual(['c', 'a', 'b']);
+  });
+
+  it('déplacement adjacent avant/arrière', () => {
+    setup3();
+    useGraphStore.getState().moveSlotToIndex('a', 1);
+    expect(ids()).toEqual(['b', 'a', 'c']);
+    useGraphStore.getState().moveSlotToIndex('a', 0);
+    expect(ids()).toEqual(['a', 'b', 'c']);
+  });
+
+  it('même index = no-op stable', () => {
+    setup3();
+    useGraphStore.getState().moveSlotToIndex('b', 1);
+    expect(ids()).toEqual(['a', 'b', 'c']);
+  });
+
+  it('id inconnu = no-op', () => {
+    setup3();
+    useGraphStore.getState().moveSlotToIndex('zzz', 0);
+    expect(ids()).toEqual(['a', 'b', 'c']);
+  });
+
+  it('index hors bornes clampé', () => {
+    setup3();
+    useGraphStore.getState().moveSlotToIndex('a', 99);
+    expect(ids()).toEqual(['b', 'c', 'a']);
+  });
+
+  it('persiste le nouvel ordre dans localStorage', () => {
+    setup3();
+    useGraphStore.getState().moveSlotToIndex('c', 0);
+    const stored = JSON.parse(localStorage.getItem('stagespace-move-slots')!);
+    expect(stored.map((s: { id: string }) => s.id)).toEqual(['c', 'a', 'b']);
+  });
+
+  it('la setlist (ordre du spectacle) est indépendante du mur de pads', () => {
+    setup3();
+    useGraphStore.setState({ setlistOrder: ['a', 'b', 'c'] });
+    useGraphStore.getState().moveSlotToIndex('a', 2);
+    expect(useGraphStore.getState().setlistOrder).toEqual(['a', 'b', 'c']);
+  });
+});

@@ -46,6 +46,7 @@ const PAD_GESTURES: { gesture: string; action: string }[] = [
   { gesture: 'Pad name — tap', action: 'Select the move for the Live drawer (works stopped too)' },
   { gesture: 'editing: <name> ✕', action: 'Deselect — back to overview' },
   { gesture: 'Gesture buttons', action: 'EXPLODE / CONVERGE / ORBIT / FRONT — ballistic throw on live objects' },
+  { gesture: '⇄ arrange + drag', action: 'Rearrange the pad wall (spatial memory, setlist untouched) — firing suspended, Esc finishes' },
 ];
 
 /// Surface Score — transport, règle et verbes séquenceur. En sync avec

@@ -92,6 +92,10 @@ export interface MoveSlotsSlice {
   addToSetlist: (slotId: string) => void;
   removeFromSetlist: (slotId: string) => void;
   moveSetlistItem: (index: number, direction: 'up' | 'down') => void;
+  /// UX-013 — réorganisation du mur de pads (insertion à l'index cible).
+  /// Indépendant de la setlist : le mur est la mémoire musculaire de
+  /// l'opérateur, la setlist reste l'ordre du spectacle.
+  moveSlotToIndex: (slotId: string, targetIndex: number) => void;
   /// GO = stoppe tous les moves actifs + lance le prochain move de la setlist
   goToNextMove: () => Promise<GoResult>;
 

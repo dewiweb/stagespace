@@ -23,6 +23,7 @@ import { isDetachedWindow } from '../utils/safeStorage';
 import { detachWindow } from '../utils/detachWindow';
 import { STATUS_TONES } from './ui/StatusChip';
 import { PanicButton } from './ui/PanicButton';
+import { insertionIndexForPoint } from '../utils/padReorder';
 import { OscArmToggle } from './ui/OscArmToggle';
 
 /// ── PERFORM VIEW ──
@@ -76,6 +77,66 @@ export const PerformView: React.FC = () => {
   const posesCount = usePoseStore((s) => s.poses.length);
   // Projection du radar — sélecteur dans le header du panneau radar.
   const [radarView, setRadarView] = React.useState<RadarView>('top');
+  // UX-013 — mode réorganisation du mur de pads : le mur est la mémoire
+  // musculaire spatiale de l'opérateur (console model), indépendant de
+  // la setlist (flux temporel). Pendant le mode, les pads ne tirent pas
+  // — l'overlay capture tous les gestes pour le drag d'insertion.
+  const moveSlotToIndex = useGraphStore((s) => s.moveSlotToIndex);
+  const [reorgMode, setReorgMode] = React.useState(false);
+  const [padDrag, setPadDrag] = React.useState<{ slotId: string; targetIndex: number; bar: { x: number; y: number; h: number } | null } | null>(null);
+  const padGridRef = React.useRef<HTMLDivElement>(null);
+  // Esc ou bascule de vue terminent le mode — jamais de mode piégé.
+  React.useEffect(() => {
+    if (!reorgMode) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); setReorgMode(false); setPadDrag(null); }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [reorgMode]);
+  React.useEffect(() => {
+    if (centerView !== 'pads' && reorgMode) { setReorgMode(false); setPadDrag(null); }
+  }, [centerView, reorgMode]);
+  // Drag pointer — listeners fenêtre (même mécanique éprouvée que le
+  // marquee score : les synthétiques et les vrais gestes y parviennent).
+  React.useEffect(() => {
+    if (!padDrag) return;
+    const onMove = (e: PointerEvent) => {
+      const grid = padGridRef.current;
+      if (!grid) return;
+      const gridRect = grid.getBoundingClientRect();
+      const raw = Array.from(grid.querySelectorAll('[data-pad-cell]')).map((el) => el.getBoundingClientRect());
+      const cells = raw.map((r) => ({ left: r.left, top: r.top, width: r.width, height: r.height }));
+      const idx = insertionIndexForPoint(cells, e.clientX, e.clientY);
+      // Barre d'insertion verticale — bord gauche de la cellule cible,
+      // ou bord droit de la dernière pour la fin. Aucune cellule ne
+      // bouge : la mesure reste stable pendant tout le geste.
+      let bar: { x: number; y: number; h: number } | null = null;
+      if (raw.length > 0) {
+        const anchor = idx < raw.length ? raw[idx] : raw[raw.length - 1];
+        const x = (idx < raw.length ? anchor.left : anchor.right) - gridRect.left + grid.scrollLeft;
+        bar = { x, y: anchor.top - gridRect.top + grid.scrollTop, h: anchor.height };
+      }
+      setPadDrag((d) => (d && (d.targetIndex !== idx || d.bar?.x !== bar?.x) ? { ...d, targetIndex: idx, bar } : d));
+    };
+    const onUp = () => {
+      // padDrag lu directement (closure fraîche — l'effet se recrée à
+      // chaque changement) : pas de side-effect dans un updater, qui
+      // serait double-invoqué en StrictMode.
+      const from = moveSlots.findIndex((sl) => sl.id === padDrag.slotId);
+      // L'index mesuré inclut le pad draggué — après extraction les
+      // positions ≥ from se compressent d'un cran.
+      const adjusted = padDrag.targetIndex > from ? padDrag.targetIndex - 1 : padDrag.targetIndex;
+      if (from >= 0 && adjusted !== from) moveSlotToIndex(padDrag.slotId, adjusted);
+      setPadDrag(null);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, [padDrag, moveSlots, moveSlotToIndex]);
   // Fenêtre détachée (?view=run) — l'édition pure est masquée : le
   // storage est read-only là-bas, créer divergerait sans persister.
   const detached = isDetachedWindow();
@@ -482,6 +543,25 @@ export const PerformView: React.FC = () => {
             >
               3D
             </button>
+            {centerView === 'pads' && (
+              <>
+                <div className="w-px h-4 bg-stagespace-border mx-1" />
+                <button
+                  onClick={() => { setReorgMode(!reorgMode); setPadDrag(null); }}
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide ${reorgMode ? 'bg-stagespace-target text-gray-950' : 'text-gray-500 hover:text-gray-300'}`}
+                  title={reorgMode
+                    ? 'Done — back to playing (Esc)'
+                    : 'Rearrange the pad wall — spatial muscle memory, independent of the setlist order'}
+                >
+                  {reorgMode ? '✓ done' : '⇄ arrange'}
+                </button>
+                {reorgMode && (
+                  <span className="text-[9px] text-stagespace-target/80 uppercase tracking-wide">
+                    drag pads to reorder — firing suspended — Esc to finish
+                  </span>
+                )}
+              </>
+            )}
           </div>
           {/* Scene3D reste MONTÉ en permanence (hidden quand pads) —
               le ternaire détruisait le contexte WebGL à chaque bascule
@@ -492,10 +572,30 @@ export const PerformView: React.FC = () => {
           </div>
           {centerView === 'poses' && <PosePadWall />}
           {centerView === 'pads' && (
-            <div className={`flex-1 overflow-y-auto p-3 grid gap-3 auto-rows-min content-start ${
+            <div ref={padGridRef} className={`relative flex-1 overflow-y-auto p-3 grid gap-3 auto-rows-min content-start ${
               moveSlots.length > 12 ? 'grid-cols-4' : moveSlots.length > 6 ? 'grid-cols-3' : 'grid-cols-2'
             }`}>
-              {moveSlots.map((slot) => renderPad(slot))}
+              {moveSlots.map((slot, i) => (
+                <div key={slot.id} data-pad-cell className={`relative ${padDrag?.slotId === slot.id ? 'opacity-30' : ''}`}>
+                  {renderPad(slot)}
+                  {reorgMode && (
+                    <div
+                      className="absolute inset-0 z-10 cursor-grab active:cursor-grabbing rounded border border-dashed border-stagespace-target/40 hover:border-stagespace-target"
+                      title="drag to rearrange"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        setPadDrag({ slotId: slot.id, targetIndex: i, bar: null });
+                      }}
+                    />
+                  )}
+                </div>
+              ))}
+              {padDrag?.bar && (
+                <div
+                  className="absolute w-1 rounded bg-stagespace-target pointer-events-none z-20"
+                  style={{ left: padDrag.bar.x - 2, top: padDrag.bar.y, height: padDrag.bar.h }}
+                />
+              )}
               {moveSlots.length === 0 && (
                 <div className="col-span-4 py-16">
                   <EmptyState title="No slots" hint="Create moves to fill the pads." />

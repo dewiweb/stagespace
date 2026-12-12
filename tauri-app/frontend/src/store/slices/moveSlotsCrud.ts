@@ -27,7 +27,7 @@ import {
 
 type CreatorArgs = Parameters<StateCreator<MoveSlotsStore, [], [], MoveSlotsSlice>>;
 
-export const createSlotCrudMethods = (set: CreatorArgs[0], get: CreatorArgs[1]): Pick<MoveSlotsSlice, 'setSlotSignalGraph' | 'selectSlotForEditing' | 'addMoveSlot' | 'reattachOrphanMovements' | 'duplicateMoveSlot' | 'insertMoveSlots' | 'removeMoveSlot' | 'renameMoveSlot' | 'setSlotTemplate' | 'setSlotTracks' | 'setSlotMacros' | 'setSlotFadeDuration' | 'setSlotEndMode' | 'setSlotAnchorMode' | 'setSlotAnchorTarget' | 'setSlotAnchorPose' | 'setSlotLoopMode' | 'setSlotDirection' | 'updateSlotAnimationFields' | 'toggleSlotPreview' | 'addToSetlist' | 'removeFromSetlist' | 'moveSetlistItem'> => ({
+export const createSlotCrudMethods = (set: CreatorArgs[0], get: CreatorArgs[1]): Pick<MoveSlotsSlice, 'setSlotSignalGraph' | 'selectSlotForEditing' | 'addMoveSlot' | 'reattachOrphanMovements' | 'duplicateMoveSlot' | 'insertMoveSlots' | 'removeMoveSlot' | 'renameMoveSlot' | 'setSlotTemplate' | 'setSlotTracks' | 'setSlotMacros' | 'setSlotFadeDuration' | 'setSlotEndMode' | 'setSlotAnchorMode' | 'setSlotAnchorTarget' | 'setSlotAnchorPose' | 'setSlotLoopMode' | 'setSlotDirection' | 'updateSlotAnimationFields' | 'toggleSlotPreview' | 'addToSetlist' | 'removeFromSetlist' | 'moveSetlistItem' | 'moveSlotToIndex'> => ({
   setSlotSignalGraph: (id, graph) => {
     set((s) => {
       const moveSlots = s.moveSlots.map((sl) =>
@@ -579,6 +579,20 @@ export const createSlotCrudMethods = (set: CreatorArgs[0], get: CreatorArgs[1]):
       [newSetlist[index], newSetlist[target]] = [newSetlist[target], newSetlist[index]];
       saveSetlistToStorage(newSetlist);
       return { setlistOrder: newSetlist };
+    });
+  },
+
+  moveSlotToIndex: (slotId, targetIndex) => {
+    set((s) => {
+      const from = s.moveSlots.findIndex((sl) => sl.id === slotId);
+      if (from < 0) return s;
+      const to = Math.max(0, Math.min(s.moveSlots.length - 1, targetIndex));
+      if (to === from) return s;
+      const moveSlots = [...s.moveSlots];
+      const [moved] = moveSlots.splice(from, 1);
+      moveSlots.splice(to, 0, moved);
+      saveSlotsToStorage(moveSlots);
+      return { moveSlots };
     });
   },
 });
