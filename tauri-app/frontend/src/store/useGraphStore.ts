@@ -475,6 +475,13 @@ export const useGraphStore = create<GraphState>()((...a) => {
   _lastRemovalPushAt: 0,
   canUndo: false,
   canRedo: false,
+  // Invariant (UX-010) : `pushHistory` capture l'état AVANT la mutation —
+  // donc `_history[_historyIndex]` est l'état auquel le PROCHAIN undo doit
+  // revenir (pas `idx-1` : la capture est déjà le passé, décrémenter avant
+  // de restaurer sautait DEUX états d'un coup). À la transition, l'entrée
+  // qu'on quitte est recyclée avec le présent — c'est elle que redo/undo
+  // inverse restaurera. Entrées [0..idx] = passés restaurables,
+  // entrées [idx+1..] = futurs ré-applicables.
   pushHistory: () => {
     const { nodes, edges, _history, _historyIndex } = get();
     const snapshot = { nodes: JSON.parse(JSON.stringify(nodes)), edges: JSON.parse(JSON.stringify(edges)) };
@@ -485,13 +492,19 @@ export const useGraphStore = create<GraphState>()((...a) => {
     set({ _history: newHistory, _historyIndex: newHistory.length - 1, canUndo: newHistory.length > 1, canRedo: false });
   },
   undo: () => {
-    const { _history, _historyIndex } = get();
+    const { nodes, edges, _history, _historyIndex } = get();
     if (_historyIndex <= 0) return;
+    // Recycler l'entrée avec le présent AVANT de la quitter — elle devient
+    // l'état que redo ré-appliquera.
+    const present = { nodes: JSON.parse(JSON.stringify(nodes)), edges: JSON.parse(JSON.stringify(edges)) };
+    const newHistory = [..._history];
+    const snapshot = newHistory[_historyIndex];
+    newHistory[_historyIndex] = present;
     const newIdx = _historyIndex - 1;
-    const snapshot = _history[newIdx];
     set({
       nodes: JSON.parse(JSON.stringify(snapshot.nodes)),
       edges: JSON.parse(JSON.stringify(snapshot.edges)),
+      _history: newHistory,
       _historyIndex: newIdx,
       canUndo: newIdx > 0,
       canRedo: true,
@@ -504,13 +517,17 @@ export const useGraphStore = create<GraphState>()((...a) => {
     get().updateGraphLive(0.3).catch((e) => console.error('[undo] hot-swap failed:', e));
   },
   redo: () => {
-    const { _history, _historyIndex } = get();
+    const { nodes, edges, _history, _historyIndex } = get();
     if (_historyIndex >= _history.length - 1) return;
+    const present = { nodes: JSON.parse(JSON.stringify(nodes)), edges: JSON.parse(JSON.stringify(edges)) };
+    const newHistory = [..._history];
+    const snapshot = newHistory[_historyIndex + 1];
+    newHistory[_historyIndex + 1] = present;
     const newIdx = _historyIndex + 1;
-    const snapshot = _history[newIdx];
     set({
       nodes: JSON.parse(JSON.stringify(snapshot.nodes)),
       edges: JSON.parse(JSON.stringify(snapshot.edges)),
+      _history: newHistory,
       _historyIndex: newIdx,
       canUndo: true,
       canRedo: newIdx < _history.length - 1,

@@ -71,12 +71,16 @@ describe('undo', () => {
     const graph1 = makeSimpleGraph(3);
     const graph2 = makeSimpleGraph(5);
 
+    // Sémantique production (UX-010) : pushHistory capture l'AVANT-mutation —
+    // les actions (addNode, onConnect, removeNode…) l'appellent avant de
+    // toucher le graphe. La séquence fidèle : baseline, puis push avant la
+    // mutation, puis la mutation elle-même.
     useGraphStore.setState({ nodes: graph1.nodes, edges: graph1.edges } as any);
-    useGraphStore.getState().pushHistory(); // history[0] = graph1
-    useGraphStore.setState({ nodes: graph2.nodes, edges: graph2.edges } as any);
-    useGraphStore.getState().pushHistory(); // history[1] = graph2, index=1
+    useGraphStore.getState().pushHistory(); // baseline — l'état chargé
+    useGraphStore.getState().pushHistory(); // capture avant-mutation (graph1)
+    useGraphStore.setState({ nodes: graph2.nodes, edges: graph2.edges } as any); // la mutation
 
-    // Undo → index goes from 1 to 0, restores graph1 (n_objects=3)
+    // Undo → restaure l'avant-mutation : graph1 (n_objects=3), pas au-delà.
     useGraphStore.getState().undo();
 
     const obj = useGraphStore.getState().nodes.find((n: any) => n.data.type === 'Objects');

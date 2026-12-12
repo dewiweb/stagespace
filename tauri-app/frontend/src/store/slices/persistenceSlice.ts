@@ -85,6 +85,8 @@ type PersistenceStore = PersistenceSlice & {
   _historyIndex: number;
   canUndo: boolean;
   canRedo: boolean;
+  // Fourni par la composition useGraphStore — baseline posée en fin de load.
+  pushHistory?: () => void;
 };
 
 // ─── Enveloppe .hfg ───
@@ -914,6 +916,12 @@ export const createPersistenceSlice: StateCreator<PersistenceStore, [], [], Pers
     // avec path). Les marks dirty des mutations de restore sont effacés.
     const { useSessionStore } = await import('../useSessionStore');
     useSessionStore.getState().markClean();
+    // Baseline undo APRÈS le restore complet (UX-010) — sans elle, la
+    // première mutation post-load empilait la seule entrée à l'index 0
+    // et le premier ctrl+z était avalé par la garde de fond de pile :
+    // l'undo du graphe était inerte exactement dans le scénario réel
+    // (charger un show, éditer, vouloir revenir).
+    get().pushHistory?.();
   },
 
   pullShowFromHost: async (opts) => {
