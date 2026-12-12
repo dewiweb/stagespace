@@ -723,6 +723,12 @@ fn spawn_cursor_thread(
             let mut tl = lock_or_recover(&tl_arc);
             if tl.generation == gen {
                 if let Some(c) = tl.cursors.iter_mut().find(|c| c.id == cursor_id) {
+                    // S5-a — la position de mort devient l'ancre AVANT la
+                    // fermeture : le playhead reste là où la partition
+                    // s'est éteinte au lieu de reculer à l'ancre de
+                    // départ (la dérivation canonique retombe sur
+                    // `seek_ms` seul dès que `started_at` est None).
+                    c.seek_ms = cursor_pos_ms(c);
                     c.started_at = None;
                 }
             }
@@ -737,6 +743,9 @@ fn spawn_cursor_thread(
             let mut tl = lock_or_recover(&tl_arc);
             if tl.generation == gen {
                 if let Some(c) = tl.cursors.iter_mut().find(|c| c.id == cursor_id) {
+                    // S5-a — même sémantique au panic : figer là où le
+                    // transport s'est arrêté, pas reculer à l'ancre.
+                    c.seek_ms = cursor_pos_ms(c);
                     c.started_at = None;
                 }
             }

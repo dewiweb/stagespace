@@ -134,9 +134,12 @@ pub async fn score_timeline_update(
         // derniers événements ne puissent pas re-remplir `tl.active`.
         tl.generation += 1;
         // Rebase du curseur vivant : seek_ms devient la base du prochain
-        // cycle (started_at reposé au spawn).
-        if let Some(t0) = tl.master().started_at {
-            tl.master_mut().seek_ms += t0.elapsed().as_millis() as u64;
+        // cycle (started_at reposé au spawn). La dérivation canonique —
+        // `elapsed × clock_rate` — compte le varispeed du chase TC :
+        // l'addition brute perdait le facteur quand le master est slewé.
+        if tl.master().started_at.is_some() {
+            let pos = cursor_now_ms(&tl);
+            tl.master_mut().seek_ms = pos;
         }
         let v = tl.master().seek_ms.min(duration_ms);
         tl.master_mut().seek_ms = v;

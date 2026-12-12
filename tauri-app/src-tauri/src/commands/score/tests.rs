@@ -1657,3 +1657,78 @@ fn loop_wrap_refire_spawns_distinct_ids_each_cycle() {
         "cycle 2 — la boucle re-tire en continu — vu: {seen:?}"
     );
 }
+
+// ─── S5-a — le curseur ne recule pas à la mort naturelle ───
+
+#[test]
+fn natural_death_freezes_cursor_at_end_not_anchor() {
+    // À la mort naturelle, `started_at` est fermé sans maj de `seek_ms`
+    // — la dérivation canonique retombe alors sur l'ancre de départ et
+    // le playhead affiché RECULE (trompeur en exploitation : on croit
+    // le transport revenu au début). La position de mort doit devenir
+    // l'ancre : le curseur reste là où la partition s'est éteinte.
+    use crate::commands::state::Shared;
+    use stagespace_engines::{AudioState, MergeRuntime, OscProfile, OscReceiver, OscSender};
+    use std::sync::atomic::{AtomicBool, AtomicU64};
+
+    let sender = OscSender::new(OscProfile::GenericCartesian, "127.0.0.1".to_string(), 7000);
+    let merge = MergeRuntime::new("127.0.0.1".to_string(), 0, sender, 60.0).expect("merge bind");
+    let sh = Shared {
+        audio_state: Arc::new(Mutex::new(AudioState::new())),
+        event_sink: Arc::new(Mutex::new(None)),
+        movements: Arc::new(Mutex::new(HashMap::new())),
+        poses: Arc::new(Mutex::new(HashMap::new())),
+        pending_move_ids: Arc::new(Mutex::new(std::collections::HashSet::new())),
+        move_generation: Arc::new(AtomicU64::new(0)),
+        merge_runtime: Arc::new(Mutex::new(merge)),
+        recall_in_progress: Arc::new(AtomicBool::new(false)),
+        deactivate_gen: Arc::new(AtomicU64::new(0)),
+        score_timeline: Arc::new(Mutex::new(ScoreTimeline::default())),
+        osc_out_target: Arc::new(Mutex::new(("127.0.0.1".to_string(), 8000))),
+        osc_receiver: Arc::new(Mutex::new(OscReceiver::new(0))),
+        plugin_registry: None,
+        plugins_dir: None,
+    };
+
+    // Partition courte — mort naturelle attendue vers ~400 ms.
+    {
+        let mut tl = lock_or_recover(&sh.score_timeline);
+        tl.duration_ms = 400;
+        tl.modulation_curves.insert(
+            "/test".to_string(),
+            vec![
+                ScoreKeyframe {
+                    t: 0,
+                    v: 0.0,
+                    interp: ScoreInterp::Linear,
+                    tin: None,
+                    tout: None,
+                },
+                ScoreKeyframe {
+                    t: 400,
+                    v: 1.0,
+                    interp: ScoreInterp::Linear,
+                    tin: None,
+                    tout: None,
+                },
+            ],
+        );
+    }
+    super::scheduler::spawn_score_thread(&sh, &sh.score_timeline.clone()).expect("spawn");
+
+    // Laisse mourir (400 ms de partition + marge large de scheduling).
+    std::thread::sleep(std::time::Duration::from_millis(900));
+
+    let tl = lock_or_recover(&sh.score_timeline);
+    let pos = super::types::cursor_now_ms(&tl);
+    assert!(
+        tl.master().started_at.is_none(),
+        "le transport doit être mort (started_at fermé)"
+    );
+    assert!(
+        pos >= 300,
+        "S5-a — le curseur doit rester à la position de mort (~400 ms), pas reculer à l'ancre 0 : pos={pos}"
+    );
+    drop(tl);
+    lock_or_recover(&sh.score_timeline).generation += 1;
+}
