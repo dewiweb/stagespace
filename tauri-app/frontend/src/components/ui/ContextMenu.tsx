@@ -78,7 +78,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ x, y, items, onClose, 
           key={i}
           role="menuitem"
           disabled={item.disabled}
-          title={item.disabled ? item.title : undefined}
+          title={item.title}
           onClick={() => {
             onClose();
             item.onClick();

@@ -839,72 +839,56 @@ export const NodeEditor: React.FC = () => {
         )}
 
         {/* Menu clic-droit — exemples runnables utilisant ce type de node.
-            Sub-graph only : les presets construisent des graphes de slot. */}
+            Sub-graph only : les presets construisent des graphes de slot.
+            PASSE par le ContextMenu générique (MEN-06, P1) — le div custom
+            précédent ne s'enregistrait pas dans la modalGuard stack : Esc
+            ne fermait pas le menu et paniquait le spectacle. */}
         {nodeMenu && (
-          <div
-            className="fixed z-menu w-56 bg-gray-900 border border-gray-700 rounded-lg shadow-xl overflow-hidden"
-            style={{
-              // Clampé au viewport — un clic droit près du bord droit/bas
-              // ouvrait le menu hors écran (w-56 = 224px, ~260px de haut).
-              left: Math.min(nodeMenu.x, window.innerWidth - 236),
-              top: Math.min(nodeMenu.y, window.innerHeight - 268),
-            }}
-          >
-            <div className="px-3 py-1.5 text-xs font-semibold text-gray-400 uppercase tracking-wider border-b border-gray-800">
-              {nodeMenu.nodeType} — runnable examples
-            </div>
-            {activeTab !== 'sub' ? (
-              <div className="px-3 py-2 text-xs text-gray-500">
-                Examples load into a move graph — switch to the Move graph tab first.
-              </div>
-            ) : presetsUsingType(nodeMenu.nodeType).length === 0 ? (
-              <div className="px-3 py-2 text-xs text-gray-500">
-                No runnable example uses {nodeMenu.nodeType} yet.
-              </div>
-            ) : (
-              <div className="max-h-48 overflow-y-auto">
-                {presetsUsingType(nodeMenu.nodeType).slice(0, 6).map((p) => (
-                  <button
-                    key={p.id}
-                    onClick={() => openExampleFor(nodeMenu.nodeType, p.id, p.name)}
-                    className="w-full text-left px-3 py-1.5 text-xs text-gray-300 hover:bg-stagespace-accent/10 hover:text-white transition-colors"
-                    title={p.description}
-                  >
-                    {p.icon} {p.name}
-                  </button>
-                ))}
-                <div className="px-3 py-1.5 text-[11px] text-gray-400 border-t border-gray-800">
-                  Loads into the edited slot — Ctrl+Z to undo.
-                </div>
-              </div>
-            )}
-            {/* Actions clipboard — bus, mêmes ops que Ctrl+C/X/D. Le
-                clic-droit a sélectionné le nœud → les ops agissent sur
-                lui (ou la multi-sélection existante). */}
-            <div className="border-t border-gray-800">
-              {(
-                [
-                  ['Copy', () => getGraphClipboardOps()?.copy()],
-                  ['Cut', () => getGraphClipboardOps()?.cut()],
-                  ['Duplicate', () => getGraphClipboardOps()?.duplicate()],
-                ] as const
-              ).map(([label, fn]) => (
-                <button
-                  key={label}
-                  onClick={() => { fn(); setNodeMenu(null); }}
-                  className="w-full text-left px-3 py-1.5 text-xs text-gray-300 hover:bg-stagespace-accent/10 hover:text-white transition-colors"
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <button
-              onClick={() => { removeByIds(new Set([nodeMenu.nodeId]), new Set()); setNodeMenu(null); }}
-              className="w-full text-left px-3 py-1.5 text-xs text-stagespace-danger hover:bg-stagespace-danger/15 border-t border-gray-800 transition-colors"
-            >
-              ✕ Delete node
-            </button>
-          </div>
+          <ContextMenu
+            x={nodeMenu.x}
+            y={nodeMenu.y}
+            header={`${nodeMenu.nodeType} — runnable examples`}
+            onClose={() => setNodeMenu(null)}
+            items={[
+              ...(activeTab !== 'sub'
+                ? [{
+                    label: 'Examples load into a move graph — switch to the Move graph tab first',
+                    disabled: true,
+                    onClick: () => {},
+                  }]
+                : presetsUsingType(nodeMenu.nodeType).length === 0
+                  ? [{
+                      label: `No runnable example uses ${nodeMenu.nodeType} yet.`,
+                      disabled: true,
+                      onClick: () => {},
+                    }]
+                  : [
+                      ...presetsUsingType(nodeMenu.nodeType).slice(0, 6).map((p) => ({
+                        label: `${p.icon} ${p.name}`,
+                        title: p.description,
+                        onClick: () => openExampleFor(nodeMenu.nodeType, p.id, p.name),
+                      })),
+                      {
+                        label: 'Loads into the edited slot — Ctrl+Z to undo.',
+                        disabled: true,
+                        onClick: () => {},
+                      },
+                    ]),
+              { separator: true },
+              // Actions clipboard — bus, mêmes ops que Ctrl+C/X/D. Le
+              // clic-droit a sélectionné le nœud → les ops agissent sur
+              // lui (ou la multi-sélection existante).
+              { label: 'Copy', onClick: () => getGraphClipboardOps()?.copy() },
+              { label: 'Cut', onClick: () => getGraphClipboardOps()?.cut() },
+              { label: 'Duplicate', onClick: () => getGraphClipboardOps()?.duplicate() },
+              { separator: true },
+              {
+                label: '✕ Delete node',
+                danger: true,
+                onClick: () => removeByIds(new Set([nodeMenu.nodeId]), new Set()),
+              },
+            ]}
+          />
         )}
 
         {/* Menu clic-droit canvas vide — Paste (bus clipboard, mêmes ops

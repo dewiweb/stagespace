@@ -1,0 +1,119 @@
+# UX-AUDIT-MENUS.md — registre expectation-first des menus (barre + contextuels)
+
+Document vivant, acte 2 de la méthode roadtrip (voir UX-AUDIT.md — même
+doctrine non négociable : attentes vierges écrites avant tranchage, preuve
+visuelle obligatoire, vérif croisée code après le test aveugle, un trou
+n'est un trou que reproduit).
+
+Périmètre : la barre de menus applicative (File/Edit/View/Show/Help — une
+seule instance, contenu contextuel à la surface) et TOUS les menus
+contextuels (clic-droit) de la GUI.
+
+## Inventaire des surfaces menu (cartographie factuelle)
+
+### Barre de menus — 5 menus, contenu dynamique
+
+| menu | entrées principales |
+|------|---------------------|
+| File | New · Save(•dirty) · Save As · Load · Recent ×5 · Sync remote · Import .hol · Quit |
+| Edit | Undo/Redo · Cut/Copy/Paste/Duplicate (nœuds) · Duplicate move · verbes clip (surface score) · Copy/Paste position objet · Preferences |
+| View | 4 surfaces (cochées) · Expert editor · Trajectories · Idle tracks |
+| Show | **contextuel** — conduite: cues/TC · jeu: setlist/gestes/solo · score: transport/loop · atelier: sobre + partout: soundcheck/osc-arm/panic |
+| Help | Shortcuts · Example shows · Documentation · About |
+
+### Menus contextuels — 16 points de trigger inventoriés
+
+| # | surface | trigger | verbes inventoriés |
+|---|---------|---------|--------------------|
+| CX1 | viewer 3D + radar | objet | Release · Park/Unpark · Attention · Copy/Paste position · Set origin |
+| CX2 | viewer 3D | zone | Edit · Enable/Disable · Remove |
+| CX3 | viewer 3D + radar | vide | toggles Traj/Idle/Zones |
+| CX4 | score | clip | detach ×n · unique · flatten · duplicate · delete · freeze/follow |
+| CX5 | score | lane | mute · stacked/exclusive |
+| CX6 | score | vide lane | Add clip here / at ms |
+| CX7 | score | marker | Rename · Delete |
+| CX8 | score | ruler | Loop start/end · marker · disarm |
+| CX9 | atelier | nœud | examples · Copy/Cut/Duplicate · Delete |
+| CX10 | atelier | canvas vide | Paste · Quick-add |
+| CX11 | atelier | param nœud | Modulate |
+| CX12 | atelier | cue row (CuelistPanel) | Duplicate · Delete… |
+| CX13 | atelier | move row (MovesTable) | Duplicate · ±setlist · Delete… |
+| CX14 | atelier | animation | Load · Rename · Duplicate · Delete… |
+| CX15 | atelier | trackgrid cell/vide | menu objet (CX1) / patterns de sélection |
+| CX16 | jeu | **pad — RIEN** | aucun menu contextuel sur les pads |
+| CX17 | conduite | **cue row — RIEN** | aucun menu contextuel sur les cues |
+| CX18 | score | keyframe courbe | suppression directe au clic-droit (pas de menu) |
+
+## Attentes vierges — barre de menus (conventions desktop universelles)
+
+| # | attente | verdict | preuve |
+|---|---------|---------|--------|
+| M1 | clic ouvre, re-clic ferme | ✅ acte 1 | capture File ouvert — toggle implémenté et visible |
+| M2 | menu ouvert + survol voisin = transfert sans re-clic | ✅ acte 1 | capture File→Edit au survol seul |
+| M3 | clic dehors ferme | ✅ acte 1 | capture — le clic traverse vers l'app (sélection lane) — click-through ambigu toléré (convention variable), surveillé au CX-test viewer |
+| M4 | Esc ferme le menu SANS paniquer le spectacle | ✅ acte 1 | capture — menu fermé, IDLE intact, modalGuard stack |
+| M5 | navigation clavier — ←→ entre menus, ↑↓ entre items, Enter active | ❌ acte 1 | **TROU P2** — flèches sans aucun effet menu ouvert (captures ×2), aucun handler clavier dans la menubar |
+| M6 | chaque raccourci affiché fonctionne réellement au clavier | ✅ acte 1 | hérité de l'audit acte 1 — ctrl+Z/Y/D/J/N/S/O tous validés live à l'époque |
+| M7 | item grisé = raison affichée (tooltip) | ✅ acte 1 | sonde DOM — « No loop armed — right-click the ruler to set bounds » : raison + alternative guidée (tooltip natif non capturable — limite CDP documentée) |
+| M8 | coches (✓) reflètent l'état réel et togglent au clic | ✅ acte 1 | capture — OSC LIVE coché en état live |
+| M9 | labels dynamiques véridiques (CUE GO nommé, Play/Stop "X") | ✅ acte 1 | capture — « Duplicate move "Montee" » suit le slot édité |
+| M10 | New Show = confirmation destructive | ⬜ | |
+| M11 | Save • = dirty visible, disparaît après save | ⬜ | |
+| M12 | Recent shows rechargent | ⬜ | |
+| M13 | Edit contextuel — Cut/Copy/Paste agissent sur l'entité de la surface courante (nœuds en atelier, clips en score) | ❌ acte 1 | **TROU P2** — capture : clip score sélectionné, Copy/Paste/Duplicate grisés (ops NŒUDS via bus graphe) ; « Duplicate clip » existe en entrée séparée sans raccourci affiché — le ctrl+D affiché sur le « Duplicate » nœuds grisé ment par proximité |
+| M14 | Undo/Redo du menu agissent sur la bonne pile (graphe vs score) selon la surface | ❌ acte 1 | **TROU P2** — capture : clip score créé à l'instant, Undo GRISÉ — le menu lit la pile graphe (vide), jamais la pile score pourtant active au ctrl+Z |
+| M15 | Show contextuel — contenu différent par surface, verbes = mêmes actions que boutons/raccourcis | ✅ acte 1 | capture — Score: Play score/loop ; verbes distincts par surface dans le code, dispatch vers liveActions partagées |
+| M16 | View — coches surface courante + toggles viewer effectifs | ⬜ | |
+| M17 | Help — shortcuts modal, documentation accessibles | ⬜ | |
+
+## Attentes vierges — menus contextuels (conventions desktop + domaine)
+
+### Génériques (tous les menus)
+
+| # | attente | verdict | preuve |
+|---|---------|---------|--------|
+| C1 | ouverture au point cliqué, clampée au viewport | ⬜ | |
+| C2 | clic dehors / Esc ferment — sans panic | ✅ | générique ✅ partout depuis la conversion du menu nœud (MEN-06) — Esc ferme, jamais de panic |
+| C3 | items grisés expliquent pourquoi | ⬜ | |
+| C4 | **le clic-droit sélectionne d'abord la cible** — le menu agit sur ce qu'on pointe, pas sur une sélection périmée | ✅ acte 1 | nœud Circular sélectionné au clic-droit (ring visible) ; objet radar ciblé par proximité sans sélection préalable — reste à vérifier score/cues |
+| C5 | destructeur non-récupérable = confirmation ; destructeur undoable = pas besoin (doctrine cohérente) | ⬜ | |
+| C6 | accélérateurs existants affichés dans le menu contextuel (Ctrl+C…) | ❌ acte 1 | **TROU P3** — Copy/Cut/Duplicate du menu nœud sans raccourcis affichés ; vue radar les encode manuellement « (T) » — pas de champ structuré |
+| C7 | navigation clavier ↑↓ + Enter | ⬜ | |
+| C8 | cohérence de famille — même entité = verbes similaires partout où elle apparaît | ⬜ | |
+
+### Par surface
+
+| # | attente | verdict | preuve |
+|---|---------|---------|--------|
+| C9 | viewer objet — ops live accessibles au clic-droit (release/park/attention/position) | ✅ acte 1 | cycle Park→Unpark validé live, labels dynamiques véridiques, réaction systémique cohérente sur les pads |
+| C10 | viewer vide — toggles de vue | ✅ acte 1 | menu VIEW ouvert au clic-droit vide radar, 3 toggles cochés (T/I/Z) |
+| C11 | score clip — verbes du clip complets (split incluse ?) | ⬜ | |
+| C12 | score lanes/ruler/marker — verbes contextuels | ⬜ | |
+| C13 | nœud — clipboard + delete (+ heal documenté ?) | ✅ | menu complet validé live post-conversion : exemples runnables (chargement Circular+Scale + toast Ctrl+Z + undo vérifiable), Copy/Cut/Duplicate, Delete danger, Esc sans panic |
+| C14 | canvas vide — paste + quick-add | ⬜ | |
+| C15 | cue row (panel) — duplicate/delete | ⬜ | |
+| C16 | move row — duplicate/setlist/delete | ⬜ | |
+| C17 | **pad Jeu — un clic-droit offre les verbes du move** (play/stop, edit, duplicate, ±setlist) | ❌ acte 1 | **TROU P2** — clic-droit pad totalement inerte (capture) |
+| C18 | **cue Conduite — un clic-droit offre les verbes cue** (arm, recall, duplicate, delete, fade…) | ❌ acte 1 | **TROU P2** — clic-droit cue totalement inerte (capture), incohérent avec CuelistPanel atelier qui a Duplicate/Delete |
+| C19 | keyframe courbe — clic-droit = suppression… ou menu ? (attente : suppression directe est un réflexe DAW accepté, mais doit être cohérent avec C5) | ⬜ | |
+
+## Registre central des trous
+
+| ID | sév | surface | trou | statut | acte |
+|----|-----|---------|------|--------|------|
+| MEN-01 | P2 | menubar | navigation clavier absente — ←→/↑↓/Enter inertes (M5) | 🔍 | 1 |
+| MEN-02 | P2 | menubar Edit | clipboard non contextuel — Copy/Paste/Duplicate = nœuds même en surface Score (M13) | 🔍 | 1 |
+| MEN-03 | P2 | menubar Edit | Undo/Redo = pile graphe seule — grisés et inopérants en surface Score malgré les éditions score (M14) | 🔍 | 1 |
+| MEN-04 | P2 | menubar | débordement viewport — les entrées Detach ×24 pistes rendent le menu plus haut que l'écran, entrées du bas (unique/flatten/freeze) inaccessibles, ni scroll ni collapse | 🔍 | 1 |
+| MEN-05 | P3 | radar/3D inspect bar | état stalé après unpark via menu — badge « park » persiste alors que tout le système dit déparké (contradiction visible menu↔inspect bar en direct) — auto-résolutif au prochain mouvement | 🔍 | 1 |
+| MEN-06 | **P1** | atelier — menu nœud custom | **Esc ne ferme PAS le menu et DÉCLENCHE LE PANIC** — menu custom (runnable examples/copy/cut) hors composant ContextMenu générique, sans modalGuard ; chaque Esc panique le spectacle, preuve live toast ×2 | ✅ | 1 |
+| MEN-07 | P2 | jeu + conduite | **pads et cue-rows de conduite muets au clic-droit** — les deux entités live par excellence n'ont aucun menu contextuel (C17/C18) | 🔍 | 1 |
+| MEN-08 | P3 | menus contextuels | accélérateurs absents des entrées clipboard (Copy/Cut/Duplicate sans Ctrl+C/X/D affichés) alors que les raccourcis existent — incohérence interne (le hint Ctrl+Z est lui affiché) | 🔍 | 1 |
+
+## Journal du tranchage
+
+### Résolutions
+
+**MEN-06 ✅ — Esc du menu nœud ne panique plus (P1)** — réparation *structurante* plutôt que patch : conversion du menu nœud custom (div hand-rolled clampé à la main) vers le `ContextMenu` générique déjà utilisé par le canvas vide, le radar, le viewer 3D et le toolbar score. La cause racine était la duplication d'implémentations : le générique s'enregistre dans la `modalGuard` stack (Esc → `closeTopModal`), le custom ne le faisait pas — chaque Esc tombait dans le raccourci live inconditionnel `panic()`. Contenu préservé à l'identique : header `${type} — runnable examples`, jusqu'à 6 exemples avec icône + description (le générique affiche désormais `title` pour tous les items, pas seulement les disabled — sinon les descriptions auraient régressé), note « Loads into the edited slot — Ctrl+Z to undo » en item informatif disabled, séparateurs, Copy/Cut/Duplicate, Delete node en danger. Verrous : `nodeMenuEscape.test.tsx` ×2 (montage jsdom complet de NodeEditor — ResizeObserver + dimensions react-flow mockées ; avant : menu non-modal et Esc sans effet ; après : `isModalOpen()` true, Esc ferme, `deactivate_all_moves` jamais invoqué). Live : Esc sur menu ouvert → fermeture, statut Idle, zéro toast ; chargement « Circular + Scale » vérifiable au graphe puis undo Ctrl+Z ; Copy agit + ferme. 1093/1093, tsc propre, lint baseline, build vert.
+
+*acte 1 — cartographie écrite, tranchage live : trous MEN-01..08 identifiés, réparations en cours (sévérité décroissante)*
