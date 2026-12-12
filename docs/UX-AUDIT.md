@@ -84,11 +84,11 @@ Attentes vierges — aucune n'a été éprouvée expectation-first :
 | ctrl+Z undo édition graphe | ✅ acte 12 | UX-010 résolu — pas-à-pas exact, borne baseline, redo symétrique, preuves visuelles |
 | double-clic fond → palette rapide | ✅ acte 12 | ctrl+K validé visuellement (modal Add node riche, navigation documentée) ; dblclick câblé (vérif code) |
 | drop fil sur fil → insertion | ✅ acte 12 | mieux : double-clic fil → QuickAdd filtré aux types des 2 bouts (vérif code) |
-| copier/coller cross-tabs | ⬜ | |
-| zoom-to-fit (tout le graphe visible, touche dédiée) | ⬜ | |
-| renommage instance simple | ⬜ | |
-| feedback visuel de l'activité (nodes vivants animés) | ⬜ | |
-| désalignement/grille — position libre mais rangement possible | ⬜ | |
+| copier/coller cross-tabs | ✅ acte 13 | ctrl+C/V natifs live : copie offsetée + sélectionnée ; cross-tab REFUSÉ avec toast explicite « 1 node skipped — not valid in the Global FX graph » — mieux que le paste aveugle ; ctrl+X/D câblés (même hook) |
+| zoom-to-fit | ✅ acte 13 | bouton Fit View (scale 1.96→1.24 recadré) + fit AUTO au switch de tab + zoom-sur-coupables au clic d'issue ; pas de touche dédiée (nit) |
+| renommage instance simple | ✅ acte 13 | double-clic titre → édition inline, Escape annule (preuves visuelles) ; nit : pas de select-all à l'ouverture |
+| feedback visuel de l'activité | ✅ acte 13 | edges Positions/Signal animées SEULEMENT quand le graphe édité joue (1live→animées, idle→statiques) — design véridique documenté ; validation live « dead nodes » nommés |
+| grille / rangement | ❌ acte 13 | position libre sans snap (grille de points décorative), aucune commande align/arrange — cosmétique, graphes petits |
 
 ### 3. Jeu (pads live) — domaine : Launchpad, Ableton Session, ailes de régie
 
