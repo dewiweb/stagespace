@@ -432,6 +432,11 @@ interface ScoreState extends ScoreDoc {
   markSlotsPending: (ids: string[]) => void;
   // Transport actions
   playScore: () => Promise<void>;
+  /// Démarrage en vol (résolution + IPC chaînés) — UX-005 : sans ce
+  /// flag, un second appui impatient relançait tout ou annulait par
+  /// double-toggle. Le transport l'affiche (feedback immédiat) et la
+  /// réentrance est no-op.
+  playPending: boolean;
   /// Hot-swap de la partition pendant la lecture — édition live sans
   /// coupure : les clips inchangés gardent leurs moves (backend).
   _hotSwap: () => Promise<void>;
@@ -759,6 +764,7 @@ export const useScoreStore = create<ScoreState>()((rawSet, get) => {
       ),
     })),
   playing: false,
+  playPending: false,
   /// Slots édités depuis la dernière résolution (play/hot-swap) —
   /// un clip qui les référence affiche ses params « en attente ».
   pendingSlotIds: [],
@@ -1037,7 +1043,9 @@ export const useScoreStore = create<ScoreState>()((rawSet, get) => {
 
   playScore: async () => {
     const s = get();
+    if (s.playPending) return; // UX-005 — réentrance no-op pendant le vol
     if (s.clips.length === 0) { toast.warning('Empty score'); return; }
+    set({ playPending: true });
     try {
       const { resolveScoreClips } = await import('../utils/scoreResolve');
       const { clips, errors, objectCurves } = await resolveScoreClips(s);
@@ -1068,6 +1076,8 @@ export const useScoreStore = create<ScoreState>()((rawSet, get) => {
       set({ playing: true, pendingSlotIds: [] });
     } catch (e) {
       toast.error('Score play failed: ' + e);
+    } finally {
+      set({ playPending: false });
     }
   },
   stopScore: () => {

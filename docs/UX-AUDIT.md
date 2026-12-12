@@ -37,7 +37,7 @@ cours · ✅ résolu · ⏸️ accepté/différé (décision documentée).
 | UX-002 | P2 | Score | marquee/sélection rectangulaire absente de la timeline (existe dans CurveEditor seulement) | 🔍 | 10 |
 | UX-003 | P3 | Score | ~~double-clic lane inerte~~ — RÉSOLU : ouvre le picker au ms cliqué, garde lanes-courbes. Validé live natif (picker positionné + insertion au ms exact) | ✅ | 10 |
 | UX-004 | P3 | Score | ~~ctrl+molette inerte~~ — RÉSOLU : listener non-passif sur la timeline, pinch trackpad inclus, ×1.25 par cran. Validé live : 60→75px/s | ✅ | 10 |
-| UX-005 | P3 | Score | démarrage playScore async sans feedback — un second appui impatient annule (double-toggle) | 🔍 | 10 |
+| UX-005 | P3 | Score | ~~démarrage async muet~~ — RÉSOLU : flag `playPending` (réentrance no-op, 4/4 tests) + bouton « ⏵ … » disabled/pulsant pendant le vol. Validé live : pending visible ~300ms, STOP stable au contrôle | ✅ | 10 |
 | UX-006 | P1 | Score | ~~surface Score invisible au panneau `?`~~ | ✅ | 9 |
 | UX-007 | P3 | Score | ~~ctrl+D absent~~ — RÉSOLU : multi-aware (même pattern que ctrl+C), chaque copie décalée de sa durée. Validé live natif : 1→2 clips | ✅ | 12 |
 | UX-008 | P3 | Score | glue/merge de clips adjacents absent — zéro verbe (vérif code : aucune occurrence) | 🔍 | 12 |

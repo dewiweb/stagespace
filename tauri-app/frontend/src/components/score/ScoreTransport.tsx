@@ -9,6 +9,8 @@ import { fmtMs, fmtTc } from './scoreUtils';
 
 export const ScoreTransport: React.FC<{
   playing: boolean;
+  /// Démarrage en vol (UX-005) — feedback immédiat anti double-appui.
+  playPending: boolean;
   displayCursor: number;
   durationMs: number;
   loopStartMs?: number;
@@ -41,7 +43,7 @@ export const ScoreTransport: React.FC<{
   onRemoveCursor: (id: string) => void;
   onCursorRate: (id: string, rate: number) => void;
 }> = ({
-  playing, displayCursor, durationMs, loopStartMs, loopEndMs,
+  playing, playPending, displayCursor, durationMs, loopStartMs, loopEndMs,
   pxPerSec, laneH, onPlayStop, onSetDurationMs, onSetLoop,
   onZoom, onLaneH, onCaptureCue, onValidate, tcChase, onTcChase,
   snapMs, onSnapMs, follow, onFollow, onSeek,
@@ -55,9 +57,11 @@ export const ScoreTransport: React.FC<{
     >⏮</button>
     <button
       onClick={onPlayStop}
-      className={`px-3 py-1 text-xs font-bold rounded ${playing ? 'bg-stagespace-danger hover:opacity-90 text-white' : 'bg-stagespace-live hover:opacity-90 text-gray-950'}`}
+      disabled={playPending}
+      className={`px-3 py-1 text-xs font-bold rounded ${playing ? 'bg-stagespace-danger hover:opacity-90 text-white' : 'bg-stagespace-live hover:opacity-90 text-gray-950'} ${playPending ? 'opacity-60 animate-pulse cursor-wait' : ''}`}
+      title={playPending ? 'Starting — resolving the arrangement…' : undefined}
     >
-      {playing ? '■ STOP' : '⏵ PLAY'}
+      {playPending ? '⏵ …' : playing ? '■ STOP' : '⏵ PLAY'}
     </button>
     <button
       onClick={() => onSeek(durationMs)}

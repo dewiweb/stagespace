@@ -61,6 +61,7 @@ const ScoreView: React.FC = () => {
   const laneStates = useScoreStore((s) => s.laneStates);
   const durationMs = useScoreStore((s) => s.durationMs);
   const playing = useScoreStore((s) => s.playing);
+  const playPending = useScoreStore((s) => s.playPending);
   const tcChase = useScoreStore((s) => s.tcChase);
   const cursorMs = useScoreStore((s) => s.cursorMs);
   const scoreCursors = useScoreStore((s) => s.scoreCursors);
@@ -1156,6 +1157,7 @@ const ScoreView: React.FC = () => {
       />
       <ScoreTransport
         playing={playing}
+        playPending={playPending}
         displayCursor={displayCursor}
         durationMs={durationMs}
         loopStartMs={loopStartMs}
