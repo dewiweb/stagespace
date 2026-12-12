@@ -34,7 +34,7 @@ cours · ✅ résolu · ⏸️ accepté/différé (décision documentée).
 | ID | sév | surface | trou | statut | acte |
 |----|-----|---------|------|--------|------|
 | UX-001 | P1 | Score | ~~pas d'undo pour les éditions de clips~~ — pile snapshot interceptant le `set` zustand, coalescence par signature+rythme (drag = un pas), ctrl+Z/Y routés dans la surface score. 9 tests + preuve visuelle delete→ctrl+Z→clip restauré | ✅ | 11 |
-| UX-002 | P2 | Score | marquee/sélection rectangulaire absente de la timeline (existe dans CurveEditor seulement) | 🔍 | 10 |
+| UX-002 | P2 | Score | ~~marquee absente~~ — RÉSOLU test-first : lasso temps×lanes hybride (fenêtre temps du modèle + lanes DOM — les copies liées multi-lanes d'un clip comptent une fois), géométrie pure `marqueeGeometry` 11/11 + store `setClipSelection` 9/9. Machine à états sur window, seuil anti-clic, lasso vide = désélection, click parasite de fin de drag supprimé. **Validé live avec captures** : rectangle bleu visible à mi-geste, lasso positif ×2 clips (rings sur copies liées), dimension lane prouvée (même fenêtre temps sur lanes GLOBALES = zéro clip — les clips n'y vivent pas), lasso vide désélectionne, sélection survit au click de fin de geste | ✅ | 14 |
 | UX-003 | P3 | Score | ~~double-clic lane inerte~~ — RÉSOLU : ouvre le picker au ms cliqué, garde lanes-courbes. Validé live natif (picker positionné + insertion au ms exact) | ✅ | 10 |
 | UX-004 | P3 | Score | ~~ctrl+molette inerte~~ — RÉSOLU : listener non-passif sur la timeline, pinch trackpad inclus, ×1.25 par cran. Validé live : 60→75px/s | ✅ | 10 |
 | UX-005 | P3 | Score | ~~démarrage async muet~~ — RÉSOLU : flag `playPending` (réentrance no-op, 4/4 tests) + bouton « ⏵ … » disabled/pulsant pendant le vol. Validé live : pending visible ~300ms, STOP stable au contrôle | ✅ | 10 |
@@ -75,7 +75,7 @@ Acte 10 — premiers verdicts rendus (voir ROADTRIP). Reste à éprouver :
 | pinch trackpad zoom | ⏸️ acte 12 | non testable en harness — ctrl+wheel absent de toute façon (UX-004) |
 | muting lane évident visuellement sur les clips couverts | ✅ acte 12 | opacity 0.4 lane entière + nom barré + carré orange — screenshot T1/T2 vs T3+ |
 | undo couvre TOUTES les mutations (UX-001) | ❌ acte 10 | |
-| marquee multi-select (UX-002) | ❌ acte 10 | |
+| marquee multi-select (UX-002) | ✅ acte 14 | résolu — lasso temps×lanes validé live, lane-dimension prouvée |
 
 ### 2. Atelier (éditeur nodal) — domaine : Blender, Max/MSP, TouchDesigner
 
