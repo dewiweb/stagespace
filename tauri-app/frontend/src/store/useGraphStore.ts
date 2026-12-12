@@ -55,6 +55,11 @@ interface GraphState
   nodes: GraphNode[];
   edges: Edge[];
   onNodesChange: (changes: NodeChange[]) => void;
+  /// Variante heal-aware (UX-012) — les edges de recousu calculées par
+  /// l'appelant (delete-heal plugdata) fusionnent dans LA MÊME mutation
+  /// que les removes : une seule entrée d'historique pour le geste, sinon
+  /// l'undo découvre un état intermédiaire brisé qui n'a jamais existé.
+  onNodesChangeWithHeal: (changes: NodeChange[], healEdges: Edge[]) => void;
   onEdgesChange: (changes: EdgeChange[]) => void;
   onConnect: (connection: Connection) => void;
   addNode: (node: GraphNode) => void;
@@ -222,6 +227,24 @@ export const useGraphStore = create<GraphState>()((...a) => {
     if (changes.some((c) => c.type === 'remove')) pushHistoryForRemoval();
     set({ nodes: applyNodeChanges(changes, get().nodes) as GraphNode[] });
     // Auto-save avec debounce (drag = beaucoup de changes)
+    debouncedAutoSave();
+  },
+  onNodesChangeWithHeal: (changes, healEdges) => {
+    if (changes.some((c) => c.type === 'remove')) pushHistoryForRemoval();
+    const arrow = { type: MarkerType.ArrowClosed };
+    set((s) => ({
+      nodes: applyNodeChanges(changes, s.nodes) as GraphNode[],
+      // La règle arité-1 s'applique aux heals comme à toute connexion :
+      // si l'input cible est déjà pris, l'edge existante cède.
+      edges: healEdges.length
+        ? [
+            ...s.edges.filter(
+              (x) => !healEdges.some((h) => h.target === x.target && (h.targetHandle ?? null) === (x.targetHandle ?? null)),
+            ),
+            ...healEdges.map((h) => ({ ...h, markerEnd: h.markerEnd ?? arrow })),
+          ]
+        : s.edges,
+    }));
     debouncedAutoSave();
   },
   onEdgesChange: (changes) => {

@@ -43,8 +43,8 @@ cours · ✅ résolu · ⏸️ accepté/différé (décision documentée).
 | UX-008 | P3 | Score | glue/merge de clips adjacents absent — zéro verbe (vérif code : aucune occurrence) | 🔍 | 12 |
 | UX-009 | P3 | Score | ~~zoom sans ancre~~ — RÉSOLU : molette centrée souris (écart 0px mesuré), boutons centrés curseur visible sinon centre viewport (écart 2ms). Géométrie pure scoreZoom 6/6 | ✅ | 12 |
 | UX-010 | P1 | Atelier | ~~undo graphe cassé à double titre~~ — baseline posée en fin de load + invariant corrigé (recyclage de l'entrée quittée pour le redo, restauration `hist[idx]` sans décalage). 5 verrous graphUndoModel + test undoRedo réaligné sur la sémantique capture-avant de production. 1015/1015. **Validé live en production** : 2 ajouts → ctrl+z retire exactement 1 node par coup (plus de saut double), borne baseline respectée (undo inerte au graphe chargé), redo symétrique — preuves visuelles ×4 | ✅ | 12 |
-| UX-011 | P3 | Atelier | box-select shift+drag : défaut ReactFlow v12 actif (shift désactive le pan — preuve circonstancielle live), non reproductible en harness synthétique, non guidé nulle part. **À trancher par un geste humain réel** (5 s) — si fonctionnel, reste le trou de découvrabilité | ⏸️ | 12 |
-| UX-012 | P3 | Atelier | delete d'un node en chaîne : aucune reconnexion auto (standard Blender = ctrl+X dédié — ici ctrl+X = cut clipboard, pas reconnect) et aucune variante offerte. Feedback validation présent mais réparation 100% manuelle (re-drag endpoint) | 🔍 | 13 |
+| UX-011 | P3 | Atelier | box-select shift+drag : **fonctionnel** (confirmé par geste humain réel — le rectangle apparaît). Le trou résiduel était la découvrabilité : geste désormais documenté dans le cheatsheet (« Shift+drag on empty canvas ») | ✅ | 12 |
+| UX-012 | P3 | Atelier | delete d'un node mid-chain : **le heal existait et marchait** (arity-1 compatible — l'audit testait Objects→Circular, non healable par construction ObjectSet≠Positions — conforme à la décision « les deux selon arité »). Le vrai bug, plus grave : delete+heal produisait 2 entrées d'historique — le 1er ctrl+z restaurait un état brisé qui n'a jamais existé. Réparé : `onNodesChangeWithHeal` fusionne removes+heals en une mutation atomique (Delete/Backspace et ctrl+X), validé live — un ctrl+z restaure tout | ✅ | 13 |
 | UX-013 | P3 | Jeu | pads non réorganisables — aucun drag/swap/reorder n'existe ; la grille est figée à l'ordre de création des slots (muscle memory busking impossible) | 🔍 | 13 |
 | UX-014 | P2 | Conduite | ~~Enter piégé~~ — RÉSOLU test-first : Enter contextuel (Conduite = cueGo armée/suivante, ailleurs = setlist inchangé), 3 verrous useLiveShortcuts, tooltip CUE GO + cheatsheet documentés. 1018/1018 | 🩹 (live à re-valider) | 13 |
 | UX-015 | P3 | Conduite | fade non éditable inline — les rangées de la console n'ont aucun input ; l'édition vit dans CueInspector (autre surface). En show, l'ajustement à la volée exige de quitter la console | 🔍 | 13 |
@@ -84,8 +84,8 @@ Attentes vierges — aucune n'a été éprouvée expectation-first :
 | attente | verdict | preuve |
 |---------|---------|--------|
 | drag fond → pan ; molette → zoom au pointeur | ✅ acte 12 | pan visuel confirmé ; zoom scale 1.5→2.0 avec compensation translate (signature pointeur) |
-| drag fond → box-select multi-nodes | ≈ acte 12 | défaut ReactFlow actif mais non reproductible harness — UX-011 découvrabilité |
-| delete chaîne → reconnexion auto | ❌ acte 13 | UX-012 P3 — delete brise sans reconnecter ni variante reconnect-offerte ; le break est visible (validation live « dead nodes » + erreurs transitoires) mais la réparation est manuelle |
+| drag fond → box-select multi-nodes | ✅ acte 12 | shift+drag fonctionnel (geste humain) — documenté cheatsheet (UX-011) |
+| delete chaîne → reconnexion auto | ✅ acte 13 | heal plugdata live validé (arity-1 compatible) + undo atomique réparé (UX-012) — les cas non univoques restent du delete simple, par design |
 | ctrl+Z undo édition graphe | ✅ acte 12 | UX-010 résolu — pas-à-pas exact, borne baseline, redo symétrique, preuves visuelles |
 | double-clic fond → palette rapide | ✅ acte 12 | ctrl+K validé visuellement (modal Add node riche, navigation documentée) ; dblclick câblé (vérif code) |
 | drop fil sur fil → insertion | ✅ acte 12 | mieux : double-clic fil → QuickAdd filtré aux types des 2 bouts (vérif code) |

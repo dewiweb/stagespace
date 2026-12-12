@@ -33,7 +33,8 @@ const GRAPH_GESTURES: { gesture: string; action: string }[] = [
   { gesture: 'Alt+drag across wires', action: 'Cut every crossed connection' },
   { gesture: 'Ctrl+C / Ctrl+X', action: 'Copy / cut the selected nodes (works across tabs, mirrored to the OS clipboard as JSON)' },
   { gesture: 'Ctrl+V / Ctrl+D', action: 'Paste / duplicate (out-of-scope nodes are filtered — paste also reads the OS clipboard)' },
-  { gesture: 'Delete / Backspace', action: 'Delete — a mid-chain node re-heals its neighbours' },
+  { gesture: 'Delete / Backspace', action: 'Delete — a mid-chain node re-heals its neighbours when unambiguous (one wire in, one out, compatible types) · undo restores the whole gesture in one step' },
+  { gesture: 'Shift+drag on empty canvas', action: 'Box-select — every node in the rectangle joins the selection' },
 ];
 
 /// Mécanique des pads Jeu — transport et édition sont DÉCOUPLÉS

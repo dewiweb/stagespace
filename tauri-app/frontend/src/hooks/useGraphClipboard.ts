@@ -59,13 +59,12 @@ export function useGraphClipboard(opts: {
       } else {
         const st = useGraphStore.getState();
         if (nodeIds.size > 0) {
-          st.onNodesChange([...nodeIds].map((id) => ({ type: 'remove' as const, id })));
+          // UX-012 — heals fusionnés dans la mutation des removes :
+          // une seule entrée d'historique pour le cut entier.
+          st.onNodesChangeWithHeal([...nodeIds].map((id) => ({ type: 'remove' as const, id })), heal);
         }
         if (edgeIds.size > 0) {
           st.onEdgesChange([...edgeIds].map((id) => ({ type: 'remove' as const, id })));
-        }
-        if (heal.length > 0) {
-          st.addNodesAndEdges([], heal);
         }
       }
     },

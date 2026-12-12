@@ -356,26 +356,28 @@ export const NodeEditor: React.FC = () => {
       const heal = removed.size
         ? healEdgesForRemoval(removed, displayNodes, displayEdges, pluginKindOf)
         : [];
-      (activeTab === 'global'
-        ? globalGraph.onNodesChange
-        : activeTab === 'signal'
-          ? signalGraph.onNodesChange
-          : onNodesChange)(changes);
-      if (heal.length > 0) {
-        if (activeTab === 'global') {
+      // UX-012 — le heal fusionne dans la mutation des removes pour le
+      // graphe principal (undo atomique) ; les standalone n'ont pas de
+      // chemin heal-aware, ajout direct après coup.
+      if (activeTab === 'global') {
+        globalGraph.onNodesChange(changes);
+        if (heal.length > 0) {
           const st = useGlobalGraphStore.getState();
           st.setEdges([...st.edges, ...heal]);
-        } else if (activeTab === 'signal') {
+        }
+      } else if (activeTab === 'signal') {
+        signalGraph.onNodesChange(changes);
+        if (heal.length > 0) {
           const st = useSignalGraphStore.getState();
           st.setEdges([...st.edges, ...heal]);
-        } else {
-          useGraphStore.getState().addNodesAndEdges([], heal);
         }
+      } else {
+        useGraphStore.getState().onNodesChangeWithHeal(changes, heal);
       }
     },
     [
       activeTab, displayNodes, displayEdges, pluginKindOf,
-      globalGraph, signalGraph, onNodesChange,
+      globalGraph, signalGraph,
     ],
   );
 

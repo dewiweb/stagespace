@@ -1,7 +1,7 @@
 /// <reference types="vitest/globals" />
 
 import { describe, it, expect, beforeEach } from 'vitest';
-import { useGraphStore, resetStore, makeNode, makeSimpleGraph } from './testHelpers';
+import { useGraphStore, resetStore, makeNode, makeEdge, makeSimpleGraph } from './testHelpers';
 
 beforeEach(() => {
   resetStore();
@@ -206,5 +206,54 @@ describe('undo/redo interaction with slot switch', () => {
     const nodesBefore = useGraphStore.getState().nodes;
     useGraphStore.getState().undo();
     expect(useGraphStore.getState().nodes).toBe(nodesBefore);
+  });
+});
+
+describe("UX-012 — delete-heal atomique (une seule entrée d'historique)", () => {
+  /// Séquence exacte du geste clavier : ReactFlow émet node-remove via
+  /// onNodesChange (avec heals fusionnés) puis les edge-removes incidents
+  /// via onEdgesChange. Le tout = UN pas d'undo — sinon l'opérateur
+  /// retrouve une chaîne brisée dans un état qui n'a jamais existé.
+  const setupChain = () => {
+    const graph = makeSimpleGraph(3);
+    // Insère Scale entre Circular et Output : eng-1 → scale-1 → out-1
+    const nodes = [...graph.nodes, makeNode('scale-1', 'Scale', { factor: 1.5 })];
+    const edges = [
+      ...graph.edges.filter((e) => e.target !== 'out-1'),
+      makeEdge('eng-1', 'scale-1'),
+      makeEdge('scale-1', 'out-1'),
+    ];
+    useGraphStore.setState({ nodes, edges, _history: [], _historyIndex: -1 });
+    useGraphStore.getState().pushHistory(); // baseline
+  };
+
+  it('delete+heal = une entrée, un undo restaure tout', () => {
+    setupChain();
+    const lenBefore = useGraphStore.getState()._history.length;
+    const healEdge = makeEdge('eng-1', 'out-1');
+    // 1. node-remove avec heals fusionnés (nouvelle signature)
+    useGraphStore.getState().onNodesChangeWithHeal(
+      [{ type: 'remove', id: 'scale-1' }],
+      [healEdge],
+    );
+    // 2. edge-removes incidents (ReactFlow les émet séparément)
+    useGraphStore.getState().onEdgesChange([
+      { type: 'remove', id: 'e-eng-1-scale-1' },
+      { type: 'remove', id: 'e-scale-1-out-1' },
+    ]);
+
+    // UNE seule entrée d'historique pour le geste entier
+    expect(useGraphStore.getState()._history.length).toBe(lenBefore + 1);
+    // État final : chaîne recousue directement eng-1 → out-1
+    const st = useGraphStore.getState();
+    expect(st.nodes.find((n) => n.id === 'scale-1')).toBeUndefined();
+    expect(st.edges.find((e) => e.source === 'eng-1' && e.target === 'out-1')).toBeDefined();
+
+    // UN undo → l'état pré-delete COMPLET revient (Scale + ses 2 edges)
+    useGraphStore.getState().undo();
+    const after = useGraphStore.getState();
+    expect(after.nodes.find((n) => n.id === 'scale-1')).toBeDefined();
+    expect(after.edges.find((e) => e.id === 'e-eng-1-scale-1')).toBeDefined();
+    expect(after.edges.find((e) => e.id === 'e-scale-1-out-1')).toBeDefined();
   });
 });
