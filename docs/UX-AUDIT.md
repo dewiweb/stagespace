@@ -49,6 +49,7 @@ cours · ✅ résolu · ⏸️ accepté/différé (décision documentée).
 | UX-014 | P2 | Conduite | Enter avance le setlist dans TOUTES les surfaces — en Conduite le réflexe console (GO au clavier) est piégé : la cue armée ne tire pas, le setlist avance à la place. Aucun raccourci n'existe pour cueGo (bouton géant mouse-only) | 🔍 | 13 |
 | UX-015 | P3 | Conduite | fade non éditable inline — les rangées de la console n'ont aucun input ; l'édition vit dans CueInspector (autre surface). En show, l'ajustement à la volée exige de quitter la console | 🔍 | 13 |
 | UX-016 | P3 | Conduite | réordonnement cues par drag absent — boutons ↑↓ dans CuelistPanel seulement, surface console dépourvue | 🔍 | 13 |
+| UX-017 | P3 | Viewer 3D | cadrer la sélection absent — ni touche F ni commande de focus ; scène bornée donc impact faible mais le réflexe Blender est brisé | 🔍 | 13 |
 
 ---
 
@@ -124,13 +125,13 @@ Attentes vierges — aucune n'a été éprouvée expectation-first :
 
 | attente | verdict | preuve |
 |---------|---------|--------|
-| orbite au drag, pan shift/middle, zoom molette | ⬜ | |
-| clic objet → sélection + inspecteur | ⬜ | |
-| clic vide → désélection | ⬜ | |
-| cadrer la sélection (F ou équivalent) | ⬜ | |
-| vues ortho dessus/face/côté | ⬜ | |
-| repère d'échelle/grille | ⬜ | |
-| release/park découvrable depuis le viewer | ⬜ | |
+| orbite au drag, pan, zoom | ✅ acte 13 | orbite validée visuellement (grille pivotée en perspective) — instruction intégrée « empty drag = orbit » ; « drag object/zone = move » documenté dans la vue |
+| clic objet → sélection + inspecteur | ✅ acte 13 | carte inline « #19 move actif + positions live + park » synchronisée viewer ET radar, xyz temps réel |
+| clic vide → désélection | ✅ acte 13 | carte disparue des deux vues au clic vide |
+| cadrer la sélection | ❌ acte 13 | UX-017 P3 — aucun frame/focus (ni F ni commande) ; scène bornée donc impact faible |
+| vues ortho dessus/face/côté | ✅ acte 13 | Free/Top/Front/Side — bascule orthographique véridique (bouton actif confirmé, projection uniforme) |
+| repère d'échelle/grille | ✅ acte 13 | grille au sol + xyz live permanents + radar « FRONT - 6m » |
+| release/park découvrable depuis le viewer | ✅ acte 13 | bouton park dans la carte de sélection + « Clear overrides » global en toolbar |
 
 ### 6. Transversal — toutes surfaces
 
