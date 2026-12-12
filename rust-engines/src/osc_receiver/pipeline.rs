@@ -120,6 +120,40 @@ pub(crate) enum NoiseVerdict {
     Bypass,
 }
 
+/// Extraction minimale de l'adresse OSC depuis les bytes bruts d'un
+/// datagramme — scan du premier octet nul, sans allocation ni décodage
+/// des args (~50ns vs plusieurs µs en debug pour `decode_udp`). Série
+/// L-bis : sous flood loopback maximal, le coût du décodage complet
+/// mettait le reader à la traîne — le buffer kernel (≪1ms de flood)
+/// débordait à chaque stall ordonnanceur et droppait indistinctement,
+/// panics compris (13/15 en CI intermittent — `flood_never_drowns`).
+/// `None` sur datagramme sans terminateur — l'appelant retombe sur le
+/// décodage complet qui comptera l'erreur proprement.
+pub(crate) fn peek_addr(buf: &[u8]) -> Option<&str> {
+    let end = buf.iter().position(|&b| b == 0)?;
+    std::str::from_utf8(&buf[..end]).ok()
+}
+
+/// Fast path noise pré-décodage : l'adresse est verdictée bruit ET dans
+/// sa fenêtre → compteur de drops incrémenté (la mutation exacte que
+/// `noise_check` aurait faite) et `true` — le paquet peut être droppé
+/// sans décodage. Fenêtre échue ou adresse inconnue → `false` SANS
+/// mutation : le pipeline complet décide, la transition d'échantillon
+/// n'est pas consommée deux fois.
+pub(crate) fn noise_drop_fast(addr: &str, shared: &Shared) -> bool {
+    let mut nf = shared
+        .noise_filter
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    match nf.get_mut(addr) {
+        Some(entry) if entry.last_passed.elapsed() < NOISE_SAMPLE_WINDOW => {
+            entry.dropped += 1;
+            true
+        }
+        _ => false,
+    }
+}
+
 /// Consulte le cache noise pour une adresse — aucun scan, aucune allocation.
 /// Met à jour l'entry en place : drop compté si throttlé, fenêtre rouverte
 /// si échantillon. Le thread socket est unique lecteur, pas de race.

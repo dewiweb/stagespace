@@ -576,13 +576,33 @@ impl OscReceiver {
             let mut buf = vec![0u8; 65535];
             while !shutdown.load(Ordering::SeqCst) {
                 match socket.recv_from(&mut buf) {
-                    Ok((len, src)) => match decode_udp(&buf[..len]) {
-                        Ok((_, packet)) => handle_packet(packet, &shared, 0, src),
-                        Err(_) => {
-                            // Packet malformé — compté, pas droppé en silence
-                            shared.stats.decode_errors.fetch_add(1, Ordering::Relaxed);
+                    Ok((len, src)) => {
+                        // Fast path série L-bis — le bruit verdicté est droppé
+                        // SANS décodage : scan d'adresse + hash lookup seulement.
+                        // Le canal `/stagespace/*` et les bundles (`#`) tombent
+                        // toujours dans le décodage complet — jamais de raccourci
+                        // sur le contrôle. Voir `peek_addr` pour la physique.
+                        let bytes = &buf[..len];
+                        let fast_dropped = match peek_addr(bytes) {
+                            Some(addr)
+                                if !addr.starts_with("/stagespace/") && !addr.starts_with('#') =>
+                            {
+                                noise_drop_fast(addr, &shared)
+                            }
+                            _ => false,
+                        };
+                        if fast_dropped {
+                            shared.stats.noise_dropped.fetch_add(1, Ordering::Relaxed);
+                            continue;
                         }
-                    },
+                        match decode_udp(bytes) {
+                            Ok((_, packet)) => handle_packet(packet, &shared, 0, src),
+                            Err(_) => {
+                                // Packet malformé — compté, pas droppé en silence
+                                shared.stats.decode_errors.fetch_add(1, Ordering::Relaxed);
+                            }
+                        }
+                    }
                     Err(ref e)
                         if e.kind() == std::io::ErrorKind::WouldBlock
                             || e.kind() == std::io::ErrorKind::TimedOut

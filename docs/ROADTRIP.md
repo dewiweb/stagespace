@@ -1746,15 +1746,43 @@ Tests : 3 vitest apply-side (clé absente/vide/peuplée), 3 vitest
 `merge_snapshot_preserving_score` — tous verrouillés en échec d'abord.
 Gates : frontend 999/999 + tsc + lint, tauri 168+1 clippy/fmt propres.
 
+### flood_never_drowns RÉSOLU — c'était un vrai reliquat série L (2026-12-12)
+
+Tranché : PAS environnemental — le test échouait **aussi en CI** par
+intermittence (deux runs consécutifs le 2026-12-11, même signature
+13/15). La physique exacte, reconstituée :
+
+- le buffer kernel UDP (208KB) ne tient que ~1400 petits paquets — soit
+  **~1,4ms de flood loopback maximal** ; tout stall ordonnanceur au-delà
+  déborde et les drops kernel sont aveugles : 15 panics × faible taux
+  de perte ≈ 1,5 perdus en moyenne — exactement la signature observée
+- le reader payait le **décodage OSC complet** (typetags + conversion
+  des args + allocations String/Vec, plusieurs µs en debug) AVANT la
+  classification noise lane — drain marginal face à l'arrivée
+
+La réparation — **fast path de classification pré-décodage**
+(`peek_addr` + `noise_drop_fast`) : scan de l'adresse seule (~50ns,
+sans allocation), le bruit verdicté est droppé sans jamais être décodé.
+Le drain devient syscall-bound, largement au-dessus de l'arrivée (les
+senders paient encode+syscall). Précautions de sémantique : le canal
+`/stagespace/*` et les bundles (`#`) tombent toujours dans le décodage
+complet ; la transition d'échantillon de fenêtre n'est jamais consommée
+deux fois (le fast path ne mute que les entrées throttlées) ; les
+datagrammes sans terminateur retombent sur le décodage complet qui
+compte l'erreur proprement.
+
+Validation : 690/690 deux passes complètes (le flood vert sous
+parallélisme cargo-test réel), 10/10 en isolation — avant : échec
+constant. Levier suivant si jamais la CI flake encore : `recvmmsg`
+batché (Linux, unsafe — non retenu : le gain marginal ne justifie pas
+la complexité maintenant que le ratio drain/arrivée est inversé) ou
+SO_RCVBUF forcé (×2 max, marginal). La leçon « test fragile selon les
+machines » est retirée — c'était un vrai bug de capacité de drain.
+
 ### Gates et note série L — `flood_never_drowns_show_control` échoue sur CETTE machine
 
 Au commit de l'acte 8 : engines clippy propre, tauri clippy propre,
 backend 168/168, frontend 990/990 + tsc + lint + build. Engines
-689/690 — le seul échec est `flood_never_drowns_show_control`, qui
-échoue **aussi sur upstream vierge** sur cette machine (13/15 panics
-arrivent, constant, même machine au repos). Suspect environnemental :
-`rmem_max` = 208KB seulement — le flood UDP noie le buffer kernel avant
-que le reader ne draine. À trancher un jour : si la perte est au buffer
-kernel, le test est fragile selon les machines (CI verte ?) ; si le
-reader est réellement à la traîne, c'est un vrai reliquat de la série L
-— vérifier en augmentant SO_RCVBUF du socket de test ou rmem système.
+689/690 — le seul échec est `flood_never_drowns_show_control`, tranché
+le lendemain : **vrai reliquat série L** (également intermittent en CI),
+résolu par fast path pré-décodage — voir la section ci-dessus.
