@@ -44,6 +44,7 @@ cours · ✅ résolu · ⏸️ accepté/différé (décision documentée).
 | UX-009 | P3 | Score | zoom ± sans ancre — ne suit ni curseur ni souris, dilate depuis le bord gauche | 🔍 | 12 |
 | UX-010 | P1 | Atelier | ~~undo graphe cassé à double titre~~ — baseline posée en fin de load + invariant corrigé (recyclage de l'entrée quittée pour le redo, restauration `hist[idx]` sans décalage). 5 verrous graphUndoModel + test undoRedo réaligné sur la sémantique capture-avant de production. 1015/1015. **Validé live en production** : 2 ajouts → ctrl+z retire exactement 1 node par coup (plus de saut double), borne baseline respectée (undo inerte au graphe chargé), redo symétrique — preuves visuelles ×4 | ✅ | 12 |
 | UX-011 | P3 | Atelier | box-select shift+drag non découvrable (défaut ReactFlow actif, vérif code) — non guidé nulle part, non reproductible en harness synthétique | 🔍 | 12 |
+| UX-012 | P3 | Atelier | delete d'un node en chaîne : aucune reconnexion auto (standard Blender = ctrl+X dédié — ici ctrl+X = cut clipboard, pas reconnect) et aucune variante offerte. Feedback validation présent mais réparation 100% manuelle (re-drag endpoint) | 🔍 | 13 |
 
 ---
 
@@ -79,7 +80,7 @@ Attentes vierges — aucune n'a été éprouvée expectation-first :
 |---------|---------|--------|
 | drag fond → pan ; molette → zoom au pointeur | ✅ acte 12 | pan visuel confirmé ; zoom scale 1.5→2.0 avec compensation translate (signature pointeur) |
 | drag fond → box-select multi-nodes | ≈ acte 12 | défaut ReactFlow actif mais non reproductible harness — UX-011 découvrabilité |
-| delete chaîne → reconnexion auto | ⬜ | |
+| delete chaîne → reconnexion auto | ❌ acte 13 | UX-012 P3 — delete brise sans reconnecter ni variante reconnect-offerte ; le break est visible (validation live « dead nodes » + erreurs transitoires) mais la réparation est manuelle |
 | ctrl+Z undo édition graphe | ✅ acte 12 | UX-010 résolu — pas-à-pas exact, borne baseline, redo symétrique, preuves visuelles |
 | double-clic fond → palette rapide | ✅ acte 12 | ctrl+K validé visuellement (modal Add node riche, navigation documentée) ; dblclick câblé (vérif code) |
 | drop fil sur fil → insertion | ✅ acte 12 | mieux : double-clic fil → QuickAdd filtré aux types des 2 bouts (vérif code) |
