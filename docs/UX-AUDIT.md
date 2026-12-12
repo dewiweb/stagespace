@@ -39,6 +39,8 @@ cours · ✅ résolu · ⏸️ accepté/différé (décision documentée).
 | UX-004 | P3 | Score | ctrl+molette ne zoome pas (boutons −/+ seulement, zéro handler wheel) | 🔍 | 10 |
 | UX-005 | P3 | Score | démarrage playScore async sans feedback — un second appui impatient annule (double-toggle) | 🔍 | 10 |
 | UX-006 | P1 | Score | ~~surface Score invisible au panneau `?`~~ | ✅ | 9 |
+| UX-007 | P3 | Score | ctrl+D ne duplique pas — duplication seulement par boutons toolbar/menu (vérif code : aucun handler) | 🔍 | 12 |
+| UX-008 | P3 | Score | glue/merge de clips adjacents absent — zéro verbe (vérif code : aucune occurrence) | 🔍 | 12 |
 
 ---
 
@@ -54,14 +56,14 @@ Acte 10 — premiers verdicts rendus (voir ROADTRIP). Reste à éprouver :
 
 | attente | verdict | preuve |
 |---------|---------|--------|
-| drag clip avec preview live du drop (snapping visible) | ⬜ | |
-| trim des bords avec aperçu du contenu | ⬜ | |
-| glue/merge de clips adjacents | ⬜ | |
-| ripple delete (fermer le trou) | ⬜ | |
-| duplication ctrl+D | ⬜ | |
+| drag clip avec preview live du drop (snapping visible) | ✅ acte 12 | screenshot mid-drag : clip suit à 4.0s AVANT pointerup, snap 50ms exact, ligne d'insertion verticale orange |
+| trim des bords avec aperçu du contenu | ≈ acte 12 | resize live même mécanique que move (vérif code — poignées câblées) ; pas d'aperçu du contenu sous le bord |
+| glue/merge de clips adjacents | ❌ acte 12 | UX-008 |
+| ripple delete (fermer le trou) | ✅ acte 12 | move ripplé exact au pixel (+120px/4 clips, delta net 2.0s) ; implémentation removeClip présente |
+| duplication ctrl+D | ❌ acte 12 | UX-007 |
 | zoom suit le curseur de lecture / la souris | ⬜ | |
-| scroll horizontal automatique en lecture (follow) | ⬜ | |
-| pinch trackpad zoom | ⬜ | |
+| scroll horizontal automatique en lecture (follow) | ✅ acte 12 | défaut ON persisté, page-flip ré-ancre à 20% — vue scrollée 00:32-50 en lecture (screenshot) |
+| pinch trackpad zoom | ⬜ | non testable en harness synthétique |
 | muting lane évident visuellement sur les clips couverts | ⬜ | |
 | undo couvre TOUTES les mutations (UX-001) | ❌ acte 10 | |
 | marquee multi-select (UX-002) | ❌ acte 10 | |

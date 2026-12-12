@@ -2001,3 +2001,43 @@ Preuve visuelle live : delete du clip cue (9 clips) → ctrl+Z →
 « 10 clip(s) » et la barre restaurée à 00:00 → ctrl+Y → re-disparition
 (redo symétrique). 9 tests verrouillés en échec d'abord, 1010/1010.
 Modal `?` synchronisé (Ctrl+Z/Y documenté section Score).
+
+---
+
+## Acte 12 — expectation-first Score, batch 2 (drag preview, ripple, follow, undo live)
+
+Doctrine : attentes vierges de UX-AUDIT.md, preuves visuelles obligatoires,
+vérif code après seulement. Session live bridge dist fraîche.
+
+### Verdicts rendus (preuves screenshot)
+
+- **Drag live preview ✅** — le clip suit le pointeur PENDANT le drag
+  (preuve : start=4.0s affiché avant pointerup), snap 50ms exact, ligne
+  d'insertion verticale orange visible dans les lanes. Harness lesson :
+  les pointermove synthétiques doivent être dispatchés sur l'ÉLÉMENT DE
+  CAPTURE (celui du pointerdown) — pas via elementFromPoint, la pointer
+  capture ne retarget pas en synthétique.
+- **Ripple edit ✅** — toggle + drag du cue de 0→2s : les 4 clips orbit
+  décalés de exactement +120px (= delta net 2.0s au pixel près).
+  Implémentation move+remove présentes (vérif code après).
+- **Follow-scroll ✅** — automatique par défaut (persisté localStorage),
+  page-flip ré-ancre à 20% : la vue a suivi le curseur 00:32→00:50 en
+  lecture. Toggle transport existant.
+- **Undo live validations croisées** — drag ripplé annulé en UN pas
+  (coalescence parfaite en conditions réelles) ; freeze-coverage annulé
+  au rythme humain. Piège découvert : les sondes machine <150ms fusionnent
+  dans la fenêtre de coalescence — rythme humain requis pour les tests
+  undo séquentiels.
+
+### Nouveaux trous
+
+- **UX-007 P3** — ctrl+D inerte : duplication seulement par boutons.
+  Réflexe DAW standard brisé, alternative visible.
+- **UX-008 P3** — glue/merge absent, zéro verbe dans tout le score.
+
+### Piège de surface découvert
+
+Le bouton « ⇄ follow/frozen » de la toolbar est le COVERAGE du clip
+sélectionné, pas le follow-scroll — collision de vocabulaire « follow »
+dans la même surface. À noter pour une clarification future (P3 latent —
+non versé au registre, à confirmer par usage réel).
