@@ -176,19 +176,41 @@ export function doSetTrackPosition(track: number, x: number, y: number, z: numbe
     .catch((e) => toast.error('Set track position failed: ' + e));
 }
 
+/** Rafraîchissement ciblé post park/unpark — sinon inspect bar, badges P
+ *  et compteur PARKED montrent l'état périmé jusqu'au prochain poll 1.5Hz
+ *  (contradiction visible action↔affichage en live, MEN-05). Le backend a
+ *  déjà appliqué la mutation quand l'invoke resolve : ce refresh ramène la
+ *  vérité en ~ms au lieu d'attendre le tick — pas de patch spéculatif. */
+function refreshParkFeedback() {
+  void useGraphStore.getState().refreshObjectStates();
+  invoke<number[]>('get_parked_objects')
+    .then((parked) => {
+      if (parked != null) {
+        void import('../store/useShowStatusStore').then((m) =>
+          m.useShowStatusStore.setState({ parked }),
+        );
+      }
+    })
+    .catch(() => {});
+}
+
 /** Park un objet : ses canaux échappent aux recalls de cues. */
 export function doPark(obj: number, from?: string) {
   logAction('doPark', from);
   const tid = useGraphStore.getState().manualOscIds[obj];
   rec('doPark', [obj], { trackId: tid ?? null });
-  invoke('park_object', { obj }).catch((e) => toast.error('Park failed: ' + e));
+  invoke('park_object', { obj })
+    .then(() => refreshParkFeedback())
+    .catch((e) => toast.error('Park failed: ' + e));
 }
 
 export function doUnpark(obj: number, from?: string) {
   logAction('doUnpark', from);
   const tid = useGraphStore.getState().manualOscIds[obj];
   rec('doUnpark', [obj], { trackId: tid ?? null });
-  invoke('unpark_object', { obj }).catch((e) => toast.error('Unpark failed: ' + e));
+  invoke('unpark_object', { obj })
+    .then(() => refreshParkFeedback())
+    .catch((e) => toast.error('Unpark failed: ' + e));
 }
 
 /** /stagespace/pose/capture <name> [track…] — capture les positions live

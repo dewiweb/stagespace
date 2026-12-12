@@ -52,6 +52,7 @@ export function buildObjectMenuItems(
     { separator: true },
     {
       label: `Copy position — obj ${obj + 1}`,
+      shortcut: 'Ctrl+C',
       disabled: !pos,
       title: pos ? undefined : 'No emitted position yet',
       onClick: () => {
@@ -62,6 +63,7 @@ export function buildObjectMenuItems(
     },
     {
       label: `Paste position — obj ${obj + 1}`,
+      shortcut: 'Ctrl+V',
       disabled: !readPositionClipboard(),
       title: 'Copy a position first (Ctrl+C or this menu)',
       onClick: () => {

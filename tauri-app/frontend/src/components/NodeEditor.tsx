@@ -878,9 +878,9 @@ export const NodeEditor: React.FC = () => {
               // Actions clipboard — bus, mêmes ops que Ctrl+C/X/D. Le
               // clic-droit a sélectionné le nœud → les ops agissent sur
               // lui (ou la multi-sélection existante).
-              { label: 'Copy', onClick: () => getGraphClipboardOps()?.copy() },
-              { label: 'Cut', onClick: () => getGraphClipboardOps()?.cut() },
-              { label: 'Duplicate', onClick: () => getGraphClipboardOps()?.duplicate() },
+              { label: 'Copy', shortcut: 'Ctrl+C', onClick: () => getGraphClipboardOps()?.copy() },
+              { label: 'Cut', shortcut: 'Ctrl+X', onClick: () => getGraphClipboardOps()?.cut() },
+              { label: 'Duplicate', shortcut: 'Ctrl+D', onClick: () => getGraphClipboardOps()?.duplicate() },
               { separator: true },
               {
                 label: '✕ Delete node',
@@ -901,12 +901,14 @@ export const NodeEditor: React.FC = () => {
             items={[
               {
                 label: 'Paste',
+                shortcut: 'Ctrl+V',
                 disabled: !readGraphClipboard(),
                 title: 'Copy nodes first (Ctrl+C)',
                 onClick: () => getGraphClipboardOps()?.paste(),
               },
               {
                 label: 'Quick-add node…',
+                shortcut: 'Ctrl+K',
                 onClick: () => insert.openQuickAdd(),
               },
             ]}

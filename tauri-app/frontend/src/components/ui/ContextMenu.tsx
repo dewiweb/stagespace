@@ -10,6 +10,9 @@ export type ContextMenuItem =
       danger?: boolean;
       disabled?: boolean;
       title?: string;
+      /// Accélérateur affiché à droite (pédagogie du raccourci — même
+      /// rôle que MenuBar : le menu enseigne, le clavier exécute).
+      shortcut?: string;
       onClick: () => void;
     };
 
@@ -91,7 +94,12 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ x, y, items, onClose, 
                 : 'text-gray-300 hover:bg-stagespace-accent/10 hover:text-white'
           }`}
         >
-          {item.label}
+          <span className="flex items-center justify-between gap-4">
+            <span>{item.label}</span>
+            {item.shortcut && (
+              <span className="text-[10px] text-gray-500 flex-shrink-0">{item.shortcut}</span>
+            )}
+          </span>
         </button>
       ))}
 
