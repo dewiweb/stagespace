@@ -46,6 +46,9 @@ cours · ✅ résolu · ⏸️ accepté/différé (décision documentée).
 | UX-011 | P3 | Atelier | box-select shift+drag non découvrable (défaut ReactFlow actif, vérif code) — non guidé nulle part, non reproductible en harness synthétique | 🔍 | 12 |
 | UX-012 | P3 | Atelier | delete d'un node en chaîne : aucune reconnexion auto (standard Blender = ctrl+X dédié — ici ctrl+X = cut clipboard, pas reconnect) et aucune variante offerte. Feedback validation présent mais réparation 100% manuelle (re-drag endpoint) | 🔍 | 13 |
 | UX-013 | P3 | Jeu | pads non réorganisables — aucun drag/swap/reorder n'existe ; la grille est figée à l'ordre de création des slots (muscle memory busking impossible) | 🔍 | 13 |
+| UX-014 | P2 | Conduite | Enter avance le setlist dans TOUTES les surfaces — en Conduite le réflexe console (GO au clavier) est piégé : la cue armée ne tire pas, le setlist avance à la place. Aucun raccourci n'existe pour cueGo (bouton géant mouse-only) | 🔍 | 13 |
+| UX-015 | P3 | Conduite | fade non éditable inline — les rangées de la console n'ont aucun input ; l'édition vit dans CueInspector (autre surface). En show, l'ajustement à la volée exige de quitter la console | 🔍 | 13 |
+| UX-016 | P3 | Conduite | réordonnement cues par drag absent — boutons ↑↓ dans CuelistPanel seulement, surface console dépourvue | 🔍 | 13 |
 
 ---
 
@@ -108,14 +111,14 @@ Attentes vierges — aucune n'a été éprouvée expectation-first :
 
 | attente | verdict | preuve |
 |---------|---------|--------|
-| GO énorme, toujours visible, Enter/Espace | ⬜ | |
-| cue armée visuellement distincte de la cue courante | ⬜ | |
-| prochaine cue lisible sans scroll | ⬜ | |
-| fade time éditable inline | ⬜ | |
-| réordonner par drag | ⬜ | |
-| double-clic ne tue pas la scène par accident | ⬜ (documenté protégé) | |
-| état timecode/chase visible | ⬜ | |
-| feedback post-recall (ce qui s'est passé) | ⬜ | |
+| GO énorme, toujours visible, Enter/Espace | ≈ acte 13 | bouton CUE GO géant vert central ✅ MAIS UX-014 P2 — Enter avance le SETLIST même en surface Conduite, la cue armée ne tire pas au clavier ; aucun raccourci cueGo |
+| cue armée distincte de la courante | ✅ acte 13 | rangée orange armée + NEXT bascule ; courante = zone NOW séparée + « busked — no current cue » honnête |
+| prochaine cue lisible sans scroll | ✅ acte 13 | NEXT en grand au centre, permanent |
+| fade time éditable inline | ❌ acte 13 | UX-015 P3 — aucun input dans les rangées Conduite ; l'édition existe dans CueInspector (autre surface) |
+| réordonner par drag | ❌ acte 13 | UX-016 P3 — drag absent ; boutons ↑↓ dans CuelistPanel seulement, rien en Conduite |
+| double-clic ne tue pas la scène par accident | ✅ acte 13 | click=arm sans effet scène, recall exige le double-clic, tooltip « replaces the whole scene » — protection délibérée documentée |
+| état timecode/chase visible | ✅ acte 13 | badge « TC lost » orange honnête sans signal + badges TC par cue + LOG « TC chase » |
+| feedback post-recall | ✅ acte 13 | LOG timestampé avec coalescence (« TC chase ×2 »), « 1 move live », NOW/NEXT véridiques |
 
 ### 5. Viewer 3D / radar — domaine : Blender, visualiseurs (L-ISA, SPAT)
 
