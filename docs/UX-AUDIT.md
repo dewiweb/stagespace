@@ -45,6 +45,7 @@ cours · ✅ résolu · ⏸️ accepté/différé (décision documentée).
 | UX-010 | P1 | Atelier | ~~undo graphe cassé à double titre~~ — baseline posée en fin de load + invariant corrigé (recyclage de l'entrée quittée pour le redo, restauration `hist[idx]` sans décalage). 5 verrous graphUndoModel + test undoRedo réaligné sur la sémantique capture-avant de production. 1015/1015. **Validé live en production** : 2 ajouts → ctrl+z retire exactement 1 node par coup (plus de saut double), borne baseline respectée (undo inerte au graphe chargé), redo symétrique — preuves visuelles ×4 | ✅ | 12 |
 | UX-011 | P3 | Atelier | box-select shift+drag non découvrable (défaut ReactFlow actif, vérif code) — non guidé nulle part, non reproductible en harness synthétique | 🔍 | 12 |
 | UX-012 | P3 | Atelier | delete d'un node en chaîne : aucune reconnexion auto (standard Blender = ctrl+X dédié — ici ctrl+X = cut clipboard, pas reconnect) et aucune variante offerte. Feedback validation présent mais réparation 100% manuelle (re-drag endpoint) | 🔍 | 13 |
+| UX-013 | P3 | Jeu | pads non réorganisables — aucun drag/swap/reorder n'existe ; la grille est figée à l'ordre de création des slots (muscle memory busking impossible) | 🔍 | 13 |
 
 ---
 
@@ -94,14 +95,14 @@ Attentes vierges — aucune n'a été éprouvée expectation-first :
 
 | attente | verdict | preuve |
 |---------|---------|--------|
-| tap pad → play/stop, état visible immédiat | ⬜ | |
-| feedback positions/objets en temps réel | ⬜ | |
-| PANIC toujours visible et atteignable | ⬜ | |
-| drag pour réorganiser les pads | ⬜ | |
-| hold momentary découvrable | ⬜ | |
-| réponse tactile <100ms (pas de latence perçue) | ⬜ | |
-| les objets tenus/override sont évidents | ⬜ | |
-| gestes (explode/converge/orbit) guidés | ⬜ | |
+| tap pad → play/stop, état visible immédiat | ✅ acte 13 | vert « fade in » dans la frame du clic, chip LIVE en barre, « 1 LIVE » — preuve visuelle |
+| feedback positions/objets temps réel | ✅ acte 13 | radar : deltas massifs entre 2 sondes à 1,2s (dot1 1191,392→1294,252) — positions live |
+| PANIC toujours visible et atteignable | ✅ acte 13 | double présence permanente (top-right + bottom-left, rouge, tous screenshots) + Escape |
+| drag pour réorganiser les pads | ❌ acte 13 | UX-013 P3 — aucun mécanisme reorder (drag/pointer/code absents) ; ordre = création |
+| hold momentary découvrable | ✅ acte 13 | tooltip exact « tap = play, hold ≥350ms = momentary » ; comportement validé live (joue au maintien, stoppe au relâche) |
+| réponse tactile <100ms | ✅ acte 13 | transition visuelle mesurée à +27ms après le clic (sondage 8ms) |
+| objets tenus/override évidents | ✅ acte 13 | badge « 1 OVERRIDE » orange permanent + « 2-manual » + légende radar move/manual/hold/park/freeze |
+| gestes (explode/converge/orbit) guidés | ✅ acte 13 | tooltips physiques explicites avec force et amorti (« Radial burst — 3 m/s force — damped to rest ») |
 
 ### 4. Conduite (cue list) — domaine : QLab, grandMA, ETC Eos
 
