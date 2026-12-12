@@ -1812,3 +1812,42 @@ backend 168/168, frontend 990/990 + tsc + lint + build. Engines
 689/690 — le seul échec est `flood_never_drowns_show_control`, tranché
 le lendemain : **vrai reliquat série L** (également intermittent en CI),
 résolu par fast path pré-décodage — voir la section ci-dessus.
+
+## Série S — acte 9 : drag bibliothèque validé + la découvrabilité du score (2026-12-12, machine dewi)
+
+### Drag bibliothèque → lane — VALIDÉ de bout en bout (jamais exercé avant)
+
+Le geste le plus intuitif du séquenceur (celui qu'un utilisateur de DAW
+essaie EN PREMIER) fonctionne exactement comme espéré — validé live avec
+DragEvents synthétiques réels (DataTransfer construit) :
+
+- **move → lane objet** : dragstart pose le MIME custom
+  `application/x-stagespace-clip`, drop à la position exacte (snap 50ms),
+  copies liées multi-lanes rendues — « 8 clip(s) » (+1), barre
+  « ∞ Orbit Ensemble » sur toutes les lanes couvertes, préfixe ∞ du
+  repeatEveryMs du slot loop — tout correct
+- **cue → CONDUCTOR** : même chaîne, « 9 clip(s) »
+- **drop invalide guidé, pas silencieux** : move sur CONDUCTOR → toast
+  explicite « Moves drop onto object lanes » — la doctrine est tenue
+  sur le papier ET en pratique
+
+Leçon harness : le MIME custom passe par un vrai `new DataTransfer()`
+en Chromium — la synthèse dragstart/dragover/drop avec bubbles suffit,
+React dispatche normalement.
+
+### Marqueurs — mécanique validée, M1 posé live
+
+M pose au curseur (snap), navigation `,`/`. correcte par construction
+(no-op quand un seul marqueur — rien où aller). Couche clavier riche
+style DAW : M/I/O/L, Home/End, nudge ←/→ (shift ×10), S split,
+copy/paste multi-clips.
+
+### FINDING P1 doctrine — la surface Score était INVISIBLE au `?` : RÉSOLU
+
+Le ShortcutsModal documentait live/pads/graph/mouse — mais **zéro
+mention du score** : toute la couche clavier et les gestes drag/multi-
+select/fades étaient indétectables sans lire le code. Exactement le
+cas « moins intuitif → doit être guidé » de la doctrine. Réparation :
+section « Score timeline » complète (9 verbes clavier + 5 gestes),
+validée visuellement — les chips kbd M/L/I/O/S rendent la couche
+visible. Tests verrouillés en échec d'abord, 1001/1001 verts.

@@ -47,6 +47,31 @@ const PAD_GESTURES: { gesture: string; action: string }[] = [
   { gesture: 'Gesture buttons', action: 'EXPLODE / CONVERGE / ORBIT / FRONT — ballistic throw on live objects' },
 ];
 
+/// Surface Score — transport, règle et verbes séquenceur. En sync avec
+/// le handler capture de ScoreView (ne pas laisser dériver : la doctrine
+/// roadtrip exige que ce qui n'est pas intuitif soit guidé).
+const SCORE_KEYS: { keys: string; action: string }[] = [
+  { keys: 'M', action: 'Drop a marker at the playhead' },
+  { keys: ', / .', action: 'Jump to previous / next marker' },
+  { keys: 'L', action: 'Toggle loop over the whole score' },
+  { keys: 'I / O', action: 'Set loop in / out at the playhead' },
+  { keys: 'S', action: 'Split the selected clip at the playhead' },
+  { keys: 'Home / End', action: 'Jump to score start / end' },
+  { keys: '\u2190 / \u2192', action: 'Nudge the playhead by snap step (Shift \u00d710)' },
+  { keys: 'Ctrl+C / Ctrl+V', action: 'Copy / paste clip(s) at the playhead — multi-select aware' },
+  { keys: 'Delete', action: 'Delete the selected clip(s)' },
+];
+
+/// Gestes score non-clavier — drag bibliothèque, multi-sélection,
+/// poignées. Tout aussi invisibles sans guide.
+const SCORE_GESTURES: { gesture: string; action: string }[] = [
+  { gesture: 'Library row drag', action: 'Drop onto a lane to place a clip — moves onto object lanes, cues & poses onto CONDUCTOR' },
+  { gesture: 'Right-click a lane', action: 'Insert menu — clip exactly at that time' },
+  { gesture: 'Shift+click clips', action: 'Multi-select — the group drags together' },
+  { gesture: 'Drag clip top corners', action: 'Fade in / out handles' },
+  { gesture: 'Drag clip body / edges', action: 'Move in time / trim' },
+];
+
 /// Gestes souris — la moitié "live" de l'interface n'est pas au clavier.
 const MOUSE_GESTURES: { gesture: string; action: string }[] = [
   { gesture: 'Drag object (3D / radar)', action: 'Grab → manual position (engine loses control)' },
@@ -97,6 +122,29 @@ export const ShortcutsModal: React.FC = () => {
           <table className="w-full text-xs">
             <tbody>
               {PAD_GESTURES.map((g) => (
+                <tr key={g.gesture} className="border-b border-gray-800/50 last:border-0">
+                  <td className="py-1.5 pr-4 whitespace-nowrap text-gray-200">{g.gesture}</td>
+                  <td className="py-1.5 text-gray-400">{g.action}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="mt-4 pt-3 border-t border-gray-800">
+          <div className="text-gray-300 text-xs font-semibold mb-1">Score timeline</div>
+          <table className="w-full text-xs">
+            <tbody>
+              {SCORE_KEYS.map((s) => (
+                <tr key={s.keys} className="border-b border-gray-800/50 last:border-0">
+                  <td className="py-1.5 pr-4 whitespace-nowrap">
+                    <kbd className="px-1.5 py-0.5 rounded bg-gray-800 border border-gray-700 text-gray-200 font-mono text-xs">
+                      {s.keys}
+                    </kbd>
+                  </td>
+                  <td className="py-1.5 text-gray-400">{s.action}</td>
+                </tr>
+              ))}
+              {SCORE_GESTURES.map((g) => (
                 <tr key={g.gesture} className="border-b border-gray-800/50 last:border-0">
                   <td className="py-1.5 pr-4 whitespace-nowrap text-gray-200">{g.gesture}</td>
                   <td className="py-1.5 text-gray-400">{g.action}</td>
