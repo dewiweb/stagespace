@@ -137,13 +137,13 @@ Attentes vierges — aucune n'a été éprouvée expectation-first :
 
 | attente | verdict | preuve |
 |---------|---------|--------|
-| indicateur dirty (modifications non sauvées) | ⬜ | |
-| confirmation avant destruction (nouveau show, clear) | ⬜ | |
-| Esc cohérent partout (dépile avant panic) | ⬜ | |
-| undo cohérent entre surfaces (ou périmètre explicite) | ⬜ | |
-| les erreurs backend sont visibles (toasts) | ⬜ | |
-| raccourcis inactifs en saisie texte | ⬜ | |
-| le premier lancement guide (état vide non muet) | ⬜ | |
+| indicateur dirty | ✅ acte 13 | bullet « Save •Ctrl+S » dans le menu File — preuve visuelle |
+| confirmation avant destruction | ✅ acte 13 | modal New Show exemplaire — périmètre exact « Clear everything… The venue is kept: tracks, OSC config survive » |
+| Esc cohérent (dépile avant panic) | ✅ acte 13 | modal fermé au Escape sans panic ni destruction — preuve visuelle |
+| undo cohérent entre surfaces | ✅ acte 13 | périmètre explicite dans le cheatsheet : « Undo graph edit » + « score edits — clips, markers, curves » — deux domaines documentés |
+| erreurs backend visibles | ✅ actes 9-13 | toasts tout au long : drops invalides guidés, « 1 node skipped », validation live, OSC errors |
+| raccourcis inactifs en saisie texte | ✅ acte 13 | garde centrale isTextField + BUTTON-focus + modal + anti-repeat (vérif code — harness input non concluant) |
+| premier lancement guide | ✅ acte 13 | WelcomeModal propose les example shows ; guidance permanente in-vide (« Click or drag onto canvas · Ctrl+K quick-add », tooltips partout) |
 
 ---
 
