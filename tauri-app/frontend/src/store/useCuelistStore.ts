@@ -65,6 +65,10 @@ interface CuelistState {
   /// pas de copie.
   updateCue: (cue: CueData) => void;
   moveCue: (cueId: string, dir: -1 | 1) => void;
+  /// UX-016 — réordonnement par insertion (drag conduite) : la cue est
+  /// extraite puis insérée à l'index cible (≠ moveCue = swap adjacent).
+  /// currentCueIndex suit la cue courante par id, même invariant.
+  moveCueToIndex: (cueId: string, targetIndex: number) => void;
   goToNextCue: () => Promise<void>;
   goToPreviousCue: () => Promise<void>;
   /// Renvoie le feedback cue courant/suivant aux contrôleurs OSC
@@ -367,6 +371,23 @@ export const useCuelistStore = create<CuelistState>((set, get) => ({
     if (i < 0 || j < 0 || j >= cues.length) return;
     const reordered = [...cues];
     [reordered[i], reordered[j]] = [reordered[j], reordered[i]];
+    const current = currentCueIndex >= 0 ? cues[currentCueIndex] : null;
+    set({
+      cues: reordered,
+      currentCueIndex: current ? reordered.findIndex((c) => c.id === current.id) : -1,
+    });
+    saveToStorage(reordered);
+  },
+
+  moveCueToIndex: (cueId, targetIndex) => {
+    const { cues, currentCueIndex } = get();
+    const from = cues.findIndex((c) => c.id === cueId);
+    if (from < 0) return;
+    const to = Math.max(0, Math.min(cues.length - 1, targetIndex));
+    if (to === from) return;
+    const reordered = [...cues];
+    const [moved] = reordered.splice(from, 1);
+    reordered.splice(to, 0, moved);
     const current = currentCueIndex >= 0 ? cues[currentCueIndex] : null;
     set({
       cues: reordered,

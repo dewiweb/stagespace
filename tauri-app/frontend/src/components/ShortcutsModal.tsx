@@ -49,6 +49,15 @@ const PAD_GESTURES: { gesture: string; action: string }[] = [
   { gesture: '⇄ arrange + drag', action: 'Rearrange the pad wall (spatial memory, setlist untouched) — firing suspended, Esc finishes' },
 ];
 
+/// Gestes de la liste de cues (Conduite) — armement, tir, édition
+/// inline de la fade et réordonnement par drag.
+const CONDUITE_GESTURES: { gesture: string; action: string }[] = [
+  { gesture: 'Click a cue row', action: 'Arm it — Enter (CUE GO) fires the armed cue without touching the setlist' },
+  { gesture: 'Double-click a cue row', action: 'RECALL it immediately (replaces the whole scene)' },
+  { gesture: 'Click the fade chip', action: 'Edit the recall fade inline — Enter/blur commits (0-30 s), Esc cancels' },
+  { gesture: 'Drag a cue row vertically', action: 'Reorder the cue list — insertion bar, current cue follows its id' },
+];
+
 /// Surface Score — transport, règle et verbes séquenceur. En sync avec
 /// le handler capture de ScoreView (ne pas laisser dériver : la doctrine
 /// roadtrip exige que ce qui n'est pas intuitif soit guidé).
@@ -129,6 +138,19 @@ export const ShortcutsModal: React.FC = () => {
           <table className="w-full text-xs">
             <tbody>
               {PAD_GESTURES.map((g) => (
+                <tr key={g.gesture} className="border-b border-gray-800/50 last:border-0">
+                  <td className="py-1.5 pr-4 whitespace-nowrap text-gray-200">{g.gesture}</td>
+                  <td className="py-1.5 text-gray-400">{g.action}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="mt-4 pt-3 border-t border-gray-800">
+          <div className="text-gray-300 text-xs font-semibold mb-1">Cue list (Conduite)</div>
+          <table className="w-full text-xs">
+            <tbody>
+              {CONDUITE_GESTURES.map((g) => (
                 <tr key={g.gesture} className="border-b border-gray-800/50 last:border-0">
                   <td className="py-1.5 pr-4 whitespace-nowrap text-gray-200">{g.gesture}</td>
                   <td className="py-1.5 text-gray-400">{g.action}</td>

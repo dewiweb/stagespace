@@ -128,6 +128,8 @@ export const ConduitePage: React.FC = () => {
         onTcChaseToggle={() => cmd(`tcchase:${effective?.tcChaseEnabled ? 0 : 1}`)}
         onRecallCue={(id) => cmd(`recall:${id}`)}
         onGoSetlist={() => cmd('go')}
+        onSetCueFade={(id, seconds) => cmd(`cutfade:${id}:${seconds}`)}
+        onMoveCue={(id, targetIndex) => cmd(`cuemove:${id}:${targetIndex}`)}
         onUnpark={(obj) => cmd(`unpark:${obj}`)}
         onUnsolo={() => cmd('unsolo')}
       />

@@ -108,6 +108,24 @@ export function dispatchConduiteCommand(p: string) {
         doUnpark(Number(p.slice(7)), 'conduite-window');
         return;
       }
+      // cutfade:<id>:<sec> — UX-015 édition inline de la fade depuis la
+      // fenêtre détachée ; cuemove:<id>:<idx> — UX-016 drag reorder.
+      if (p.startsWith('cutfade:')) {
+        const [, id, sec] = p.split(':');
+        const cue = useCuelistStore.getState().cues.find((c) => c.id === id);
+        const v = Number(sec);
+        if (cue && Number.isFinite(v) && v >= 0) {
+          useCuelistStore.getState().updateCue({ ...cue, fade_duration: Math.min(30, v) });
+        }
+        return;
+      }
+      if (p.startsWith('cuemove:')) {
+        const parts = p.split(':');
+        const id = parts.slice(1, -1).join(':');
+        const idx = Number(parts[parts.length - 1]);
+        if (Number.isFinite(idx)) useCuelistStore.getState().moveCueToIndex(id, idx);
+        return;
+      }
       if (p.startsWith('macro:')) {
         const [name, v] = p.slice(6).split(':');
         void doMacro(name, Number(v), 'conduite-window');

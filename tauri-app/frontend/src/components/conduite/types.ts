@@ -5,9 +5,12 @@
 export type ConduiteCue = {
   id: string;
   label: string;
-  /// Méta compacte (TRK · fade · pre-wait/follow · TC) — visible sans
-  /// interaction, l'opérateur sait ce qu'il tire.
+  /// Méta compacte (TRK · pre-wait/follow · TC) — visible sans
+  /// interaction, l'opérateur sait ce qu'il tire. La fade n'y figure
+  /// PAS : elle est rendue en chip éditable inline (UX-015).
   meta: string;
+  /// Fade du recall en secondes — éditable inline dans la rangée.
+  fade: number | null;
   current: boolean;
   next: boolean;
 };
@@ -69,6 +72,11 @@ export type ConduiteHandlers = {
   /// Rejoue les slots stoppés par le dernier solo.
   onUnpark: (obj: number) => void;
   onUnsolo: () => void;
+  /// UX-015 — fade éditée inline dans la rangée (0-30s, même borne
+  /// que le CueInspector).
+  onSetCueFade: (id: string, seconds: number) => void;
+  /// UX-016 — réordonnement par drag : insertion à l'index cible.
+  onMoveCue: (id: string, targetIndex: number) => void;
   /// Présent uniquement dans la fenêtre principale — la conduite déjà
   /// détachée ne peut pas se détacher elle-même (bouton ⧉ du header).
   onDetach?: () => void;

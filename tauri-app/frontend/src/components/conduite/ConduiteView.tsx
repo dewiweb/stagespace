@@ -11,6 +11,55 @@ import type { ConduiteHandlers, ConduiteViewState } from './types';
 import { SOURCE_OUTLINE } from '../../utils/sourceColors';
 import { CueAuditionRadar } from '../cues/CueAuditionRadar';
 
+/// UX-015 — fade éditable inline dans la rangée conduite : chip compacte
+/// (「2s」) qui devient input au clic — Enter/blur committent (clamp 0-30,
+/// invalide = annulation), Esc annule. stopPropagation partout : l'édition
+/// ne doit ni armer la cue ni partir en drag.
+const FadeChip: React.FC<{ value: number; onCommit: (v: number) => void }> = ({ value, onCommit }) => {
+  const [editing, setEditing] = React.useState(false);
+  const [draft, setDraft] = React.useState('');
+  if (!editing) {
+    return (
+      <span
+        className="ml-auto pl-2 text-[10px] font-mono text-stagespace-conduite/90 hover:text-white cursor-text flex-shrink-0 border-b border-dashed border-stagespace-conduite/40"
+        title="fade — click to edit inline (s)"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          setDraft(String(value));
+          setEditing(true);
+        }}
+        onDoubleClick={(e) => e.stopPropagation()}
+      >
+        {value}s
+      </span>
+    );
+  }
+  const commit = () => {
+    const v = Number(draft);
+    if (Number.isFinite(v) && v >= 0) onCommit(Math.min(30, Math.round(v * 10) / 10));
+    setEditing(false);
+  };
+  return (
+    <input
+      autoFocus
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') commit();
+        if (e.key === 'Escape') setEditing(false);
+      }}
+      onBlur={commit}
+      className="ml-auto pl-1 w-10 text-[10px] font-mono bg-gray-800 text-white rounded border border-stagespace-conduite/60 flex-shrink-0 outline-none"
+      aria-label="fade (s)"
+    />
+  );
+};
+
 export const ConduiteView: React.FC<{
  st: ConduiteViewState | null } & ConduiteHandlers> = ({
   st,
@@ -24,6 +73,8 @@ export const ConduiteView: React.FC<{
   onDetach,
   onArmCue,
   onTcChaseToggle,
+  onSetCueFade,
+  onMoveCue,
 }) => {
   // Auto-scroll du log — seulement si l'opérateur est déjà près du bas :
   // remonter lire l'historique ne doit pas être arraché par le TC roulant.
@@ -64,6 +115,69 @@ export const ConduiteView: React.FC<{
     const next = cur + dir;
     setArmedCueId(next >= 0 && next < cues.length ? cues[next].id : null);
   };
+  // UX-016 — drag de réordonnement des cues : seuil de 6px pour ne pas
+  // avaler le clic arm/dbl-clic recall, barre d'insertion horizontale
+  // non-déplaçante (même leçon que le mur de pads — mesurer des cellules
+  // qu'on déplace est une feedback loop), rangée source estompée.
+  const listRef = React.useRef<HTMLDivElement>(null);
+  const [cueDrag, setCueDrag] = React.useState<{
+    id: string;
+    targetIndex: number;
+    bar: { x: number; y: number; w: number } | null;
+  } | null>(null);
+  const dragPending = React.useRef<{ id: string; x: number; y: number } | null>(null);
+  const suppressNextClick = React.useRef(false);
+  React.useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      // Seuil — en dessous le geste est un clic, pas un drag.
+      if (!cueDrag && dragPending.current) {
+        const dx = e.clientX - dragPending.current.x;
+        const dy = e.clientY - dragPending.current.y;
+        if (Math.hypot(dx, dy) > 6) {
+          const rows = listRef.current ? Array.from(listRef.current.querySelectorAll('[data-cue-row]')) : [];
+          const idx0 = rows.findIndex((el) => el.getAttribute('data-cue-row') === dragPending.current!.id);
+          if (idx0 >= 0) setCueDrag({ id: dragPending.current.id, targetIndex: idx0, bar: null });
+          dragPending.current = null;
+        }
+        return;
+      }
+      if (!cueDrag || !listRef.current) return;
+      const listRect = listRef.current.getBoundingClientRect();
+      const raw = Array.from(listRef.current.querySelectorAll('[data-cue-row]')).map((el) => el.getBoundingClientRect());
+      // Liste verticale = grid 1 colonne — insertion avant la première
+      // rangée dont le centre est sous le curseur.
+      let idx = raw.length;
+      for (let i = 0; i < raw.length; i++) {
+        if (e.clientY < raw[i].top + raw[i].height / 2) { idx = i; break; }
+      }
+      let bar: { x: number; y: number; w: number } | null = null;
+      if (raw.length > 0) {
+        const anchor = idx < raw.length ? raw[idx] : raw[raw.length - 1];
+        const y = (idx < raw.length ? anchor.top : anchor.bottom) - listRect.top + listRef.current.scrollTop;
+        bar = { x: 0, y, w: listRect.width };
+      }
+      setCueDrag((d) => (d && (d.targetIndex !== idx || d.bar?.y !== bar?.y) ? { ...d, targetIndex: idx, bar } : d));
+    };
+    const onUp = () => {
+      if (cueDrag) {
+        const cues = st?.cues ?? [];
+        const from = cues.findIndex((c) => c.id === cueDrag.id);
+        const adjusted = cueDrag.targetIndex > from ? cueDrag.targetIndex - 1 : cueDrag.targetIndex;
+        if (from >= 0 && adjusted !== from) onMoveCue(cueDrag.id, adjusted);
+        // Le clic qui suit le pointerup ne doit pas armer/désarmer.
+        suppressNextClick.current = true;
+        setCueDrag(null);
+      }
+      dragPending.current = null;
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, [cueDrag, st?.cues, onMoveCue]);
+
   const cur = st?.cues.find((c) => c.current);
   // GO tire la cue ARMÉE (ou la suivante si rien d'armé) — l'affichage
   // "Next" doit annoncer exactement ça, pas le marqueur backend : une
@@ -140,16 +254,26 @@ export const ConduiteView: React.FC<{
           <div className="px-3 py-2 text-[10px] text-gray-500 uppercase tracking-widest border-b border-gray-800">
             Cues — click arm · dbl-click recall
           </div>
-          <div className="flex-1 overflow-y-auto">
+          <div ref={listRef} className="relative flex-1 overflow-y-auto">
             {st?.cues.map((c) => (
               <div
                 key={c.id}
-                onClick={() => setArmedCueId(c.id === armedCueId ? null : c.id)}
+                data-cue-row={c.id}
+                onPointerDown={(e) => {
+                  if (e.button === 0) dragPending.current = { id: c.id, x: e.clientX, y: e.clientY };
+                }}
+                onClick={() => {
+                  if (suppressNextClick.current) { suppressNextClick.current = false; return; }
+                  setArmedCueId(c.id === armedCueId ? null : c.id);
+                }}
                 onDoubleClick={() => {
+                  if (suppressNextClick.current) { suppressNextClick.current = false; return; }
                   setArmedCueId(null);
                   onRecallCue(c.id);
                 }}
                 className={`px-3 py-2.5 cursor-pointer text-sm flex items-center ${
+                  cueDrag?.id === c.id ? 'opacity-40 ' : ''
+                }${
                   c.current
                     ? 'bg-stagespace-conduite/15 border-l-2 border-stagespace-conduite font-bold'
                     : c.id === armedCueId
@@ -158,13 +282,25 @@ export const ConduiteView: React.FC<{
                         ? 'text-gray-300 hover:bg-gray-800/50'
                         : 'text-gray-500 hover:bg-gray-800/50'
                 }`}
-                title={c.current ? 'Current cue' : 'Click = arm · double-click = RECALL (replaces the whole scene)'}
+                title={c.current ? 'Current cue' : 'Click = arm · double-click = RECALL · drag = reorder'}
               >
                 {c.next && <span className="text-gray-600 mr-1">→</span>}
                 <span className="truncate">{c.label}</span>
                 {c.meta && <span className="ml-2 text-[10px] text-gray-500 font-normal flex-shrink-0">{c.meta}</span>}
+                {c.fade != null && (
+                  <FadeChip
+                    value={c.fade}
+                    onCommit={(v) => onSetCueFade(c.id, v)}
+                  />
+                )}
               </div>
             ))}
+            {cueDrag?.bar && (
+              <div
+                className="absolute h-0.5 rounded bg-stagespace-conduite pointer-events-none z-20"
+                style={{ left: cueDrag.bar.x, top: cueDrag.bar.y - 1, width: cueDrag.bar.w }}
+              />
+            )}
             {st && st.cues.length === 0 && (
               <div className="px-3 py-4 text-gray-600 text-xs">No cues — capture the live scene with ★ Store (Jeu, Cues tab) or build some in the Atelier.</div>
             )}

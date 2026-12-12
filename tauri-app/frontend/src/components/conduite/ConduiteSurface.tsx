@@ -37,7 +37,10 @@ export const ConduiteSurface: React.FC = () => {
     cues: cues.map((c, i) => ({
       id: c.id,
       label: cueLabel(c, i),
-      meta: cueMeta(c),
+      // meta sans la fade — elle est rendue en chip éditable inline
+      // (UX-015) plutôt qu'en texte inerte.
+      meta: cueMeta({ ...c, fade_duration: null }),
+      fade: c.fade_duration ?? null,
       current: i === currentCueIndex,
       next: i === currentCueIndex + 1,
     })),
@@ -96,6 +99,11 @@ export const ConduiteSurface: React.FC = () => {
       onTcChaseToggle={() => doTcChase(!tcChaseEnabled, 'conduite')}
       onRecallCue={(id) => doCueRecallById(id, undefined, 'conduite')}
       onGoSetlist={() => doGo('conduite')}
+      onSetCueFade={(id, seconds) => {
+        const cue = useCuelistStore.getState().cues.find((c) => c.id === id);
+        if (cue) useCuelistStore.getState().updateCue({ ...cue, fade_duration: seconds });
+      }}
+      onMoveCue={(id, targetIndex) => useCuelistStore.getState().moveCueToIndex(id, targetIndex)}
       onUnpark={(obj) => doUnpark(obj, 'conduite')}
       onUnsolo={() => doUnsolo('conduite')}
       onDetach={() => detachWindow('conduite', 'STAGESPACE — Conduite', 1100, 720)}
