@@ -72,14 +72,14 @@ contextuels (clic-droit) de la GUI.
 
 | # | attente | verdict | preuve |
 |---|---------|---------|--------|
-| C1 | ouverture au point cliqué, clampée au viewport | ⬜ | |
+| C1 | ouverture au point cliqué, clampée au viewport | ✅ acte 2 | clic-droit clip T7 au pixel x=1350 (fenêtre 1376) : menu plaqué au bord droit sans débordement, « Freeze coverage » entièrement visible en bas |
 | C2 | clic dehors / Esc ferment — sans panic | ✅ | générique ✅ partout depuis la conversion du menu nœud (MEN-06) — Esc ferme, jamais de panic |
-| C3 | items grisés expliquent pourquoi | ⬜ | |
+| C3 | items grisés expliquent pourquoi | ✅ acte 2 | menu clip score : « Explode cue → clips » grisé = « cue clips only » ; tous les verbes structurels ont des titles riches (Detach/unique/freeze) |
 | C4 | **le clic-droit sélectionne d'abord la cible** — le menu agit sur ce qu'on pointe, pas sur une sélection périmée | ✅ acte 1 | nœud Circular sélectionné au clic-droit (ring visible) ; objet radar ciblé par proximité sans sélection préalable — reste à vérifier score/cues |
-| C5 | destructeur non-récupérable = confirmation ; destructeur undoable = pas besoin (doctrine cohérente) | ⬜ | |
+| C5 | destructeur non-récupérable = confirmation ; destructeur undoable = pas besoin (doctrine cohérente) | ✅ acte 2 | doctrine tenue dans les deux sens : keyframe delete direct SANS confirmation car undoable (Ctrl+Z restaure, prouvé live) — cue/move delete avec « … » et modale car non-undoable |
 | C6 | accélérateurs existants affichés dans le menu contextuel (Ctrl+C…) | ❌ acte 1 | **TROU P3** — Copy/Cut/Duplicate du menu nœud sans raccourcis affichés ; vue radar les encode manuellement « (T) » — pas de champ structuré |
-| C7 | navigation clavier ↑↓ + Enter | ⬜ | |
-| C8 | cohérence de famille — même entité = verbes similaires partout où elle apparaît | ⬜ | |
+| C7 | navigation clavier ↑↓ + Enter | ✅ acte 2 | trou MEN-09 réparé — highlight visible dès le premier ArrowDown, saut des disabled prouvé live (Explode grisé sauté), Enter exécute (preuve annulable : modale delete cue) |
+| C8 | cohérence de famille — même entité = verbes similaires partout où elle apparaît | ✅ acte 2 | move : pad Jeu (Play/Inspect/±setlist/Duplicate) vs row Atelier (Duplicate/±setlist/Delete…) — verbes communs identiques, différences justifiées par doctrine de surface (pas de destructeur en live) ; cue : panel atelier vs row Conduite — même logique |
 
 ### Par surface
 
@@ -87,15 +87,15 @@ contextuels (clic-droit) de la GUI.
 |---|---------|---------|--------|
 | C9 | viewer objet — ops live accessibles au clic-droit (release/park/attention/position) | ✅ acte 1 | cycle Park→Unpark validé live, labels dynamiques véridiques, réaction systémique cohérente sur les pads |
 | C10 | viewer vide — toggles de vue | ✅ acte 1 | menu VIEW ouvert au clic-droit vide radar, 3 toggles cochés (T/I/Z) |
-| C11 | score clip — verbes du clip complets (split incluse ?) | ⬜ | |
-| C12 | score lanes/ruler/marker — verbes contextuels | ⬜ | |
+| C11 | score clip — verbes du clip complets (split incluse ?) | ✅ acte 2 | header ciblé « MONTEE — T1 », detach ×2 sémantiques distincts, Make unique, Explode grisé expliqué, Duplicate, Delete danger, Freeze coverage — split n'y est pas (vit dans la toolbar, geste curseur) |
+| C12 | score lanes/ruler/marker — verbes contextuels | ✅ acte 2 | lane : « LANE T2 » mute/stacked/add-clip ; ruler : header temporel précis « 00:12.87 », loop start/end + marker + disarm avec grisés contextuels corrects |
 | C13 | nœud — clipboard + delete (+ heal documenté ?) | ✅ | menu complet validé live post-conversion : exemples runnables (chargement Circular+Scale + toast Ctrl+Z + undo vérifiable), Copy/Cut/Duplicate, Delete danger, Esc sans panic |
-| C14 | canvas vide — paste + quick-add | ⬜ | |
-| C15 | cue row (panel) — duplicate/delete | ⬜ | |
-| C16 | move row — duplicate/setlist/delete | ⬜ | |
+| C14 | canvas vide — paste + quick-add | ✅ acte 2 | Paste grisé clipboard vide (Ctrl+V affiché), Quick-add (Ctrl+K) — efficacité prouvée : ouvre la modale Add node |
+| C15 | cue row (panel) — duplicate/delete | ✅ acte 2 | header « TEMPETE », Duplicate, Delete… — cohérent avec le menu Conduite (MEN-07) |
+| C16 | move row — duplicate/setlist/delete | ✅ acte 2 | header « MONTEE », Duplicate, Remove from setlist dynamique, Delete… |
 | C17 | **pad Jeu — un clic-droit offre les verbes du move** (play/stop, edit, duplicate, ±setlist) | ❌ acte 1 | **TROU P2** — clic-droit pad totalement inerte (capture) |
 | C18 | **cue Conduite — un clic-droit offre les verbes cue** (arm, recall, duplicate, delete, fade…) | ❌ acte 1 | **TROU P2** — clic-droit cue totalement inerte (capture), incohérent avec CuelistPanel atelier qui a Duplicate/Delete |
-| C19 | keyframe courbe — clic-droit = suppression… ou menu ? (attente : suppression directe est un réflexe DAW accepté, mais doit être cohérent avec C5) | ⬜ | |
+| C19 | keyframe courbe — clic-droit = suppression… ou menu ? (attente : suppression directe est un réflexe DAW accepté, mais doit être cohérent avec C5) | ✅ acte 2 | suppression directe validée live (keyframe 7.6 supprimé, courbe aplatie) ET undoable (Ctrl+Z restaure) — le réflexe DAW est correctement implémenté, pas de menu nécessaire ; note : les poignées de fade de l'envelope (composant distinct) sont inertes au clic-droit, ce qui est acceptable — pas de verbe naturel |
 
 ## Registre central des trous
 
@@ -109,6 +109,7 @@ contextuels (clic-droit) de la GUI.
 | MEN-06 | **P1** | atelier — menu nœud custom | **Esc ne ferme PAS le menu et DÉCLENCHE LE PANIC** — menu custom (runnable examples/copy/cut) hors composant ContextMenu générique, sans modalGuard ; chaque Esc panique le spectacle, preuve live toast ×2 | ✅ | 1 |
 | MEN-07 | P2 | jeu + conduite | **pads et cue-rows de conduite muets au clic-droit** — les deux entités live par excellence n'ont aucun menu contextuel (C17/C18) | ✅ | 1 |
 | MEN-08 | P3 | menus contextuels | accélérateurs absents des entrées clipboard (Copy/Cut/Duplicate sans Ctrl+C/X/D affichés) alors que les raccourcis existent — incohérence interne (le hint Ctrl+Z est lui affiché) | ✅ | 1 |
+| MEN-09 | P2 | ContextMenu générique | **navigation clavier absente dans les menus contextuels** — ↑↓/Enter inertes (prouvé live : flèches captées par le scroll des lanes en dessous, Enter sans effet) ; même classe que MEN-01 mais transversal à TOUS les menus (16 surfaces) — seul Esc fonctionne via modalGuard | ✅ | 2 |
 
 ## Journal du tranchage
 
@@ -128,4 +129,6 @@ contextuels (clic-droit) de la GUI.
 
 **MEN-08 ✅ — accélérateurs enseignés par les menus contextuels (P3)** — convention desktop : le menu enseigne le raccourci, le clavier l'exécute. Infrastructure : `shortcut?: string` sur `ContextMenuItem`, rendu aligné à droite dans la même langue visuelle que la menubar (`text-[10px] text-gray-500`). Annotations honnêtes — seules les entrées dont le raccourci existe *dans la surface du menu* sont marquées : menu nœud Copy/Cut/Duplicate → Ctrl+C/X/D (câblés dans `useGraphClipboard`), menu canvas Paste → Ctrl+V et Quick-add → Ctrl+K, menu objet Copy/Paste position → Ctrl+C/V (câblés globalement dans `useLiveShortcuts` quand un objet est sélectionné). Rien sur Release/Park/Delete — pas de raccourci dédié, l'omission est plus honnête qu'un hint inventé. Verrous `menuAccelerators.test.tsx` ×4 dont un montage jsdom complet du NodeEditor (Ctrl+C/X/D visibles dans le menu nœud réel). Live : menu objet radar — Ctrl+C/V alignés à droite ; menu nœud PerlinNoise — Ctrl+C/X/D, cohérent avec la note Ctrl+Z adjacente ; menu canvas — Ctrl+V grisé clipboard vide + Ctrl+K. 1130/1130 (+8 avec MEN-05), tsc propre, lint baseline exacte 0/446, build vert.
 
-*acte 1 — cartographie écrite, tranchage live : trous MEN-01..08 identifiés, réparations en cours (sévérité décroissante)*
+**MEN-09 ✅ — navigation clavier des menus contextuels (P2)** — même classe que MEN-01 mais transversale : les 16 surfaces de menus contextuels étaient inertes au clavier, et pire, les flèches fuyaient vers la surface en dessous (ArrowDown scrollait les lanes du score pendant que le menu ruler était ouvert — preuve live). Réparation dans le ContextMenu générique (une seule implémentation pour toutes les surfaces, comme pour la conversion MEN-06) : capture window avec `stopPropagation` — la touche part de l'élément focusé dans la surface, la capture la stoppe avant la descente, plus aucune fuite. Conventions strictement alignées sur la menubar : ↑↓ wrap-around avec saut des separators/disabled via `nextEnabledIndex` — **extraite dans `utils/menuNav.ts` partagé** (MenuBar basculé dessus, fin de la duplication), Enter n'exécute que si un highlight existe (pas d'exécution arbitraire de la première entrée), hover souris synchronise le highlight clavier (sinon Enter activerait autre chose que l'entrée survolée), même langue visuelle `bg-gray-700/60` + `data-menu-highlight`. Verrous `contextMenuKeyboard.test.tsx` ×6 dont un test de non-fuite **prouvé discriminant** (rouge sans le stopPropagation, vert avec — vérifié par mutation). Live : menu cue — ArrowDown highlighte Duplicate, descente vers Delete…, Enter ouvre la confirmation (preuve annulable), Esc propre ; menu clip score — descente de 5 entrées avec saut visible du grisé « Explode cue → clips », suppression du clip de test au clavier… enfin à la souris (le focus CDP se perd entre captures du harness — friction d'outillage, pas du produit). 1136/1136 (+6), tsc propre, lint baseline exacte, build vert.
+
+*actes 1+2 — cartographie, tranchage intégral des attentes : 9 trous réparés (MEN-01..09), toutes les attentes génériques et par-surface verdictées ✅*

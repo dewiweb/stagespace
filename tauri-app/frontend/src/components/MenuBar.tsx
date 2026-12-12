@@ -1,5 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
+import { nextEnabledIndex } from '../utils/menuNav';
 import { useGraphStore } from '../store/useGraphStore';
 import { useMoveEditorStore } from '../store/useMoveEditorStore';
 import { useCuelistStore } from '../store/useCuelistStore';
@@ -63,20 +64,6 @@ type Entry = Item | Sep;
 interface Menu {
   label: string;
   entries: Entry[];
-}
-
-/// Prochaine entrée activable dans une liste — wrap-around, saute les
-/// separators et les disabled. Retourne null si rien n'est activable.
-function nextEnabledIndex(entries: Entry[], from: number, dir: 1 | -1): number | null {
-  const n = entries.length;
-  for (let step = 1; step <= n; step++) {
-    const i = (((from + dir * step) % n) + n) % n;
-    const e = entries[i];
-    if ('separator' in e && e.separator) continue;
-    if ((e as Item).disabled) continue;
-    return i;
-  }
-  return null;
 }
 
 /// Panneau flyout d'un sous-menu — portal en position fixed mesurée depuis
