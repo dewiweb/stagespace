@@ -1971,3 +1971,33 @@ roadtrip mécanique, qui validait l'implémentation et non l'attente.
   attendue dans tout séquenceur ; seul le shift+clic existe.
 - **P3 — double-clic créateur absent** (atténué par le clic-droit lane
   guidé) et **zoom ctrl+molette absent** (boutons seulement).
+
+## Acte 11 — recon undo transversale + UX-001 RÉSOLU (2026-12-12)
+
+### Recon — le périmètre undo existant
+
+Le graphe a une pile snapshot `{nodes, edges}` (reset au switch de
+slot) ; cue list/poses/patch/score n'ont RIEN. Découverte clé : ctrl+Z
+est explicitement bloqué dans la surface score — le code documente la
+séparation des domaines (« mauvais domaine : bloqué »). L'architecture
+visée est donc des undo PAR domaine — celui du score manquait à
+l'appel. Space dans la surface score pilote bien SON transport
+(intentionnel, documenté dans le code) — le faux positif de l'acte 10
+était pur harness.
+
+### UX-001 résolu — pile undo du score, preuve visuelle
+
+Design : interception unique du `set` zustand — aucune des ~25 actions
+mutatrices n'est touchée. Capture des champs-document AVANT mutation,
+coalescence par SIGNATURE DE CLÉS + fenêtre 150ms depuis la dernière
+mutation (un drag = un pas ; deux ops distinctes gardent leurs pas).
+Leçon design : la coalescence par temps seul fusionne addClip après
+clearScore, et mesurer depuis la dernière capture plante des pas
+parasites en milieu de drag. Pile bornée à 100, redo invalidé au
+nouvel edit, runtime (playing/cursor) jamais capturé. Le hot-swap en
+lecture suit gratuitement (la restauration passe par les mêmes clés).
+
+Preuve visuelle live : delete du clip cue (9 clips) → ctrl+Z →
+« 10 clip(s) » et la barre restaurée à 00:00 → ctrl+Y → re-disparition
+(redo symétrique). 9 tests verrouillés en échec d'abord, 1010/1010.
+Modal `?` synchronisé (Ctrl+Z/Y documenté section Score).

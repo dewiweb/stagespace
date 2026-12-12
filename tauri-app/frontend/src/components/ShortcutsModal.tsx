@@ -59,6 +59,7 @@ const SCORE_KEYS: { keys: string; action: string }[] = [
   { keys: 'Home / End', action: 'Jump to score start / end' },
   { keys: '\u2190 / \u2192', action: 'Nudge the playhead by snap step (Shift \u00d710)' },
   { keys: 'Ctrl+C / Ctrl+V', action: 'Copy / paste clip(s) at the playhead — multi-select aware' },
+  { keys: 'Ctrl+Z / Ctrl+Y', action: 'Undo / redo score edits — clips, markers, curves (drag bursts collapse to one step)' },
   { keys: 'Delete', action: 'Delete the selected clip(s)' },
 ];
 

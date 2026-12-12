@@ -146,6 +146,16 @@ export function useLiveShortcuts() {
           if (ss.playing) ss.stopScore();
           else void ss.playScore();
         }
+        // Undo/redo du domaine score (UX-001) — la branche retournait
+        // déjà avant l'undo graphe (mauvais domaine) ; elle route
+        // maintenant vers la pile du document score.
+        if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
+          e.preventDefault();
+          useScoreStore.getState().undoScore();
+        } else if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) {
+          e.preventDefault();
+          useScoreStore.getState().redoScore();
+        }
         return;
       }
 

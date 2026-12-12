@@ -33,7 +33,7 @@ cours · ✅ résolu · ⏸️ accepté/différé (décision documentée).
 
 | ID | sév | surface | trou | statut | acte |
 |----|-----|---------|------|--------|------|
-| UX-001 | P1 | Score | pas d'undo pour les éditions de clips (delete/move/paste irréversibles — la pile n'existe pas dans le store, undo courbes local seul) | 🔍 | 10 |
+| UX-001 | P1 | Score | ~~pas d'undo pour les éditions de clips~~ — pile snapshot interceptant le `set` zustand, coalescence par signature+rythme (drag = un pas), ctrl+Z/Y routés dans la surface score. 9 tests + preuve visuelle delete→ctrl+Z→clip restauré | ✅ | 11 |
 | UX-002 | P2 | Score | marquee/sélection rectangulaire absente de la timeline (existe dans CurveEditor seulement) | 🔍 | 10 |
 | UX-003 | P3 | Score | double-clic sur lane vide ne crée pas de clip (alt guidée : clic-droit lane → insert) | 🔍 | 10 |
 | UX-004 | P3 | Score | ctrl+molette ne zoome pas (boutons −/+ seulement, zéro handler wheel) | 🔍 | 10 |
@@ -142,5 +142,10 @@ Attentes vierges — aucune n'a été éprouvée expectation-first :
   réparée (UX-006 fermé)
 - **acte 10** (ROADTRIP) — premier audit expectation-first, Score :
   méthode forgée, UX-001..005 versés, 2 faux positifs harness démasqués
+- **acte 11** — recon transversale undo (périmètre par domaine,
+  graphe seul couvert) + UX-001 RÉSOLU : pile snapshot centralisée,
+  modal `?` synchronisé. Leçon design : la coalescence par temps
+  seul fusionne des ops distinctes — signature de clés + fenêtre
+  courte depuis la dernière mutation (pas la dernière capture)
 - prochains actes proposés : compléter Score (drag preview, follow,
   ripple), puis Atelier (plus grosse surface nodal), puis Conduite

@@ -347,6 +347,15 @@ interface ScoreState extends ScoreDoc {
   /// Insère un clip. `trackIds` = couverture (objets pilotés) — pour
   /// un slot : son assignation ; pour une cue : union dérivée de son
   /// snapshot ; markers : ignoré (lane conductor). Retourne le clip.
+  /// Undo/redo domaine score (UX-001) — pile de snapshots des champs
+  /// document, capture AVANT mutation avec coalescence des rafales
+  /// (un drag = un pas). Même pattern que l'undo graphe ; le périmètre
+  /// est volontairement celui du document score (pas le transport,
+  /// pas la sélection — runtime/éphémère).
+  _undo: Partial<ScoreDoc>[];
+  _redo: Partial<ScoreDoc>[];
+  undoScore: () => void;
+  redoScore: () => void;
   addClip: (ref: ScoreClipRef, startMs: number, opts?: { durationMs?: number; trackIds?: number[]; repeatEveryMs?: number }) => ScoreClipDoc;
   /// Réassigne la couverture d'un clip (ajoute/retire des objets —
   /// même effet qu'une réassignation de tracks dans l'Atelier).
@@ -609,7 +618,93 @@ function curveEndModesWire(
   return out;
 }
 
-export const useScoreStore = create<ScoreState>()((set, get) => ({
+/// Champs constitutifs du document — seuls leurs mutations alimentent
+/// la pile undo (le transport, la sélection et le presse-papier sont
+/// du runtime/éphémère : ils ne capturent jamais).
+const UNDO_DOC_KEYS = new Set([
+  'clips', 'laneStates', 'markers', 'durationMs',
+  'globalFxCurves', 'modulationCurves', 'spatialFxCurves', 'objectCurves',
+  'curveEndModes', 'loopStartMs', 'loopEndMs', 'cursors',
+]);
+
+/// Fenêtre de coalescence — un drag émet une mutation par frame
+/// (~16ms) ; 150ms les couvre largement tout en restant sous le rythme
+/// de deux actions humaines distinctes.
+const UNDO_BURST_MS = 150;
+/// Profondeur bornée — un show long ne doit pas gonfler la mémoire.
+const UNDO_CAP = 100;
+
+export const useScoreStore = create<ScoreState>()((rawSet, get) => {
+  /// Intercepteur unique — toutes les mutations du store passent par
+  /// ce `set`. Capture le document AVANT la mutation si le patch porte
+  /// des champs-document, hors rafale et hors restauration. Les
+  /// mutations étant immutables partout (spread), la capture par
+  /// référence suffit — pas de clone.
+  let restoring = false;
+  let lastMutationAt = 0;
+  let lastSignature = '';
+  const snapshotDoc = (): Partial<ScoreDoc> => {
+    const s = get() as unknown as Record<string, unknown>;
+    const snap: Record<string, unknown> = {};
+    for (const k of UNDO_DOC_KEYS) snap[k] = s[k];
+    return snap as Partial<ScoreDoc>;
+  };
+  const set: typeof rawSet = (partial, replace) => {
+    if (!restoring) {
+      const keys = typeof partial === 'function' ? null : Object.keys(partial as object);
+      // Les patches fonctionnels ne révèlent pas leurs clés — on
+      // évalue le patch sur l'état courant pour les connaître (pur
+      // par convention zustand).
+      const probe = keys ?? (typeof partial === 'function'
+        ? Object.keys((partial as (s: ScoreState) => Partial<ScoreState>)(get()))
+        : []);
+      if (probe.some((k) => UNDO_DOC_KEYS.has(k))) {
+        // Coalescence par signature + rythme : ne fusionne que les
+        // mutations de MÊME signature en rafale (le drag). Deux ops
+        // distinctes — même proches — gardent leurs pas séparés dès
+        // lors que leurs champs diffèrent (addClip {clips} après
+        // clearScore {tout} ne fusionnent jamais).
+        const signature = probe.filter((k) => UNDO_DOC_KEYS.has(k)).sort().join(',');
+        const now = Date.now();
+        const coalesce = signature === lastSignature && now - lastMutationAt <= UNDO_BURST_MS;
+        if (!coalesce) {
+          const undo = [...get()._undo, snapshotDoc()].slice(-UNDO_CAP);
+          rawSet({ _undo: undo, _redo: [] } as Partial<ScoreState>);
+        }
+        lastMutationAt = now;
+        lastSignature = signature;
+      }
+    }
+    rawSet(partial as never, replace as never);
+  };
+  const restoreDoc = (snap: Partial<ScoreDoc>) => {
+    restoring = true;
+    try {
+      rawSet(snap as Partial<ScoreState>);
+    } finally {
+      restoring = false;
+    }
+  };
+  return {
+
+  _undo: [],
+  _redo: [],
+  undoScore: () => {
+    const s = get();
+    const prev = s._undo[s._undo.length - 1];
+    if (!prev) return;
+    const redo = [...s._redo, snapshotDoc()].slice(-UNDO_CAP);
+    rawSet({ _undo: s._undo.slice(0, -1), _redo: redo } as Partial<ScoreState>);
+    restoreDoc(prev);
+  },
+  redoScore: () => {
+    const s = get();
+    const next = s._redo[s._redo.length - 1];
+    if (!next) return;
+    const undo = [...s._undo, snapshotDoc()].slice(-UNDO_CAP);
+    rawSet({ _undo: undo, _redo: s._redo.slice(0, -1) } as Partial<ScoreState>);
+    restoreDoc(next);
+  },
   ...emptyDoc(),
   selectedClipId: null,
   selClipIds: [],
@@ -1127,7 +1222,8 @@ export const useScoreStore = create<ScoreState>()((set, get) => ({
         : { playing, cursorMs, loopStartMs, loopEndMs, scoreCursors: cursors ?? s.scoreCursors, transportRev: s.transportRev + 1 },
     );
   },
-}));
+  };
+});
 
 /// Position live estimée d'un curseur additionnel — ancre du dernier
 /// event + écoulement mural × taux (exacte entre les ré-ancrages, même
