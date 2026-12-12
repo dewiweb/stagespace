@@ -1890,3 +1890,39 @@ posent au pointerdown (PAS au click) — un utilisateur qui clique
 pose, un utilisateur qui « clique-drag » peut marqueter sans le
 vouloir ; acceptable pour un séquenceur mais à surveiller en test
 utilisateur.
+
+## Série S — acte 9 (fin) : copy/paste multi-clips validé + bilan (2026-12-12, machine dewi)
+
+### Copy/paste multi-clips — offsets relatifs exacts
+
+Sélection shift+clic de deux clips disjoints (cue@6200 + slot@7850,
+le shift+clic a pris la copie Orbit superposée — peu importe, la
+mécanique est la même), ctrl+c puis ctrl+v au curseur 0 : les deux
+clips atterrissent avec l'offset relatif EXACT (cue→0, slot→1650 =
+7850−6200), +2 clips au document. La sémantique documentée (« le
+premier clip copié atterrit au curseur, les autres gardent leur
+offset ») est respectée au milliseconde.
+
+### End-mode hold — validé implicitement dans le test pos.x
+
+Après la fin de la courbe (8.8s), la manual_position écrite persiste
+à la valeur finale (x=0 observé stable au-delà) — le hold documenté
+fonctionne. La variante release reste à exercer explicitement.
+
+### Bilan acte 9 — la surface Score passe la doctrine
+
+| geste | verdict |
+|-------|---------|
+| drag bibliothèque→lane | VALIDÉ e2e + guidance des drops invalides |
+| marqueurs (M, navigation) | mécanique VALIDÉE |
+| découvrabilité clavier/gestes | P1 RÉSOLU — section Score timeline au `?` |
+| courbes lanes objet (pos.x) | VALIDÉES en lecture à ±0.03 |
+| end-mode hold | validé implicitement (release à exercer) |
+| copy/paste multi-clips | VALIDÉ — offsets exacts |
+
+Leçons harness de l'acte : (1) DragEvents synthétiques avec vrai
+DataTransfer passent en Chromium ; (2) les keyframes se posent au
+pointerdown, pas au click ; (3) toute mesure de lecture score exige
+la sonde corrélée curseur/positions dans la page — les clics de
+transport aveugles ne sont pas une base expérimentale ; (4) le match
+préfixe `[title^="Lane T2"]` prend T20 avant T2 — ciblage exact exigé.
