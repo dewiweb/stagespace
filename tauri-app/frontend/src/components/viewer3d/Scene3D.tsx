@@ -12,6 +12,8 @@ import { ViewerToolbar } from './ViewerToolbar';
 import { ViewerStatusBar } from './ViewerStatusBar';
 import { ViewerToolPalette } from './ViewerToolPalette';
 import { fromThree } from '../../utils/coords';
+import { boundingSphereOfPoints, computeFraming } from '../../utils/frameSelection';
+import { isModalOpen } from '../../utils/modalGuard';
 import { emptyOfflineFormationCentroid } from '../../utils/formationVisual';
 import { toast } from '../../utils/toast-helpers';
 import { TrajectoryVisualization } from './TrajectoryVisualization';
@@ -119,6 +121,71 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
   const { holMarkersRef } = useHolMarkers({ sceneRef, cameraRef, holProject });
   usePoseGhosts({ sceneRef });
   const { objectsRef } = useObjects3D({ sceneRef, nObjects, sceneReady });
+
+  // UX-017 — « F » cadre la sélection dans le viewer (réflexe Blender/Unity).
+  // Priorité de sélection : multi-sélection manipulate > objet inspecté >
+  // tous les objets visibles (frame-all de repli). La vérité visuelle fait
+  // foi : positions des meshes, pas le pipeline de position — ce qu'on
+  // voit est ce qu'on cadre. La direction de vue est préservée (orbite).
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'f' && e.key !== 'F') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // Modal ouvert — cadrer derrière un dialog est une surprise muette.
+      if (isModalOpen()) return;
+      const target = e.target as HTMLElement | null;
+      if (target) {
+        const tag = target.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) return;
+        if (tag === 'BUTTON') return;
+      }
+      // Viewer invisible (autre surface, mode focus) — cadrer à l'aveugle
+      // ne ferait que surprendre au retour.
+      const container = containerRef.current;
+      if (!container || container.offsetParent === null) return;
+      const camera = cameraRef.current;
+      const controls = controlsRef.current;
+      if (!camera || !controls) return;
+
+      const st = useGraphStore.getState();
+      const meshes = objectsRef.current;
+      const visible = meshes
+        .map((mesh, i) => ({ mesh, i }))
+        .filter(({ mesh }) => mesh.visible);
+      if (visible.length === 0) return;
+
+      let members = visible;
+      if (st.manipSelection.size > 0) {
+        members = visible.filter(({ i }) => st.manipSelection.has(i));
+      } else if (st.selectedObjIndex != null) {
+        const hit = visible.filter(({ i }) => i === st.selectedObjIndex);
+        if (hit.length > 0) members = hit;
+      }
+      if (members.length === 0) return;
+
+      const pts = members.map(({ mesh }): [number, number, number] => [
+        mesh.position.x,
+        mesh.position.y,
+        mesh.position.z,
+      ]);
+      const sphere = boundingSphereOfPoints(pts);
+      if (!sphere) return;
+
+      const frame = computeFraming(
+        sphere,
+        [camera.position.x, camera.position.y, camera.position.z],
+        [controls.target.x, controls.target.y, controls.target.z],
+        camera.fov,
+        camera.aspect,
+        { margin: 1.15, minRadius: 1.5, minDist: controls.minDistance, maxDist: controls.maxDistance },
+      );
+      camera.position.set(...frame.position);
+      controls.target.set(...frame.target);
+      controls.update();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [objectsRef]);
   const { handleRef, trajectoryLineRef, constellationHandleRef } = useManipulateHandle({ sceneRef, formationDesignated });
   // Centroïde offline du slot stoppé — TrajectoryVisualization l'écrit au
   // sampling, useRenderLoop le lit à 60fps sans re-render React.

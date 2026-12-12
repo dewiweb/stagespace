@@ -99,6 +99,7 @@ const MOUSE_GESTURES: { gesture: string; action: string }[] = [
   { gesture: 'Assign mode (3D)', action: 'Click objects to toggle their track in the move' },
   { gesture: 'Draw mode (3D)', action: 'Draw a freehand spline trajectory' },
   { gesture: 'Manipulate mode (3D)', action: 'Grab objects directly — proximity grab (~40px)' },
+  { gesture: 'F key (viewer visible)', action: 'Frame the selection — manip multi-select first, inspected object next, all visible objects otherwise (orbit direction preserved)' },
 ];
 
 export const ShortcutsModal: React.FC = () => {
