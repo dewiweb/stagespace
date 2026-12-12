@@ -56,6 +56,9 @@ pub struct MoveState {
     /// Nombre de frames de merge consécutives sans write du worker.
     /// Au-delà de la limite (cf. merge loop), le move est retiré.
     pub stale_frames: u32,
+    /// Warn-tier S5-b émis — évite le spam à chaque frame du stall.
+    /// Réarmé à la reprise (un même move peut staller plusieurs fois).
+    pub stale_warned: bool,
 }
 
 impl MoveState {
@@ -73,6 +76,7 @@ impl MoveState {
             priority: 0,
             last_frame_count: 0,
             stale_frames: 0,
+            stale_warned: false,
         }
     }
 

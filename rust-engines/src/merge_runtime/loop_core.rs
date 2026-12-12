@@ -230,10 +230,49 @@ impl MergeRuntime {
                                 ) == state.last_frame_count
                             })
                             .unwrap_or(false);
+                        // Grace allongée tant que le worker n'a jamais
+                        // écrit (last_frame_count == 0 = jamais observé
+                        // de write) — sinon un premier frame lent fait
+                        // tuer le move avant sa première émission.
+                        let stale_limit = if state.last_frame_count == 0 {
+                            FRESH_STALE_FRAME_LIMIT
+                        } else {
+                            STALE_FRAME_LIMIT
+                        };
                         if stale {
                             state.stale_frames += 1;
+                            // Warn-tier S5-b — mi-seuil du kill (~0.25 s) :
+                            // le stall est signalé AVANT la mort, une fois
+                            // par épisode. La policy de kill elle-même
+                            // (0.5 s) reste inchangée — les gaps wall-clock
+                            // collectés par ces logs trancheront la question
+                            // ouverte kill-rapide vs warn+grace longue.
+                            if !state.stale_warned && state.stale_frames > stale_limit / 2 {
+                                state.stale_warned = true;
+                                let gap_ms = buffers
+                                    .get(move_id)
+                                    .and_then(|b| b.since_last_write())
+                                    .map(|d| d.as_millis())
+                                    .unwrap_or(0);
+                                crate::logging::log_osc_error(&format!(
+                                    "MergeRuntime: move {move_id} — worker muet depuis {} frames ({gap_ms} ms wall-clock) — kill dans {} frames s'il ne reprend pas",
+                                    state.stale_frames,
+                                    stale_limit - state.stale_frames,
+                                ));
+                            }
                         } else {
+                            // Reprise après stall significatif — diagnostic
+                            // pur : c'est CE log qui aurait rendu S5-b
+                            // visible en direct (stall transitoire, pas de
+                            // kill, aucune trace sinon).
+                            if state.stale_frames >= 6 {
+                                crate::logging::log_osc_error(&format!(
+                                    "MergeRuntime: move {move_id} — worker repris après {} frames sans write (stall transitoire, pas de kill)",
+                                    state.stale_frames,
+                                ));
+                            }
                             state.stale_frames = 0;
+                            state.stale_warned = false;
                             state.last_frame_count = buffers
                                 .get(move_id)
                                 .map(|b| {
@@ -247,15 +286,6 @@ impl MergeRuntime {
                                 })
                                 .unwrap_or(0);
                         }
-                        // Grace allongée tant que le worker n'a jamais
-                        // écrit (last_frame_count == 0 = jamais observé
-                        // de write) — sinon un premier frame lent fait
-                        // tuer le move avant sa première émission.
-                        let stale_limit = if state.last_frame_count == 0 {
-                            FRESH_STALE_FRAME_LIMIT
-                        } else {
-                            STALE_FRAME_LIMIT
-                        };
                         if state.stale_frames > stale_limit {
                             // Instrumentation S5-b — la famine wall-clock
                             // exacte du worker au moment du kill. Distinctif
