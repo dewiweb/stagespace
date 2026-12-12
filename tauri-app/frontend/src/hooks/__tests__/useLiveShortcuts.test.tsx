@@ -4,6 +4,7 @@ import { renderHook } from '@testing-library/react';
 import { useLiveShortcuts } from '../useLiveShortcuts';
 import { useGraphStore, getInvokeCalls, clearInvokeCalls, resetStore } from '../../store/__tests__/testHelpers';
 import { useCuelistStore } from '../../store/useCuelistStore';
+import { useMoveEditorStore } from '../../store/useMoveEditorStore';
 
 // Verrouille les raccourcis live — la chaîne Esc→panic, Enter→GO,
 // Shift+Enter→cue, Backspace→prev, Space→slot. Chaque touche a une
@@ -25,7 +26,8 @@ describe('useLiveShortcuts', () => {
   beforeEach(() => {
     resetStore();
     clearInvokeCalls();
-    useCuelistStore.setState({ cues: [], currentCueIndex: -1, isRecalling: false });
+    useCuelistStore.setState({ cues: [], currentCueIndex: -1, isRecalling: false, armedCueId: null } as never);
+    useMoveEditorStore.setState({ surface: 'jeu' });
   });
 
   it('Esc → panic : deactivate_all_moves inconditionnel', async () => {
@@ -122,5 +124,60 @@ describe('useLiveShortcuts', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(getInvokeCalls().map((c) => c.cmd)).not.toContain('recall_cue');
     document.body.removeChild(canvas);
+  });
+
+  // UX-014 — Enter contextuel : en surface Conduite, le réflexe console
+  // « Enter = GO » doit tirer la cue (armée ou suivante), pas avancer le
+  // setlist. Le piège inverse tuait la sémantique de la surface.
+  const twoCues = () =>
+    [
+      { id: 'c1', name: 'Cue 1', cue_number: '1', moves: [], fade_duration: 1, active_move_ids: [], mode: 'Full', scope: {}, pre_wait: 0, follow: null, timecode: null, per_track_depths: [], manual_positions: {} },
+      { id: 'c2', name: 'Cue 2', cue_number: '2', moves: [], fade_duration: 1, active_move_ids: [], mode: 'Full', scope: {}, pre_wait: 0, follow: null, timecode: null, per_track_depths: [], manual_positions: {} },
+    ] as never;
+
+  it('UX-014 — Conduite + cue armée : Enter recall la cue ARMÉE, jamais le setlist', async () => {
+    renderHook(() => useLiveShortcuts());
+    useMoveEditorStore.setState({ surface: 'conduite' });
+    useGraphStore.setState({
+      moveSlots: [slot('s1'), slot('s2', { oscIndex: 2 })],
+      setlistOrder: ['s1', 's2'],
+      currentSetlistIndex: 0,
+    } as never);
+    useCuelistStore.setState({ cues: twoCues(), currentCueIndex: -1, armedCueId: 'c2' } as never);
+    key('Enter');
+    await vi.waitFor(() =>
+      expect(getInvokeCalls().map((c) => c.cmd)).toContain('recall_cue'),
+    );
+    expect(getInvokeCalls().map((c) => c.cmd)).not.toContain('activate_move');
+    // la cue tirée est bien l'armée (c2), pas la suivante par défaut
+    const recall = getInvokeCalls().find((c) => c.cmd === 'recall_cue');
+    expect(JSON.stringify(recall?.args)).toContain('c2');
+  });
+
+  it('UX-014 — Conduite sans cue armée : Enter recall la cue suivante (cueGo fallback)', async () => {
+    renderHook(() => useLiveShortcuts());
+    useMoveEditorStore.setState({ surface: 'conduite' });
+    useCuelistStore.setState({ cues: twoCues(), currentCueIndex: -1, armedCueId: null } as never);
+    key('Enter');
+    await vi.waitFor(() =>
+      expect(getInvokeCalls().map((c) => c.cmd)).toContain('recall_cue'),
+    );
+    expect(getInvokeCalls().map((c) => c.cmd)).not.toContain('activate_move');
+  });
+
+  it('UX-014 — surface Jeu : Enter reste le GO setlist (comportement inchangé)', async () => {
+    renderHook(() => useLiveShortcuts());
+    useMoveEditorStore.setState({ surface: 'jeu' });
+    useGraphStore.setState({
+      moveSlots: [slot('s1'), slot('s2', { oscIndex: 2 })],
+      setlistOrder: ['s1', 's2'],
+      currentSetlistIndex: 0,
+    } as never);
+    useCuelistStore.setState({ cues: twoCues(), currentCueIndex: -1, armedCueId: 'c2' } as never);
+    key('Enter');
+    await vi.waitFor(() =>
+      expect(getInvokeCalls().map((c) => c.cmd)).toContain('activate_move'),
+    );
+    expect(getInvokeCalls().map((c) => c.cmd)).not.toContain('recall_cue');
   });
 });

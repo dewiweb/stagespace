@@ -54,7 +54,7 @@ export const ShowTransport: React.FC<ShowTransportProps> = ({
       <button
         onClick={onGo}
         className={`${goCls} bg-stagespace-live text-gray-950 active:scale-95`}
-        title="CUE GO — fires the armed cue (or the next one). ≠ SETLIST GO of the Jeu surface (crossfade)"
+        title="CUE GO — fires the armed cue (or the next one). Keyboard: Enter in this surface. ≠ SETLIST GO of the Jeu surface (crossfade)"
       >
         CUE GO ▶
       </button>

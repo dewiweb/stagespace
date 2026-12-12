@@ -46,7 +46,7 @@ cours · ✅ résolu · ⏸️ accepté/différé (décision documentée).
 | UX-011 | P3 | Atelier | box-select shift+drag non découvrable (défaut ReactFlow actif, vérif code) — non guidé nulle part, non reproductible en harness synthétique | 🔍 | 12 |
 | UX-012 | P3 | Atelier | delete d'un node en chaîne : aucune reconnexion auto (standard Blender = ctrl+X dédié — ici ctrl+X = cut clipboard, pas reconnect) et aucune variante offerte. Feedback validation présent mais réparation 100% manuelle (re-drag endpoint) | 🔍 | 13 |
 | UX-013 | P3 | Jeu | pads non réorganisables — aucun drag/swap/reorder n'existe ; la grille est figée à l'ordre de création des slots (muscle memory busking impossible) | 🔍 | 13 |
-| UX-014 | P2 | Conduite | Enter avance le setlist dans TOUTES les surfaces — en Conduite le réflexe console (GO au clavier) est piégé : la cue armée ne tire pas, le setlist avance à la place. Aucun raccourci n'existe pour cueGo (bouton géant mouse-only) | 🔍 | 13 |
+| UX-014 | P2 | Conduite | ~~Enter piégé~~ — RÉSOLU test-first : Enter contextuel (Conduite = cueGo armée/suivante, ailleurs = setlist inchangé), 3 verrous useLiveShortcuts, tooltip CUE GO + cheatsheet documentés. 1018/1018 | 🩹 (live à re-valider) | 13 |
 | UX-015 | P3 | Conduite | fade non éditable inline — les rangées de la console n'ont aucun input ; l'édition vit dans CueInspector (autre surface). En show, l'ajustement à la volée exige de quitter la console | 🔍 | 13 |
 | UX-016 | P3 | Conduite | réordonnement cues par drag absent — boutons ↑↓ dans CuelistPanel seulement, surface console dépourvue | 🔍 | 13 |
 | UX-017 | P3 | Viewer 3D | cadrer la sélection absent — ni touche F ni commande de focus ; scène bornée donc impact faible mais le réflexe Blender est brisé | 🔍 | 13 |
@@ -112,7 +112,7 @@ Attentes vierges — aucune n'a été éprouvée expectation-first :
 
 | attente | verdict | preuve |
 |---------|---------|--------|
-| GO énorme, toujours visible, Enter/Espace | ≈ acte 13 | bouton CUE GO géant vert central ✅ MAIS UX-014 P2 — Enter avance le SETLIST même en surface Conduite, la cue armée ne tire pas au clavier ; aucun raccourci cueGo |
+| GO énorme, toujours visible, Enter/Espace | ✅ acte 13 | bouton CUE GO géant ✅ + UX-014 résolu : Enter contextuel documenté (cheatsheet + tooltip bouton) |
 | cue armée distincte de la courante | ✅ acte 13 | rangée orange armée + NEXT bascule ; courante = zone NOW séparée + « busked — no current cue » honnête |
 | prochaine cue lisible sans scroll | ✅ acte 13 | NEXT en grand au centre, permanent |
 | fade time éditable inline | ❌ acte 13 | UX-015 P3 — aucun input dans les rangées Conduite ; l'édition existe dans CueInspector (autre surface) |

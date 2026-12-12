@@ -3,7 +3,7 @@ import { useGraphStore } from '../store/useGraphStore';
 import { useMoveEditorStore } from '../store/useMoveEditorStore';
 import { useScoreStore } from '../store/useScoreStore';
 import { toast } from '../utils/toast-helpers';
-import { doGo, doCueNext, doCuePrev, doToggleSelectedSlot } from '../utils/liveActions';
+import { doGo, doCueGo, doCueNext, doCuePrev, doToggleSelectedSlot } from '../utils/liveActions';
 import { doSetPosition } from '../utils/liveActionsSpatial';
 import {
   writePositionClipboard, readPositionClipboard,
@@ -169,8 +169,13 @@ export function useLiveShortcuts() {
         // GO = avance la SETLIST (crossfade vers le prochain move).
         // Distinct du cue recall (Shift+Enter) : le GO ne tue pas les moves
         // layerés, il fait la transition de scène prévue.
+        // UX-014 — Enter est CONTEXTUEL : en surface Conduite le réflexe
+        // console « Enter = GO » doit tirer la cue armée (ou la suivante) —
+        // le bouton géant de la vue est CUE GO, y avancer le setlist à la
+        // place piégeait l'opérateur. Partout ailleurs : GO setlist inchangé.
         e.preventDefault();
-        doGo();
+        if (useMoveEditorStore.getState().surface === 'conduite') doCueGo('keyboard');
+        else doGo();
       } else if (e.key === 'Enter' && e.shiftKey) {
         // RECALL = cue suivant — kill + respawn du snapshot complet.
         // Shift requis : action de scène entière, jamais sur un Enter nu.

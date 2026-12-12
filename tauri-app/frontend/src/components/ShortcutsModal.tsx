@@ -6,7 +6,7 @@ import { useMoveEditorStore } from '../store/useMoveEditorStore';
 /// rester en sync avec hooks/useLiveShortcuts.ts.
 const SHORTCUTS: { keys: string; action: string }[] = [
   { keys: 'Space', action: 'Play / stop the selected move' },
-  { keys: 'Enter', action: 'GO — crossfade to the next move in the setlist' },
+  { keys: 'Enter', action: 'GO — setlist crossfade · in Conduite: fires the armed cue (CUE GO)' },
   { keys: 'Shift+Enter', action: 'RECALL next cue — kills all moves, respawns the snapshot' },
   { keys: 'Backspace', action: 'Recall previous cue' },
   { keys: 'Esc', action: 'PANIC — stop all moves, send origin positions' },
