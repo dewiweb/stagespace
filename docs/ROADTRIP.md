@@ -1926,3 +1926,48 @@ pointerdown, pas au click ; (3) toute mesure de lecture score exige
 la sonde corrélée curseur/positions dans la page — les clics de
 transport aveugles ne sont pas une base expérimentale ; (4) le match
 préfixe `[title^="Lane T2"]` prend T20 avant T2 — ciblage exact exigé.
+
+## Acte 10 — audit EXPECTATION-FIRST : ce qu'un utilisateur attend vs ce qui existe (2026-12-12)
+
+Méthode corrigée : les attentes standard DAW listées AVANT toute lecture
+de code, chaque test prouvé par SCREENSHOT (pas de sonde DOM — deux faux
+positifs de harness démasqués ainsi). C'est le complément nécessaire du
+roadtrip mécanique, qui validait l'implémentation et non l'attente.
+
+### Tableau final — attentes vs réalité, prouvé visuellement
+
+| # | attente DAW | verdict | preuve |
+|---|-------------|---------|--------|
+| 1 | double-clic lane vide → crée clip | ABSENT | rien ne se crée ; alt guidée : clic-droit lane → insert menu |
+| 2 | clic règle → seek | FONCTIONNE | timecode 12.85 + ligne curseur après clic à x=900 |
+| 3 | Espace → transport score | FONCTIONNE | STOP affiché, SCORE ▶, 3 live, tc qui avance |
+| 4 | Ctrl+Z → undo édition score | ABSENT P1 | delete clip puis ctrl+Z : 10 clips inchangé — undo réservé au graphe (pile locale courbes seule) |
+| 5 | marquee sélection timeline | ABSENT | aucun rect au drag (existe dans CurveEditor seulement — confirmé code) |
+| 6 | ctrl+molette → zoom | ABSENT | boutons −/+ seulement (zéro handler wheel — confirmé code) |
+| 7 | clic-droit clip → menu | FONCTIONNE — riche | Make unique ×2 / Explode cue → clips / Duplicate / Delete / Freeze coverage |
+| 8 | double-clic clip → éditer | neutre | panneau d'édition permanent — pas besoin de double-clic |
+
+### FAUX POSITIFS de harness démasqués par les screenshots (leçon majeure)
+
+1. « clic-droit clip ne fait rien » — FAUX : le menu existait, rendu en
+   portal avec role=menuitem ; ma sonde cherchait des classes CSS.
+   Leçon : interroger l'arbre d'accessibilité (role=menuitem), pas les
+   heuristiques de classe.
+2. « Espace ne démarre pas le score » — FAUX : playScore est async
+   (resolve + 4 IPC) — le démarrage dépassait ma fenêtre de 1,2s.
+   Micro-finding réel résiduel : le délai de démarrage peut tromper
+   l'utilisateur qui rappuie (double-toggle). Leçon : toute mesure de
+   transport exige une fenêtre généreuse ou la preuve visuelle directe.
+
+### Les vrais trous doctrine restants
+
+- **P1 — pas d'undo pour les éditions de clips** : le réflexe universel
+  Ctrl+Z ne protège ni delete ni move ni paste dans la timeline. Pile
+  d'undo absente du store score (vérifié code) — seules les courbes
+  ont une pile locale. C'est le trou expectation-driven le plus grave
+  trouvé à ce jour : la conséquence d'une erreur de manipulation en
+  show est irréversible.
+- **P2 — marquee timeline absent** : la sélection rectangulaire est
+  attendue dans tout séquenceur ; seul le shift+clic existe.
+- **P3 — double-clic créateur absent** (atténué par le clic-droit lane
+  guidé) et **zoom ctrl+molette absent** (boutons seulement).
