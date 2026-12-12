@@ -72,7 +72,7 @@ const ScoreView: React.FC = () => {
   const spatialFxCurves = useScoreStore((s) => s.spatialFxCurves);
   const objectCurves = useScoreStore((s) => s.objectCurves);
   const pendingSlotIds = useScoreStore((s) => s.pendingSlotIds);
-  const { addClip, moveClip, resizeClip, removeClip, duplicateClip, splitClip, copyClips, pasteClips, toggleClipMulti, setDurationMs, setClipRepeat, setClipFades, setClipCurve, setClipTrackIds, setLaneCurve, setLoop, playScore, stopScore, seekScore, toggleLaneMute, setLaneMode, selectClip, selectGlobalLane, clearScoreSelection, retargetClip, addMarker, moveMarker, renameMarker, removeMarker, setSnapMs } =
+  const { addClip, moveClip, resizeClip, removeClip, duplicateClip, splitClip, glueClips, copyClips, pasteClips, toggleClipMulti, setDurationMs, setClipRepeat, setClipFades, setClipCurve, setClipTrackIds, setLaneCurve, setLoop, playScore, stopScore, seekScore, toggleLaneMute, setLaneMode, selectClip, selectGlobalLane, clearScoreSelection, retargetClip, addMarker, moveMarker, renameMarker, removeMarker, setSnapMs } =
     useScoreStore.getState();
   const markers = useScoreStore((s) => s.markers);
   const snapMs = useScoreStore((s) => s.snapMs);
@@ -367,6 +367,17 @@ const ScoreView: React.FC = () => {
         const targets = multi.length > 1 && multi.includes(selected) ? multi : [selected];
         for (const id of targets) duplicateClip(id);
       }
+      // Ctrl+J — glue des clips sélectionnés (inverse du split, réflexe
+      // DAW, UX-008). Sans perte seulement : même move, même tuile,
+      // même couverture — sinon refus explicite toasté.
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'j' || e.key === 'J')) {
+        if (isModalOpen() || isTextEntryTarget(e.target)) return;
+        e.preventDefault();
+        const multi = useScoreStore.getState().selClipIds;
+        const targets = multi.length > 1 ? multi : selected ? [selected] : [];
+        const reason = glueClips(targets);
+        if (reason) toast.warning(`Glue impossible — ${reason}`);
+      }
       // ── Transport & règle (verbes séquenceur) ──
       if (isModalOpen() || isTextEntryTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       const nudge = snapMs > 0 ? snapMs : 1000;
@@ -408,7 +419,7 @@ const ScoreView: React.FC = () => {
     };
     window.addEventListener('keydown', h, true);
     return () => window.removeEventListener('keydown', h, true);
-  }, [selected, removeClip, duplicateClip, splitClip, copyClips, pasteClips, displayCursor, clearScoreSelection, snapMs, loopStartMs, loopEndMs, durationMs, markers, seekScore, setLoop, addMarker]);
+  }, [selected, removeClip, duplicateClip, splitClip, glueClips, copyClips, pasteClips, displayCursor, clearScoreSelection, snapMs, loopStartMs, loopEndMs, durationMs, markers, seekScore, setLoop, addMarker]);
 
   const addToLane = (ref: ScoreClipDoc['ref'], opts?: { durationMs?: number; trackIds?: number[]; repeatEveryMs?: number }) => {
     addClip(ref, picker?.startMs ?? displayCursor, opts);

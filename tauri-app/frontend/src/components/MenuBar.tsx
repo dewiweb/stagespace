@@ -364,6 +364,21 @@ export const MenuBar: React.FC = () => {
                   onClick: () => sc.splitClip(c.id, scoreCursorMs),
                 },
                 { label: 'Duplicate clip', onClick: () => sc.duplicateClip(c.id) },
+                // Glue multi-sélection (UX-008) — inverse du split : la
+                // fusion n'existe que pour des fenêtres du même contenu,
+                // le refus est toasté par l'action elle-même ici aussi.
+                {
+                  label: sc.selClipIds.length > 1 ? `Glue ${sc.selClipIds.length} clips` : 'Glue clips — select 2+',
+                  shortcut: 'Ctrl+J',
+                  ...(sc.selClipIds.length > 1
+                    ? {
+                        onClick: () => {
+                          const reason = sc.glueClips(sc.selClipIds);
+                          if (reason) toast.warning(`Glue impossible — ${reason}`);
+                        },
+                      }
+                    : { disabled: true, disabledReason: 'Shift+click or marquee 2+ clips first' }),
+                },
                 {
                   label: 'Delete clip',
                   shortcut: 'Del',

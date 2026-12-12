@@ -402,6 +402,13 @@ interface ScoreState extends ScoreDoc {
   /// courbes sont re-découpées (t relatif clip). Slots seulement —
   /// cues/markers sont des événements instantanés insécables.
   splitClip: (id: string, ms: number) => void;
+  /// Fusionne les clips désignés en une fenêtre continue — inverse du
+  /// split (UX-008). Sans perte par construction : un clip est une
+  /// fenêtre sur un contenu, donc la fusion n'existe que pour des
+  /// fenêtres du MÊME contenu (même ref slot, même tuile repeat, même
+  /// couverture). Les cas hétérogènes sont refusés avec une raison
+  /// textuelle (retour non-null) — à toaster par l'appelant.
+  glueClips: (ids: string[]) => string | null;
   /// Copie les clips demandés dans le clipboard interne (structure
   /// complète : ref, fades, courbes, lanes relatives). Multi-clip : les
   /// positions relatives entre eux sont préservées.
@@ -993,6 +1000,55 @@ export const useScoreStore = create<ScoreState>()((rawSet, get) => {
       };
       return { clips: s.clips.flatMap((x) => (x.id === id ? [left, right] : [x])) };
     }),
+  glueClips: (ids) => {
+    const s = get();
+    const picked = ids.map((id) => s.clips.find((c) => c.id === id)).filter((c): c is ScoreClipDoc => !!c);
+    if (picked.length < 2) return 'glue needs at least two clips';
+    if (picked.some((c) => c.ref.type !== 'slot')) return 'only move clips glue — cues and events are instantaneous';
+    const slotId = (picked[0].ref as { slotId: string }).slotId;
+    if (picked.some((c) => (c.ref as { slotId: string }).slotId !== slotId)) return 'clips reference different moves — glue is lossless only within one move';
+    const rep = picked[0].repeatEveryMs ?? null;
+    if (picked.some((c) => (c.repeatEveryMs ?? null) !== rep)) return 'repeat tiles differ — merging would lose a firing pattern';
+    const cov = (c: ScoreClipDoc) => (c.trackIds ? [...c.trackIds].sort((a, b) => a - b).join(',') : '');
+    if (picked.some((c) => cov(c) !== cov(picked[0]))) return 'track coverage differs — glue would blur the assignment';
+    const sorted = [...picked].sort((a, b) => a.startMs - b.startMs);
+    const first = sorted[0];
+    const last = sorted[sorted.length - 1];
+    const endOf = (c: ScoreClipDoc) => c.startMs + (c.durationMs ?? 0);
+    const mergedStart = first.startMs;
+    const mergedEnd = Math.max(...sorted.map(endOf));
+    // Courbes — t relatif clip : chaque clip est rebasé à son offset
+    // absolu dans la fenêtre fusionnée, concaténation triée par param.
+    const allParams = new Set(sorted.flatMap((c) => Object.keys(c.curves ?? {})));
+    const curves = allParams.size
+      ? Object.fromEntries(
+          [...allParams].map((p) => [
+            p,
+            sorted
+              .flatMap((c) => (c.curves?.[p] ?? []).map((k) => ({ ...k, t: k.t + c.startMs - mergedStart })))
+              .sort((a, b) => a.t - b.t),
+          ]),
+        )
+      : undefined;
+    const merged: ScoreClipDoc = {
+      ...first,
+      durationMs: mergedEnd - mergedStart,
+      fadeInMs: first.fadeInMs,
+      fadeOutMs: last.fadeOutMs,
+      repeatEveryMs: first.repeatEveryMs,
+      curves,
+    };
+    const pickedIds = new Set(ids);
+    set((st) => ({
+      clips: [
+        ...st.clips.filter((c) => !pickedIds.has(c.id)),
+        merged,
+      ],
+      selClipIds: [merged.id],
+      selectedClipId: merged.id,
+    }));
+    return null;
+  },
   setLoop: (startMs, endMs) => {
     const s0 = startMs === undefined ? undefined : wireMs(startMs);
     const e0 = endMs === undefined ? undefined : wireMs(endMs);
