@@ -2,7 +2,7 @@
 /// zone timeline scrollable (ruler, lanes globales, lanes objets,
 /// clips, curseur). Le scrollTop des en-têtes est synchronisé avec
 /// la timeline (mêmes hauteurs de rangées).
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { SCORE_DRAG_MIME, biblioDragRef } from '../../utils/scoreDopesheet';
 import {
   useScoreStore,
@@ -12,6 +12,7 @@ import {
 import { CLIP_COLORS, fmtMs, rulerTicks, snapTo } from './scoreUtils';
 import { effectiveTrackIds } from '../../utils/scoreResolve';
 import { ScoreClipBlock, type ClipDragMode } from './ScoreClipBlock';
+import { marqueeClipIds } from './scoreMarquee';
 
 export interface ScoreLane {
   id: string;
@@ -107,6 +108,71 @@ export const ScoreTimeline: React.FC<{
   const selClipIds = useScoreStore((st) => st.selClipIds);
   /// Sélection visuelle — primary (paneau params) OU membre de la multi.
   const isSel = (id: string) => selected === id || selClipIds.includes(id);
+
+  /// UX-002 — sélection au lasso (marquee). pointerdown sur le FOND d'une
+  /// rangée de lane (pas un clip, pas la règle) arme le geste ; au-delà
+  /// de 5 px le rectangle s'affiche ; au relâchement les clips dont la
+  /// fenêtre temps ET la lane croisent le rectangle entrent en sélection
+  /// (shift = ajout). Les coordonnées vivent en espace CLIENT — le div de
+  /// rendu est `fixed`, la conversion ms ne se fait qu'au dénouement.
+  const [marqueeRect, setMarqueeRect] = useState<{ l: number; t: number; w: number; h: number } | null>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const onMarqueePointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    const target = e.target as HTMLElement;
+    // Uniquement le fond d'une rangée — les clips/marqueurs ont leurs
+    // propres gestes et ne portent pas data-lane-row sur eux-mêmes.
+    if (!target.hasAttribute('data-lane-row')) return;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const additive = e.shiftKey;
+    let active = false;
+    const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+    const bounds = () => tlScrollRef.current?.getBoundingClientRect();
+    const onMove = (ev: PointerEvent) => {
+      const b = bounds();
+      const cx = b ? clamp(ev.clientX, b.left, b.right) : ev.clientX;
+      const cy = b ? clamp(ev.clientY, b.top, b.bottom) : ev.clientY;
+      if (!active && Math.hypot(cx - startX, cy - startY) < 5) return;
+      if (!active) {
+        active = true;
+        // Le click qui suit un vrai drag ne doit ni sélectionner la lane
+        // ni vider la sélection (onClick du conteneur) — suppression au
+        // capture, une seule fois.
+        window.addEventListener('click', (cev) => { cev.stopPropagation(); cev.preventDefault(); }, { capture: true, once: true });
+      }
+      setMarqueeRect({
+        l: Math.min(startX, cx),
+        t: Math.min(startY, cy),
+        w: Math.abs(cx - startX),
+        h: Math.abs(cy - startY),
+      });
+    };
+    const onUp = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      setMarqueeRect(null);
+      if (!active) return;
+      const content = contentRef.current;
+      if (!content) return;
+      const rect = content.getBoundingClientRect();
+      const msOf = (clientX: number) => Math.max(0, px2ms(clientX - rect.left));
+      // Lanes touchées verticalement — les rangées portent data-lane-row.
+      const y1 = Math.min(startY, ev.clientY);
+      const y2 = Math.max(startY, ev.clientY);
+      const laneSet = new Set<string>();
+      content.querySelectorAll<HTMLElement>('[data-lane-row]').forEach((row) => {
+        const r = row.getBoundingClientRect();
+        if (r.bottom >= y1 && r.top <= y2) laneSet.add(row.dataset.laneRow ?? '');
+      });
+      laneSet.delete('');
+      const objLaneIds = lanes.map((ln) => ln.id);
+      const ids = marqueeClipIds(clips, [msOf(startX), msOf(ev.clientX)], laneSet, objLaneIds);
+      useScoreStore.getState().setClipSelection(ids, additive);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
 
   /// En-têtes de lanes — scrollTop synchronisé avec la timeline
   /// (les rangées ont les mêmes hauteurs : ruler 24 + 2×24
@@ -320,7 +386,7 @@ export const ScoreTimeline: React.FC<{
         }}
         onClick={onClearSelection}
       >
-        <div className="relative" style={{ width: ms2px(durationMs) + 200, minHeight: '100%' }}>
+        <div ref={contentRef} className="relative" style={{ width: ms2px(durationMs) + 200, minHeight: '100%' }} onPointerDown={onMarqueePointerDown}>
           {/* Ruler — sticky en haut (reste visible au scroll down),
               fond opaque pour ne pas laisser passer les clips.
               Drag = scrub du playhead (marche en lecture : seek =
@@ -419,6 +485,7 @@ export const ScoreTimeline: React.FC<{
             return (
               <div
                 key={laneId}
+                data-lane-row={laneId}
                 className={`relative h-6 border-b border-gray-800 cursor-pointer ${selGlobal === laneId ? 'bg-stagespace-accent/10' : 'hover:bg-gray-800/20'} ${laneMutedOf(laneId) ? 'opacity-40' : ''}`}
                 {...dropProps(laneId)}
                 onClick={(e) => { e.stopPropagation(); onSelectLane(laneId); }}
@@ -470,6 +537,7 @@ export const ScoreTimeline: React.FC<{
             return (
               <div
                 key={lane.id}
+                data-lane-row={lane.id}
                 className="relative border-b border-gray-800"
                 style={{ height: lay.height, opacity: laneMutedOf(lane.id) ? 0.4 : 1 }}
                 {...dropProps(lane.id)}
@@ -590,6 +658,15 @@ export const ScoreTimeline: React.FC<{
           <div className="absolute top-0 bottom-0 w-px bg-stagespace-accent pointer-events-none" style={{ left: ms2px(displayCursor) }} />
         </div>
       </div>
+      {/* Rectangle du lasso (UX-002) — rendu en fixed, coordonnées
+          client clampées au conteneur pendant le drag. */}
+      {marqueeRect && (
+        <div
+          data-testid="score-marquee"
+          className="fixed pointer-events-none z-50 border border-stagespace-accent bg-stagespace-accent/15"
+          style={{ left: marqueeRect.l, top: marqueeRect.t, width: marqueeRect.w, height: marqueeRect.h }}
+        />
+      )}
     </div>
   );
 };

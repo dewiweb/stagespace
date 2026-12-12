@@ -473,6 +473,10 @@ interface ScoreState extends ScoreDoc {
   /// primary reste celui du paneau params). shift+clic toggle.
   selClipIds: string[];
   toggleClipMulti: (id: string) => void;
+  /// Sélection en bloc (marquee UX-002) — `additive` = union avec
+  /// l'existant (shift+drag), sinon remplacement. Le primary devient le
+  /// premier id de la sélection (paneau params) — un lasso vide désélectionne.
+  setClipSelection: (ids: string[], additive?: boolean) => void;
   /// Déplacement groupé — même delta absolu sur tous les clips listés.
   /// Le snap est résolu par l'appelant sur le clip mené.
   moveClipsBy: (ids: string[], deltaMs: number) => void;
@@ -713,6 +717,15 @@ export const useScoreStore = create<ScoreState>()((rawSet, get) => {
   selectClip: (id) => set({ selectedClipId: id, selGlobalLane: null }),
   selectGlobalLane: (laneId) => set({ selGlobalLane: laneId, selectedClipId: null }),
   clearScoreSelection: () => set({ selectedClipId: null, selGlobalLane: null, selClipIds: [] }),
+  setClipSelection: (ids, additive = false) =>
+    set((s) => {
+      const merged = additive ? [...new Set([...s.selClipIds, ...ids])] : ids;
+      return {
+        selClipIds: merged,
+        selectedClipId: merged[0] ?? null,
+        selGlobalLane: null,
+      };
+    }),
   setRippleMode: (on) => set({ rippleMode: on }),
   toggleClipMulti: (id) =>
     set((s) => {

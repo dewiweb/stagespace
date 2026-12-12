@@ -78,4 +78,26 @@ describe('multi-sélection clips', () => {
     expect(useScoreStore.getState().selClipIds).toEqual(['c', 'a', 'b']);
   });
 
+  it('setClipSelection remplace la sélection — primary = premier id (UX-002)', () => {
+    useScoreStore.setState({ selClipIds: ['x'], selectedClipId: 'x', selGlobalLane: 'conductor' });
+    useScoreStore.getState().setClipSelection(['a', 'b']);
+    const st = useScoreStore.getState();
+    expect(st.selClipIds).toEqual(['a', 'b']);
+    expect(st.selectedClipId).toBe('a');
+    expect(st.selGlobalLane).toBeNull();
+  });
+
+  it('setClipSelection additive = union sans doublons (shift+drag)', () => {
+    useScoreStore.setState({ selClipIds: ['a'], selectedClipId: 'a' });
+    useScoreStore.getState().setClipSelection(['b', 'a'], true);
+    expect(useScoreStore.getState().selClipIds).toEqual(['a', 'b']);
+  });
+
+  it('setClipSelection vide = désélection complète (lasso dans le vide)', () => {
+    useScoreStore.setState({ selClipIds: ['a'], selectedClipId: 'a' });
+    useScoreStore.getState().setClipSelection([]);
+    const st = useScoreStore.getState();
+    expect(st.selClipIds).toEqual([]);
+    expect(st.selectedClipId).toBeNull();
+  });
 });
