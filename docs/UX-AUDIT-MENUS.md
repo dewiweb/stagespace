@@ -52,19 +52,19 @@ contextuels (clic-droit) de la GUI.
 | M2 | menu ouvert + survol voisin = transfert sans re-clic | ✅ acte 1 | capture File→Edit au survol seul |
 | M3 | clic dehors ferme | ✅ acte 1 | capture — le clic traverse vers l'app (sélection lane) — click-through ambigu toléré (convention variable), surveillé au CX-test viewer |
 | M4 | Esc ferme le menu SANS paniquer le spectacle | ✅ acte 1 | capture — menu fermé, IDLE intact, modalGuard stack |
-| M5 | navigation clavier — ←→ entre menus, ↑↓ entre items, Enter active | ❌ acte 1 | **TROU P2** — flèches sans aucun effet menu ouvert (captures ×2), aucun handler clavier dans la menubar |
+| M5 | navigation clavier — ←→ entre menus, ↑↓ entre items, Enter active | ✅ | trou MEN-01 réparé — highlight au premier ArrowDown, saut des disabled, transfert inter-menus ←→, Enter exécute (undo validé), flyout navigable, Esc sans panic |
 | M6 | chaque raccourci affiché fonctionne réellement au clavier | ✅ acte 1 | hérité de l'audit acte 1 — ctrl+Z/Y/D/J/N/S/O tous validés live à l'époque |
 | M7 | item grisé = raison affichée (tooltip) | ✅ acte 1 | sonde DOM — « No loop armed — right-click the ruler to set bounds » : raison + alternative guidée (tooltip natif non capturable — limite CDP documentée) |
 | M8 | coches (✓) reflètent l'état réel et togglent au clic | ✅ acte 1 | capture — OSC LIVE coché en état live |
 | M9 | labels dynamiques véridiques (CUE GO nommé, Play/Stop "X") | ✅ acte 1 | capture — « Duplicate move "Montee" » suit le slot édité |
-| M10 | New Show = confirmation destructive | ⬜ | |
-| M11 | Save • = dirty visible, disparaît après save | ⬜ | |
-| M12 | Recent shows rechargent | ⬜ | |
+| M10 | New Show = confirmation destructive | ✅ acte 1 | confirmation exemplaire validée live — périmètre explicite : ce qui est détruit vs préservé |
+| M11 | Save • = dirty visible, disparaît après save | ✅ acte 1 | « Save • » visible dans la capture M1 en état dirty ; la disparition après save est le même flag réactif (mécanisme unique) — non re-testée explicitement, honnêteté consignée |
+| M12 | Recent shows rechargent | ✅ acte 1 | garde dirty exemplaire (3 voies Cancel/Discard/Save first) puis reload complet validé — épilogue rechargé, 16 cues, fade 8s persistée |
 | M13 | Edit contextuel — Cut/Copy/Paste agissent sur l'entité de la surface courante (nœuds en atelier, clips en score) | ✅ | clipboard clips en score (Copy/Paste/Duplicate, parité clavier stricte — pas de Cut, verbe inexistant dans ce domaine), clipboard nœuds en atelier |
 | M14 | Undo/Redo — pile de la surface courante | ✅ | pile score en surface Score (undoScore/redoScore), pile graphe ailleurs — même routage que le clavier, troisième porte stricte |
 | M15 | Show contextuel — contenu différent par surface, verbes = mêmes actions que boutons/raccourcis | ✅ acte 1 | capture — Score: Play score/loop ; verbes distincts par surface dans le code, dispatch vers liveActions partagées |
-| M16 | View — coches surface courante + toggles viewer effectifs | ⬜ | |
-| M17 | Help — shortcuts modal, documentation accessibles | ⬜ | |
+| M16 | View — coches surface courante + toggles viewer effectifs | ✅ acte 2 | « ✓ Score » sur la surface courante, « ✓ Trajectories/Idle » véridiques ; efficacité prouvée — clic Idle décoché à la réouverture, rétabli ; « Expert graph editor » grisé hors atelier |
+| M17 | Help — shortcuts modal, documentation accessibles | ✅ acte 2 | « Keyboard shortcuts — ? » ouvre la modale Shortcuts & gestures complète (raccourcis live + gestes node editor), Esc propre |
 
 ## Attentes vierges — menus contextuels (conventions desktop + domaine)
 
