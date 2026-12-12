@@ -41,6 +41,7 @@ cours · ✅ résolu · ⏸️ accepté/différé (décision documentée).
 | UX-006 | P1 | Score | ~~surface Score invisible au panneau `?`~~ | ✅ | 9 |
 | UX-007 | P3 | Score | ctrl+D ne duplique pas — duplication seulement par boutons toolbar/menu (vérif code : aucun handler) | 🔍 | 12 |
 | UX-008 | P3 | Score | glue/merge de clips adjacents absent — zéro verbe (vérif code : aucune occurrence) | 🔍 | 12 |
+| UX-009 | P3 | Score | zoom ± sans ancre — ne suit ni curseur ni souris, dilate depuis le bord gauche | 🔍 | 12 |
 
 ---
 
@@ -61,10 +62,10 @@ Acte 10 — premiers verdicts rendus (voir ROADTRIP). Reste à éprouver :
 | glue/merge de clips adjacents | ❌ acte 12 | UX-008 |
 | ripple delete (fermer le trou) | ✅ acte 12 | move ripplé exact au pixel (+120px/4 clips, delta net 2.0s) ; implémentation removeClip présente |
 | duplication ctrl+D | ❌ acte 12 | UX-007 |
-| zoom suit le curseur de lecture / la souris | ⬜ | |
+| zoom suit le curseur de lecture / la souris | ❌ acte 12 | UX-009 |
 | scroll horizontal automatique en lecture (follow) | ✅ acte 12 | défaut ON persisté, page-flip ré-ancre à 20% — vue scrollée 00:32-50 en lecture (screenshot) |
-| pinch trackpad zoom | ⬜ | non testable en harness synthétique |
-| muting lane évident visuellement sur les clips couverts | ⬜ | |
+| pinch trackpad zoom | ⏸️ acte 12 | non testable en harness — ctrl+wheel absent de toute façon (UX-004) |
+| muting lane évident visuellement sur les clips couverts | ✅ acte 12 | opacity 0.4 lane entière + nom barré + carré orange — screenshot T1/T2 vs T3+ |
 | undo couvre TOUTES les mutations (UX-001) | ❌ acte 10 | |
 | marquee multi-select (UX-002) | ❌ acte 10 | |
 
