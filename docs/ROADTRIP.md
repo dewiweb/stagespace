@@ -1779,6 +1779,32 @@ la complexité maintenant que le ratio drain/arrivée est inversé) ou
 SO_RCVBUF forcé (×2 max, marginal). La leçon « test fragile selon les
 machines » est retirée — c'était un vrai bug de capacité de drain.
 
+### S5-a RÉSOLU — le curseur ne recule plus à la mort naturelle (2026-12-12)
+
+Verrou parfait du test de régression : `pos=0` — à la mort naturelle le
+curseur retombait exactement à l'ancre de départ. Mécanisme : le thread
+fermait `started_at` sans mettre à jour `seek_ms` — la dérivation
+canonique (`seek + elapsed × rate`, elapsed=0 une fois arrêté) retombe
+sur l'ancre nue. Fix : la position de mort (`cursor_pos_ms` avant
+fermeture) devient l'ancre, dans les deux chemins (mort naturelle ET
+panic) — le playhead reste là où la partition s'est éteinte.
+
+Fix collatéral de la même famille : le rebase hot-edit
+(`update_score_timeline`) additionnait l'elapsed brut SANS le facteur
+`clock_rate` — en chase TC varispeed (master slewé), tout hot-edit
+faisait sauter le curseur en arrière. Passage à la dérivation
+canonique. Test : `natural_death_freezes_cursor_at_end_not_anchor`.
+
+### Watchdog — warn-tier en place, la policy se tranchera sur données
+
+Le kill à 0.5 s reste la policy — aucun kill intempestif n'a jamais été
+observé en vrai, le risque est conjectural. En revanche le warn-tier
+(log à mi-seuil avec gap wall-clock + log de reprise après stall ≥ 6
+frames) est désormais en production : c'est le signal qui aurait rendu
+S5-b visible en direct. Les gaps collectés en usage réel trancheront la
+question design (kill rapide vs grace longue) sur évidence, pas sur
+spéculation — la question reste ouverte jusque-là.
+
 ### Gates et note série L — `flood_never_drowns_show_control` échoue sur CETTE machine
 
 Au commit de l'acte 8 : engines clippy propre, tauri clippy propre,
