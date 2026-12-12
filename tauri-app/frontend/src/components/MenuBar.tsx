@@ -387,40 +387,97 @@ export const MenuBar: React.FC = () => {
     {
       label: 'Edit',
       entries: [
-        {
-          label: 'Undo',
-          shortcut: 'Ctrl+Z',
-          disabled: !canUndo,
-          disabledReason: 'Nothing to undo',
-          onClick: undo,
-        },
-        {
-          label: 'Redo',
-          shortcut: 'Ctrl+Y',
-          disabled: !canRedo,
-          disabledReason: 'Nothing to redo',
-          onClick: redo,
-        },
-        { separator: true },
-        // Clipboard nœuds — les ops viennent du bus : useGraphClipboard
-        // les enregistre tant que l'éditeur est monté. Le menu appelle
-        // les MÊMES fonctions que Ctrl+C/X/V/D (troisième porte).
-        ...((): Entry[] => {
-          const ops = getGraphClipboardOps();
-          const hasSel = ops?.hasSelection() ?? false;
-          const dis = (reason: string): Pick<Item, 'disabled' | 'disabledReason'> => ({
-            disabled: true,
-            disabledReason: reason,
-          });
-          const noSel = !ops ? dis('Open the graph editor first') : !hasSel ? dis('Select nodes first') : {};
-          return [
-            { label: 'Cut', shortcut: 'Ctrl+X', ...(!ops ? dis('Open the graph editor first') : noSel), onClick: () => ops?.cut() },
-            { label: 'Copy', shortcut: 'Ctrl+C', ...noSel, onClick: () => ops?.copy() },
-            { label: 'Paste', shortcut: 'Ctrl+V', ...(ops ? {} : dis('Open the graph editor first')), onClick: () => ops?.paste() },
-            { label: 'Duplicate', shortcut: 'Ctrl+D', ...noSel, onClick: () => ops?.duplicate() },
-          ];
-        })(),
-        { separator: true },
+        // MEN-02/03 — le bloc undo/clipboard est CONTEXTUEL à la surface :
+        // en Score les raccourcis clavier agissent sur le domaine score
+        // (pile undoScore, clips Ctrl+C/V/D) — le menu est la troisième
+        // porte des MÊMES verbes, pas une porte vers le graphe qui serait
+        // un domaine étranger ici.
+        ...(surface === 'score'
+          ? ((): Entry[] => {
+              const sc = useScoreStore.getState();
+              const sel = sc.selectedClipId;
+              const multi = sc.selClipIds;
+              const noSelDis = { disabled: true, disabledReason: 'Select a clip in the score timeline' };
+              return [
+                {
+                  label: 'Undo',
+                  shortcut: 'Ctrl+Z',
+                  disabled: sc._undo.length === 0,
+                  disabledReason: 'Nothing to undo',
+                  onClick: () => useScoreStore.getState().undoScore(),
+                },
+                {
+                  label: 'Redo',
+                  shortcut: 'Ctrl+Y',
+                  disabled: sc._redo.length === 0,
+                  disabledReason: 'Nothing to redo',
+                  onClick: () => useScoreStore.getState().redoScore(),
+                },
+                { separator: true },
+                {
+                  label: 'Copy',
+                  shortcut: 'Ctrl+C',
+                  ...(sel ? {} : noSelDis),
+                  onClick: () => {
+                    const st = useScoreStore.getState();
+                    st.copyClips(multi.length > 1 && sel && multi.includes(sel) ? multi : [sel!]);
+                  },
+                },
+                {
+                  label: 'Paste',
+                  shortcut: 'Ctrl+V',
+                  ...(sc.clipboardCount() > 0 ? {} : { disabled: true, disabledReason: 'Clipboard empty — copy a clip first' }),
+                  onClick: () => useScoreStore.getState().pasteClips(useScoreStore.getState().cursorMs ?? 0),
+                },
+                {
+                  label: 'Duplicate',
+                  shortcut: 'Ctrl+D',
+                  ...(sel ? {} : noSelDis),
+                  onClick: () => {
+                    const st = useScoreStore.getState();
+                    const targets = multi.length > 1 && sel && multi.includes(sel) ? multi : [sel!];
+                    for (const id of targets) st.duplicateClip(id);
+                  },
+                },
+                { separator: true },
+              ];
+            })()
+          : ([
+              {
+                label: 'Undo',
+                shortcut: 'Ctrl+Z',
+                disabled: !canUndo,
+                disabledReason: 'Nothing to undo',
+                onClick: undo,
+              },
+              {
+                label: 'Redo',
+                shortcut: 'Ctrl+Y',
+                disabled: !canRedo,
+                disabledReason: 'Nothing to redo',
+                onClick: redo,
+              },
+              { separator: true },
+              // Clipboard nœuds — les ops viennent du bus : useGraphClipboard
+              // les enregistre tant que l'éditeur est monté. Le menu appelle
+              // les MÊMES fonctions que Ctrl+C/X/V/D (troisième porte).
+              ...((): Entry[] => {
+                const ops = getGraphClipboardOps();
+                const hasSel = ops?.hasSelection() ?? false;
+                const dis = (reason: string): Pick<Item, 'disabled' | 'disabledReason'> => ({
+                  disabled: true,
+                  disabledReason: reason,
+                });
+                const noSel = !ops ? dis('Open the graph editor first') : !hasSel ? dis('Select nodes first') : {};
+                return [
+                  { label: 'Cut', shortcut: 'Ctrl+X', ...(!ops ? dis('Open the graph editor first') : noSel), onClick: () => ops?.cut() },
+                  { label: 'Copy', shortcut: 'Ctrl+C', ...noSel, onClick: () => ops?.copy() },
+                  { label: 'Paste', shortcut: 'Ctrl+V', ...(ops ? {} : dis('Open the graph editor first')), onClick: () => ops?.paste() },
+                  { label: 'Duplicate', shortcut: 'Ctrl+D', ...noSel, onClick: () => ops?.duplicate() },
+                ];
+              })(),
+              { separator: true },
+            ] as Entry[])),
         // Duplicate move — cible le slot en cours d'édition, même chemin
         // que le bouton ⧉ de MovesTable.
         {
@@ -456,7 +513,9 @@ export const MenuBar: React.FC = () => {
                   disabledReason: 'Cursor outside the clip (or instant marker)',
                   onClick: () => sc.splitClip(c.id, scoreCursorMs),
                 },
-                { label: 'Duplicate clip', onClick: () => sc.duplicateClip(c.id) },
+                // « Duplicate clip » n'est PAS répété ici (MEN-02) : le
+                // verbe clipboard canonique vit dans le bloc du haut avec
+                // Ctrl+D — multi-aware, même cible que le clavier.
                 // Glue multi-sélection (UX-008) — inverse du split : la
                 // fusion n'existe que pour des fenêtres du même contenu,
                 // le refus est toasté par l'action elle-même ici aussi.
