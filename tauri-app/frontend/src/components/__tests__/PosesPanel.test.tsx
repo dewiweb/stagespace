@@ -79,3 +79,16 @@ describe('PosesPanel — capture distribution', () => {
     expect(screen.getByText('Confirm')).toBeDisabled();
   });
 });
+
+describe('PosesPanel — UX-023 en-tête responsive', () => {
+  /// Acte 17 : dans la colonne Jeu (320px), l'en-tête se cassait sur 3
+  /// lignes avec « goto » collé à « POSITION » — le titre se brisait en
+  /// interne. Le titre devient insécable et les contrôles forment un bloc
+  /// qui passe proprement à la ligne (wrap), jamais au milieu du titre.
+  it('le titre est insécable et le conteneur wrappe proprement', () => {
+    render(<PosesPanel />);
+    const title = screen.getByText(/Poses — position presets/i);
+    expect(title.className).toContain('whitespace-nowrap');
+    expect(title.parentElement!.className).toContain('flex-wrap');
+  });
+});

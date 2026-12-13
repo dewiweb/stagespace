@@ -405,7 +405,7 @@ export default function MovesTable() {
                     {isInSetlist ? (
                       <button
                         onClick={(e) => { e.stopPropagation(); setSetlistMenuFor({ x: e.clientX, y: e.clientY, slot }); }}
-                        className={`flex items-center gap-0.5 text-[10px] font-mono font-bold px-1 rounded flex-shrink-0 transition-colors ${
+                        className={`flex items-center gap-0.5 text-[10px] font-mono font-bold px-1 rounded flex-shrink-0 transition-colors min-h-6 -my-1 ${
                           isCurrentSetlist
                             ? 'bg-stagespace-live/25 text-stagespace-live'
                             : 'bg-stagespace-target/15 text-stagespace-target hover:bg-stagespace-target/30'
@@ -418,7 +418,7 @@ export default function MovesTable() {
                     ) : (
                       <button
                         onClick={(e) => { e.stopPropagation(); addToSetlist(slot.id); }}
-                        className="text-gray-400 hover:text-stagespace-target text-xs flex-shrink-0 transition-colors"
+                        className="text-gray-400 hover:text-stagespace-target text-xs flex-shrink-0 transition-colors min-w-6 min-h-6 -my-1 flex items-center justify-center"
                         title="Add to the show setlist"
                       ><Star size={11} /></button>
                     )}
@@ -428,19 +428,19 @@ export default function MovesTable() {
                       <>
                         <button
                           onClick={(e) => { e.stopPropagation(); stopSlotWithFade(slot.id, slot.fadeOut ?? 1); }}
-                          className="text-stagespace-danger/60 hover:text-stagespace-danger text-xs px-1 rounded hover:bg-stagespace-danger/15 flex-shrink-0"
+                          className="text-stagespace-danger/60 hover:text-stagespace-danger text-xs px-1 rounded hover:bg-stagespace-danger/15 flex-shrink-0 min-w-6 min-h-6 -my-1 flex items-center justify-center"
                           title="Stop with 1s fade"
                         ><Square size={10} /></button>
                         <button
                           onClick={(e) => { e.stopPropagation(); stopSlot(slot.id); }}
-                          className="text-stagespace-danger hover:opacity-80 text-xs px-1 rounded hover:bg-stagespace-danger/15 flex-shrink-0"
+                          className="text-stagespace-danger hover:opacity-80 text-xs px-1 rounded hover:bg-stagespace-danger/15 flex-shrink-0 min-w-6 min-h-6 -my-1 flex items-center justify-center"
                           title="Immediate stop"
                         ><Square size={10} fill="currentColor" /></button>
                       </>
                     ) : (
                       <button
                         onClick={(e) => { e.stopPropagation(); playSlot(slot.id); }}
-                        className={`text-xs px-1.5 rounded hover:bg-stagespace-live/20 font-bold flex-shrink-0 ${
+                        className={`text-xs px-1.5 rounded hover:bg-stagespace-live/20 font-bold flex-shrink-0 min-w-6 min-h-6 -my-1 flex items-center justify-center ${
                           slot.isPreview ? 'text-slate-400 hover:text-slate-300' : 'text-stagespace-live hover:opacity-80'
                         }`}
                         title={slot.isPreview ? 'Launch in preview (no OSC out)' : 'Launch live (OSC out)'}
@@ -454,7 +454,7 @@ export default function MovesTable() {
                         editSlotGraph(slot.id);
                         if (!showExpert) setShowExpert(true);
                       }}
-                      className={`text-stagespace-accent hover:text-stagespace-info text-xs px-1 rounded hover:bg-stagespace-accent/15 flex-shrink-0 ${isEditing ? 'font-bold ring-1 ring-stagespace-accent/50' : ''}`}
+                      className={`text-stagespace-accent hover:text-stagespace-info text-xs px-1 rounded hover:bg-stagespace-accent/15 flex-shrink-0 min-w-6 min-h-6 -my-1 flex items-center justify-center ${isEditing ? 'font-bold ring-1 ring-stagespace-accent/50' : ''}`}
                       title="Edit the graph in the node editor"
                     ><Pencil size={10} /></button>
 
@@ -462,7 +462,7 @@ export default function MovesTable() {
                         clic-droit) */}
                     <button
                       onClick={(e) => { e.stopPropagation(); setOverflowMenuFor({ x: e.clientX, y: e.clientY, slot }); }}
-                      className="text-gray-400 hover:text-gray-200 text-xs px-1 rounded hover:bg-gray-700/30 flex-shrink-0"
+                      className="text-gray-400 hover:text-gray-200 text-xs px-1 rounded hover:bg-gray-700/30 flex-shrink-0 min-w-6 min-h-6 -my-1 flex items-center justify-center"
                       title="More actions"
                     ><MoreHorizontal size={12} /></button>
                   </div>
@@ -473,14 +473,14 @@ export default function MovesTable() {
                   <div className="flex items-center gap-1.5 px-2 pb-1.5 pl-8 min-w-0">
                     <button
                       onClick={(e) => { e.stopPropagation(); selectSlotForEditing(slot.id); setEditingTemplateFor(slot.id); }}
-                      className="text-stagespace-accent hover:text-stagespace-info text-[10px] font-mono px-1.5 py-0.5 rounded bg-stagespace-accent/10 hover:bg-stagespace-accent/20 transition-colors truncate max-w-[45%]"
+                      className="text-stagespace-accent hover:text-stagespace-info text-[10px] font-mono px-1.5 py-0.5 rounded bg-stagespace-accent/10 hover:bg-stagespace-accent/20 transition-colors truncate max-w-[45%] min-h-6 -my-0.5 flex items-center"
                       title="Browse the trajectory library"
                     >
                       {preset?.name ?? (slot.graphJson?.nodes?.length ? 'Custom' : slot.templateId)}
                     </button>
                     <button
                       onClick={(e) => { e.stopPropagation(); selectSlotForEditing(slot.id); openTrackPicker(slot.id, slot.trackIds); }}
-                      className="text-gray-300 hover:text-white text-[10px] font-mono px-1.5 py-0.5 rounded bg-gray-700/40 hover:bg-gray-700/70 transition-colors truncate"
+                      className="text-gray-300 hover:text-white text-[10px] font-mono px-1.5 py-0.5 rounded bg-gray-700/40 hover:bg-gray-700/70 transition-colors truncate min-h-6 -my-0.5 flex items-center"
                       title="Choose tracks"
                     >
                       {slot.trackIds.length}tr · {formatTrackIds(slot.trackIds)}

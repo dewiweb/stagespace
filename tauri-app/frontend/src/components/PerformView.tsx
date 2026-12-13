@@ -1,6 +1,7 @@
 import React from 'react';
 import { Play } from 'lucide-react';
 import Scene3D from './viewer3d/Scene3D';
+import TabPanel from './TabPanel';
 import CuelistPanel from './panels/CuelistPanel';
 import { PosesPanel } from './conduite/PosesPanel';
 import EmptyState from './ui/EmptyState';
@@ -76,7 +77,6 @@ export const PerformView: React.FC = () => {
   const [centerView, setCenterView] = React.useState<'pads' | 'poses' | '3d'>('pads');
   // Colonne gauche en tabs : setlist ET cues tenaient mal dans le même
   // 40/60 — chacune prend toute la hauteur à la demande (audit ergo).
-  const [leftTab, setLeftTab] = React.useState<'setlist' | 'cues' | 'poses'>('cues');
   const posesCount = usePoseStore((s) => s.poses.length);
   // Projection du radar — sélecteur dans le header du panneau radar.
   const [radarView, setRadarView] = React.useState<RadarView>('top');
@@ -513,23 +513,17 @@ export const PerformView: React.FC = () => {
       <div className="flex-1 flex overflow-hidden">
         {/* Colonne gauche : tabs SETLIST | CUES — chacune toute la hauteur */}
         <div className="w-80 flex-shrink-0 border-r border-stagespace-border flex flex-col bg-stagespace-panel min-h-0">
-          <div className="flex border-b border-stagespace-border flex-shrink-0">
-            {(['setlist', 'cues', 'poses'] as const).map((t) => (
-              <button
-                key={t}
-                onClick={() => setLeftTab(t)}
-                className={`flex-1 px-3 py-2 text-xs font-bold uppercase tracking-wider transition-colors ${
-                  leftTab === t
-                    ? 'text-white bg-stagespace-accent/15 border-b-2 border-stagespace-accent -mb-px'
-                    : 'text-gray-500 hover:text-gray-300'
-                }`}
-              >
-                {t === 'setlist' ? `Setlist ${setlistSlots.length || ''}` : t === 'cues' ? `Cues ${cues.length || ''}` : `Poses ${posesCount || ''}`}
-              </button>
-            ))}
-          </div>
-          {leftTab === 'setlist' && (
-          <div className="flex-1 overflow-y-auto min-h-0">
+          {/* Strip unifié — même TabPanel que l'atelier : un seul langage
+              de chrome dans l'app (UX-021 — uppercase bold, compteurs,
+              ARIA tablist + navigation clavier partout). */}
+          <TabPanel
+            defaultTab="cues"
+            tabs={[
+              {
+                id: 'setlist',
+                label: `Setlist ${setlistSlots.length || ''}`,
+                content: (
+          <div className="h-full overflow-y-auto min-h-0">
             <div className="px-3 py-2 text-gray-400 text-xs uppercase tracking-wider border-b border-stagespace-border flex items-center justify-between">
               <span>Setlist — GO advances · drag rows to reorder</span>
               {/* "+ Move" masqué en fenêtre détachée — créer un slot y
@@ -609,26 +603,34 @@ export const PerformView: React.FC = () => {
               </div>
             )}
           </div>
-          )}
-          {/* Cues — arm + double-clic recall (déjà protégé). Tab propre :
-              la liste prend toute la colonne quand elle est active. */}
-          {leftTab === 'cues' && (
-            <div className="flex-1 min-h-0 flex flex-col">
-              {/* readonly masque les gestes dangereux (delete/recall-par-
-                  erreur) ; canStore garde « ★ Store » : capturer une cue
-                  ne mute pas la scène — sauf en fenêtre détachée où le
-                  storage est read-only (store non persisté). */}
-              <CuelistPanel readonly canStore={!detached} />
-            </div>
-          )}
-          {/* Poses — contenu du show au même titre que setlist/cues :
-              capture, gestion et rappel snap/goto/morph. Le même
-              composant sert l'atelier (tab) et cette colonne. */}
-          {leftTab === 'poses' && (
-            <div className="flex-1 min-h-0 flex flex-col">
-              <PosesPanel />
-            </div>
-          )}
+                ),
+              },
+              {
+                id: 'cues',
+                label: `Cues ${cues.length || ''}`,
+                content: (
+                  <div className="h-full flex flex-col">
+                    {/* readonly masque les gestes dangereux (delete/recall-
+                        par-erreur) ; canStore garde « ★ Store » : capturer
+                        une cue ne mute pas la scène — sauf en fenêtre
+                        détachée où le storage est read-only. */}
+                    <CuelistPanel readonly canStore={!detached} />
+                  </div>
+                ),
+              },
+              {
+                id: 'poses',
+                label: `Poses ${posesCount || ''}`,
+                content: (
+                  // contenu du show au même titre que setlist/cues — le
+                  // même composant sert l'atelier (tab) et cette colonne.
+                  <div className="h-full flex flex-col">
+                    <PosesPanel />
+                  </div>
+                ),
+              },
+            ]}
+          />
         </div>
 
         {/* Centre — l'instrument : pads permanents (ex-busking, la

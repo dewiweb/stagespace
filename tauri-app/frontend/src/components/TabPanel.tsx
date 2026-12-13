@@ -46,9 +46,9 @@ export default function TabPanel({ tabs, defaultTab, onTabChange }: TabPanelProp
             aria-selected={activeTab === tab.id}
             tabIndex={activeTab === tab.id ? 0 : -1}
             onClick={() => setActiveTab(tab.id)}
-            className={`flex-1 px-3 py-2.5 text-xs font-medium transition-all relative ${
+            className={`flex-1 px-1.5 py-2 text-xs font-bold uppercase tracking-wider leading-tight text-center transition-all relative ${
               activeTab === tab.id
-                ? 'text-white'
+                ? 'text-white bg-stagespace-accent/10'
                 : 'text-gray-500 hover:text-gray-300'
             }`}
           >

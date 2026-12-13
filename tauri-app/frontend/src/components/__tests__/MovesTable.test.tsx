@@ -382,3 +382,29 @@ describe('MovesTable — UX-020 chips de configuration', () => {
     expect(screen.queryByText(/^Transform — /)).not.toBeInTheDocument();
   });
 });
+
+describe('MovesTable — UX-022 cibles d\'action ≥ 24px', () => {
+  /// Mesuré acte 17 : les verbes inline des rows (★, ▶, ✎, ⋯) avaient des
+  /// boîtes de 18-25 × 10-15px — sous tout minimum (WCAG 24px, Jeu 44px).
+  /// Le glyphe reste compact (densité UX-020) mais la boîte de hit grandit :
+  /// min-w/h-6 = 24px, compensés visuellement par marge négative verticale.
+  it('play/edit/overflow buttons carry a 24px minimum hitbox', () => {
+    const slot = makeSlot({ id: 'slot-1', movementId: null });
+    useGraphStore.setState({ moveSlots: [slot] } as any);
+    render(<MovesTable />);
+    for (const title of [/Launch live/i, /Edit the graph/i, /More actions/i]) {
+      const btn = screen.getByTitle(title);
+      expect(btn.className).toContain('min-h-6');
+      expect(btn.className).toContain('min-w-6');
+    }
+  });
+
+  it('setlist star/badge carries the same hitbox', () => {
+    const slot = makeSlot({ id: 'slot-1', movementId: null });
+    useGraphStore.setState({ moveSlots: [slot] } as any);
+    render(<MovesTable />);
+    const star = screen.getByTitle(/Add to the show setlist/i);
+    expect(star.className).toContain('min-h-6');
+    expect(star.className).toContain('min-w-6');
+  });
+});

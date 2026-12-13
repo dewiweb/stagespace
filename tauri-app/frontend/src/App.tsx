@@ -27,6 +27,8 @@ import { ConfirmModal } from './components/ui/ConfirmModal';
 import { newShow } from './utils/showFileActions';
 import { initDirtyTracking, initWindowCloseGuard, initAutosave } from './utils/sessionSafety';
 import { useSessionStore } from './store/useSessionStore';
+import { useCuelistStore } from './store/useCuelistStore';
+import { usePoseStore } from './store/usePoseStore';
 import { toast } from './utils/toast-helpers';
 import { UnsavedChangesModal } from './components/ui/UnsavedChangesModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -112,6 +114,9 @@ function AppMain() {
   const activeAppModal = useMoveEditorStore((s) => s.activeAppModal);
   const setActiveAppModal = useMoveEditorStore((s) => s.setActiveAppModal);
   const oscInPort = useGraphStore((s) => s.oscInPort);
+  const moveSlotsCount = useGraphStore((s) => s.moveSlots.length);
+  const cuesCount = useCuelistStore((s) => s.cues.length);
+  const posesCount = usePoseStore((s) => s.poses.length);
   // Layout persisté — l'opérateur retrouve son workspace au prochain
   // lancement (safeStorage : quota/corruption gérés).
   const [leftCollapsed, setLeftCollapsed] = usePersistedState<boolean>('ss-layout-leftCollapsed', false);
@@ -324,9 +329,9 @@ function AppMain() {
 
   // Onglet secondaire (en bas du panneau gauche) — Moves + Cues
   const secondaryTabs = [
-    { id: 'moves', label: 'Moves', content: <MovesTable /> },
-    { id: 'cues', label: 'Cues', content: <CuelistPanel /> },
-    { id: 'poses', label: 'Poses', content: <PosesPanel /> },
+    { id: 'moves', label: `Moves ${moveSlotsCount || ''}`, content: <MovesTable /> },
+    { id: 'cues', label: `Cues ${cuesCount || ''}`, content: <CuelistPanel /> },
+    { id: 'poses', label: `Poses ${posesCount || ''}`, content: <PosesPanel /> },
     { id: 'fx', label: 'FX', content: <SpatialFxPanel /> },
     { id: 'score', label: 'Rec', content: <ScorePanel /> },
     { id: 'log', label: 'Log', content: <ShowLogPanel /> },

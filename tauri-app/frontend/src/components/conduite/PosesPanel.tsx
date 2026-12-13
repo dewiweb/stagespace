@@ -73,9 +73,10 @@ export const PosesPanel: React.FC<{ fill?: boolean }> = ({ fill = true }) => {
 
   return (
     <div className={fill ? 'flex flex-col flex-1 min-h-0' : 'flex flex-col'}>
-      <div className="px-3 py-2 text-[10px] text-gray-500 uppercase tracking-widest border-b border-gray-800 flex items-center justify-between">
-        <span>Poses — position presets</span>
-        <label className="flex items-center gap-1 normal-case tracking-normal" title="Goto ramp duration (seconds)">
+      <div className="px-3 py-2 text-[10px] text-gray-500 uppercase tracking-widest border-b border-gray-800 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="whitespace-nowrap">Poses — position presets</span>
+        <div className="flex items-center gap-1.5 normal-case tracking-normal ml-auto">
+        <label className="flex items-center gap-1" title="Goto ramp duration (seconds)">
           <span className="text-gray-600">goto</span>
           <div className="w-16">
             <NumField
@@ -99,6 +100,7 @@ export const PosesPanel: React.FC<{ fill?: boolean }> = ({ fill = true }) => {
             <option key={ez} value={ez}>{ez.replace(/_/g, ' ')}</option>
           ))}
         </select>
+        </div>
       </div>
 
       {/* Capture — nom + distribution (picker tracks) + cap. */}
