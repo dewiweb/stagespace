@@ -197,7 +197,7 @@ export const SlotTile: React.FC<SlotTileProps> = (p) => {
       onClick={p.onSelect}
       onContextMenu={p.onContextMenu}
       title="Live params of this move"
-      className={`group flex items-center gap-2 px-3 py-2.5 cursor-pointer border-b border-gray-800/40 transition-colors ${
+      className={`group flex items-center gap-2 px-3 py-2.5 cursor-pointer select-none border-b border-gray-800/40 transition-colors ${
         p.isSelected
           ? 'bg-stagespace-accent/10 ring-1 ring-inset ring-stagespace-accent/60'
           : p.isCurrentSetlist

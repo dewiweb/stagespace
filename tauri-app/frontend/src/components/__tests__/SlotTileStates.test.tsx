@@ -52,3 +52,24 @@ describe('SlotTile — états B1.6', () => {
     expect(pad.className).not.toContain('animate-pulse');
   });
 });
+
+describe('SlotTile — sélection de texte interdite (retour UX-020)', () => {
+  // Pendant le drag-reorder des rows setlist (surface Jeu), le geste
+  // capturait les titres des rangées survolées — la sélection native du
+  // navigateur partait au passage du pointeur. Le pad portait déjà
+  // select-none ; la row doit suivre la même règle : c'est un contrôle,
+  // pas du texte de document.
+  it('density row : la racine porte select-none comme le pad', () => {
+    const { container } = render(
+      <SlotTile
+        slot={{ id: 's1', name: 'Row', movementId: null, trackIds: [1] }}
+        oscNum={1}
+        density="row"
+        isPlaying={false}
+        onPlay={() => {}}
+        onStop={() => {}}
+      />,
+    );
+    expect(container.firstElementChild!.className).toContain('select-none');
+  });
+});

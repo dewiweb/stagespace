@@ -178,7 +178,14 @@ Attentes vierges — aucune n'a été éprouvée expectation-first :
   dans un seul tour JS ne voit jamais l'armement React (les closures
   d'effet ne se rafraîchissent qu'entre les frames) : il faut des ticks
   asynchrones entre les pointermove, exactement comme le scrub de
-  l'acte 6
+  l'acte 6 ; (4) retour utilisateur post-merge : le drag capturait les
+  titres des rows survolées — la sélection de texte native partait au
+  passage du pointeur. Le pad SlotTile portait `select-none`, la row
+  non — asymétrie corrigée à la racine du composant (couvre tous les
+  consommateurs), validé live : `user-select: none` calculé sur tout le
+  contenu, sélection vide après drag. Leçon : une rangée-interactive
+  est un contrôle, jamais du texte de document — vérifier select-none
+  à l'ajout de tout drag sur une surface textuelle
 - **acte 15** — deux trous remontés par l'utilisateur en usage réel :
   UX-018 (document courant invisible — la donnée existait dans le
   session store, elle n'était affichée nulle part) et UX-019 (palette
