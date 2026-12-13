@@ -1,5 +1,6 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { MenuBar } from './MenuBar';
+import { DocumentTitle } from './DocumentTitle';
 import { useMoveEditorStore } from '../store/useMoveEditorStore';
 
 /** Vraie fenêtre Tauri ? Le shim dev-bridge pose aussi
@@ -48,7 +49,11 @@ export function Titlebar() {
       </div>
 
       <MenuBar />
-      <div className="flex-1" />
+      {/* UX-018 — document courant au centre de la barre de titre,
+          convention desktop (non cliquable : la zone reste drag-region) */}
+      <div className="flex-1 flex items-center justify-center min-w-0 px-2">
+        <DocumentTitle />
+      </div>
 
       {/* Nav surfaces — même tabs qu'avant, compactées pour la titlebar */}
       <nav className="flex items-center gap-0.5 mr-2 bg-gray-900/60 rounded-md p-0.5">

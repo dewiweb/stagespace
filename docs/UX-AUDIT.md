@@ -50,6 +50,8 @@ cours · ✅ résolu · ⏸️ accepté/différé (décision documentée).
 | UX-015 | P3 | Conduite | ~~fade non éditable inline~~ — RÉSOLU : chip fade en bout de rangée (méta débarrassée de la fade pour éviter la duplication), clic → input inline — Enter/blur committent (clamp 0-30s, arrondi 0.1, invalide = annulation), Esc annule, stopPropagation complet (ni armement ni drag). Câblé sur les DEUX adapters : surface interne directe + fenêtre détachée via commande `cutfade:<id>:<sec>`. **Validé live** : captures ×3 — chip rendu, input ouvert sans armement parasite, commit 8→3.5s confirmé dans le modèle (`fade_duration: 3.5` au snapshot), restauration 8s par le même chemin | ✅ | 14 |
 | UX-016 | P3 | Conduite | ~~réordonnement par drag absent~~ — RÉSOLU test-first : `moveCueToIndex` store (insertion ≠ swap adjacent de `moveCue` ; `currentCueIndex` suit la cue courante **par id**, invariant préservé ; 8/8 tests). Drag pointer avec seuil 6px (le clic arme / dbl-clic recall survivent), barre d'insertion horizontale non-déplaçante (leçon UX-013), rangée source estompée, suppress-click post-drop, drop à la source = no-op. Commande `cuemove:<id>:<idx>` pour la fenêtre détachée. cue_number = identité stable (le « 4 » suit la cue, pas la position — modèle console). Cheatsheet section « Cue list (Conduite) » ajoutée. **Validé live** : captures ×3 — barre mi-geste entre Calme et Transition avec source estompée, insertion exacte `1,2,3,5,6,4,7` confirmée modèle+DOM, drag ascendant inverse exact, persistence localStorage exacte, aucun armement parasite au drop | ✅ | 14 |
 | UX-017 | P3 | Viewer 3D | ~~cadrer la sélection absent~~ — RÉSOLU test-first : touche **F** (réflexe Blender/Unity). Géométrie pure `frameSelection.ts` (13/13 tests) : sphère englobante AABB+rayon-max, distance = rayon/sin(min(vfov,hfov)/2) × marge 1.15, clamp aux bornes OrbitControls (2-30m), rayon plancher 1.5m pour un point unique, direction de vue **préservée** (orbite — recadrer ne désoriente pas). Priorité de sélection : multi-sélection manipulate > objet inspecté > tous les objets visibles (frame-all de repli). Vérité visuelle : positions des meshes, pas le pipeline. Gardes : pas de modifier, pas de champ texte/bouton, pas de modal, viewer visible (offsetParent). Cheatsheet documenté. **Validé live avec captures ×3** : vue large avant, gros plan centré exact sur l'objet #20 sélectionné au radar (objets #16-#25 en ligne), frame-all après désélection — direction de vue conservée dans les deux sens. Bonus session : persistence UX-015 re-validée par le chemin natif (fade 8s + ordre survivent au reload complet — l'échec de restauration initial était un artifact du harness synthétique) | ✅ | 14 |
+| UX-018 | P2 | Transversal | ~~la GUI ne dit jamais sur quel fichier/show on travaille~~ — RÉSOLU test-first : `DocumentTitle` dans la barre de titre (zone centrale du chrome frameless) — basename du `currentShowPath` ou « untitled » honnête, bullet `•` warning quand dirty (même marqueur que le « Save • » du menu File — mécanisme unique), tooltip = chemin complet + état, troncature ellipsis. **Bonus cohérent** : synchro `document.title` (« • epilogue.hfg — STAGESPACE ») — l'onglet navigateur est le seul titre OS du remote UI (la fenêtre desktop frameless n'a pas de titre OS visible). Verrous `documentTitle.test.tsx` ×6 : basename seul rendu (pas le chemin), backslash Windows, untitled, bullet dirty/clean, tooltip chemin complet, titre d'onglet avec/sans marqueur. **Validé live** : captures — « show-score-test.hfg » centré en barre de titre, dirty propagé dans la barre (`•` orange visible) ET l'onglet en même temps | ✅ | 15 |
+| UX-019 | P2 | Viewer 3D | ~~outils du mode draw indiscernables des sélecteurs de mode~~ — RÉSOLU test-first : dans la palette, modes (Select/Assign/Draw — structurel : ce que le viewer ENTIER fait) et outils draw (freehand/place/edit/primitives — subordonné : verbe dans le studio) étaient les mêmes boutons carrés w-7 h-7 avec le même remplissage accent à l'état actif — deux pilules bleues adjacentes (le crayon-mode et le crayon-outil !) strictement impossibles à hiérarchiser. Deux langages distincts désormais : **mode actif = plein** (`bg-accent text-gray-950`, inchangé — un seul bouton plein à la fois dans la colonne) ; **outil actif = outline** (`border-accent/60 bg-accent/10 text-accent` — pattern déjà présent dans PosesPanel) ; **les outils vivent dans une boîte en retrait** (`data-draw-toolbox`, bg-black/40 + border) visuellement subordonnée dans la colonne. Verrous `drawPaletteHierarchy.test.tsx` ×3 : mode plein / outil jamais plein + marque accentuée, outils dans la boîte et modes dehors, inactif sans marque. **Validé live** : styles calculés — modeDraw fond `rgb(59,130,246)` opaque hors boîte, freehand actif fond `rgba(59,130,246,0.1)` + bordure `rgba(59,130,246,0.6)` dans la boîte, place inactif gris transparent ; capture palette en draw mode | ✅ | 15 |
 
 ---
 
@@ -129,6 +131,7 @@ Attentes vierges — aucune n'a été éprouvée expectation-first :
 | clic objet → sélection + inspecteur | ✅ acte 13 | carte inline « #19 move actif + positions live + park » synchronisée viewer ET radar, xyz temps réel |
 | clic vide → désélection | ✅ acte 13 | carte disparue des deux vues au clic vide |
 | cadrer la sélection | ✅ acte 14 | UX-017 résolu — touche F, frame sélection/all validé live, direction orbitale préservée |
+| hiérarchie visuelle modes / outils (niveaux distincts) | ✅ acte 15 | UX-019 résolu — mode plein / outil outline + boîte en retrait, preuve styles calculés |
 | vues ortho dessus/face/côté | ✅ acte 13 | Free/Top/Front/Side — bascule orthographique véridique (bouton actif confirmé, projection uniforme) |
 | repère d'échelle/grille | ✅ acte 13 | grille au sol + xyz live permanents + radar « FRONT - 6m » |
 | release/park découvrable depuis le viewer | ✅ acte 13 | bouton park dans la carte de sélection + « Clear overrides » global en toolbar |
@@ -144,6 +147,7 @@ Attentes vierges — aucune n'a été éprouvée expectation-first :
 | erreurs backend visibles | ✅ actes 9-13 | toasts tout au long : drops invalides guidés, « 1 node skipped », validation live, OSC errors |
 | raccourcis inactifs en saisie texte | ✅ acte 13 | garde centrale isTextField + BUTTON-focus + modal + anti-repeat (vérif code — harness input non concluant) |
 | premier lancement guide | ✅ acte 13 | WelcomeModal propose les example shows ; guidance permanente in-vide (« Click or drag onto canvas · Ctrl+K quick-add », tooltips partout) |
+| document courant visible (nom du fichier + dirty) | ✅ acte 15 | UX-018 résolu — titlebar + onglet navigateur, validé live |
 
 ---
 
@@ -158,5 +162,13 @@ Attentes vierges — aucune n'a été éprouvée expectation-first :
   modal `?` synchronisé. Leçon design : la coalescence par temps
   seul fusionne des ops distinctes — signature de clés + fenêtre
   courte depuis la dernière mutation (pas la dernière capture)
-- prochains actes proposés : compléter Score (drag preview, follow,
-  ripple), puis Atelier (plus grosse surface nodal), puis Conduite
+- **actes 12-14** — cartographies complètes des 6 surfaces + résolutions
+  UX-007..017 (voir tables et registre — tous ✅)
+- **acte 15** — deux trous remontés par l'utilisateur en usage réel :
+  UX-018 (document courant invisible — la donnée existait dans le
+  session store, elle n'était affichée nulle part) et UX-019 (palette
+  viewer : modes et outils draw dans le même langage visuel — deux
+  pilules bleues adjacentes indiscernables). Leçon design UX-019 : les
+  niveaux structurel/subordonné doivent porter des langages distincts
+  (plein vs outline + regroupement en retrait) — la couleur seule ne
+  suffit pas quand la même couleur code « actif » aux deux niveaux

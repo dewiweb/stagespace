@@ -15,10 +15,17 @@ import { tbAction, tbIcon, tbSep } from './toolbarStyles';
  * - `drawToolHint` : hint contextuel affiché dans la status bar.
  */
 
-/** Bouton carré de palette — même langage que tbBtn mais vertical. */
+/** Bouton carré de palette — UX-019 : l'actif est OUTLINE (bordure +
+    texte accentués, fond translucide), jamais le plein `bg-accent
+    text-gray-950` — celui-ci est réservé aux sélecteurs de MODE du
+    viewer (Select/Assign/Draw, niveau structurel). Sans cette
+    distinction, l'outil actif et le mode actif étaient deux pilules
+    bleues identiques dans la même colonne — indiscernables. */
 const palBtn = (active: boolean) =>
-  `w-7 h-7 flex items-center justify-center rounded transition-colors ${
-    active ? 'bg-stagespace-accent text-gray-950' : 'text-gray-400 hover:bg-gray-700/70 hover:text-gray-200'
+  `w-7 h-7 flex items-center justify-center rounded border transition-colors ${
+    active
+      ? 'border-stagespace-accent/60 bg-stagespace-accent/10 text-stagespace-accent'
+      : 'border-transparent text-gray-400 hover:bg-gray-700/70 hover:text-gray-200'
   }`;
 
 export const DrawPaletteTools: React.FC = () => {
@@ -47,8 +54,10 @@ export const DrawPaletteTools: React.FC = () => {
   );
 
   return (
-    <>
-      <div className="h-px mx-1.5 bg-gray-700/70" />
+    <div
+      data-draw-toolbox
+      className="mx-0.5 rounded-md border border-gray-700/60 bg-black/40 py-1 flex flex-col items-center gap-0.5"
+    >
       {toolBtn('freehand', <PencilLine size={13} />, 'Draw — freehand stroke → fitted control points')}
       {toolBtn('place', <MousePointerClick size={13} />, 'Place — click to append control points')}
       {toolBtn('edit', <Spline size={13} />, 'Edit — drag/marquee-select control points, right-click deletes, double-click inserts')}
@@ -72,7 +81,7 @@ export const DrawPaletteTools: React.FC = () => {
       <button title="Clear control points" onClick={clearSpline} className={palBtn(false)}>
         <Trash2 size={13} />
       </button>
-    </>
+    </div>
   );
 };
 
