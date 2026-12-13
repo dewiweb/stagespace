@@ -173,6 +173,15 @@ export function doSetTrackPosition(track: number, x: number, y: number, z: numbe
   logAction('doSetTrackPosition');
   rec('doSetTrackPosition', [track, x, y, z]);
   invoke('set_track_position', { track, position: [x, y, z] })
+    .then(() => {
+      // La pose virtuelle `origins` se reconstruit live côté backend —
+      // mais le store ne la re-query pas de lui-même : sans ce refresh
+      // ciblé, la row du panneau poses (visible simultanément au canvas
+      // dans l'atelier) reste stale jusqu'au remontage (mesuré acte 20 :
+      // « 4/5 tracks » affiché pour 6 réelles). Même pattern que
+      // refreshParkFeedback — import dynamique anti-cycle.
+      void import('../store/usePoseStore').then((m) => m.usePoseStore.getState().refreshPoses());
+    })
     .catch((e) => toast.error('Set track position failed: ' + e));
 }
 

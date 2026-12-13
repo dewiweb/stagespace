@@ -213,6 +213,20 @@ Attentes vierges — aucune n'a été éprouvée expectation-first :
   merge_runtime pour la virtuelle — l'appeler avec le lock déjà tenu
   (resolve_pose_anchor_capture) aurait été un deadlock ; l'ordre des
   acquisitions est documenté au point d'appel.
+  **Trou de rafraîchissement comblé au retour utilisateur** (« set
+  origin here » nourrit-il la pose ?) : oui côté backend dès le
+  premier commit — prouvé live (track sans origine apparaissant dans
+  pose_list sans capture, édition reflétée immédiatement) — mais le
+  STORE frontend ne re-queryait pas : dans l'atelier, tab poses et
+  canvas simultanés, la row restait stale (« 4/5 » affiché pour 6
+  réelles). Refresh ciblé après mutation trackpos — unitaire
+  (doSetTrackPosition, qui couvre menu contextuel ET OSC, un seul
+  point pour deux chemins) et bulk (import/clear .hol) — même pattern
+  MEN-05 que refreshParkFeedback. Validé end-to-end : edit OSC
+  trackpos sur une 7e track, row 5/6 → 5/7 SANS remontage du panneau.
+  Leçon : une vérité live côté backend ne suffit pas — chaque chemin
+  de mutation doit réveiller les surfaces qui la montrent, surtout
+  quand elles cohabitent à l'écran avec le geste d'édition.
 - **acte 19** — jugement du tab Poses avec contenu réel + clôture UX-024.
   Demande utilisateur : le tab poses ne pouvait pas être jugé vide — 4
   poses capturées live sur le vrai show (24 tracks, positions réelles

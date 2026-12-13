@@ -126,6 +126,10 @@ export const createHolProjectSlice: StateCreator<HolProjectStore, [], [], HolPro
       });
       try {
         await invoke('set_track_positions', { positions: trackPositions });
+        // La pose virtuelle `origins` reflète ces positions — refresh
+        // ciblé, sinon la row reste stale si le panneau est déjà ouvert.
+        const { usePoseStore } = await import('../usePoseStore');
+        void usePoseStore.getState().refreshPoses();
       } catch (e) {
         console.error('[importHol] Failed to push track positions:', e);
         toast.warning(`Track positions not sent to backend — Barycenter/origin may be wrong: ${e}`);
@@ -142,9 +146,14 @@ export const createHolProjectSlice: StateCreator<HolProjectStore, [], [], HolPro
     }
     set({ holProject: null, selectedTrackIds: new Set() });
     // Clear track positions au backend (pas de .hol → origin = [0,0,0])
-    invoke('set_track_positions', { positions: {} }).catch((e) => {
-      console.error('[clearHol] set_track_positions failed:', e);
-    });
+    invoke('set_track_positions', { positions: {} })
+      .then(async () => {
+        const { usePoseStore } = await import('../usePoseStore');
+        void usePoseStore.getState().refreshPoses();
+      })
+      .catch((e) => {
+        console.error('[clearHol] set_track_positions failed:', e);
+      });
   },
 
   // Track selection — pool de tracks virtuels (1..DEFAULT_TRACK_COUNT)
