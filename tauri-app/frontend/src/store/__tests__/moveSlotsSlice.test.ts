@@ -679,3 +679,56 @@ describe('moveSlotToIndex — UX-013 réorganisation des pads', () => {
     expect(useGraphStore.getState().setlistOrder).toEqual(['a', 'b', 'c']);
   });
 });
+
+describe('moveSetlistItemTo — UX-020 repositionnement direct setlist', () => {
+  // Sert le menu position de la ligne Atelier (Move to top/end) et le
+  // drag-reorder des rows setlist de la surface Jeu — insertion à
+  // l'index cible plutôt que la répétition des pas up/down.
+  const setup3 = () => {
+    useGraphStore.setState({
+      moveSlots: [makeSlot({ id: 'a' }), makeSlot({ id: 'b' }), makeSlot({ id: 'c' })],
+      setlistOrder: ['a', 'b', 'c'],
+    });
+  };
+  const order = () => useGraphStore.getState().setlistOrder;
+
+  it('déplace vers un index plus grand (insertion, pas swap)', () => {
+    setup3();
+    useGraphStore.getState().moveSetlistItemTo('a', 2);
+    expect(order()).toEqual(['b', 'c', 'a']);
+  });
+
+  it('déplace vers un index plus petit', () => {
+    setup3();
+    useGraphStore.getState().moveSetlistItemTo('c', 0);
+    expect(order()).toEqual(['c', 'a', 'b']);
+  });
+
+  it('même index = no-op stable', () => {
+    setup3();
+    useGraphStore.getState().moveSetlistItemTo('b', 1);
+    expect(order()).toEqual(['a', 'b', 'c']);
+  });
+
+  it('id absent de la setlist = no-op', () => {
+    setup3();
+    useGraphStore.getState().moveSetlistItemTo('zzz', 0);
+    expect(order()).toEqual(['a', 'b', 'c']);
+  });
+
+  it('index hors bornes clampé', () => {
+    setup3();
+    useGraphStore.getState().moveSetlistItemTo('a', 99);
+    expect(order()).toEqual(['b', 'c', 'a']);
+    useGraphStore.getState().moveSetlistItemTo('a', -5);
+    expect(order()).toEqual(['a', 'b', 'c']);
+  });
+
+  it('persiste le nouvel ordre dans localStorage', () => {
+    setup3();
+    useGraphStore.getState().moveSetlistItemTo('c', 0);
+    const stored = JSON.parse(localStorage.getItem('stagespace-move-setlist')!);
+    expect(stored).toEqual(['c', 'a', 'b']);
+  });
+});
+

@@ -81,6 +81,7 @@ export default function Inspector() {
   const editingSlot = useGraphStore((s) => s.moveSlots.find((sl) => sl.id === editingSlotId) ?? null);
   const editingIsLive = !!editingSlot?.movementId;
   const setSlotTemplate = useGraphStore((s) => s.setSlotTemplate);
+  const setSlotFadeDuration = useGraphStore((s) => s.setSlotFadeDuration);
   // Bibliothèque de trajectoires ouverte depuis la ligne Template de la
   // section Params — même instance que la MovesTable, modal auto-protégé.
   const [templateBrowserOpen, setTemplateBrowserOpen] = React.useState(false);
@@ -394,6 +395,17 @@ export default function Inspector() {
               </div>
               <Slider label="Fade in" value={current.fade_in} min={0} max={5} step={0.1} onChange={(v) => updateCurrent({ fade_in: v })} unit="s" />
               <Slider label="Fade out" value={current.fade_out} min={0} max={5} step={0.1} onChange={(v) => updateCurrent({ fade_out: v })} unit="s" />
+              {/* GO crossfade — fadeDuration du slot (transition quand le
+                  GO avance jusqu'à ce move). Vivait caché dans le modal
+                  « transform » de la ligne MovesTable — un fade de transition
+                  n'a rien à faire dans une surface de transform, et le modal
+                  dupliquait l'inspecteur (UX-020). Distinct des fades
+                  in/out ci-dessus = enveloppe du cycle worker. */}
+              {editingSlot && (
+                <div title="Crossfade when GO advances to this move — the transition duration of the setlist. Distinct from fade in/out above (cycle envelope).">
+                  <Slider label="GO crossfade" value={editingSlot.fadeDuration} min={0} max={10} step={0.5} decimals={1} onChange={(v) => setSlotFadeDuration(editingSlot.id, v)} unit="s" />
+                </div>
+              )}
             </Section>
 
             {/* MOVE TRANSFORM — vraie transform per-move (worker, espace

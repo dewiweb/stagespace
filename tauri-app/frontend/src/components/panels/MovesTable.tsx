@@ -1,6 +1,6 @@
 import React from 'react';
 import { formatTrackIds } from '../../utils/trackIds';
-import { CircleDot, Play, Square, RefreshCw, Pencil, SlidersHorizontal, X, Star, ChevronDown, Copy } from 'lucide-react';
+import { Play, Square, Pencil, Star, MoreHorizontal } from 'lucide-react';
 import { useGraphStore } from '../../store/useGraphStore';
 import { useMoveEditorStore } from '../../store/useMoveEditorStore';
 import { SHAPE_PRESETS } from '../../utils/shapePresets';
@@ -8,10 +8,9 @@ import { PresetBrowser } from './PresetBrowser';
 import { detectSlotPreset } from '../../utils/detectPreset';
 import { useModalGuardOn } from '../../utils/modalGuard';
 import Modal from '../ui/Modal';
-import Slider from '../ui/Slider';
 import EmptyState from '../ui/EmptyState';
 import ConfirmModal from '../ui/ConfirmModal';
-import ContextMenu from '../ui/ContextMenu';
+import ContextMenu, { type ContextMenuItem } from '../ui/ContextMenu';
 import { TrackGrid } from '../TrackGrid';
 
 /// MovesTable — la table des moves (concept unifié)
@@ -33,8 +32,6 @@ export default function MovesTable() {
   const renameMoveSlot = useGraphStore((s) => s.renameMoveSlot);
   const setSlotTemplate = useGraphStore((s) => s.setSlotTemplate);
   const setSlotTracks = useGraphStore((s) => s.setSlotTracks);
-  const setSlotMacros = useGraphStore((s) => s.setSlotMacros);
-  const setSlotFadeDuration = useGraphStore((s) => s.setSlotFadeDuration);
   const toggleSlotPreview = useGraphStore((s) => s.toggleSlotPreview);
   const playSlot = useGraphStore((s) => s.playSlot);
   const stopSlot = useGraphStore((s) => s.stopSlot);
@@ -48,10 +45,10 @@ export default function MovesTable() {
   const addToSetlist = useGraphStore((s) => s.addToSetlist);
   const removeFromSetlist = useGraphStore((s) => s.removeFromSetlist);
   const moveSetlistItem = useGraphStore((s) => s.moveSetlistItem);
+  const moveSetlistItemTo = useGraphStore((s) => s.moveSetlistItemTo);
   const goToNextMove = useGraphStore((s) => s.goToNextMove);
   const holProject = useGraphStore((s) => s.holProject);
   const manualOscIds = useGraphStore((s) => s.manualOscIds);
-  const movements = useGraphStore((s) => s.movements);
   const refreshMovements = useGraphStore((s) => s.refreshMovements);
   const editingSlotId = useGraphStore((s) => s.editingSlotId);
   const selectSlotForEditing = useGraphStore((s) => s.selectSlotForEditing);
@@ -128,8 +125,14 @@ export default function MovesTable() {
   const [renamingId, setRenamingId] = React.useState<string | null>(null);
   const [tempName, setTempName] = React.useState('');
 
-  // ─── Transform editor (modal inline) ───
-  const [editingTransformFor, setEditingTransformFor] = React.useState<string | null>(null);
+  // ─── UX-020 — menus de la ligne (overflow ⋯ + position setlist) ───
+  // Les verbes secondaires (duplicate/delete/preview/hot-swap) ne sont
+  // plus inline : ils vivent dans le menu ⋯, partagé avec le clic-droit
+  // (pattern MEN — l'entité « parle » partout pareil). Le transform-modal
+  // est supprimé : l'inspecteur édite les MÊMES données (write-through
+  /// vers slot.macros) — la ligne n'a pas à dupliquer l'éditeur.
+  const [overflowMenuFor, setOverflowMenuFor] = React.useState<{ x: number; y: number; slot: (typeof moveSlots)[number] } | null>(null);
+  const [setlistMenuFor, setSetlistMenuFor] = React.useState<{ x: number; y: number; slot: (typeof moveSlots)[number] } | null>(null);
 
   // Bloque les raccourcis live (Esc=panic, Space, Enter, Backspace) tant
   // qu'un éditeur inline est ouvert. Les pickers tracks/transform utilisent
@@ -162,6 +165,53 @@ export default function MovesTable() {
     const res = await goToNextMove();
     setGoFeedback(res);
     setTimeout(() => setGoFeedback(null), 3000);
+  };
+
+  /// UX-020 — verbes secondaires du slot, partagés entre le menu overflow ⋯
+  /// et le clic-droit (même liste, même ordre — l'opérateur retrouve le verbe
+  /// au même endroit quel que soit le geste).
+  const slotMenuItems = (slot: (typeof moveSlots)[number]): ContextMenuItem[] => {
+    const isPlaying = !!slot.movementId || pendingPlays.includes(slot.id);
+    const isInSetlist = setlistOrder.includes(slot.id);
+    return [
+      {
+        label: slot.isPreview ? 'Switch to Live (OSC out)' : 'Switch to Preview (no OSC out)',
+        disabled: isPlaying,
+        title: isPlaying ? 'Preview/Live locked while playing — stop the move first' : undefined,
+        onClick: () => toggleSlotPreview(slot.id),
+      },
+      { label: 'Duplicate', onClick: () => duplicateMoveSlot(slot.id) },
+      ...(isPlaying
+        ? [{ label: 'Apply edited graph to the running move (hot-swap)', onClick: () => saveEditorToSlot(slot.id) }]
+        : []),
+      { separator: true as const },
+      isInSetlist
+        ? { label: 'Remove from setlist', onClick: () => removeFromSetlist(slot.id) }
+        : { label: 'Add to setlist', onClick: () => addToSetlist(slot.id) },
+      { separator: true as const },
+      {
+        label: 'Delete…',
+        danger: true,
+        onClick: () => setPendingDeleteSlot({ id: slot.id, name: slot.name }),
+      },
+    ];
+  };
+
+  /// Menu du badge de position setlist — la place dans l'ordre du spectacle
+  /// s'édite ici (pas de DnD en Atelier : le drag-reorder vit dans la
+  /// surface Jeu, là où l'ordre se répète).
+  const setlistMenuItems = (slot: (typeof moveSlots)[number]): ContextMenuItem[] => {
+    const idx = setlistOrder.indexOf(slot.id);
+    const last = idx === setlistOrder.length - 1;
+    return [
+      { label: 'Move up', disabled: idx <= 0, onClick: () => moveSetlistItem(idx, 'up') },
+      { label: 'Move down', disabled: last, onClick: () => moveSetlistItem(idx, 'down') },
+      { separator: true as const },
+      { label: 'Move to top', disabled: idx <= 0, onClick: () => moveSetlistItemTo(slot.id, 0) },
+      { label: 'Move to end', disabled: last, onClick: () => moveSetlistItemTo(slot.id, setlistOrder.length - 1) },
+      { separator: true as const },
+      { label: 'Remove from setlist', onClick: () => removeFromSetlist(slot.id) },
+    ];
   };
 
   return (
@@ -264,243 +314,190 @@ export default function MovesTable() {
             />
           </div>
         ) : (
-          <table className="w-full text-xs">
-            <thead className="sticky top-0 bg-stagespace-panel border-b border-stagespace-border">
-              <tr className="text-gray-500 text-xs uppercase tracking-wider">
-                <th className="text-left px-2 py-1 w-6">#</th>
-                <th className="text-left px-2 py-1">Name</th>
-                <th className="text-left px-2 py-1 w-24">Template</th>
-                <th className="text-left px-2 py-1 w-20">Tracks</th>
-                <th className="text-center px-1 py-1 w-12">Set</th>
-                <th className="text-center px-1 py-1 w-20">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {moveSlots.map((slot, idx) => {
-                const isPlaying = !!slot.movementId || pendingPlays.includes(slot.id);
-                const mv = movements.find((m) => m.id === slot.movementId);
-                // Le template affiché suit le graphe réel, pas `templateId`
-                // (métadonnée figée — un graphe édité après coup diverge du
-                // preset d'origine). Fallback templateId pour les vieux
-                // slots sans graphJson.
-                const detected = detectSlotPreset(slot.graphJson);
-                const preset = slot.graphJson?.nodes?.length
-                  ? detected
-                  : SHAPE_PRESETS.find((p) => p.id === slot.templateId);
-                const isSelected = editingTemplateFor === slot.id;
-                const isEditing = editingSlotId === slot.id;
-                const setlistIdx = setlistOrder.indexOf(slot.id);
-                const isInSetlist = setlistIdx >= 0;
-                const isCurrentSetlist = setlistIdx === currentSetlistIndex;
+          <div className="flex flex-col">
+            {moveSlots.map((slot, idx) => {
+              const isPlaying = !!slot.movementId || pendingPlays.includes(slot.id);
+              // Le template affiché suit le graphe réel, pas `templateId`
+              // (métadonnée figée — un graphe édité après coup diverge du
+              // preset d'origine). Fallback templateId pour les vieux
+              // slots sans graphJson.
+              const detected = detectSlotPreset(slot.graphJson);
+              const preset = slot.graphJson?.nodes?.length
+                ? detected
+                : SHAPE_PRESETS.find((p) => p.id === slot.templateId);
+              const isEditing = editingSlotId === slot.id;
+              const setlistIdx = setlistOrder.indexOf(slot.id);
+              const isInSetlist = setlistIdx >= 0;
+              const isCurrentSetlist = setlistIdx === currentSetlistIndex;
 
-                return (
-                  <tr
-                    key={slot.id}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      setSlotCtxMenu({ x: e.clientX, y: e.clientY, slot });
-                    }}
-                    className={`border-b border-gray-800/40 transition-colors cursor-pointer ${
-                      isEditing ? 'bg-stagespace-accent/10 ring-1 ring-inset ring-stagespace-accent/50' :
-                      isPlaying ? 'bg-stagespace-live/10' : 'hover:bg-gray-800/20'
-                    }`}
-                  >
+              return (
+                <div
+                  key={slot.id}
+                  data-slot-row
+                  onClick={() => selectSlotForEditing(slot.id)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setSlotCtxMenu({ x: e.clientX, y: e.clientY, slot });
+                  }}
+                  className={`border-b border-gray-800/40 transition-colors cursor-pointer ${
+                    isEditing ? 'bg-stagespace-accent/10 ring-1 ring-inset ring-stagespace-accent/50' :
+                    isPlaying ? 'bg-stagespace-live/10' : 'hover:bg-gray-800/20'
+                  }`}
+                >
+                  {/* ═══ Ligne 1 — identité + verbes primaires ═══
+                      Transport, édition graphe, overflow : les seuls verbes
+                      inline. Tout le reste est menu ⋯ / clic-droit ou
+                      délégué à l'inspecteur (UX-020). */}
+                  <div className="flex items-center gap-1.5 px-2 pt-1.5">
                     {/* # — clic pour sélectionner/désélectionner */}
-                    <td className="px-2 py-1.5 cursor-pointer"
-                        onClick={() => selectSlotForEditing(editingSlotId === slot.id ? null : slot.id)}>
-                      <span className={`text-xs font-mono w-5 h-5 rounded flex items-center justify-center ${
+                    <span
+                      onClick={(e) => { e.stopPropagation(); selectSlotForEditing(isEditing ? null : slot.id); }}
+                      className={`text-xs font-mono w-5 h-5 rounded flex items-center justify-center flex-shrink-0 cursor-pointer ${
                         isPlaying
                           ? (slot.isPreview ? 'bg-slate-700 text-slate-300' : 'bg-stagespace-live/30 text-stagespace-live')
                           : 'bg-gray-800 text-gray-500'
-                      }`}>{idx + 1}</span>
-                    </td>
+                      }`}
+                    >{idx + 1}</span>
 
-                    {/* Nom (éditable) */}
-                    <td className="px-2 py-1.5" onClick={() => selectSlotForEditing(slot.id)}>
-                      {renamingId === slot.id ? (
-                        <input
-                          autoFocus
-                          value={tempName}
-                          onChange={(e) => setTempName(e.target.value)}
-                          onBlur={() => {
-                            if (tempName.trim()) renameMoveSlot(slot.id, tempName.trim());
-                            setRenamingId(null);
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') { if (tempName.trim()) renameMoveSlot(slot.id, tempName.trim()); setRenamingId(null); }
-                            if (e.key === 'Escape') setRenamingId(null);
-                          }}
-                          className="bg-gray-900 text-white text-xs px-1 py-0.5 rounded border border-stagespace-accent/60 w-full"
-                        />
-                      ) : (
-                        <span
-                          onDoubleClick={() => { setRenamingId(slot.id); setTempName(slot.name); }}
-                          className="text-white text-xs font-medium cursor-text"
-                          title="Double-click to rename"
-                        >
-                          {slot.name}
-                        </span>
-                      )}
-                      {isPlaying && mv && (
-                        <div className="text-xs font-mono text-stagespace-live mt-0.5">
-                          {mv.track_count} tracks
-                        </div>
-                      )}
-                    </td>
-
-                    {/* Template — toute la cellule ouvre la bibliothèque
-                        (roadtrip F2 : le manuel promet « clicking a slot's
-                        template name » — le bouton de 66px était raté par
-                        un clic au centre de la cellule, qui ne sélectionnait
-                        que le slot). Le nom reste l'affordance visuelle. */}
-                    <td className="px-2 py-1.5"
-                        onClick={() => { selectSlotForEditing(slot.id); setEditingTemplateFor(slot.id); }}
-                        title="Browse the trajectory library">
-                      {isSelected ? null : (
-                        <button
-                          className="text-stagespace-accent hover:text-stagespace-info text-xs font-mono px-1 py-0.5 rounded hover:bg-stagespace-accent/15 transition-colors"
-                        >
-                          {preset?.name ?? (slot.graphJson?.nodes?.length ? 'Custom' : slot.templateId)}
-                        </button>
-                      )}
-                    </td>
-
-                    {/* Tracks (picker) */}
-                    <td className="px-2 py-1.5" onClick={() => selectSlotForEditing(slot.id)}>
-                      <button
-                        onClick={() => { selectSlotForEditing(slot.id); openTrackPicker(slot.id, slot.trackIds); }}
-                        className="text-stagespace-accent hover:text-stagespace-info text-xs font-mono px-1 py-0.5 rounded hover:bg-stagespace-accent/15 transition-colors"
-                        title="Choose tracks"
+                    {/* Nom (éditable au double-clic) — l'info principale de
+                        la ligne : elle prend l'espace flexible. */}
+                    {renamingId === slot.id ? (
+                      <input
+                        autoFocus
+                        value={tempName}
+                        onChange={(e) => setTempName(e.target.value)}
+                        onClick={(e) => e.stopPropagation()}
+                        onBlur={() => {
+                          if (tempName.trim()) renameMoveSlot(slot.id, tempName.trim());
+                          setRenamingId(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') { if (tempName.trim()) renameMoveSlot(slot.id, tempName.trim()); setRenamingId(null); }
+                          if (e.key === 'Escape') setRenamingId(null);
+                        }}
+                        className="bg-gray-900 text-white text-xs px-1 py-0.5 rounded border border-stagespace-accent/60 flex-1 min-w-0"
+                      />
+                    ) : (
+                      <span
+                        onDoubleClick={() => { setRenamingId(slot.id); setTempName(slot.name); }}
+                        className="text-white text-xs font-medium cursor-text truncate flex-1 min-w-0"
+                        title="Double-click to rename"
                       >
-                        {slot.trackIds.length}tr
+                        {slot.name}
+                      </span>
+                    )}
+
+                    {isPlaying && (
+                      <span
+                        className={`text-[10px] px-1 rounded flex-shrink-0 font-bold ${
+                          slot.isPreview ? 'bg-slate-800 text-slate-300' : 'bg-stagespace-live/20 text-stagespace-live'
+                        }`}
+                      >
+                        {slot.isPreview ? 'PREV' : 'LIVE'}
+                      </span>
+                    )}
+
+                    {/* Contrôle setlist unifié — UN seul élément par ligne :
+                        ★ hors setlist (ajout en fin), badge de position
+                        cliquable dedans (menu : up/down/top/end/remove).
+                        Remplace le cluster ▲ n ▼ × — le reordering fin se
+                        fait au drag dans la surface Jeu. */}
+                    {isInSetlist ? (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); setSetlistMenuFor({ x: e.clientX, y: e.clientY, slot }); }}
+                        className={`flex items-center gap-0.5 text-[10px] font-mono font-bold px-1 rounded flex-shrink-0 transition-colors ${
+                          isCurrentSetlist
+                            ? 'bg-stagespace-live/25 text-stagespace-live'
+                            : 'bg-stagespace-target/15 text-stagespace-target hover:bg-stagespace-target/30'
+                        }`}
+                        title={`Setlist position ${setlistIdx + 1}${isCurrentSetlist ? ' — current move' : ''} — click for position actions`}
+                      >
+                        <Star size={9} fill="currentColor" />
+                        {setlistIdx + 1}
                       </button>
-                      <div className="text-xs text-gray-400 mt-0.5 truncate max-w-[80px]" title={slot.trackIds.join(', ')}>
-                        {formatTrackIds(slot.trackIds)}
-                      </div>
-                      {(contestedBySlot.get(slot.id)?.length ?? 0) > 0 && (
-                        <div
-                          className="text-[11px] font-mono text-stagespace-warning mt-0.5"
-                          title={`Contested tracks ${contestedBySlot.get(slot.id)!.join(', ')} — shared with another playing move, resolved by merge strategy (Settings → Merge)`}
-                        >
-                          ⚠ shared {contestedBySlot.get(slot.id)!.join(',')}
-                        </div>
-                      )}
-                    </td>
+                    ) : (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); addToSetlist(slot.id); }}
+                        className="text-gray-400 hover:text-stagespace-target text-xs flex-shrink-0 transition-colors"
+                        title="Add to the show setlist"
+                      ><Star size={11} /></button>
+                    )}
 
-                    {/* Setlist (★ add/remove + ordre) */}
-                    <td className="px-1 py-1.5 text-center" onClick={() => selectSlotForEditing(slot.id)}>
-                      {isInSetlist ? (
-                        <div className="flex items-center gap-0.5 justify-center">
-                          <button
-                            onClick={() => moveSetlistItem(setlistIdx, 'up')}
-                            disabled={setlistIdx === 0}
-                            className="text-gray-500 hover:text-white text-xs disabled:opacity-20"
-                            title="Move up in setlist"
-                          >▲</button>
-                          <span className={`text-xs font-mono font-bold w-4 ${
-                            isCurrentSetlist ? 'text-stagespace-live' : 'text-gray-400'
-                          }`} title={isCurrentSetlist ? 'Current move' : `Position ${setlistIdx + 1}`}>
-                            {setlistIdx + 1}
-                          </span>
-                          <button
-                            onClick={() => moveSetlistItem(setlistIdx, 'down')}
-                            disabled={setlistIdx === setlistOrder.length - 1}
-                            className="text-gray-500 hover:text-white text-xs disabled:opacity-20"
-                            title="Move down in setlist"
-                          ><ChevronDown size={11} /></button>
-                          <button
-                            onClick={() => removeFromSetlist(slot.id)}
-                            className="text-gray-500 hover:text-stagespace-danger text-xs ml-0.5"
-                            title="Remove from setlist"
-                          ><X size={11} /></button>
-                        </div>
-                      ) : (
+                    {/* Transport — le verbe primaire live */}
+                    {isPlaying ? (
+                      <>
                         <button
-                          onClick={() => addToSetlist(slot.id)}
-                          className="text-gray-400 hover:text-stagespace-accent text-xs"
-                          title="Add to the show setlist"
-                        ><Star size={11} /></button>
-                      )}
-                    </td>
+                          onClick={(e) => { e.stopPropagation(); stopSlotWithFade(slot.id, slot.fadeOut ?? 1); }}
+                          className="text-stagespace-danger/60 hover:text-stagespace-danger text-xs px-1 rounded hover:bg-stagespace-danger/15 flex-shrink-0"
+                          title="Stop with 1s fade"
+                        ><Square size={10} /></button>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); stopSlot(slot.id); }}
+                          className="text-stagespace-danger hover:opacity-80 text-xs px-1 rounded hover:bg-stagespace-danger/15 flex-shrink-0"
+                          title="Immediate stop"
+                        ><Square size={10} fill="currentColor" /></button>
+                      </>
+                    ) : (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); playSlot(slot.id); }}
+                        className={`text-xs px-1.5 rounded hover:bg-stagespace-live/20 font-bold flex-shrink-0 ${
+                          slot.isPreview ? 'text-slate-400 hover:text-slate-300' : 'text-stagespace-live hover:opacity-80'
+                        }`}
+                        title={slot.isPreview ? 'Launch in preview (no OSC out)' : 'Launch live (OSC out)'}
+                      ><Play size={10} fill="currentColor" /></button>
+                    )}
 
-                    {/* Actions */}
-                    <td className="px-1 py-1.5" onClick={() => selectSlotForEditing(slot.id)}>
-                      <div className="flex items-center gap-0.5 justify-center">
-                        {/* Preview/Live toggle — désactivé pendant la lecture :
-                            le backend capture is_preview à l'activation, le
-                            toggle frontend seul mentirait sur l'OSC out. */}
-                        <button
-                          onClick={(e) => { e.stopPropagation(); toggleSlotPreview(slot.id); }}
-                          disabled={!!slot.movementId}
-                          className={`text-xs px-1 rounded transition-colors ${
-                            slot.isPreview
-                              ? 'bg-slate-700/70 text-slate-300 hover:bg-slate-600/70'
-                              : 'text-gray-400 hover:text-gray-400 hover:bg-gray-800/30'
-                          } disabled:opacity-30 disabled:cursor-not-allowed`}
-                          title={slot.movementId
-                            ? 'Preview/Live locked while playing — stop the move first'
-                            : slot.isPreview ? 'Preview mode (no OSC out) — click to switch to Live' : 'Live mode (OSC out) — click to switch to Preview'}
-                        ><CircleDot size={11} /></button>
-                        {isPlaying ? (
-                          <>
-                            <button
-                              onClick={(e) => { e.stopPropagation(); stopSlotWithFade(slot.id, slot.fadeOut ?? 1); }}
-                              className="text-stagespace-danger/60 hover:text-stagespace-danger text-xs px-1 rounded hover:bg-stagespace-danger/15"
-                              title="Stop with 1s fade"
-                            ><Square size={10} /></button>
-                            <button
-                              onClick={(e) => { e.stopPropagation(); stopSlot(slot.id); }}
-                              className="text-stagespace-danger hover:opacity-80 text-xs px-1 rounded hover:bg-stagespace-danger/15"
-                              title="Immediate stop"
-                            ><Square size={10} fill="currentColor" /></button>
-                          </>
-                        ) : (
-                          <button
-                            onClick={(e) => { e.stopPropagation(); playSlot(slot.id); }}
-                            className={`text-xs px-1.5 rounded hover:bg-stagespace-live/20 font-bold ${
-                              slot.isPreview ? 'text-slate-400 hover:text-slate-300' : 'text-stagespace-live hover:opacity-80'
-                            }`}
-                            title={slot.isPreview ? 'Launch in preview (no OSC out)' : 'Launch live (OSC out)'}
-                          ><Play size={10} fill="currentColor" /></button>
-                        )}
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            editSlotGraph(slot.id);
-                            if (!showExpert) setShowExpert(true);
-                          }}
-                          className={`text-stagespace-accent hover:text-stagespace-info text-xs px-1 rounded hover:bg-stagespace-accent/15 ${editingSlotId === slot.id ? 'font-bold ring-1 ring-stagespace-accent/50' : ''}`}
-                          title="Edit the graph in the node editor"
-                        ><Pencil size={10} /></button>
-                        {isPlaying && (
-                          <button
-                            onClick={(e) => { e.stopPropagation(); saveEditorToSlot(slot.id); }}
-                            className="text-stagespace-warning hover:opacity-80 text-xs px-1 rounded hover:bg-stagespace-warning/15"
-                            title="Hot-swap: apply the edited graph to the running move"
-                          ><RefreshCw size={10} /></button>
-                        )}
-                        <button
-                          onClick={() => { selectSlotForEditing(slot.id); setEditingTransformFor(slot.id); }}
-                          className="text-gray-400 hover:text-gray-200 text-xs px-1 rounded hover:bg-gray-700/30"
-                          title="Transform (speed, scale, shift, rotation)"
-                        ><SlidersHorizontal size={10} /></button>
-                        <button
-                          onClick={(e) => { e.stopPropagation(); duplicateMoveSlot(slot.id); }}
-                          className="text-gray-400 hover:text-gray-200 text-xs px-1 rounded hover:bg-gray-700/30"
-                          title="Duplicate — clone graph, tracks and transform into a new slot"
-                        ><Copy size={10} /></button>
-                        <button
-                          onClick={(e) => { e.stopPropagation(); setPendingDeleteSlot({ id: slot.id, name: slot.name }); }}
-                          className="text-gray-400 hover:text-stagespace-danger text-xs px-1 rounded hover:bg-stagespace-danger/10"
-                          title="Delete this slot"
-                        ><X size={11} /></button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                    {/* Édition graphe — le verbe primaire authoring */}
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        editSlotGraph(slot.id);
+                        if (!showExpert) setShowExpert(true);
+                      }}
+                      className={`text-stagespace-accent hover:text-stagespace-info text-xs px-1 rounded hover:bg-stagespace-accent/15 flex-shrink-0 ${isEditing ? 'font-bold ring-1 ring-stagespace-accent/50' : ''}`}
+                      title="Edit the graph in the node editor"
+                    ><Pencil size={10} /></button>
+
+                    {/* Overflow — verbes secondaires (même liste que le
+                        clic-droit) */}
+                    <button
+                      onClick={(e) => { e.stopPropagation(); setOverflowMenuFor({ x: e.clientX, y: e.clientY, slot }); }}
+                      className="text-gray-400 hover:text-gray-200 text-xs px-1 rounded hover:bg-gray-700/30 flex-shrink-0"
+                      title="More actions"
+                    ><MoreHorizontal size={12} /></button>
+                  </div>
+
+                  {/* ═══ Ligne 2 — chips de configuration ═══
+                      Affichage compact + ouverture du picker concerné ;
+                      l'édition détaillée vit à l'inspecteur (mêmes données). */}
+                  <div className="flex items-center gap-1.5 px-2 pb-1.5 pl-8 min-w-0">
+                    <button
+                      onClick={(e) => { e.stopPropagation(); selectSlotForEditing(slot.id); setEditingTemplateFor(slot.id); }}
+                      className="text-stagespace-accent hover:text-stagespace-info text-[10px] font-mono px-1.5 py-0.5 rounded bg-stagespace-accent/10 hover:bg-stagespace-accent/20 transition-colors truncate max-w-[45%]"
+                      title="Browse the trajectory library"
+                    >
+                      {preset?.name ?? (slot.graphJson?.nodes?.length ? 'Custom' : slot.templateId)}
+                    </button>
+                    <button
+                      onClick={(e) => { e.stopPropagation(); selectSlotForEditing(slot.id); openTrackPicker(slot.id, slot.trackIds); }}
+                      className="text-gray-300 hover:text-white text-[10px] font-mono px-1.5 py-0.5 rounded bg-gray-700/40 hover:bg-gray-700/70 transition-colors truncate"
+                      title="Choose tracks"
+                    >
+                      {slot.trackIds.length}tr · {formatTrackIds(slot.trackIds)}
+                    </button>
+                    {(contestedBySlot.get(slot.id)?.length ?? 0) > 0 && (
+                      <span
+                        className="text-[10px] font-mono text-stagespace-warning px-1 rounded bg-stagespace-warning/10 truncate"
+                        title={`Contested tracks ${contestedBySlot.get(slot.id)!.join(', ')} — shared with another playing move, resolved by merge strategy (Settings → Merge)`}
+                      >
+                        ⚠ {contestedBySlot.get(slot.id)!.join(',')}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
 
@@ -538,62 +535,6 @@ export default function MovesTable() {
         </Modal>
       )}
 
-      {/* ═══ Transform Editor Modal ═══ */}
-      {editingTransformFor && (() => {
-        const slot = moveSlots.find((s) => s.id === editingTransformFor);
-        if (!slot) return null;
-        return (
-          <Modal
-            title={`Transform — ${slot.name}`}
-            onClose={() => setEditingTransformFor(null)}
-            widthClass="max-w-sm"
-          >
-            <div className="p-4">
-              <p className="text-gray-500 text-xs mb-3" title="Per-move slot transform — scale/rotation around its trajectory center, live while playing">This move&apos;s transform — live while playing</p>
-              <div className="space-y-2">
-                {([
-                  { key: 'speed', label: 'Speed', min: 0.1, max: 4, step: 0.1 },
-                  { key: 'scale', label: 'Scale', min: 0.1, max: 5, step: 0.1 },
-                  { key: 'shiftX', label: 'Shift X', min: -10, max: 10, step: 0.5 },
-                  { key: 'shiftY', label: 'Shift Y', min: -10, max: 10, step: 0.5 },
-                  { key: 'shiftZ', label: 'Shift Z', min: -10, max: 10, step: 0.5 },
-                  { key: 'yaw', label: 'Yaw', min: -180, max: 180, step: 5 },
-                  { key: 'pitch', label: 'Pitch', min: -180, max: 180, step: 5 },
-                  { key: 'roll', label: 'Roll', min: -180, max: 180, step: 5 },
-                ] as const).map(({ key, label, min, max, step }) => (
-                  <Slider
-                    key={key}
-                    label={label}
-                    value={slot.macros[key]}
-                    min={min}
-                    max={max}
-                    step={step}
-                    decimals={1}
-                    onChange={(v) => setSlotMacros(slot.id, { [key]: v })}
-                  />
-                ))}
-                <div className="pt-2 border-t border-gray-700/50">
-                  <Slider
-                    label="Fade"
-                    value={slot.fadeDuration}
-                    min={0}
-                    max={10}
-                    step={0.5}
-                    decimals={1}
-                    unit="s"
-                    onChange={(v) => setSlotFadeDuration(slot.id, v)}
-                  />
-                </div>
-              </div>
-              <button
-                onClick={() => setEditingTransformFor(null)}
-                className="w-full mt-4 py-1.5 bg-stagespace-accent hover:opacity-90 text-gray-950 text-xs rounded font-medium"
-              >Close</button>
-            </div>
-          </Modal>
-        );
-      })()}
-
       {/* ═══ Menu clic-droit ligne — Duplicate/Delete ═══ */}
       {slotCtxMenu && (
         <ContextMenu
@@ -601,23 +542,30 @@ export default function MovesTable() {
           y={slotCtxMenu.y}
           header={slotCtxMenu.slot.name}
           onClose={() => setSlotCtxMenu(null)}
-          items={[
-            {
-              label: 'Duplicate',
-              onClick: () => duplicateMoveSlot(slotCtxMenu.slot.id),
-            },
-            { separator: true },
-            // ★ setlist — mêmes actions que les boutons de la ligne.
-            setlistOrder.includes(slotCtxMenu.slot.id)
-              ? { label: 'Remove from setlist', onClick: () => removeFromSetlist(slotCtxMenu.slot.id) }
-              : { label: 'Add to setlist', onClick: () => addToSetlist(slotCtxMenu.slot.id) },
-            { separator: true },
-            {
-              label: 'Delete…',
-              danger: true,
-              onClick: () => setPendingDeleteSlot({ id: slotCtxMenu.slot.id, name: slotCtxMenu.slot.name }),
-            },
-          ]}
+          items={slotMenuItems(slotCtxMenu.slot)}
+        />
+      )}
+
+      {/* ═══ Menu overflow ⋯ — mêmes verbes que le clic-droit (visibles,
+          donc découvrables — le clic-droit seul est invisible) ═══ */}
+      {overflowMenuFor && (
+        <ContextMenu
+          x={overflowMenuFor.x}
+          y={overflowMenuFor.y}
+          header={overflowMenuFor.slot.name}
+          onClose={() => setOverflowMenuFor(null)}
+          items={slotMenuItems(overflowMenuFor.slot)}
+        />
+      )}
+
+      {/* ═══ Menu position setlist — la place dans l'ordre du spectacle ═══ */}
+      {setlistMenuFor && (
+        <ContextMenu
+          x={setlistMenuFor.x}
+          y={setlistMenuFor.y}
+          header={`${setlistMenuFor.slot.name} — setlist`}
+          onClose={() => setSetlistMenuFor(null)}
+          items={setlistMenuItems(setlistMenuFor.slot)}
         />
       )}
 

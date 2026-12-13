@@ -85,8 +85,18 @@ export const PerformView: React.FC = () => {
   // la setlist (flux temporel). Pendant le mode, les pads ne tirent pas
   // — l'overlay capture tous les gestes pour le drag d'insertion.
   const moveSlotToIndex = useGraphStore((s) => s.moveSlotToIndex);
+  const moveSetlistItemTo = useGraphStore((s) => s.moveSetlistItemTo);
   const [reorgMode, setReorgMode] = React.useState(false);
   const [padDrag, setPadDrag] = React.useState<{ slotId: string; targetIndex: number; bar: { x: number; y: number; h: number } | null } | null>(null);
+  // UX-020 — drag-reorder des rows setlist : l'ordre du spectacle s'arrange
+  // là où il se répète. Même mécanique que les cues (UX-016) — seuil de 6px
+  // pour préserver tap=select, barre d'insertion non-déplaçante, pas de mode
+  // arrange : la row n'est pas une surface de tir (contrairement au pad),
+  // un drag ne déclenche rien de dangereux — la mutation est annulable.
+  const [setlistDrag, setSetlistDrag] = React.useState<{ slotId: string; targetIndex: number; bar: { y: number; w: number } | null } | null>(null);
+  const setlistDragPending = React.useRef<{ slotId: string; x: number; y: number } | null>(null);
+  const suppressRowClick = React.useRef(false);
+  const setlistRowsRef = React.useRef<HTMLDivElement>(null);
   // MEN-07 — menu contextuel pad (C17) : le clic-droit sur un slot
   // (mur ou rows) offre les verbes du move. Pas de Delete — doctrine
   // surface live (« tout ce qui peut casser le show » est à l'Atelier).
@@ -144,6 +154,60 @@ export const PerformView: React.FC = () => {
       window.removeEventListener('pointerup', onUp);
     };
   }, [padDrag, moveSlots, moveSlotToIndex]);
+  // Drag-reorder setlist — listeners fenêtre (même mécanique que les cues
+  // UX-016 : les synthétiques et les vrais gestes y parviennent). Seuil 6px :
+  // en dessous le geste reste un tap = sélection des params.
+  React.useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      if (!setlistDrag && setlistDragPending.current) {
+        const dx = e.clientX - setlistDragPending.current.x;
+        const dy = e.clientY - setlistDragPending.current.y;
+        if (Math.hypot(dx, dy) > 6) {
+          const rows = setlistRowsRef.current ? Array.from(setlistRowsRef.current.querySelectorAll('[data-setlist-row]')) : [];
+          const idx0 = rows.findIndex((el) => el.getAttribute('data-setlist-row') === setlistDragPending.current!.slotId);
+          if (idx0 >= 0) setSetlistDrag({ slotId: setlistDragPending.current.slotId, targetIndex: idx0, bar: null });
+          setlistDragPending.current = null;
+        }
+        return;
+      }
+      if (!setlistDrag || !setlistRowsRef.current) return;
+      const listRect = setlistRowsRef.current.getBoundingClientRect();
+      const raw = Array.from(setlistRowsRef.current.querySelectorAll('[data-setlist-row]')).map((el) => el.getBoundingClientRect());
+      // Liste verticale — insertion avant la première rangée dont le
+      // centre est sous le curseur (cues UX-016).
+      let idx = raw.length;
+      for (let i = 0; i < raw.length; i++) {
+        if (e.clientY < raw[i].top + raw[i].height / 2) { idx = i; break; }
+      }
+      let bar: { y: number; w: number } | null = null;
+      if (raw.length > 0) {
+        const anchor = idx < raw.length ? raw[idx] : raw[raw.length - 1];
+        const y = (idx < raw.length ? anchor.top : anchor.bottom) - listRect.top + setlistRowsRef.current.scrollTop;
+        bar = { y, w: listRect.width };
+      }
+      setSetlistDrag((d) => (d && (d.targetIndex !== idx || d.bar?.y !== bar?.y) ? { ...d, targetIndex: idx, bar } : d));
+    };
+    const onUp = () => {
+      if (setlistDrag) {
+        const from = setlistOrder.indexOf(setlistDrag.slotId);
+        // L'index mesuré inclut la rangée dragguée — après extraction les
+        // positions ≥ from se compressent d'un cran (même leçon que pads/cues).
+        const adjusted = setlistDrag.targetIndex > from ? setlistDrag.targetIndex - 1 : setlistDrag.targetIndex;
+        if (from >= 0 && adjusted !== from) moveSetlistItemTo(setlistDrag.slotId, adjusted);
+        // Le clic qui suit le pointerup ne doit pas sélectionner —
+        // le geste était un drag, pas un tap.
+        suppressRowClick.current = true;
+        setSetlistDrag(null);
+      }
+      setlistDragPending.current = null;
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, [setlistDrag, setlistOrder, moveSetlistItemTo]);
   // Fenêtre détachée (?view=run) — l'édition pure est masquée : le
   // storage est read-only là-bas, créer divergerait sans persister.
   const detached = isDetachedWindow();
@@ -467,7 +531,7 @@ export const PerformView: React.FC = () => {
           {leftTab === 'setlist' && (
           <div className="flex-1 overflow-y-auto min-h-0">
             <div className="px-3 py-2 text-gray-400 text-xs uppercase tracking-wider border-b border-stagespace-border flex items-center justify-between">
-              <span>Setlist — GO advances here</span>
+              <span>Setlist — GO advances · drag rows to reorder</span>
               {/* "+ Move" masqué en fenêtre détachée — créer un slot y
                   serait non persisté (read-only storage) et divergerait
                   de la fenêtre principale. L'édition vit à l'atelier. */}
@@ -485,7 +549,38 @@ export const PerformView: React.FC = () => {
                 </button>
               )}
             </div>
-            {setlistSlots.map((slot) => renderSlotRow(slot))}
+            <div ref={setlistRowsRef} className="relative">
+              {setlistSlots.map((slot) => (
+                <div
+                  key={slot.id}
+                  data-setlist-row={slot.id}
+                  onPointerDown={(e) => {
+                    // Pas de drag depuis un bouton (transport/solo/…) —
+                    // le geste part du corps de la rangée (nom/tracks).
+                    if ((e.target as HTMLElement).closest('button')) return;
+                    if (e.button === 0) setlistDragPending.current = { slotId: slot.id, x: e.clientX, y: e.clientY };
+                  }}
+                  onClickCapture={(e) => {
+                    // Capture — le drop d'un drag produit un clic résiduel
+                    // qui ne doit pas atteindre le onSelect de la rangée.
+                    if (suppressRowClick.current) {
+                      suppressRowClick.current = false;
+                      e.stopPropagation();
+                      e.preventDefault();
+                    }
+                  }}
+                  className={setlistDrag?.slotId === slot.id ? 'opacity-40' : ''}
+                >
+                  {renderSlotRow(slot)}
+                </div>
+              ))}
+              {setlistDrag?.bar && (
+                <div
+                  className="absolute left-0 h-0.5 rounded bg-stagespace-target pointer-events-none z-20"
+                  style={{ top: setlistDrag.bar.y - 1, width: setlistDrag.bar.w }}
+                />
+              )}
+            </div>
             {setlistSlots.length === 0 && moveSlots.length > 0 && (
               <div className="px-3 py-4">
                 <EmptyState size="sm" title="Empty setlist" hint="+ Move creates one, or use → on a layer." />

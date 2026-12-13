@@ -79,11 +79,14 @@ describe('MovesTable — slot display', () => {
     expect(screen.getByText('My Circle')).toBeInTheDocument();
   });
 
-  it('displays track count', () => {
+  it('displays track count and range in the chip (UX-020)', () => {
     const slot = makeSlot({ id: 'slot-1', trackIds: [1, 2, 3, 4, 5] });
     useGraphStore.setState({ moveSlots: [slot] } as any);
     render(<MovesTable />);
-    expect(screen.getByText('5tr')).toBeInTheDocument();
+    // Chip ligne-2 : compteur + plage condensée — avant, deux cellules
+    // superposées (« 5tr » / « 1-5 ») mangeaient la hauteur de ligne.
+    expect(screen.getByText(/5tr/)).toBeInTheDocument();
+    expect(screen.getByText(/1-5/)).toBeInTheDocument();
   });
 
   it('shows playing count in header when slot is active', () => {
@@ -174,12 +177,15 @@ describe('MovesTable — setlist', () => {
 });
 
 describe('MovesTable — preview toggle', () => {
-  it('clicking ◉ toggles preview mode', () => {
+  it('preview toggle lives in the ⋯ overflow menu (UX-020)', () => {
     const slot = makeSlot({ id: 'slot-1', isPreview: false });
     useGraphStore.setState({ moveSlots: [slot] } as any);
     render(<MovesTable />);
-    const previewBtn = screen.getByTitle(/Live mode/i);
-    fireEvent.click(previewBtn);
+    // Plus de bouton preview inline dans la ligne — le verbe est rangé
+    // dans le menu overflow (la ligne ne garde que les verbes primaires).
+    expect(screen.queryByTitle(/Live mode \(OSC out\)/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTitle(/More actions/i));
+    fireEvent.click(screen.getByText(/Switch to Preview/i));
     const slots = (useGraphStore.getState() as any).moveSlots;
     expect(slots[0].isPreview).toBe(true);
   });
@@ -197,12 +203,12 @@ describe('MovesTable — slot selection', () => {
 });
 
 describe('MovesTable — remove slot', () => {
-  it('clicking ✕ opens a confirmation — delete only after confirm', () => {
+  it('Delete… in the ⋯ menu opens a confirmation — delete only after confirm', () => {
     const slot = makeSlot({ id: 'slot-1', name: 'To Remove' });
     useGraphStore.setState({ moveSlots: [slot] } as any);
     render(<MovesTable />);
-    const removeBtn = screen.getByTitle(/Delete this slot/i);
-    fireEvent.click(removeBtn);
+    fireEvent.click(screen.getByTitle(/More actions/i));
+    fireEvent.click(screen.getByText(/Delete…/i));
     // Le slot n'est pas supprimé tant que le modal n'est pas confirmé
     expect((useGraphStore.getState() as any).moveSlots).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
@@ -213,8 +219,166 @@ describe('MovesTable — remove slot', () => {
     const slot = makeSlot({ id: 'slot-1', name: 'To Remove' });
     useGraphStore.setState({ moveSlots: [slot] } as any);
     render(<MovesTable />);
-    fireEvent.click(screen.getByTitle(/Delete this slot/i));
+    fireEvent.click(screen.getByTitle(/More actions/i));
+    fireEvent.click(screen.getByText(/Delete…/i));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect((useGraphStore.getState() as any).moveSlots).toHaveLength(1);
+  });
+});
+
+describe('MovesTable — UX-020 hiérarchie des contrôles', () => {
+  /// La ligne ne garde inline que les verbes primaires (transport, édition
+  /// graphe, overflow). Les verbes secondaires — duplicate, delete, preview,
+  /// transform — vivaient en inline (10+ contrôles/ligne, ~500px de table) et
+  /// sont rangés dans le menu ⋯ ou délégués à l'inspecteur (même données).
+  it('keeps primary verbs inline: play, edit-graph, overflow', () => {
+    const slot = makeSlot({ id: 'slot-1', movementId: null });
+    useGraphStore.setState({ moveSlots: [slot] } as any);
+    render(<MovesTable />);
+    expect(screen.getByTitle(/Launch live/i)).toBeInTheDocument();
+    expect(screen.getByTitle(/Edit the graph in the node editor/i)).toBeInTheDocument();
+    expect(screen.getByTitle(/More actions/i)).toBeInTheDocument();
+  });
+
+  it('no inline duplicate/delete/transform/preview buttons in the row', () => {
+    const slot = makeSlot({ id: 'slot-1', movementId: null });
+    useGraphStore.setState({ moveSlots: [slot] } as any);
+    render(<MovesTable />);
+    expect(screen.queryByTitle(/Duplicate — clone graph/i)).not.toBeInTheDocument();
+    expect(screen.queryByTitle(/Delete this slot/i)).not.toBeInTheDocument();
+    expect(screen.queryByTitle(/Transform \(speed, scale/i)).not.toBeInTheDocument();
+    expect(screen.queryByTitle(/Preview mode \(no OSC out\)/i)).not.toBeInTheDocument();
+  });
+
+  it('⋯ menu exposes the secondary verbs', () => {
+    const slot = makeSlot({ id: 'slot-1', movementId: null });
+    useGraphStore.setState({ moveSlots: [slot] } as any);
+    render(<MovesTable />);
+    fireEvent.click(screen.getByTitle(/More actions/i));
+    expect(screen.getByText('Duplicate')).toBeInTheDocument();
+    expect(screen.getByText(/Switch to Preview/i)).toBeInTheDocument();
+    expect(screen.getByText(/Delete…/i)).toBeInTheDocument();
+  });
+
+  it('⋯ menu duplicate clones the slot', () => {
+    const slot = makeSlot({ id: 'slot-1', name: 'Original' });
+    useGraphStore.setState({ moveSlots: [slot] } as any);
+    render(<MovesTable />);
+    fireEvent.click(screen.getByTitle(/More actions/i));
+    fireEvent.click(screen.getByText('Duplicate'));
+    expect((useGraphStore.getState() as any).moveSlots).toHaveLength(2);
+  });
+
+  it('hot-swap verb appears in the ⋯ menu only when playing', () => {
+    const slot = makeSlot({ id: 'slot-1', movementId: 'mv-1' });
+    useGraphStore.setState({ moveSlots: [slot] } as any);
+    render(<MovesTable />);
+    fireEvent.click(screen.getByTitle(/More actions/i));
+    expect(screen.getByText(/Apply edited graph/i)).toBeInTheDocument();
+  });
+
+  it('no hot-swap verb when stopped', () => {
+    const slot = makeSlot({ id: 'slot-1', movementId: null });
+    useGraphStore.setState({ moveSlots: [slot] } as any);
+    render(<MovesTable />);
+    fireEvent.click(screen.getByTitle(/More actions/i));
+    expect(screen.queryByText(/Apply edited graph/i)).not.toBeInTheDocument();
+  });
+
+  it('right-click context menu shares the same verbs (MEN pattern)', () => {
+    const slot = makeSlot({ id: 'slot-1', name: 'Ctx Move' });
+    useGraphStore.setState({ moveSlots: [slot] } as any);
+    const { container } = render(<MovesTable />);
+    const row = screen.getByText('Ctx Move').closest('[data-slot-row]')!;
+    fireEvent.contextMenu(row);
+    expect(screen.getByText('Duplicate')).toBeInTheDocument();
+    expect(screen.getByText(/Delete…/i)).toBeInTheDocument();
+    expect(container).toBeTruthy();
+  });
+});
+
+describe('MovesTable — UX-020 contrôle setlist unifié', () => {
+  /// Un seul contrôle par ligne pour la setlist : ★ (hors setlist → ajout)
+  /// ou badge de position cliquable (menu : up/down/top/end/remove).
+  /// Fini le cluster ▲ n ▼ × — 4 contrôles pour une préoccupation qui
+  /// ne concerne que les lignes membres.
+  it('in-setlist slot shows a position badge, no ▲▼× cluster', () => {
+    const slot = makeSlot({ id: 'slot-1', name: 'Member' });
+    useGraphStore.setState({ moveSlots: [slot], setlistOrder: ['slot-1'] } as any);
+    render(<MovesTable />);
+    expect(screen.queryByTitle(/Move up in setlist/i)).not.toBeInTheDocument();
+    expect(screen.queryByTitle(/Move down in setlist/i)).not.toBeInTheDocument();
+    expect(screen.queryByTitle(/Remove from setlist/i)).not.toBeInTheDocument();
+    expect(screen.getByTitle(/Setlist position 1/i)).toBeInTheDocument();
+  });
+
+  it('position badge click opens the position menu', () => {
+    const slot = makeSlot({ id: 'slot-1', name: 'Member' });
+    const other = makeSlot({ id: 'slot-2', name: 'Other' });
+    useGraphStore.setState({
+      moveSlots: [slot, other],
+      setlistOrder: ['slot-2', 'slot-1'],
+    } as any);
+    render(<MovesTable />);
+    const badge = screen.getByTitle(/Setlist position 2/i);
+    fireEvent.click(badge);
+    expect(screen.getByText(/Move up/i)).toBeInTheDocument();
+    expect(screen.getByText(/Move down/i)).toBeInTheDocument();
+    expect(screen.getByText(/Move to top/i)).toBeInTheDocument();
+    expect(screen.getByText(/Move to end/i)).toBeInTheDocument();
+    expect(screen.getByText(/Remove from setlist/i)).toBeInTheDocument();
+  });
+
+  it('Move to top reorders the setlist in one gesture', () => {
+    const slot = makeSlot({ id: 'slot-1', name: 'Member' });
+    const other = makeSlot({ id: 'slot-2', name: 'Other' });
+    const third = makeSlot({ id: 'slot-3', name: 'Third' });
+    useGraphStore.setState({
+      moveSlots: [slot, other, third],
+      setlistOrder: ['slot-2', 'slot-3', 'slot-1'],
+    } as any);
+    render(<MovesTable />);
+    fireEvent.click(screen.getByTitle(/Setlist position 3/i));
+    fireEvent.click(screen.getByText(/Move to top/i));
+    expect((useGraphStore.getState() as any).setlistOrder[0]).toBe('slot-1');
+  });
+
+  it('Remove from setlist via the position menu', () => {
+    const slot = makeSlot({ id: 'slot-1', name: 'Member' });
+    useGraphStore.setState({ moveSlots: [slot], setlistOrder: ['slot-1'] } as any);
+    render(<MovesTable />);
+    fireEvent.click(screen.getByTitle(/Setlist position 1/i));
+    fireEvent.click(screen.getByText(/Remove from setlist/i));
+    expect((useGraphStore.getState() as any).setlistOrder).toHaveLength(0);
+  });
+});
+
+describe('MovesTable — UX-020 chips de configuration', () => {
+  /// Ligne 2 : chips d'affichage compactes (template, tracks) — le clic
+  /// ouvre le picker concerné, l'édition détaillée vit à l'inspecteur.
+  it('template chip opens the preset browser', () => {
+    const slot = makeSlot({ id: 'slot-1', templateId: 'circle' });
+    useGraphStore.setState({ moveSlots: [slot] } as any);
+    render(<MovesTable />);
+    fireEvent.click(screen.getByTitle(/Browse the trajectory library/i));
+    // PresetBrowser monté — même surface que le chemin inspecteur
+    expect(screen.getByLabelText('Trajectory library')).toBeInTheDocument();
+  });
+
+  it('tracks chip opens the track picker modal', () => {
+    const slot = makeSlot({ id: 'slot-1', trackIds: [1, 2, 3] });
+    useGraphStore.setState({ moveSlots: [slot] } as any);
+    render(<MovesTable />);
+    fireEvent.click(screen.getByTitle(/Choose tracks/i));
+    expect(screen.getByText(/Move tracks/i)).toBeInTheDocument();
+  });
+
+  it('no more transform modal — transform lives in the inspector', () => {
+    const slot = makeSlot({ id: 'slot-1' });
+    useGraphStore.setState({ moveSlots: [slot] } as any);
+    render(<MovesTable />);
+    // Le modal transform est supprimé : aucun chemin ne doit mener à
+    // « Transform — <name> » depuis la ligne.
+    expect(screen.queryByText(/^Transform — /)).not.toBeInTheDocument();
   });
 });

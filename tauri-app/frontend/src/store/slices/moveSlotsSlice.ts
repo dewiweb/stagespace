@@ -92,6 +92,10 @@ export interface MoveSlotsSlice {
   addToSetlist: (slotId: string) => void;
   removeFromSetlist: (slotId: string) => void;
   moveSetlistItem: (index: number, direction: 'up' | 'down') => void;
+  /// UX-020 — repositionnement direct dans la setlist (menu position de la
+  /// ligne Atelier, drag-reorder de la surface Jeu) : splice à l'index
+  /// cible plutôt que la répétition des pas up/down.
+  moveSetlistItemTo: (slotId: string, targetIndex: number) => void;
   /// UX-013 — réorganisation du mur de pads (insertion à l'index cible).
   /// Indépendant de la setlist : le mur est la mémoire musculaire de
   /// l'opérateur, la setlist reste l'ordre du spectacle.

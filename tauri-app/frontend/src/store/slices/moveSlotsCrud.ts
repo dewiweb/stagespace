@@ -27,7 +27,7 @@ import {
 
 type CreatorArgs = Parameters<StateCreator<MoveSlotsStore, [], [], MoveSlotsSlice>>;
 
-export const createSlotCrudMethods = (set: CreatorArgs[0], get: CreatorArgs[1]): Pick<MoveSlotsSlice, 'setSlotSignalGraph' | 'selectSlotForEditing' | 'addMoveSlot' | 'reattachOrphanMovements' | 'duplicateMoveSlot' | 'insertMoveSlots' | 'removeMoveSlot' | 'renameMoveSlot' | 'setSlotTemplate' | 'setSlotTracks' | 'setSlotMacros' | 'setSlotFadeDuration' | 'setSlotEndMode' | 'setSlotAnchorMode' | 'setSlotAnchorTarget' | 'setSlotAnchorPose' | 'setSlotLoopMode' | 'setSlotDirection' | 'updateSlotAnimationFields' | 'toggleSlotPreview' | 'addToSetlist' | 'removeFromSetlist' | 'moveSetlistItem' | 'moveSlotToIndex'> => ({
+export const createSlotCrudMethods = (set: CreatorArgs[0], get: CreatorArgs[1]): Pick<MoveSlotsSlice, 'setSlotSignalGraph' | 'selectSlotForEditing' | 'addMoveSlot' | 'reattachOrphanMovements' | 'duplicateMoveSlot' | 'insertMoveSlots' | 'removeMoveSlot' | 'renameMoveSlot' | 'setSlotTemplate' | 'setSlotTracks' | 'setSlotMacros' | 'setSlotFadeDuration' | 'setSlotEndMode' | 'setSlotAnchorMode' | 'setSlotAnchorTarget' | 'setSlotAnchorPose' | 'setSlotLoopMode' | 'setSlotDirection' | 'updateSlotAnimationFields' | 'toggleSlotPreview' | 'addToSetlist' | 'removeFromSetlist' | 'moveSetlistItem' | 'moveSetlistItemTo' | 'moveSlotToIndex'> => ({
   setSlotSignalGraph: (id, graph) => {
     set((s) => {
       const moveSlots = s.moveSlots.map((sl) =>
@@ -593,6 +593,20 @@ export const createSlotCrudMethods = (set: CreatorArgs[0], get: CreatorArgs[1]):
       moveSlots.splice(to, 0, moved);
       saveSlotsToStorage(moveSlots);
       return { moveSlots };
+    });
+  },
+
+  moveSetlistItemTo: (slotId, targetIndex) => {
+    set((s) => {
+      const from = s.setlistOrder.indexOf(slotId);
+      if (from < 0) return s;
+      const to = Math.max(0, Math.min(s.setlistOrder.length - 1, targetIndex));
+      if (to === from) return s;
+      const newSetlist = [...s.setlistOrder];
+      const [moved] = newSetlist.splice(from, 1);
+      newSetlist.splice(to, 0, moved);
+      saveSetlistToStorage(newSetlist);
+      return { setlistOrder: newSetlist };
     });
   },
 });
