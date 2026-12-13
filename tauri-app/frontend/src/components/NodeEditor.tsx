@@ -250,7 +250,10 @@ export const NodeEditor: React.FC = () => {
           context: ctx,
           moveGraphJson,
         });
-        setGraphIssues(issues);
+        // Garde défensive : une réponse malformée (undefined en cas de
+        // commande inconnue ou de mock non configuré) ne doit pas crasher
+        // le useMemo issuesByNode au render suivant — flake vitest acte 19.
+        setGraphIssues(Array.isArray(issues) ? issues : []);
       } catch {
         setGraphIssues([]); // pas de backend (Vite seul) — silence
       }

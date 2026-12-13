@@ -92,3 +92,49 @@ describe('PosesPanel — UX-023 en-tête responsive', () => {
     expect(title.parentElement!.className).toContain('flex-wrap');
   });
 });
+
+describe('PosesPanel — UX-025 hiérarchie deux-niveaux des rows', () => {
+  /// Mesuré acte 18 : le nom d'une pose n'avait que 105px (37% de la row)
+  /// contre 123px de boutons inline — « Ouverture cercle » tronquait en
+  /// « Ouverture cer… ». Même maladie que les rows moves pré-UX-020, même
+  /// doctrine : ligne 1 = identité + verbes de tir primaires (goto/snap) ;
+  /// ligne 2 = métadonnée tracks + verbes secondaires (morph A, delete ×).
+  const POSES: import('../../types/generated/Pose').Pose[] = [
+    { name: 'Ouverture cercle large', positions: { 1: [0, 0, 0], 2: [1, 0, 1] } },
+  ];
+
+  it('line 1 carries the name with primary fire verbs goto/snap', () => {
+    usePoseStore.setState({ poses: POSES });
+    render(<PosesPanel />);
+    const name = screen.getByText(/Ouverture cercle large/);
+    const line1 = name.closest('[data-pose-line1]');
+    expect(line1).not.toBeNull();
+    const goto = screen.getByTitle(/Goto — ramp objects/i);
+    const snap = screen.getByTitle(/Snap — instant recall/i);
+    expect(line1!.contains(goto)).toBe(true);
+    expect(line1!.contains(snap)).toBe(true);
+  });
+
+  it('line 2 carries tracks count and secondary verbs morph/delete', () => {
+    usePoseStore.setState({ poses: POSES });
+    render(<PosesPanel />);
+    const tracks = screen.getByText(/tracks/);
+    const line2 = tracks.closest('[data-pose-line2]');
+    expect(line2).not.toBeNull();
+    const morph = screen.getByTitle(/morph source A/i);
+    const del = screen.getByTitle(/Delete pose/i);
+    expect(line2!.contains(morph)).toBe(true);
+    expect(line2!.contains(del)).toBe(true);
+  });
+
+  it('the name is no longer squeezed — it spans line 1 as flex-1', () => {
+    usePoseStore.setState({ poses: POSES });
+    render(<PosesPanel />);
+    const name = screen.getByText(/Ouverture cercle large/);
+    const nameZone = name.closest('.flex-1');
+    expect(nameZone).not.toBeNull();
+    // la zone nom est dans la ligne 1, pas en compétition avec 4 boutons
+    const line1 = name.closest('[data-pose-line1]');
+    expect(line1!.querySelectorAll('button').length).toBeLessThanOrEqual(2);
+  });
+});

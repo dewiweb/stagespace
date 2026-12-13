@@ -186,22 +186,49 @@ export const PosesPanel: React.FC<{ fill?: boolean }> = ({ fill = true }) => {
           return (
             <div
               key={p.name}
-              className="px-3 py-2 flex items-center gap-2 text-sm text-gray-300 hover:bg-gray-800/50 group"
+              className="px-3 py-2 text-sm text-gray-300 hover:bg-gray-800/50 group"
             >
-              <div
-                className="flex-1 min-w-0 cursor-pointer"
-                onClick={() => selectPose(selectedPoseName === p.name ? null : p.name)}
-                title={
-                  selectedPoseName === p.name
-                    ? 'Hide pose ghosts in the 3D view'
-                    : 'Show pose targets as ghosts in the 3D view'
-                }
-              >
-                <div className={`truncate ${selectedPoseName === p.name ? 'text-stagespace-accent font-semibold' : ''}`}>
+              {/* UX-025 — ligne 1 : identité + verbes de tir primaires.
+                  Mesuré avant le fix : le nom n'avait que 105px (37% de la
+                  row) contre 123px de boutons inline — « Ouverture cercle »
+                  tronquait en « Ouverture cer… ». Même doctrine que les
+                  rows moves (acte 16) : le nom respire, goto/snap restent
+                  inline car ce sont les verbes de tir de la surface live. */}
+              <div data-pose-line1 className="flex items-center gap-2">
+                <div
+                  className={`flex-1 min-w-0 cursor-pointer truncate ${
+                    selectedPoseName === p.name ? 'text-stagespace-accent font-semibold' : ''
+                  }`}
+                  onClick={() => selectPose(selectedPoseName === p.name ? null : p.name)}
+                  title={
+                    selectedPoseName === p.name
+                      ? 'Hide pose ghosts in the 3D view'
+                      : 'Show pose targets as ghosts in the 3D view'
+                  }
+                >
                   {selectedPoseName === p.name ? '◈ ' : ''}{p.name}
                 </div>
+                <button
+                  onClick={() => doPoseGoto(p.name, gotoDuration, gotoEasing)}
+                  className="px-2 py-0.5 rounded bg-gray-800 hover:bg-stagespace-target/15 text-gray-400 hover:text-stagespace-target text-xs"
+                  title={`Goto — ramp objects to this pose in ${gotoDuration}s (smooth, holds the target at the end)`}
+                >
+                  goto
+                </button>
+                <button
+                  onClick={() => doPoseSnap(p.name)}
+                  className="px-2 py-0.5 rounded bg-gray-800 hover:bg-stagespace-target/15 text-gray-400 hover:text-stagespace-target text-xs"
+                  title="Snap — instant recall (manual positions, partial: other tracks untouched)"
+                >
+                  snap
+                </button>
+              </div>
+              {/* UX-025 — ligne 2 : métadonnée tracks + verbes secondaires
+                  (morph source A, delete ×) — rangés hors de la ligne
+                  d'identité, comme les chips des rows moves. */}
+              <div data-pose-line2 className="flex items-center gap-1.5 mt-1">
                 <div
-                  className={`text-[10px] ${patched < ntracks ? 'text-stagespace-warning' : 'text-gray-600'}`}
+                  className={`flex-1 min-w-0 text-[10px] ${patched < ntracks ? 'text-stagespace-warning' : 'text-gray-600'}`}
                   title={
                     patched < ntracks
                       ? `${ntracks - patched} track(s) not patched — skipped at recall`
@@ -210,52 +237,38 @@ export const PosesPanel: React.FC<{ fill?: boolean }> = ({ fill = true }) => {
                 >
                   {patched < ntracks ? `${patched}/${ntracks} tracks ⚠` : `${ntracks} tracks`}
                 </div>
-              </div>
-              <button
-                onClick={() => setMorphSource(morphSource === p.name ? null : p.name)}
-                className={`px-1.5 py-0.5 rounded text-xs font-bold ${
-                  morphSource === p.name
-                    ? 'bg-stagespace-target/25 text-white'
-                    : 'bg-gray-800 text-gray-500 hover:text-stagespace-target opacity-70 group-hover:opacity-100'
-                }`}
-                title={
-                  morphSource === p.name
-                    ? 'Morph source A — click to unselect'
-                    : 'Select as morph source A (then hit A→B on the target pose)'
-                }
-              >
-                A
-              </button>
-              {morphSource && morphSource !== p.name && (
                 <button
-                  onClick={() => doPoseMorph(morphSource, p.name, gotoDuration, gotoEasing)}
-                  className="px-1.5 py-0.5 rounded bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs"
-                  title={`Morph '${morphSource}' → '${p.name}' in ${gotoDuration}s — objects absent from the source start from their live positions`}
+                  onClick={() => setMorphSource(morphSource === p.name ? null : p.name)}
+                  className={`px-1.5 py-0.5 rounded text-xs font-bold ${
+                    morphSource === p.name
+                      ? 'bg-stagespace-target/25 text-white'
+                      : 'bg-gray-800 text-gray-500 hover:text-stagespace-target opacity-70 group-hover:opacity-100'
+                  }`}
+                  title={
+                    morphSource === p.name
+                      ? 'Morph source A — click to unselect'
+                      : 'Select as morph source A (then hit A→B on the target pose)'
+                  }
                 >
-                  A→B
+                  A
                 </button>
-              )}
-              <button
-                onClick={() => doPoseGoto(p.name, gotoDuration, gotoEasing)}
-                className="px-2 py-0.5 rounded bg-gray-800 hover:bg-stagespace-target/15 text-gray-400 hover:text-stagespace-target text-xs opacity-70 group-hover:opacity-100"
-                title={`Goto — ramp objects to this pose in ${gotoDuration}s (smooth, holds the target at the end)`}
-              >
-                goto
-              </button>
-              <button
-                onClick={() => doPoseSnap(p.name)}
-                className="px-2 py-0.5 rounded bg-gray-800 hover:bg-stagespace-target/15 text-gray-400 hover:text-stagespace-target text-xs opacity-70 group-hover:opacity-100"
-                title="Snap — instant recall (manual positions, partial: other tracks untouched)"
-              >
-                snap
-              </button>
-              <button
-                onClick={() => void deletePose(p.name)}
-                className="px-1 py-0.5 rounded text-gray-600 hover:text-stagespace-danger text-xs opacity-0 group-hover:opacity-100"
-                title="Delete pose"
-              >
-                ×
-              </button>
+                {morphSource && morphSource !== p.name && (
+                  <button
+                    onClick={() => doPoseMorph(morphSource, p.name, gotoDuration, gotoEasing)}
+                    className="px-1.5 py-0.5 rounded bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs"
+                    title={`Morph '${morphSource}' → '${p.name}' in ${gotoDuration}s — objects absent from the source start from their live positions`}
+                  >
+                    A→B
+                  </button>
+                )}
+                <button
+                  onClick={() => void deletePose(p.name)}
+                  className="px-1 py-0.5 rounded text-gray-600 hover:text-stagespace-danger text-xs opacity-0 group-hover:opacity-100"
+                  title="Delete pose"
+                >
+                  ×
+                </button>
+              </div>
             </div>
           );
         })}

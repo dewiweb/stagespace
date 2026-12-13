@@ -56,7 +56,8 @@ cours · ✅ résolu · ⏸️ accepté/différé (décision documentée).
 | UX-021 | P2 | Transversal | ~~les tab strips des panneaux gauches Atelier et Jeu parlent deux langages sans logique~~ — RÉSOLU acte 18 : **un seul composant** — le strip custom du Jeu (simples boutons, ni ARIA ni clavier) supprimé au profit du `TabPanel` partagé, qui gagne le langage de chrome unifié aligné sur les en-têtes de section de toute l'app : `uppercase font-bold tracking-wider`, actif = texte blanc + barre accent + tinte `accent/10` (union des deux marqueurs historiques), compteurs dans les labels des tabs de collections **dans les deux surfaces** (`Moves 14`, `Cues 19` en atelier comme en jeu). Padding px-3→px-1.5 + leading-tight pour que « SETLIST 14 » tienne en une ligne dans les 106px/tab du jeu et que le wrap éventuel (atelier très étroit) reste un empilement compact. Verrous `TabPanel.test.tsx` ×4 (langage uppercase bold, marqueur actif unique, compteurs passthrough, ARIA + navigation flèches). **Validé live** : captures — strip jeu one-liner propre, atelier compact, même grammaire aux deux surfaces | ✅ | 18 |
 | UX-022 | P2 | Atelier | ~~les cibles d'action des rows moves font 10-15px de haut~~ — RÉSOLU acte 18 : hitbox `min-w-6 min-h-6` (24×24 — le minimum WCAG) sur les 7 verbes de ligne 1 (★/★badge/play/stops/edit/⋯) et les chips template/tracks de ligne 2, compensée visuellement par **marge négative verticale** (`-my-1`/`-my-0.5`) — le glyphe reste compact, la densité UX-020 est préservée. **Validé live par mesure** : cibles 24×24 exactes (25x24, 24x24…), hauteur de row 53px contre 52 avant — quasi inchangée. Verrous `MovesTable.test` ×2 (classes de hitbox sur play/edit/overflow + étoile setlist). Leçon retenue : hitbox et glyphe sont deux tailles indépendantes — on peut compresser le visuel sans compresser la cible | ✅ | 18 |
 | UX-023 | P3 | Jeu | ~~PosesPanel se dégrade dans la colonne étroite~~ — RÉSOLU acte 18 : titre rendu insécable (`whitespace-nowrap`) + contrôles goto/easing regroupés en un seul bloc `ml-auto` dans un conteneur `flex-wrap` — en colonne 320px le titre tient entier sur la ligne 1 et les contrôles passent proprement en ligne 2 alignés à droite, au lieu de casser le titre mot par mot sur 3 lignes avec « goto » collé. Verrou structurel dans `PosesPanel.test` ×1. **Validé live** : capture du rendu deux-lignes propre dans la colonne jeu | ✅ | 18 |
-| UX-024 | P3 | Atelier | ~~le langage carte vs flat n'a pas de sémantique stable~~ — acte 17 : tout le contenu en rows est flat hairline (mesuré : rows setlist Jeu borderRadius 0 malgré l'illusion carte créée par les gros boutons play arrondis, rows moves flat, rows cues flat, templates flat) SAUF les entrées zones/kinematics du panneau FX — vraies cartes arrondies à bordure, plus leurs boutons d'ajout dashed pleine largeur alors que les autres panneaux ajoutent par boutons texte ou lignes de capture. Si « carte » ne signifie rien de particulier, FX devrait adopter le row flat dominant ; sinon la règle mérite d'être écrite. Ornements d'en-tête également instables dans l'atelier : badge icône + compteur pour Moves/FX, rien pour Cues/Poses/Rec/Log | ❌ | 17 |
+| UX-024 | P3 | Atelier | ~~le langage carte vs flat n'a pas de sémantique stable~~ — **résolu (acte 19, arbitrage utilisateur : option 1)** : la règle de facto est écrite, rien à changer au code. **Règle** : rows flat = items d'une collection ordonnée (moves, cues, setlist — identité + verbes inline) ; cartes = entités de configuration autonomes (zones, règles kinematics — contenu multi-lignes, édition structurée). Les ornements d'en-tête (badge icône + compteur pour Moves/FX, rien pour Cues/Poses/Rec/Log) restent une instabilité mineure non bloquante — le compteur de tab strip unifié (UX-021) porte déjà l'information | ✅ | 17→19 |
+| UX-025 | P2 | Atelier+Jeu | ~~les rows de poses répètent la maladie pré-UX-020~~ — acte 19, mesuré avec contenu réel (4 poses capturées live) : le nom n'a que 105px (37% de la row 283px) contre 123px de 4 boutons inline (A morph, goto, snap, ×) — « Ouverture cercle » tronque en « Ouverture cer… ». Même doctrine deux-niveaux que les rows moves : ligne 1 = identité + verbes de tir primaires (goto/snap — le point de la surface live), ligne 2 = métadonnée tracks + verbes secondaires (morph A, delete ×) — hitbox et glyphe restent indépendants | ✅ | 19 |
 
 ---
 
@@ -169,6 +170,44 @@ Attentes vierges — aucune n'a été éprouvée expectation-first :
   courte depuis la dernière mutation (pas la dernière capture)
 - **actes 12-14** — cartographies complètes des 6 surfaces + résolutions
   UX-007..017 (voir tables et registre — tous ✅)
+- **acte 19** — jugement du tab Poses avec contenu réel + clôture UX-024.
+  Demande utilisateur : le tab poses ne pouvait pas être jugé vide — 4
+  poses capturées live sur le vrai show (24 tracks, positions réelles
+  prises à différents moments d'un move en cours — la capture exige des
+  positions connues : « Nothing to capture » sinon). Captures des deux
+  surfaces + mesures computed-style. **Ce qui tient** : header responsive
+  propre avec contenu (UX-023 confirmé), compteur « Poses 4 » live dans
+  les deux surfaces, rows strictement identiques Atelier/Jeu (composant
+  partagé effectif — la bonne mécanique). **Le trou — UX-025, mesuré** :
+  le nom d'une row n'a que 105px soit 37% de la row 283px, contre 123px
+  pour les 4 boutons inline (A morph / goto / snap / ×) — « Ouverture
+  cercle » tronque en « Ouverture cer… ». Exactement la maladie des rows
+  moves pré-UX-020, dans un composant qui n'avait pas encore été passé
+  au crible de la doctrine. **Fix** : restructure deux-niveaux — ligne 1
+  = identité (flex-1, toggle ghost 3D) + verbes de tir primaires goto/
+  snap désormais pleinement visibles (leur semi-transparence hover était
+  une remise en cause de leur statut primaire en surface live) ; ligne 2
+  = métadonnée tracks (dont warning patch) + verbes secondaires (morph A,
+  A→B conditionnel, delete × en hover-reveal). Verrou test-first ×3
+  (structure data-pose-line1/line2, ≤2 boutons en ligne 1).
+  **Validé live dans les deux surfaces** : zone nom 105px→158px en
+  atelier (283px) et 173px en jeu (320px) — zéro troncature mesurée sur
+  les 4 noms réels dont « Ouverture cercle » ; workflow morph intact
+  (A armé sur la source, A→B conditionnel sur les cibles en ligne 2) ;
+  2 boutons exactement en ligne 1. **Bug latent débusqué au passage** :
+  la suite vitest sortait 1 de façon flaky sur « issues is not iterable »
+  (NodeEditor) — diagnose_graph peut rendre undefined en cas de réponse
+  malformée et crashait le useMemo au render suivant, selon le timing ;
+  garde Array.isArray ajoutée (sécurité live : une réponse backend
+  malformée ne doit jamais crasher le render). **UX-024
+  clos par arbitrage utilisateur (option 1)** : la règle de facto est
+  écrite au registre sans toucher au code — rows flat = items de
+  collection ordonnée, cartes = entités de configuration autonomes ; FX
+  était déjà cohérent. Leçon de l'acte : un composant partagé hérite des
+  audits de ses consommateurs seulement si on l'audite lui-même — le
+  roadtrip acte 17 avait validé la MÉCANIQUE de partage sans éprouver le
+  CONTENU des rows, faute de données réelles dans le panneau. Un tab vide
+  ne peut pas être jugé : peupler avant d'auditer.
 - **acte 18** — résolution des trois trous de cohérence de l'acte 17
   (UX-024 resté ouvert — question de design soumise à l'utilisateur).
   UX-021 : migration du strip jeu vers TabPanel — un seul composant de
