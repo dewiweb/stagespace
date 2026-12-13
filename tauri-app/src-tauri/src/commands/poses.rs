@@ -22,22 +22,91 @@ fn obj_of_track(merge: &stagespace_engines::MergeRuntime, track: u32) -> Option<
     merge.osc_ids().iter().position(|id| *id == track)
 }
 
+// ─── Pose système virtuelle `origins` (acte 20) ─────────────────────
+// Les origines de repos (`track_positions`) sont exposées comme une
+// pose à part entière — le design doc les décrivait déjà comme des
+// « positions nommées implicites ». Virtuelle, jamais un snapshot :
+// reconstruite live à chaque résolution, elle reflète les éditions
+// trackpos à l'instant du recall. Citoyen complet en lecture
+// (goto/snap/morph/ghost) — seuls les verbes d'écriture sont refusés
+// (une copie figée des origines serait stale par construction).
+
+/// Nom réservé de la pose système — adressage OSC uniforme
+/// (`/stagespace/pose/goto origins`). Aligné sur le vocabulaire
+/// d'ancrage existant (`AnchorMode::Origin`).
+pub const ORIGINS_POSE_NAME: &str = "origins";
+
+/// Construit la pose virtuelle depuis les origines déclarées —
+/// `track_positions` est déjà track_id-keyed : copie directe, aucune
+/// conversion de namespace. Peut être vide (aucune origine définie).
+pub(crate) fn origins_pose(merge: &stagespace_engines::MergeRuntime) -> Pose {
+    Pose {
+        name: ORIGINS_POSE_NAME.to_string(),
+        positions: merge.track_positions().into_iter().collect(),
+    }
+}
+
+/// Résolution canonique d'une pose par nom : la table utilisateur
+/// d'abord (une entrée legacy n'est jamais masquée silencieusement),
+/// puis la pose système virtuelle — qui n'existe que si au moins une
+/// origine est définie (invariant : jamais de pose vide exposée).
+pub(crate) fn resolve_pose(sh: &Shared, name: &str) -> Option<Pose> {
+    if let Some(p) = lock_or_recover(&sh.poses).get(name).cloned() {
+        return Some(p);
+    }
+    if name == ORIGINS_POSE_NAME {
+        let merge = lock_or_recover(&sh.merge_runtime);
+        let pose = origins_pose(&merge);
+        if !pose.positions.is_empty() {
+            return Some(pose);
+        }
+    }
+    None
+}
+
+/// Liste table + virtuelle — la virtuelle n'est injectée que non vide
+/// (invariant ci-dessus : pas de bruit d'une pose inutilisable).
+pub(crate) fn list_with_virtual(
+    table: &std::collections::HashMap<String, Pose>,
+    merge: &stagespace_engines::MergeRuntime,
+) -> Vec<Pose> {
+    let mut out: Vec<Pose> = table.values().cloned().collect();
+    let virtual_pose = origins_pose(merge);
+    if !virtual_pose.positions.is_empty() && !table.contains_key(ORIGINS_POSE_NAME) {
+        out.push(virtual_pose);
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    out
+}
+
+/// Refus d'écriture sur les noms réservés — capture/save/delete/rename.
+/// Sans ça l'utilisateur pourrait masquer la pose système par une copie
+/// figée (stale par construction) ou croire la détruire.
+pub(crate) fn validate_pose_name_write(name: &str) -> Result<(), IpcError> {
+    if name.trim().is_empty() {
+        return Err(IpcError::validation("Pose name cannot be empty"));
+    }
+    if name == ORIGINS_POSE_NAME {
+        return Err(IpcError::validation(format!(
+            "'{ORIGINS_POSE_NAME}' is a reserved system pose — it reflects the track rest positions and cannot be overwritten or deleted"
+        )));
+    }
+    Ok(())
+}
+
 /// Liste toutes les poses (triées par nom — ordre stable pour l'UI).
 #[tauri::command]
 pub async fn pose_list(state: State<'_, AppState>) -> Result<Vec<Pose>, IpcError> {
-    let poses = lock_or_recover(&state.poses);
-    let mut out: Vec<Pose> = poses.values().cloned().collect();
-    out.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(out)
+    let table = lock_or_recover(&state.poses).clone();
+    let merge = lock_or_recover(&state.merge_runtime);
+    Ok(list_with_virtual(&table, &merge))
 }
 
 /// Upsert d'une pose (édition UI — table de positions, renommage par
 /// delete+save). Le nom est l'identité.
 #[tauri::command]
 pub async fn pose_save(pose: Pose, state: State<'_, AppState>) -> Result<(), IpcError> {
-    if pose.name.trim().is_empty() {
-        return Err(IpcError::validation("Pose name cannot be empty"));
-    }
+    validate_pose_name_write(&pose.name)?;
     if pose
         .positions
         .values()
@@ -51,6 +120,7 @@ pub async fn pose_save(pose: Pose, state: State<'_, AppState>) -> Result<(), Ipc
 
 #[tauri::command]
 pub async fn pose_delete(name: String, state: State<'_, AppState>) -> Result<(), IpcError> {
+    validate_pose_name_write(&name)?;
     lock_or_recover(&state.poses).remove(&name);
     Ok(())
 }
@@ -67,9 +137,7 @@ pub async fn pose_capture(
     track_ids: Option<Vec<u32>>,
     state: State<'_, AppState>,
 ) -> Result<Pose, IpcError> {
-    if name.trim().is_empty() {
-        return Err(IpcError::validation("Pose name cannot be empty"));
-    }
+    validate_pose_name_write(&name)?;
     let sh = Shared::from_state(&state);
     let pose = tauri::async_runtime::spawn_blocking(move || capture_pose(&sh, name, track_ids))
         .await
@@ -86,8 +154,8 @@ pub async fn pose_capture(
 /// est une responsabilité de surface, pas du recall live).
 #[tauri::command]
 pub async fn pose_snap(name: String, state: State<'_, AppState>) -> Result<usize, IpcError> {
-    let pose = lock_or_recover(&state.poses).get(&name).cloned();
-    let Some(pose) = pose else {
+    let sh0 = Shared::from_state(&state);
+    let Some(pose) = resolve_pose(&sh0, &name) else {
         return Err(IpcError::not_found(format!("Pose '{name}' not found")));
     };
     let sh = Shared::from_state(&state);
@@ -106,9 +174,17 @@ pub async fn pose_replace_all(
     let mut table = lock_or_recover(&state.poses);
     table.clear();
     for pose in poses {
-        if !pose.name.trim().is_empty() {
-            table.insert(pose.name.clone(), pose);
+        if pose.name.trim().is_empty() {
+            continue;
         }
+        if pose.name == ORIGINS_POSE_NAME {
+            // Legacy .hfg — le nom est désormais réservé à la pose
+            // système virtuelle ; l'entrée utilisateur est droppée
+            // (mieux que masquer la vérité des origines par un snapshot).
+            eprintln!("[POSE] load — entrée '{ORIGINS_POSE_NAME}' ignorée (nom réservé système)");
+            continue;
+        }
+        table.insert(pose.name.clone(), pose);
     }
     Ok(())
 }
@@ -182,6 +258,7 @@ pub(crate) fn capture_pose(
     name: String,
     track_ids: Option<Vec<u32>>,
 ) -> Result<Pose, IpcError> {
+    validate_pose_name_write(&name)?;
     let merge = lock_or_recover(&sh.merge_runtime);
     let ids = merge.osc_ids();
     let candidates: Vec<u32> = match track_ids {
@@ -323,9 +400,7 @@ pub(crate) fn morph_pose(
 ) -> Result<PoseGotoResult, IpcError> {
     // La pose source doit exister — sinon le morph est une erreur de
     // config, pas un goto déguisé (l'opérateur a `pose_goto` pour ça).
-    let src_exists = lock_or_recover(&sh.poses)
-        .get(from_pose)
-        .is_some_and(|p| !p.positions.is_empty());
+    let src_exists = resolve_pose(sh, from_pose).is_some_and(|p| !p.positions.is_empty());
     if !src_exists {
         return Err(IpcError::not_found(format!(
             "Pose source '{from_pose}' not found or empty"
@@ -360,8 +435,7 @@ fn spawn_pose_ramp(
         )));
     }
     let easing = easing.unwrap_or_else(|| "smooth".to_string());
-    let pose = lock_or_recover(&sh.poses).get(name).cloned();
-    let Some(pose) = pose else {
+    let Some(pose) = resolve_pose(sh, name) else {
         return Err(IpcError::not_found(format!("Pose '{name}' not found")));
     };
     if pose.positions.is_empty() {

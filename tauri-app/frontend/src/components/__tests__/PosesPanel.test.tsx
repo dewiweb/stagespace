@@ -138,3 +138,57 @@ describe('PosesPanel — UX-025 hiérarchie deux-niveaux des rows', () => {
     expect(line1!.querySelectorAll('button').length).toBeLessThanOrEqual(2);
   });
 });
+
+describe('PosesPanel — pose système virtuelle origins (acte 20)', () => {
+  /// Les origines de repos sont exposées comme une pose à part entière
+  /// (verbe complet : goto/snap/morph/ghost) — mais système : épinglée
+  /// en tête, visuellement distincte, jamais de × delete (une copie
+  /// figée des origines serait stale par construction).
+  const WITH_ORIGINS: import('../../types/generated/Pose').Pose[] = [
+    { name: 'climax', positions: { 1: [5, 5, 0] } },
+    { name: 'origins', positions: { 1: [0, 0, 0], 2: [1, 0, 1] } },
+    { name: 'ouverture', positions: { 1: [2, 0, 0] } },
+  ];
+
+  it('la row origins est épinglée en tête de liste', () => {
+    usePoseStore.setState({ poses: WITH_ORIGINS });
+    render(<PosesPanel />);
+    const rows = document.querySelectorAll('[data-pose-line1]');
+    expect(rows.length).toBe(3);
+    expect(rows[0].textContent).toContain('origins');
+  });
+
+  it('la row origins n\'a pas de bouton delete', () => {
+    usePoseStore.setState({ poses: WITH_ORIGINS });
+    render(<PosesPanel />);
+    const rows = [...document.querySelectorAll('[data-pose-line1]')];
+    const originsRow = rows[0].parentElement!;
+    expect(originsRow.textContent).toContain('origins');
+    const del = [...originsRow.querySelectorAll('button')].find((b) => b.title === 'Delete pose');
+    expect(del).toBeUndefined();
+    // les autres rows gardent leur delete
+    const userRow = rows[1].parentElement!;
+    const userDel = [...userRow.querySelectorAll('button')].find((b) => b.title === 'Delete pose');
+    expect(userDel).toBeDefined();
+  });
+
+  it('la row origins est une citoyenne complète — goto/snap/morph présents', () => {
+    usePoseStore.setState({ poses: WITH_ORIGINS });
+    render(<PosesPanel />);
+    const rows = [...document.querySelectorAll('[data-pose-line1]')];
+    const originsRow = rows[0].parentElement!;
+    const line1 = originsRow.querySelector('[data-pose-line1]')!;
+    const line2 = originsRow.querySelector('[data-pose-line2]')!;
+    expect([...line1.querySelectorAll('button')].some((b) => b.textContent === 'goto')).toBe(true);
+    expect([...line1.querySelectorAll('button')].some((b) => b.textContent === 'snap')).toBe(true);
+    expect([...line2.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'A')).toBe(true);
+  });
+
+  it('la row origins porte un marqueur système distinct', () => {
+    usePoseStore.setState({ poses: WITH_ORIGINS });
+    render(<PosesPanel />);
+    const rows = [...document.querySelectorAll('[data-pose-line1]')];
+    const nameZone = rows[0].querySelector('.flex-1')!;
+    expect(nameZone.textContent).toContain('⌂');
+  });
+});

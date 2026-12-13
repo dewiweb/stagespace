@@ -1026,7 +1026,10 @@ pub(crate) fn fire_clip(
             // pose_snap — erreurs loguées, jamais silencieuses en show.
             let result = match mode.as_str() {
                 "snap" => {
-                    let pose = lock_or_recover(&sh.poses).get(name).cloned();
+                    // Résolution canonique — la pose système virtuelle
+                    // `origins` est snappable depuis la timeline comme
+                    // partout ailleurs (acte 20).
+                    let pose = crate::commands::poses::resolve_pose(sh, name);
                     match pose {
                         Some(p) => snap_pose(sh, &p).map(|_| ()),
                         None => Err(IpcError::not_found(format!("Pose '{name}' not found"))),

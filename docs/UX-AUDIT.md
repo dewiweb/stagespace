@@ -170,6 +170,49 @@ Attentes vierges — aucune n'a été éprouvée expectation-first :
   courte depuis la dernière mutation (pas la dernière capture)
 - **actes 12-14** — cartographies complètes des 6 surfaces + résolutions
   UX-007..017 (voir tables et registre — tous ✅)
+- **acte 20** — la pose système virtuelle `origins` : les positions de
+  repos deviennent un citoyen de première classe du langage poses.
+  Intuition utilisateur : les origines vivent dans le système
+  (track_positions — le design doc des poses les décrivait déjà comme
+  des « positions nommées implicites, une seule par track ») sans être
+  exposées comme pose. Avant l'acte, le seul retour aux origines était
+  le panic/revert — instantané, brutal, tuant tout. **Design** : pose
+  virtuelle reconstruite live à chaque résolution (jamais un snapshot —
+  une copie figée deviendrait stale à chaque édition trackpos), nom
+  réservé `origins` aligné sur le vocabulaire d'ancrage existant
+  (`AnchorMode::Origin` — arbitrage utilisateur contre « home »
+  consoles et « origin » singulier), verbe complet (goto/snap/morph
+  source ou cible — `morph origins → X` = lever de rideau spatial).
+  **Composition honnête** : les tracks ayant une origine définie
+  uniquement — exactement la sémantique d'`emit_rest_positions`,
+  jamais de position inventée ; la pose n'existe que si au moins une
+  origine est définie (invariant anti-bruit). **Résolution canonique
+  unique** `resolve_pose` — table utilisateur d'abord (une entrée
+  legacy n'est jamais masquée), fallback virtuel — injectée à tous les
+  points de lecture : pose_list, snap, spawn_pose_ramp (goto/morph),
+  morph source-check, snap du scheduler score, et critique : le
+  snapshot PoseResolver du compile (sans quoi `pose:origins` aurait
+  été accepté en commande mais non résolu dans la rampe). Écriture
+  refusée partout (capture/save/delete/rename, filtrage au load .hfg
+  legacy) — une copie figée des origines serait un mensonge par
+  construction. **UI** : row épinglée en tête du panneau poses,
+  marqueur ⌂ + italique, pas de × delete, ghost-preview fonctionnel
+  (bonus authoring : voir où sont les repos sans rien tirer). OSC
+  uniforme : `/stagespace/pose/goto origins 4` — aucun chemin spécial.
+  Leçon design : quand le système possède déjà une vérité implicite,
+  l'exposer dans le langage existant vaut mieux qu'ajouter un verbe —
+  zéro mécanique nouvelle, toute la machinerie poses (rampe oneshot+hold,
+  morph, ghosts, score clips, OSC) a été héritée gratuitement.
+  **Validé live end-to-end** : trackpos posées par OSC → pose_list
+  expose origins avec les bonnes positions ; placement manuel à
+  (10,10,10) puis `goto origins` — rampe visible en cours (6.3,7.3 à
+  t+0.4) puis arrivée exacte (-4,0,0) tenue en hold, skipped [9]
+  honnêtement rapporté ; capture/save/delete sur le nom réservé refusés
+  avec message clair ; UI épinglée ⌂ italique sans ×, warning 3/4
+  tracks exact. Piège évité de justesse : resolve_pose re-locke
+  merge_runtime pour la virtuelle — l'appeler avec le lock déjà tenu
+  (resolve_pose_anchor_capture) aurait été un deadlock ; l'ordre des
+  acquisitions est documenté au point d'appel.
 - **acte 19** — jugement du tab Poses avec contenu réel + clôture UX-024.
   Demande utilisateur : le tab poses ne pouvait pas être jugé vide — 4
   poses capturées live sur le vrai show (24 tracks, positions réelles

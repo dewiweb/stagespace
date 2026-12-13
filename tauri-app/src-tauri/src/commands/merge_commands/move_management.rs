@@ -114,8 +114,12 @@ pub fn resolve_pose_anchor_capture(
     anchor_pose: Option<&str>,
     sh: &crate::commands::state::Shared,
 ) -> std::collections::HashMap<usize, nalgebra::Vector3<f64>> {
+    // Résolution canonique — `origins` est ancrable comme toute pose
+    // (acte 20 : un seul point de lecture, partout). AVANT le lock merge :
+    // resolve_pose re-locke merge_runtime pour la virtuelle (Mutex non
+    // réentrant — l'ordre inverse serait un deadlock).
+    let pose = anchor_pose.and_then(|name| crate::commands::poses::resolve_pose(sh, name));
     let merge_rt = lock_or_recover(&sh.merge_runtime);
-    let pose = anchor_pose.and_then(|name| lock_or_recover(&sh.poses).get(name).cloned());
     if anchor_pose.is_some() && pose.is_none() {
         eprintln!(
             "[ANCHOR] pose '{}' inconnue — fallback capture live",

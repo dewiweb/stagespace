@@ -3,7 +3,8 @@
 #[allow(clippy::uninlined_format_args)]
 mod pose_tests {
     use crate::commands::poses::{
-        capture_pose, goto_pose, morph_pose, poseramp_graph_json, snap_pose,
+        capture_pose, goto_pose, list_with_virtual, morph_pose, origins_pose, poseramp_graph_json,
+        resolve_pose, snap_pose, validate_pose_name_write, ORIGINS_POSE_NAME,
     };
     use crate::commands::state::Shared;
     use stagespace_engines::{AudioState, MergeRuntime, OscProfile, OscReceiver, OscSender, Pose};
@@ -607,5 +608,182 @@ mod pose_tests {
             .is_empty());
         let merge = sh.merge_runtime.lock().unwrap_or_else(|e| e.into_inner());
         assert!(merge.manual_positions().is_empty());
+    }
+
+    // ─── Pose système virtuelle `origins` (acte 20) ─────────────────
+    // Les origines de repos (track_positions) sont exposées comme une
+    // pose à part entière — goto/snap/morph la résolvent par fallback
+    // après la table utilisateur. Jamais un snapshot : reconstruite
+    // live à chaque résolution pour refléter les éditions trackpos.
+
+    #[test]
+    fn origins_pose_reflects_track_positions_live() {
+        let sh = make_shared();
+        {
+            let merge = sh.merge_runtime.lock().unwrap_or_else(|e| e.into_inner());
+            merge.set_track_position(1, [1.0, 0.0, 0.0]);
+            merge.set_track_position(3, [-1.0, 2.0, 0.5]);
+        }
+        let merge = sh.merge_runtime.lock().unwrap_or_else(|e| e.into_inner());
+        let pose = origins_pose(&merge);
+        assert_eq!(pose.name, ORIGINS_POSE_NAME);
+        assert_eq!(pose.positions.get(&1), Some(&[1.0, 0.0, 0.0]));
+        assert_eq!(pose.positions.get(&3), Some(&[-1.0, 2.0, 0.5]));
+        assert_eq!(pose.positions.len(), 2);
+    }
+
+    #[test]
+    fn resolve_pose_falls_back_to_virtual_origins() {
+        let sh = make_shared();
+        {
+            let merge = sh.merge_runtime.lock().unwrap_or_else(|e| e.into_inner());
+            merge.set_track_position(2, [0.0, -3.0, 0.0]);
+        }
+        let pose = resolve_pose(&sh, ORIGINS_POSE_NAME).expect("virtual resolvable");
+        assert_eq!(pose.positions.get(&2), Some(&[0.0, -3.0, 0.0]));
+    }
+
+    #[test]
+    fn resolve_pose_virtual_absent_when_no_origins_defined() {
+        let sh = make_shared();
+        // Aucune trackpos définie — la pose virtuelle n'existe pas
+        // (invariant : elle n'apparaît que si elle a du contenu).
+        assert!(resolve_pose(&sh, ORIGINS_POSE_NAME).is_none());
+    }
+
+    #[test]
+    fn resolve_pose_user_table_wins_over_virtual() {
+        // Cas legacy impossible en régime nominal (le nom est réservé en
+        // écriture) — mais si la table contient une entrée, elle prime :
+        // la donnée utilisateur n'est jamais masquée silencieusement.
+        let sh = make_shared();
+        {
+            let merge = sh.merge_runtime.lock().unwrap_or_else(|e| e.into_inner());
+            merge.set_track_position(1, [1.0, 0.0, 0.0]);
+        }
+        let mut positions = HashMap::new();
+        positions.insert(1u32, [9.0, 9.0, 9.0]);
+        sh.poses.lock().unwrap_or_else(|e| e.into_inner()).insert(
+            ORIGINS_POSE_NAME.to_string(),
+            Pose {
+                name: ORIGINS_POSE_NAME.to_string(),
+                positions,
+            },
+        );
+        let pose = resolve_pose(&sh, ORIGINS_POSE_NAME).expect("resolvable");
+        assert_eq!(
+            pose.positions.get(&1),
+            Some(&[9.0, 9.0, 9.0]),
+            "la table utilisateur prime"
+        );
+    }
+
+    #[test]
+    fn snap_origins_writes_rest_positions_as_manual() {
+        let sh = make_shared();
+        {
+            let merge = sh.merge_runtime.lock().unwrap_or_else(|e| e.into_inner());
+            merge.set_track_position(1, [2.0, 0.0, 0.0]);
+        }
+        let pose = resolve_pose(&sh, ORIGINS_POSE_NAME).expect("virtual");
+        let applied = snap_pose(&sh, &pose).expect("snap");
+        assert_eq!(applied, 1);
+        let merge = sh.merge_runtime.lock().unwrap_or_else(|e| e.into_inner());
+        assert_eq!(merge.last_position(0), Some([2.0, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn goto_origins_spawns_ramp() {
+        let sh = make_shared();
+        {
+            let merge = sh.merge_runtime.lock().unwrap_or_else(|e| e.into_inner());
+            merge.set_track_position(1, [0.0, 3.0, 0.0]);
+            merge.set_track_position(2, [0.0, -3.0, 0.0]);
+        }
+        let res = goto_pose(&sh, ORIGINS_POSE_NAME, Some(1.5), None).expect("goto origins");
+        assert_eq!(res.objects, 2);
+        let movements = sh.movements.lock().unwrap_or_else(|e| e.into_inner());
+        assert!(movements.contains_key(&res.movement_id), "move spawné");
+    }
+
+    #[test]
+    fn goto_origins_errors_when_no_origins_defined() {
+        let sh = make_shared();
+        let result = goto_pose(&sh, ORIGINS_POSE_NAME, None, None);
+        assert!(
+            result.is_err(),
+            "pas d'origines = pas de pose = erreur honnête"
+        );
+    }
+
+    #[test]
+    fn morph_from_origins_accepted_as_source() {
+        // Morph origins → pose = lever de rideau spatial (verbe complet,
+        // arbitrage utilisateur acte 20). La source virtuelle doit passer
+        // le check d'existence du morph.
+        let sh = make_shared();
+        {
+            let merge = sh.merge_runtime.lock().unwrap_or_else(|e| e.into_inner());
+            merge.set_track_position(1, [0.0, 0.0, 0.0]);
+            merge.set_manual_position(0, [0.0, 0.0, 0.0]);
+        }
+        let mut positions = HashMap::new();
+        positions.insert(1u32, [5.0, 5.0, 0.0]);
+        sh.poses.lock().unwrap_or_else(|e| e.into_inner()).insert(
+            "climax".to_string(),
+            Pose {
+                name: "climax".to_string(),
+                positions,
+            },
+        );
+        let res = morph_pose(&sh, ORIGINS_POSE_NAME, "climax", Some(2.0), None);
+        assert!(
+            res.is_ok(),
+            "morph depuis origins accepté : {:?}",
+            res.err()
+        );
+    }
+
+    #[test]
+    fn reserved_name_refused_for_writes() {
+        // `origins` est un nom système — capture/save/delete le refusent
+        // (sinon l'utilisateur pourrait masquer ou détruire la pose
+        // virtuelle, et sa version snapshot serait stale par construction).
+        assert!(validate_pose_name_write(ORIGINS_POSE_NAME).is_err());
+        assert!(validate_pose_name_write("ma-pose").is_ok());
+        assert!(validate_pose_name_write("  ").is_err());
+    }
+
+    #[test]
+    fn capture_refuses_reserved_name() {
+        let sh = make_shared();
+        {
+            let merge = sh.merge_runtime.lock().unwrap_or_else(|e| e.into_inner());
+            merge.set_manual_position(0, [1.0, 0.0, 0.0]);
+        }
+        let result = capture_pose(&sh, ORIGINS_POSE_NAME.to_string(), Some(vec![1]));
+        assert!(result.is_err(), "capture sous le nom réservé refusée");
+    }
+
+    #[test]
+    fn list_includes_virtual_only_when_non_empty() {
+        let sh = make_shared();
+        let table = sh.poses.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let merge = sh.merge_runtime.lock().unwrap_or_else(|e| e.into_inner());
+        // vide sans trackpos
+        let listed = list_with_virtual(&table, &merge);
+        assert!(!listed.iter().any(|p| p.name == ORIGINS_POSE_NAME));
+        drop(merge);
+        {
+            let merge = sh.merge_runtime.lock().unwrap_or_else(|e| e.into_inner());
+            merge.set_track_position(1, [1.0, 0.0, 0.0]);
+        }
+        let merge = sh.merge_runtime.lock().unwrap_or_else(|e| e.into_inner());
+        let table = sh.poses.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let listed = list_with_virtual(&table, &merge);
+        assert!(
+            listed.iter().any(|p| p.name == ORIGINS_POSE_NAME),
+            "virtuelle présente dès qu'une origine existe"
+        );
     }
 }

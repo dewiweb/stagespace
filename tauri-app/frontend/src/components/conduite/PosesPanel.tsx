@@ -178,7 +178,11 @@ export const PosesPanel: React.FC<{ fill?: boolean }> = ({ fill = true }) => {
       )}
 
       <div className="flex-1 overflow-y-auto">
-        {poses.map((p) => {
+        {// Pose système `origins` (acte 20) — épinglée en tête : elle
+        // reflète les positions de repos des tracks (jamais un snapshot),
+        // citoyenne complète sauf écriture. Le reste garde l'ordre backend.
+        [...poses].sort((a, b) => (a.name === 'origins' ? -1 : b.name === 'origins' ? 1 : 0)).map((p) => {
+          const isSystemPose = p.name === 'origins';
           const ntracks = Object.keys(p.positions).length;
           const patched = Object.keys(p.positions).filter((t) =>
             manualOscIds.includes(Number(t))
@@ -198,15 +202,17 @@ export const PosesPanel: React.FC<{ fill?: boolean }> = ({ fill = true }) => {
                 <div
                   className={`flex-1 min-w-0 cursor-pointer truncate ${
                     selectedPoseName === p.name ? 'text-stagespace-accent font-semibold' : ''
-                  }`}
+                  } ${isSystemPose ? 'italic text-gray-400' : ''}`}
                   onClick={() => selectPose(selectedPoseName === p.name ? null : p.name)}
                   title={
-                    selectedPoseName === p.name
-                      ? 'Hide pose ghosts in the 3D view'
-                      : 'Show pose targets as ghosts in the 3D view'
+                    isSystemPose
+                      ? 'System pose — the track rest positions (trackpos), always live. Goto/snap/morph back home.'
+                      : selectedPoseName === p.name
+                        ? 'Hide pose ghosts in the 3D view'
+                        : 'Show pose targets as ghosts in the 3D view'
                   }
                 >
-                  {selectedPoseName === p.name ? '◈ ' : ''}{p.name}
+                  {isSystemPose ? '⌂ ' : selectedPoseName === p.name ? '◈ ' : ''}{p.name}
                 </div>
                 <button
                   onClick={() => doPoseGoto(p.name, gotoDuration, gotoEasing)}
@@ -261,13 +267,15 @@ export const PosesPanel: React.FC<{ fill?: boolean }> = ({ fill = true }) => {
                     A→B
                   </button>
                 )}
-                <button
-                  onClick={() => void deletePose(p.name)}
-                  className="px-1 py-0.5 rounded text-gray-600 hover:text-stagespace-danger text-xs opacity-0 group-hover:opacity-100"
-                  title="Delete pose"
-                >
-                  ×
-                </button>
+                {!isSystemPose && (
+                  <button
+                    onClick={() => void deletePose(p.name)}
+                    className="px-1 py-0.5 rounded text-gray-600 hover:text-stagespace-danger text-xs opacity-0 group-hover:opacity-100"
+                    title="Delete pose"
+                  >
+                    ×
+                  </button>
+                )}
               </div>
             </div>
           );

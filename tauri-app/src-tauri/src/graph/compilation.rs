@@ -142,7 +142,20 @@ pub fn build_pose_resolver(
             .map(|&global| merge_rt.last_position(global))
             .collect()
     };
-    let poses = lock_or_recover(&sh.poses).clone();
+    let mut poses = lock_or_recover(&sh.poses).clone();
+    // Pose système virtuelle `origins` (acte 20) — injectée dans le
+    // snapshot pour que `pose:origins` resolve au compile comme toute
+    // autre pose. Live au spawn, cohérent avec le snapshot resolver
+    // (ré-éditer une trackpos ne modifie pas un move en vol — même
+    // sémantique que les poses utilisateur). La table utilisateur prime
+    // en cas de collision legacy.
+    if !poses.contains_key(crate::commands::poses::ORIGINS_POSE_NAME) {
+        let merge_rt = lock_or_recover(&sh.merge_runtime);
+        let virtual_pose = crate::commands::poses::origins_pose(&merge_rt);
+        if !virtual_pose.positions.is_empty() {
+            poses.insert(virtual_pose.name.clone(), virtual_pose);
+        }
+    }
     Some(std::sync::Arc::new(stagespace_engines::PoseResolver {
         track_ids: osc_ids.to_vec(),
         live_positions,

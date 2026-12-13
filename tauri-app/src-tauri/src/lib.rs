@@ -403,15 +403,23 @@ pub fn setup_backend_runtime<R: tauri::Runtime>(
                     stagespace_engines::osc_receiver::ShowCommand::PoseList => {
                         // `/stagespace/pose/list` — dump des poses au
                         // demandeur. Backend-direct : pas de webview requise.
-                        let table = poses_handle.lock().unwrap_or_else(|e| e.into_inner());
+                        let table = poses_handle
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .clone();
                         let sock = reply_handle
                             .lock()
                             .unwrap_or_else(|e| e.into_inner())
                             .clone();
                         if let Some(sock) = sock {
-                            let mut entries: Vec<_> = table.values().collect();
-                            entries.sort_by(|a, b| a.name.cmp(&b.name));
-                            for pose in entries {
+                            // Résolution canonique — la pose système
+                            // virtuelle `origins` fait partie du dump :
+                            // elle est rappelable en OSC comme toute
+                            // autre (acte 20).
+                            let merge = stop_merge.lock().unwrap_or_else(|e| e.into_inner());
+                            let entries = commands::poses::list_with_virtual(&table, &merge);
+                            drop(merge);
+                            for pose in entries.iter() {
                                 if let Some(bytes) =
                                     stagespace_engines::osc_receiver::encode_pose_feedback(
                                         &pose.name,

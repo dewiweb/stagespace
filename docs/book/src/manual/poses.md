@@ -32,4 +32,22 @@ recall, partial by nature — tracks outside the pose don't move.
 - Composing poses with nothing playing: enable **Idle tracks** in the
   *View* menu — objects without a move stay visible (ghosted at their
   origin) so you can drag them into place before capturing.
+
+## The system pose `origins`
+
+The track **rest positions** (trackpos — imported with the `.hol` or set
+via `/stagespace/trackpos`) are exposed as a built-in pose named
+`origins`, pinned at the top of the poses list with a `⌂` marker. It is
+**live, never a snapshot**: it always reflects the current rest
+positions, so editing a trackpos is immediately reflected at the next
+recall. It appears only when at least one track has a defined origin.
+
+- Full recall citizen: **snap**/**goto**/**morph** target or source —
+  `morph origins → X` is the spatial curtain-raiser, `goto origins` is
+  the animated way home (where panic is the brutal instant one).
+- Read-only by design: it cannot be captured over, renamed or deleted —
+  a frozen copy of the origins would go stale by construction. Capture
+  under the reserved name is refused.
+- OSC-addressable like any pose: `/stagespace/pose/goto origins 4`.
+
 - OSC: `/stagespace/pose/capture|snap|goto|morph|list` (see the [OSC show-control reference](osc-show-control.md)).
