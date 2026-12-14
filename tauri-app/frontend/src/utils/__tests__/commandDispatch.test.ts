@@ -167,6 +167,36 @@ describe('dispatchCommand — poses et globaux', () => {
     expect(r.ok).toBe(false);
     expect(r.echo).toMatch(/mesh/);
   });
+  it('pose update invoque pose_update — écho véridique aux compteurs', async () => {
+    usePoseStore.setState({ poses: [{ name: 'mesh', positions: { 1: [0, 0, 0] } }] } as never);
+    setInvokeResponse('pose_update', { pose: { name: 'mesh', positions: { 1: [1, 0, 0] } }, updated: 3, kept: 1 });
+    const r = await run('pose mesh update');
+    expect(r.ok).toBe(true);
+    expect(calls('pose_update')).toHaveLength(1);
+    expect(r.echo).toMatch(/3/);
+    expect(r.echo).toMatch(/1.*kept/);
+  });
+  it('pose duplicate invoque pose_save sous copy — écho nomme la copie', async () => {
+    usePoseStore.setState({ poses: [{ name: 'mesh', positions: { 1: [0, 0, 0] } }] } as never);
+    const r = await run('pose mesh duplicate');
+    expect(r.ok).toBe(true);
+    const c = calls('pose_save');
+    expect(c).toHaveLength(1);
+    expect(c[0].args?.pose?.name).toBe('mesh copy');
+    expect(r.echo).toMatch(/mesh copy/);
+  });
+  it('pose delete invoque pose_delete — écho véridique', async () => {
+    usePoseStore.setState({ poses: [{ name: 'mesh', positions: { 1: [0, 0, 0] } }] } as never);
+    const r = await run('pose mesh delete');
+    expect(r.ok).toBe(true);
+    expect(calls('pose_delete')).toHaveLength(1);
+    expect(r.echo).toMatch(/deleted 'mesh'/);
+  });
+  it('pose update sur pose inconnue — erreur honnête', async () => {
+    const r = await run('pose ghost update');
+    expect(r.ok).toBe(false);
+    expect(r.echo).toMatch(/ghost/);
+  });
   it('clear clear invoque release_all_held (la portée maximale — H1)', async () => {
     useGraphStore.setState({ objectStates: {}, zones: [], modulations: [], heldChannels: [] } as never);
     const r = await run('clear clear');

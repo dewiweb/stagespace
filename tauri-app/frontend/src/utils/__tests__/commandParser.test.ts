@@ -122,6 +122,18 @@ describe('parseCommand — poses', () => {
     const r = parseCommand('pose mesh goto 4');
     expect(r.ok && r.command.args).toEqual([4]);
   });
+  it('pose mesh update — maintenance d\'entité', () => {
+    const r = parseCommand('pose mesh update');
+    expect(r).toMatchObject({ ok: true, command: { entity: 'pose', target: 'mesh', verb: 'update' } });
+  });
+  it('pose mesh duplicate', () => {
+    const r = parseCommand('pose mesh duplicate');
+    expect(r).toMatchObject({ ok: true, command: { entity: 'pose', target: 'mesh', verb: 'duplicate' } });
+  });
+  it('pose mesh delete', () => {
+    const r = parseCommand('pose mesh delete');
+    expect(r).toMatchObject({ ok: true, command: { entity: 'pose', target: 'mesh', verb: 'delete' } });
+  });
   it('pose "ma pose" snap — guillemets', () => {
     const r = parseCommand('pose "ma pose" snap');
     expect(r.ok && r.command.target).toBe('ma pose');

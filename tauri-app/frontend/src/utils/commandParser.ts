@@ -53,6 +53,11 @@ const POSE_TARGET_VERBS: Record<string, ArgSpec> = {
   snap: { min: 0, max: 0 },
   goto: { min: 0, max: 1 }, // durée optionnelle
   morph: { min: 1, max: 1 },
+  // Maintenance d'entité — même esprit que le `update` nu des cues :
+  // capturer l'état courant dans l'entité nommée.
+  update: { min: 0, max: 0 },
+  duplicate: { min: 0, max: 0 },
+  delete: { min: 0, max: 0 },
 };
 
 const SLOT_VERBS: Record<string, ArgSpec> = {
@@ -253,10 +258,10 @@ export function parseCommand(input: string): ParseResult {
       return { ok: true, command: cmd };
     }
     cmd.target = tokens[1].text;
-    if (tokens.length < 3) return err(`pose '${tokens[1].text}' — verb missing (snap/goto/morph)`);
+    if (tokens.length < 3) return err(`pose '${tokens[1].text}' — verb missing (snap/goto/morph/update/duplicate/delete)`);
     const v = tokens[2].text.toLowerCase();
     const spec = POSE_TARGET_VERBS[v];
-    if (!spec) return err(`unknown pose verb '${tokens[2].text}' — snap/goto/morph`);
+    if (!spec) return err(`unknown pose verb '${tokens[2].text}' — snap/goto/morph/update/duplicate/delete`);
     const args = parseArgs(tokens, 3, spec);
     if ('error' in args) return err(`pose ${v}: ${args.error}`);
     cmd.verb = v;

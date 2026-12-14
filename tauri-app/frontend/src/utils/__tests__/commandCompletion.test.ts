@@ -189,3 +189,14 @@ describe('completeCommand — homogénéité H', () => {
     expect(l).not.toContain('mod');
   });
 });
+
+describe('complétion — maintenance pose (cohérence update/duplicate/delete)', () => {
+  it('pose mesh + espace propose les verbes de tir ET de maintenance', () => {
+    const l = labels('pose mesh ');
+    expect(l).toContain('snap');
+    expect(l).toContain('goto');
+    expect(l).toContain('update');
+    expect(l).toContain('duplicate');
+    expect(l).toContain('delete');
+  });
+});

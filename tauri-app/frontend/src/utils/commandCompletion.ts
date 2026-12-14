@@ -121,7 +121,7 @@ export function completeCommand(input: string, ctx: CompletionInput): Completion
       ]);
     }
     if (rest[0].toLowerCase() === 'capture') return [];
-    return finish(['snap', 'goto', 'morph'].map((v) => item(v, 'verb')));
+    return finish(['snap', 'goto', 'morph', 'update', 'duplicate', 'delete'].map((v) => item(v, 'verb')));
   }
 
   // ── slot ────────────────────────────────────────────────

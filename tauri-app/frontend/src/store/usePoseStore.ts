@@ -26,17 +26,17 @@ interface PoseStore {
   gotoPose: (name: string, duration?: number, easing?: string) => Promise<boolean>;
   /// Morph animé pose A → pose B (départ live pour les objets hors de A).
   morphPose: (fromPose: string, toPose: string, duration?: number, easing?: string) => Promise<void>;
-  deletePose: (name: string) => Promise<void>;
+  deletePose: (name: string) => Promise<boolean>;
   savePose: (pose: Pose) => Promise<void>;
   /// Update — rafraîchit les positions des membres depuis le live (atomique
   /// backend, merge-keep : un membre sans position live connue garde sa
   /// valeur stockée — jamais de perte silencieuse). L'appartenance n'est
   /// pas modifiée : ajouter/retirer une track est un acte d'édition.
-  updatePose: (name: string) => Promise<boolean>;
+  updatePose: (name: string) => Promise<PoseUpdateResult | null>;
   /// Duplicate — copie sous '<name> copy' (suffixe numéroté si collision,
   /// même pattern que duplicateMoveSlot). Autorisé sur la pose système
   /// origins : en copier une fige les origines courantes en pose normale.
-  duplicatePose: (name: string) => Promise<void>;
+  duplicatePose: (name: string) => Promise<string | null>;
   /// Renommage composite — le nom est la clé backend : save sous le
   /// nouveau nom puis delete de l'ancien (jamais l'inverse : une
   /// interruption laisse une copie, pas une perte). Collision = refus.
@@ -123,8 +123,10 @@ export const usePoseStore = create<PoseStore>((set, get) => ({
       await invoke('pose_delete', { name });
       if (get().selectedPoseName === name) set({ selectedPoseName: null });
       await get().refreshPoses();
+      return true;
     } catch (e) {
       toast.error(`Pose delete failed: ${e}`);
+      return false;
     }
   },
 
@@ -143,16 +145,16 @@ export const usePoseStore = create<PoseStore>((set, get) => ({
       await get().refreshPoses();
       const kept = res.kept ? ` — ${res.kept} kept (no live position)` : '';
       toast.success(`Pose '${name}' updated — ${res.updated} position${res.updated > 1 ? 's' : ''} refreshed${kept}`);
-      return true;
+      return res;
     } catch (e) {
       toast.error(`Pose update failed: ${e}`);
-      return false;
+      return null;
     }
   },
 
   duplicatePose: async (name) => {
     const pose = get().poses.find((p) => p.name === name);
-    if (!pose) return;
+    if (!pose) return null;
     const baseName = `${name} copy`;
     let newName = baseName;
     for (let i = 2; get().poses.some((p) => p.name === newName); i++) {
@@ -162,8 +164,10 @@ export const usePoseStore = create<PoseStore>((set, get) => ({
       await invoke('pose_save', { pose: { ...pose, name: newName } });
       await get().refreshPoses();
       toast.success(`Pose duplicated as '${newName}'`);
+      return newName;
     } catch (e) {
       toast.error(`Pose duplicate failed: ${e}`);
+      return null;
     }
   },
 

@@ -215,6 +215,24 @@ async function dispatchPose(cmd: ParsedCommand, from: string): Promise<DispatchR
         : { ok: false, echo: `goto '${name}' failed — see the toast` };
     }
     case 'morph': return { ok: false, echo: 'morph needs two poses — use the pose inspector' };
+    case 'update': {
+      const res = await usePoseStore.getState().updatePose(name);
+      if (!res) return { ok: false, echo: `update '${name}' failed — see the toast` };
+      const kept = res.kept ? ` — ${res.kept} kept` : '';
+      return { ok: true, echo: `updated '${name}' — ${res.updated} position${res.updated > 1 ? 's' : ''} refreshed${kept}` };
+    }
+    case 'duplicate': {
+      const copy = await usePoseStore.getState().duplicatePose(name);
+      return copy
+        ? { ok: true, echo: `duplicated '${name}' as '${copy}'` }
+        : { ok: false, echo: `duplicate '${name}' failed — see the toast` };
+    }
+    case 'delete': {
+      const ok = await usePoseStore.getState().deletePose(name);
+      return ok
+        ? { ok: true, echo: `deleted '${name}'` }
+        : { ok: false, echo: `delete '${name}' failed — see the toast` };
+    }
     default: return { ok: false, echo: `unimplemented pose verb '${cmd.verb}'` };
   }
 }

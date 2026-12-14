@@ -39,6 +39,10 @@ cue go / next / prev the console transport — 'go' alone works too
 disarm               un-arm the armed cue
 pose capture         capture the selection (or everything) — auto-named capture-N
 pose mesh snap       instant recall · goto 4 ramps in 4 s
+pose mesh update     re-capture live positions into the pose — merge-keep:
+                     members with no known live position keep their stored
+                     value (echo reports refreshed/kept truthfully)
+pose mesh duplicate  copy as 'mesh copy' · delete removes the pose
 slot 3 play          busking — stop / solo / unsolo
 store myscene        capture the programmer alone into a new cue, then release it
 update               refresh the armed (or current) cue — programmer NOT released
