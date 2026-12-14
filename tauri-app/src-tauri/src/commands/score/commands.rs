@@ -87,7 +87,9 @@ pub async fn score_timeline_play(state: State<'_, AppState>) -> Result<(), IpcEr
     let tl_arc = state.score_timeline.clone();
     {
         let tl = lock_or_recover(&tl_arc);
-        if !timeline_has_content(&tl) {
+        // Rolling (recorder) : une partition vide ROULE quand même — le
+        // transport est l'horloge de la prise, pas un lecteur de contenu.
+        if !timeline_has_content(&tl) && !tl.rolling {
             return Err(IpcError::validation("score timeline empty"));
         }
     }
@@ -372,6 +374,26 @@ fn validate_cursor_rate(rate: f64) -> Result<(), IpcError> {
 /// rejoint la performance sans interrompre les autres. Retourne l'id
 /// généré (`c2`, `c3`… — alphanumérique strict : le namespacing des
 /// moves repose sur l'absence de tirets dans l'id).
+/// Rolling mode du recorder — le transport survit à la fin du contenu
+/// tant que vrai. Posé AVANT le play en mode append (le garde de la
+/// partition vide le consulte) et à chaud en overdub (le scheduler le
+/// relit à chaque réveil de 50 ms). Retombé, la mort naturelle reprend.
+#[tauri::command]
+pub async fn score_timeline_set_rolling(
+    rolling: bool,
+    state: State<'_, AppState>,
+) -> Result<(), IpcError> {
+    {
+        let mut tl = lock_or_recover(&state.score_timeline);
+        tl.rolling = rolling;
+    }
+    // Resync des vues — le flag n'est pas dans le snapshot wire, mais la
+    // poussée d'état réaligne les éventuels fronts déconnectés.
+    let st = timeline_state(&lock_or_recover(&state.score_timeline));
+    emit_ui(&state.event_sink, "score-timeline", st);
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn score_cursor_add(
     rate: f64,

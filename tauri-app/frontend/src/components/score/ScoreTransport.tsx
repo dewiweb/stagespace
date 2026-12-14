@@ -11,18 +11,9 @@ import { fmtMs, fmtTc } from './scoreUtils';
 /// record/stop&materialize ; elapsed tické en interne (500 ms suffisent
 /// — l'horloge de vérité de la prise est wall-clock côté recorder).
 const RecButton: React.FC<{ recording: boolean; onToggleRec: () => void }> = ({ recording, onToggleRec }) => {
-  const [elapsed, setElapsed] = React.useState(0);
-  const sinceRef = React.useRef(0);
-  React.useEffect(() => {
-    if (!recording) return;
-    sinceRef.current = Date.now();
-    setElapsed(0);
-    const id = setInterval(() => setElapsed(Date.now() - sinceRef.current), 500);
-    return () => clearInterval(id);
-  }, [recording]);
-  const secs = Math.floor(elapsed / 1000);
-  const mm = String(Math.floor(secs / 60)).padStart(2, '0');
-  const ss = String(secs % 60).padStart(2, '0');
+  // Pas de compteur elapsed ici : l'enregistrement est un état du
+  // transport — le curseur qui déroule EST l'horloge de la prise
+  // (un second compteur serait une duplication symptomatique).
   return (
     <button
       onClick={onToggleRec}
@@ -34,11 +25,11 @@ const RecButton: React.FC<{ recording: boolean; onToggleRec: () => void }> = ({ 
       }`}
       title={
         recording
-          ? 'Stop recording — materialize the take as timeline clips'
-          : 'Record — capture busking (slot plays, cues, gestures, drags, macros) into the score'
+          ? 'Stop recording — materialize the take at the punch-in point and stop the transport'
+          : 'Record — punch in at the cursor: the transport rolls, busking (slot plays, cues, gestures, drags, macros) is captured into the score'
       }
     >
-      {recording ? `⏹ ${mm}:${ss}` : '⏺'}
+      {recording ? '⏹' : '⏺'}
     </button>
   );
 };

@@ -12,6 +12,7 @@
 import { create } from 'zustand';
 import { toast } from '../utils/toast-helpers';
 import { useSessionStore } from './useSessionStore';
+import { useRecorderStore } from './useRecorderStore';
 import { safeInvoke as invoke, silentCatch } from '../utils/tauri';
 import { markScoreKnown } from '../utils/showSyncState';
 import { safeParseStoredJson, safeSetItem } from '../utils/safeStorage';
@@ -438,7 +439,7 @@ interface ScoreState extends ScoreDoc {
   /// regarde pas le store graphe, donc la spec jouée reste l'ancienne).
   markSlotsPending: (ids: string[]) => void;
   // Transport actions
-  playScore: () => Promise<void>;
+  playScore: (opts?: { rolling?: boolean }) => Promise<void>;
   /// Démarrage en vol (résolution + IPC chaînés) — UX-005 : sans ce
   /// flag, un second appui impatient relançait tout ou annulait par
   /// double-toggle. Le transport l'affiche (feedback immédiat) et la
@@ -1097,16 +1098,20 @@ export const useScoreStore = create<ScoreState>()((rawSet, get) => {
     set((s) => ({ pendingSlotIds: [...new Set([...s.pendingSlotIds, ...ids])] })),
   clearScore: () => set({ ...emptyDoc(), playing: false, cursorMs: 0 }),
 
-  playScore: async () => {
+  playScore: async (opts) => {
     const s = get();
     if (s.playPending) return; // UX-005 — réentrance no-op pendant le vol
-    if (s.clips.length === 0) { toast.warning('Empty score'); return; }
+    // Rolling (recorder) : la partition vide ROULE — le transport est
+    // l'horloge de la prise, pas un lecteur de contenu (le backend
+    // lève son propre garde de la même façon).
+    const rolling = opts?.rolling === true;
+    if (s.clips.length === 0 && !rolling) { toast.warning('Empty score'); return; }
     set({ playPending: true });
     try {
       const { resolveScoreClips } = await import('../utils/scoreResolve');
       const { clips, errors, objectCurves } = await resolveScoreClips(s);
       errors.forEach((e) => toast.warning(e));
-      if (clips.length === 0) { toast.error('Score: no resolvable clip'); return; }
+      if (clips.length === 0 && !rolling) { toast.error('Score: no resolvable clip'); return; }
       const endModesWire = curveEndModesWire(s.curveEndModes, (await import('./useGraphStore')).useGraphStore.getState().manualOscIds);
       lastResolvedClips = new Map(clips.map((c) => [c.id, JSON.stringify(c)]));
       // Seek courant = base du curseur (le backend spanne les clips à cheval).
@@ -1280,6 +1285,15 @@ export const useScoreStore = create<ScoreState>()((rawSet, get) => {
     await invoke('score_cursors_replace', { cursors: clean });
   },
   _setTransport: (playing, cursorMs, loopStartMs, loopEndMs, cursors) => {
+    // Canvas extensible du magnétophone : pendant une prise, la timeline
+    // grandit devant le curseur — sinon il tomberait hors du canvas à
+    // duration+200px, exactement là où la prise écrit (le ruler et les
+    // lanes dérivent tous de durationMs). Marge de 2 s, bonds de 5 s —
+    // les events transport à cadence lente suffisent largement.
+    if (playing && useRecorderStore.getState().scoreRecording) {
+      const st = get();
+      if (cursorMs + 2000 > st.durationMs) st.setDurationMs(cursorMs + 5000);
+    }
     cursorAnchorMs = cursorMs;
     cursorAnchorWall = performance.now();
     // Ancres des curseurs additionnels — même mécanique que le maître :

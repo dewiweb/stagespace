@@ -1732,3 +1732,141 @@ fn natural_death_freezes_cursor_at_end_not_anchor() {
     drop(tl);
     lock_or_recover(&sh.score_timeline).generation += 1;
 }
+
+// ═══ Rolling mode — le transport ne meurt pas en fin de contenu tant
+// que l'enregistrement roule (le curseur EST l'horloge de la prise) ═══
+
+#[cfg(test)]
+mod rolling_tests {
+    use super::super::types::*;
+    use crate::commands::state::{lock_or_recover, Shared};
+    use stagespace_engines::{AudioState, MergeRuntime, OscProfile, OscReceiver, OscSender};
+    use std::collections::HashMap;
+    use std::sync::atomic::{AtomicBool, AtomicU64};
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    fn test_shared() -> Shared {
+        let sender = OscSender::new(OscProfile::GenericCartesian, "127.0.0.1".to_string(), 7000);
+        let merge =
+            MergeRuntime::new("127.0.0.1".to_string(), 0, sender, 60.0).expect("merge bind");
+        Shared {
+            audio_state: Arc::new(Mutex::new(AudioState::new())),
+            event_sink: Arc::new(Mutex::new(None)),
+            movements: Arc::new(Mutex::new(HashMap::new())),
+            poses: Arc::new(Mutex::new(HashMap::new())),
+            pending_move_ids: Arc::new(Mutex::new(std::collections::HashSet::new())),
+            move_generation: Arc::new(AtomicU64::new(0)),
+            merge_runtime: Arc::new(Mutex::new(merge)),
+            recall_in_progress: Arc::new(AtomicBool::new(false)),
+            deactivate_gen: Arc::new(AtomicU64::new(0)),
+            score_timeline: Arc::new(Mutex::new(ScoreTimeline::default())),
+            osc_out_target: Arc::new(Mutex::new(("127.0.0.1".to_string(), 8000))),
+            osc_receiver: Arc::new(Mutex::new(OscReceiver::new(0))),
+            plugin_registry: None,
+            plugins_dir: None,
+        }
+    }
+
+    /// Partition courte : une courbe de 200 ms puis plus rien —
+    /// le contenu s'éteint vite, c'est là que la mort naturelle frappe.
+    fn short_curve_timeline(rolling: bool) -> ScoreTimeline {
+        let mut tl = ScoreTimeline {
+            duration_ms: 200,
+            rolling,
+            ..Default::default()
+        };
+        tl.modulation_curves.insert(
+            "/test".to_string(),
+            vec![
+                ScoreKeyframe {
+                    t: 0,
+                    v: 0.0,
+                    interp: ScoreInterp::Linear,
+                    tin: None,
+                    tout: None,
+                },
+                ScoreKeyframe {
+                    t: 200,
+                    v: 1.0,
+                    interp: ScoreInterp::Linear,
+                    tin: None,
+                    tout: None,
+                },
+            ],
+        );
+        tl
+    }
+
+    fn cursor_pos(sh: &Shared) -> u64 {
+        super::super::types::cursor_now_ms(&lock_or_recover(&sh.score_timeline))
+    }
+
+    fn master_started(sh: &Shared) -> bool {
+        lock_or_recover(&sh.score_timeline)
+            .master()
+            .started_at
+            .is_some()
+    }
+
+    fn kill_thread(sh: &Shared) {
+        lock_or_recover(&sh.score_timeline).generation += 1;
+    }
+
+    #[test]
+    fn rolling_past_content_end_keeps_transport_alive() {
+        let sh = test_shared();
+        *lock_or_recover(&sh.score_timeline) = short_curve_timeline(true);
+        super::super::scheduler::spawn_score_thread(&sh, &sh.score_timeline.clone())
+            .expect("spawn");
+        // Bien après la fin du contenu (200 ms), le curseur doit ENCORE
+        // avancer — deux échantillons séparés montrent la progression.
+        std::thread::sleep(Duration::from_millis(450));
+        let p1 = cursor_pos(&sh);
+        std::thread::sleep(Duration::from_millis(150));
+        let p2 = cursor_pos(&sh);
+        let alive = master_started(&sh);
+        kill_thread(&sh);
+        assert!(
+            alive,
+            "le transport doit être vivant passé la fin du contenu en rolling"
+        );
+        assert!(p1 > 200, "curseur au-delà du contenu : {p1}");
+        assert!(p2 > p1, "le curseur continue de rouler : {p1} → {p2}");
+    }
+
+    #[test]
+    fn without_rolling_transport_dies_at_content_end() {
+        // Verrou du comportement existant — hors rolling, la mort
+        // naturelle en fin de contenu est la sémantique de lecture.
+        let sh = test_shared();
+        *lock_or_recover(&sh.score_timeline) = short_curve_timeline(false);
+        super::super::scheduler::spawn_score_thread(&sh, &sh.score_timeline.clone())
+            .expect("spawn");
+        std::thread::sleep(Duration::from_millis(500));
+        let alive = master_started(&sh);
+        let pos = cursor_pos(&sh);
+        kill_thread(&sh);
+        assert!(!alive, "sans rolling le transport meurt en fin de contenu");
+        assert!(
+            pos >= 200,
+            "le curseur s'est figé au bout du contenu : {pos}"
+        );
+    }
+
+    #[test]
+    fn clearing_rolling_resumes_natural_death() {
+        let sh = test_shared();
+        *lock_or_recover(&sh.score_timeline) = short_curve_timeline(true);
+        super::super::scheduler::spawn_score_thread(&sh, &sh.score_timeline.clone())
+            .expect("spawn");
+        std::thread::sleep(Duration::from_millis(400));
+        assert!(master_started(&sh), "vivant pendant le rolling");
+        // L'enregistrement s'arrête → la mort naturelle reprend ses droits.
+        lock_or_recover(&sh.score_timeline).rolling = false;
+        std::thread::sleep(Duration::from_millis(200));
+        let alive = master_started(&sh);
+        kill_thread(&sh);
+        assert!(!alive, "rolling retombé → le transport meurt naturellement");
+    }
+}

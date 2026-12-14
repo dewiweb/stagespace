@@ -23,15 +23,27 @@ export function doRehearsal(action: string, from?: string) {
       useRecorderStore.getState().setScoreRecording(true);
       s.t0 = Date.now();
       s.entries = [];
-      // Overdub : si la partition joue, l'enregistrement est syncé sur
-      // elle — les entrées horodatées (relatives au record) tombent à
-      // anchor + t, exactement où l'opérateur les a jouées. Limitation
-      // v1 assumée : un seek en cours d'enregistrement désaligne.
+      // Punch-in unifié — le modèle magnétophone/DAW : l'enregistrement
+      // EST un état du transport. La prise s'ancre au curseur, qu'il
+      // roule déjà (overdub) ou qu'on le lance (transport arrêté — le
+      // contenu s'entend pendant la prise, c'est le contexte musical).
+      // « Append en fin » n'est plus un mode : c'est un curseur parqué
+      // en fin de partition. Rolling : le transport survit à la fin du
+      // contenu tant que la prise roule (sinon le scheduler y meurt).
+      // Limitation assumée : seek ou wrap de boucle en cours de prise
+      // désaligne le feedback visuel — la capture, elle, reste juste.
       const sc0 = useScoreStore.getState();
-      s.anchorMs = sc0.playing ? sc0.cursorMs : null;
-      toast.info(s.anchorMs != null
+      s.anchorMs = sc0.cursorMs;
+      // Chaînage obligatoire : le rolling doit atterrir AVANT le play —
+      // les invokes ne sont pas ordonnancés entre eux, et c'est le flag
+      // qui lève le garde « partition vide » côté backend.
+      void (async () => {
+        await invoke('score_timeline_set_rolling', { rolling: true }).catch(() => {});
+        if (!sc0.playing) await sc0.playScore({ rolling: true });
+      })();
+      toast.info(sc0.playing
         ? 'Score REC — overdub on the playing score'
-        : 'Score REC — capturing busking');
+        : 'Score REC — transport rolling from cursor');
       break;
     }
     case 'stop': {
@@ -46,18 +58,21 @@ export function doRehearsal(action: string, from?: string) {
       }
       const take = recordingToScore(s.entries);
       s.entries = [];
+      // Magnétophone : ⏹ clôt la prise ET arrête le transport — même
+      // geste, même finalité, dans les deux contextes (décision design).
+      void invoke('score_timeline_set_rolling', { rolling: false }).catch(() => {});
+      useScoreStore.getState().stopScore();
       if (take.clips.length === 0 && Object.keys(take.globalFx).length === 0
           && Object.keys(take.spatialFx).length === 0
           && Object.keys(take.objectCurves).length === 0) {
         toast.warning('Empty take — nothing captured');
         return;
       }
-      // La prise s'ajoute en fin de partition — une section de plus,
-      // éditable immédiatement (déliage, quantize, retarget…).
+      // La prise se matérialise là où était le curseur au moment du
+      // rec — punch-in unifié, éditable immédiatement (déliage,
+      // quantize, retarget…).
       const sc = useScoreStore.getState();
-      // Overdub (ancre au record) ou append en fin de partition.
-      const base = s.anchorMs ?? (sc.durationMs > 0 ? sc.durationMs + 500 : 0);
-      const overdub = s.anchorMs != null;
+      const base = s.anchorMs ?? 0;
       s.anchorMs = null;
       let end = base;
       for (const c of take.clips) {
@@ -90,7 +105,7 @@ export function doRehearsal(action: string, from?: string) {
       const skippedNote = take.skipped.length
         ? ` — ${take.skipped.length} action(s) skipped: ${take.skipped.slice(0, 3).join(', ')}${take.skipped.length > 3 ? '…' : ''}`
         : '';
-      toast.info(`Take materialized — ${take.clips.length} clip(s) ${overdub ? 'in aligned overdub' : 'at end of score'}${skippedNote}`);
+      toast.info(`Take materialized — ${take.clips.length} clip(s) at ${Math.round(base / 100) / 10}s${skippedNote}`);
       break;
     }
     case 'play':

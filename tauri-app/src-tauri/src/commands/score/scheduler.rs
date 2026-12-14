@@ -695,15 +695,25 @@ fn spawn_cursor_thread(
                     }
                     _ => {
                         // Queue de partition : les courbes écrivent
-                        // jusqu'à leur dernier keyframe.
-                        while cursor() < curves_end {
+                        // jusqu'à leur dernier keyframe. ROLLING (recorder) :
+                        // le transport ne meurt pas en fin de contenu — le
+                        // curseur déroule dans le vide, il est l'horloge
+                        // visible de la prise. Le flag est relu à chaque
+                        // réveil : retombé, la mort naturelle reprend.
+                        while cursor() < curves_end || lock_or_recover(&tl_arc).rolling {
                             if !thread_alive(&lock_or_recover(&tl_arc)) {
                                 return;
                             }
-                            std::thread::sleep(
-                                Duration::from_millis(curves_end - cursor())
-                                    .min(Duration::from_millis(50)),
-                            );
+                            // Cadence : fine à l'approche du dernier
+                            // keyframe (précision de mort d'origine),
+                            // 50 ms dans le vide rolling — jamais de spin.
+                            let remaining = curves_end.saturating_sub(cursor());
+                            let wait = if remaining == 0 {
+                                50
+                            } else {
+                                remaining.clamp(1, 50)
+                            };
+                            std::thread::sleep(Duration::from_millis(wait));
                             eval_curves(
                                 cursor(),
                                 &curve_targets,

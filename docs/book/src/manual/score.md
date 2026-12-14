@@ -172,13 +172,22 @@ Space, the atelier tables, OSC or the command console. Two honest
 exclusions: system-triggered plays (score playback, cue recalls) are
 not operator gestures and never enter the take — the score cannot
 re-record itself in overdub; and preview slots produce no output, so
-nothing is captured for a move that never sounded. Two placements, no mode toggle: recording **while the score
-plays** is an overdub — the take materializes at the cursor position
-captured at record time, aligned with what you heard (limitation: seeking
-mid-take misaligns); recording with the transport stopped appends the take
-at the end of the score as a new section. On `stop`, the take is
-**materialized as clips and curves**
-appended to the partition:
+nothing is captured for a move that never sounded.
+
+**Recording is a transport state — the tape-machine model.** There is
+no record mode or placement toggle: the take is a punch-in at the
+cursor. If the transport was stopped, `record` starts it rolling from
+the cursor position — you hear the existing content while you play,
+which is the musical context; if it was already playing, nothing
+changes but the capture. The rolling cursor *is* the take clock (no
+separate counter), the timeline canvas grows ahead of it, and the
+transport survives the end of the content for as long as the take
+rolls. `stop` is unambiguous: it materializes the take at the punch-in
+point **and** halts the transport. "Appending at the end" is no longer
+a mode — it is simply a cursor parked at the end before you hit record
+(limitation: seeking or a loop wrap mid-take misaligns the visual
+feedback — the capture itself stays correct). On `stop`, the take is
+**materialized as clips and curves** at the punch-in point:
 
 - paired slot play/stop become bounded clips; cues, panics, stop-alls
   close open clips;

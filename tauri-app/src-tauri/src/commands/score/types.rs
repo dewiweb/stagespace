@@ -342,6 +342,11 @@ pub struct ScoreTimeline {
     /// courbes absolues et le seul chasé par le TC (doctrine du design
     /// S4) ; les curseurs additionnels ne tirent que les clips.
     pub cursors: Vec<ScoreCursor>,
+    /// Rolling mode (recorder) — tant que vrai, le transport ne meurt
+    /// PAS en fin de contenu : le curseur déroule dans le vide, il est
+    /// l'horloge visible de la prise. Retombé, la mort naturelle reprend.
+    /// Jamais sérialisé — état de session, pas de la partition.
+    pub rolling: bool,
     /// Courbes GLOBALFX (S3) — évaluées en temps partition absolu et
     /// écrites sur les macros GLOBALES du merge
     /// (`MergeRuntime::macros()` — `MacroScope::Global`, mêmes chemins
@@ -402,6 +407,7 @@ impl Default for ScoreTimeline {
             clips: Vec::new(),
             duration_ms: 0,
             cursors: vec![ScoreCursor::master()],
+            rolling: false,
             global_fx_curves: HashMap::new(),
             modulation_curves: HashMap::new(),
             object_curves: HashMap::new(),
