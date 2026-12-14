@@ -163,7 +163,8 @@ toolbar), the timeline carries the standard editing grammar:
 
 ![The recorder round-trip — improvisation becomes editable score](../diagrams/recorder-roundtrip.svg)
 
-`record` (Rec tab, or `/stagespace/rehearsal`) captures live busking —
+`record` (the ⏺ button in the Score transport, or
+`/stagespace/rehearsal`) captures live busking —
 slot plays, GOs, solos, gestures, drags, macros — as timestamped typed
 references. Two placements, no mode toggle: recording **while the score
 plays** is an overdub — the take materializes at the cursor position

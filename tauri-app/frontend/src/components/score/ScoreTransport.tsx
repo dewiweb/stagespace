@@ -7,6 +7,42 @@ import { NumField } from '../ui/NumField';
 import React from 'react';
 import { fmtMs, fmtTc } from './scoreUtils';
 
+/// Bouton ⏺ recorder — ordre DAW : il précède le transport. Toggle
+/// record/stop&materialize ; elapsed tické en interne (500 ms suffisent
+/// — l'horloge de vérité de la prise est wall-clock côté recorder).
+const RecButton: React.FC<{ recording: boolean; onToggleRec: () => void }> = ({ recording, onToggleRec }) => {
+  const [elapsed, setElapsed] = React.useState(0);
+  const sinceRef = React.useRef(0);
+  React.useEffect(() => {
+    if (!recording) return;
+    sinceRef.current = Date.now();
+    setElapsed(0);
+    const id = setInterval(() => setElapsed(Date.now() - sinceRef.current), 500);
+    return () => clearInterval(id);
+  }, [recording]);
+  const secs = Math.floor(elapsed / 1000);
+  const mm = String(Math.floor(secs / 60)).padStart(2, '0');
+  const ss = String(secs % 60).padStart(2, '0');
+  return (
+    <button
+      onClick={onToggleRec}
+      aria-pressed={recording}
+      className={`px-2 py-1 text-xs font-bold rounded flex items-center gap-1.5 ${
+        recording
+          ? 'bg-stagespace-danger text-white animate-pulse'
+          : 'bg-stagespace-danger/15 text-stagespace-danger hover:bg-stagespace-danger/25'
+      }`}
+      title={
+        recording
+          ? 'Stop recording — materialize the take as timeline clips'
+          : 'Record — capture busking (slot plays, cues, gestures, drags, macros) into the score'
+      }
+    >
+      {recording ? `⏹ ${mm}:${ss}` : '⏺'}
+    </button>
+  );
+};
+
 export const ScoreTransport: React.FC<{
   playing: boolean;
   /// Démarrage en vol (UX-005) — feedback immédiat anti double-appui.
@@ -37,6 +73,10 @@ export const ScoreTransport: React.FC<{
   onFollow: () => void;
   /// ⏮/⏭ — seek début / fin de partition.
   onSeek: (ms: number) => void;
+  /// ⏺ recorder — capture busking → clips de la partition. Toggle :
+  /// en enregistrement, le bouton devient « stop & materialize ».
+  recording: boolean;
+  onToggleRec: () => void;
   /// Curseurs additionnels (S4 poly-temporel) — chips de gestion.
   scoreCursors: { id: string; clockRate: number }[];
   onAddCursor: () => void;
@@ -48,8 +88,10 @@ export const ScoreTransport: React.FC<{
   onZoom, onLaneH, onCaptureCue, onValidate, tcChase, onTcChase,
   snapMs, onSnapMs, follow, onFollow, onSeek,
   scoreCursors, onAddCursor, onRemoveCursor, onCursorRate,
+  recording, onToggleRec,
 }) => (
   <div className="flex items-center gap-3 px-3 py-1.5 border-b border-gray-800 bg-gray-900/60">
+    <RecButton recording={recording} onToggleRec={onToggleRec} />
     <button
       onClick={() => onSeek(0)}
       className="px-1.5 py-1 text-xs rounded bg-gray-800 text-gray-400 hover:text-gray-200"

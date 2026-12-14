@@ -6,6 +6,7 @@ import { safeInvoke as invoke, safeListen as listen } from '../utils/tauri';
 import { toast } from '../utils/toast-helpers';
 import { isDetachedWindow } from '../utils/safeStorage';
 import { useGraphStore } from './useGraphStore';
+import { useRecorderStore } from './useRecorderStore';
 import { useCuelistStore } from './useCuelistStore';
 import type { AudioState } from './slices/audioSlice';
 
@@ -35,6 +36,27 @@ export const useAudioErrorListener = () => {
       unlistenRecovered.then((fn) => fn()).catch(() => {});
     };
   }, []);
+};
+
+// ── Tape recording listener — vérité backend (le flux positions vit dans
+// le runtime Rust) synchronisée dans le store : fetch initial + event
+// dédié. Doctrine osc-armed — plusieurs fenêtres/frontends (conduite
+// détachée, remote) voient le même état sans poller.
+export const useTapeRecordingListener = () => {
+  const setTapeRecording = useRecorderStore((s) => s.setTapeRecording);
+  React.useEffect(() => {
+    let cancelled = false;
+    void invoke<boolean>('get_pos_tape_recording')
+      .then((on) => { if (!cancelled) setTapeRecording(on); })
+      .catch(() => {});
+    const unlisten = listen<boolean>('tape-recording-changed', (event) => {
+      setTapeRecording(event.payload);
+    });
+    return () => {
+      cancelled = true;
+      unlisten.then((fn) => fn()).catch(() => {});
+    };
+  }, [setTapeRecording]);
 };
 
 // ── Audio state listener — flux `audio-state-update` (amplitude/BPM/spectre).

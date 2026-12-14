@@ -13,8 +13,8 @@ Direct expression commands — usable from the console or busking:
 
 ![Explode gesture](../screenshots/16-gesture-explode.png) ![Attention stasis](../screenshots/17-attention.png)
 
-**Score recorder** (`/stagespace/rehearsal <action>`, UI in the **Rec**
-tab of the atelier SHOW column) — busking capture:
+**Score recorder** (`/stagespace/rehearsal <action>`, or the ⏺ button
+in the Score transport) — busking capture:
 
 - `record` — starts capturing the live actions (slots, cues, gestures,
   positions, macros) as timestamped references
@@ -24,8 +24,10 @@ tab of the atelier SHOW column) — busking capture:
 - `play` — plays the partition (Score transport)
 - `clear` — empties the partition
 
-**Pos-tape** (same Rec panel, *Tape* row — UI-only, no OSC command) —
+**Pos-tape** (*Show menu → Position tape* — UI-only, no OSC command) —
 raw position stream for a remote rehearsal or a renderer-side bounce:
-`rec` captures the positions actually emitted @30 Hz, `play` replays the
-tape at real pace (injected into the merge), `↓ export` writes a
-`.sstape.json`, `↑ import` replays a tape file.
+`record` captures the positions actually emitted @30 Hz, `play back`
+replays the tape at real pace (injected into the merge), `export JSON`
+writes a `.sstape.json`, `import & play` replays a tape file. The toggle
+entry shows ● REC while rolling — and the Jeu bar carries a global REC
+indicator whenever either recorder is running.

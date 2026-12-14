@@ -322,6 +322,13 @@ impl MergeRuntime {
             .store(on, std::sync::atomic::Ordering::Relaxed);
     }
 
+    /// État d'enregistrement de la bande — readback opérateur (menu,
+    /// indicateurs multi-fenêtres via event `tape-recording-changed`).
+    pub fn is_tape_recording(&self) -> bool {
+        self.tape_recording
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
     /// La bande enregistrée (t, {obj: pos}) — export JSON côté IPC.
     pub fn position_tape(&self) -> Vec<(f64, HashMap<usize, [f64; 3]>)> {
         self.pos_tape

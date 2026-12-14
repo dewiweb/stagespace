@@ -28,8 +28,11 @@ import {
   doTcChase,
   doToggleSelectedSlot,
   doUnsolo,
+  doTape,
+  tapeImport,
 } from '../utils/liveActions';
 import { useScoreStore } from '../store/useScoreStore';
+import { useRecorderStore } from '../store/useRecorderStore';
 import { useModalGuardOn } from '../utils/modalGuard';
 import { effectiveTrackIds } from '../utils/scoreResolve';
 import { detachLaneFromClip, makeClipUnique } from '../utils/scoreDetach';
@@ -272,6 +275,39 @@ export const MenuBar: React.FC = () => {
     { label: 'Soundcheck: previous track', disabled: !scRunning, onClick: () => doSoundcheck('prev') },
   ];
 
+  // Position tape — utilité show-level indépendante de la surface :
+  // capture du flux positions 30Hz pour bounce renderer externe ou
+  // rehearsal à distance. Migrée du panneau « Rec » (qui mélangeait
+  // deux concepts par coïncidence) — le sous-menu garde les menus
+  // compacts, l'état rec reste visible sur l'entrée toggle.
+  const tapeRecording = useRecorderStore((s) => s.tapeRecording);
+  const tapeEntry: Item = {
+    label: tapeRecording ? 'Position tape — ● REC' : 'Position tape',
+    submenu: [
+      tapeRecording
+        ? { label: 'Tape: STOP recording', onClick: () => doTape('stop', 'menu') }
+        : { label: 'Tape: record positions @30Hz', onClick: () => doTape('record', 'menu') },
+      { label: 'Tape: play back the stream', onClick: () => doTape('play', 'menu') },
+      { separator: true },
+      { label: 'Tape: export JSON…', onClick: () => doTape('export', 'menu') },
+      {
+        label: 'Tape: import & play…',
+        onClick: () => {
+          // input file — fonctionne en webview Tauri ET navigateur bridge
+          // (le dialog natif n'existe pas en remote).
+          const input = document.createElement('input');
+          input.type = 'file';
+          input.accept = '.json';
+          input.onchange = () => {
+            const f = input.files?.[0];
+            if (f) tapeImport(f);
+          };
+          input.click();
+        },
+      },
+    ],
+  };
+
   // Menu Show contextuel — les verbes qui ont du sens SUR la surface.
   const showMenu: Menu =
     surface === 'conduite'
@@ -289,6 +325,7 @@ export const MenuBar: React.FC = () => {
             },
             ...soundcheckEntries,
             { separator: true },
+            tapeEntry,
             oscArmEntry,
             { separator: true },
             panicEntry,
@@ -313,7 +350,8 @@ export const MenuBar: React.FC = () => {
               { separator: true },
               { label: 'Stop all moves', onClick: () => doStop() },
               { separator: true },
-              oscArmEntry,
+              tapeEntry,
+            oscArmEntry,
               { separator: true },
               panicEntry,
             ],
@@ -337,7 +375,8 @@ export const MenuBar: React.FC = () => {
               { separator: true },
               { label: 'Stop all moves', onClick: () => doStop() },
               { separator: true },
-              oscArmEntry,
+              tapeEntry,
+            oscArmEntry,
               { separator: true },
               panicEntry,
             ],
@@ -350,7 +389,8 @@ export const MenuBar: React.FC = () => {
               { label: 'SETLIST GO — next move', shortcut: 'Enter', onClick: () => doGo('menu') },
               { label: 'Stop all moves', onClick: () => doStop() },
               { separator: true },
-              oscArmEntry,
+              tapeEntry,
+            oscArmEntry,
               { separator: true },
               panicEntry,
             ],

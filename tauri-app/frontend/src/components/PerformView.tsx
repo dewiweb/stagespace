@@ -20,6 +20,7 @@ import { doSolo, doStop, doUnsolo, getSoloRestoreIds } from '../utils/liveAction
 import { Radar2D } from './jeu/Radar2D';
 import type { RadarView } from './jeu/Radar2D';
 import { ScoreProgress } from './jeu/ScoreProgress';
+import { RecIndicator } from './jeu/RecIndicator';
 import { GestureStrip } from './jeu/GestureStrip';
 import { isDetachedWindow } from '../utils/safeStorage';
 import { detachWindow } from '../utils/detachWindow';
@@ -410,6 +411,9 @@ export const PerformView: React.FC = () => {
             </span>
           )}
           <ScoreProgress />
+          {/* ● REC — visible là où le busking se joue ; avant la migration
+              on pouvait rouler sans le savoir. Clic → surface Score. */}
+          <RecIndicator />
           {goFeedback && (
             <span
               className={`text-sm font-bold animate-pulse truncate ${

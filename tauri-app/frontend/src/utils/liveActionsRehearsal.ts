@@ -6,6 +6,7 @@ import { safeInvoke as invoke } from './tauri';
 import { rehearsalState, logAction } from './liveActionsShared';
 import { recordingToScore } from './recordingToScore';
 import { useScoreStore, GLOBALFX_LANE, SPATIALFX_LANE } from '../store/useScoreStore';
+import { useRecorderStore } from '../store/useRecorderStore';
 import type { ScoreKeyframe } from '../store/useScoreStore';
 
 /** /stagespace/record <start|stop> · /stagespace/rehearsal <play|clear> —
@@ -19,6 +20,7 @@ export function doRehearsal(action: string, from?: string) {
   switch (action) {
     case 'record': {
       s.recording = true;
+      useRecorderStore.getState().setScoreRecording(true);
       s.t0 = Date.now();
       s.entries = [];
       // Overdub : si la partition joue, l'enregistrement est syncé sur
@@ -35,6 +37,7 @@ export function doRehearsal(action: string, from?: string) {
     case 'stop': {
       const wasRecording = s.recording;
       s.recording = false;
+      if (wasRecording) useRecorderStore.getState().setScoreRecording(false);
       // STOP est sans ambiguïté : hors enregistrement il coupe la
       // lecture score ; en enregistrement il clôt la prise.
       if (!wasRecording) {

@@ -4,7 +4,6 @@ import Scene3D from './components/viewer3d/Scene3D';
 import MovesTable from './components/panels/MovesTable';
 import { PosesPanel } from './components/conduite/PosesPanel';
 import CuelistPanel from './components/panels/CuelistPanel';
-import ScorePanel from './components/panels/ScorePanel';
 import ShowLogPanel from './components/panels/ShowLogPanel';
 import SpatialFxPanel from './components/panels/SpatialFxPanel';
 import AnimationList from './components/panels/AnimationList';
@@ -40,6 +39,7 @@ import { useConduiteBroadcast } from './hooks/useConduiteBroadcast';
 import { prepareGraphForSave } from './components/nodeParamSchema';
 import { usePersistedState } from './utils/usePersistedState';
 import { useGraphStore, useMovementPositionsListener, useAudioErrorListener, useAudioStateListener, useCueRecallListener, useSupervisorListener } from './store/useGraphStore';
+import { useTapeRecordingListener } from './store/backendListeners';
 import { useMoveEditorStore } from './store/useMoveEditorStore';
 import { LoadPathModal } from './components/modals/LoadPathModal';
 import { StopLoadConfirmModal } from './components/modals/StopLoadConfirmModal';
@@ -175,6 +175,8 @@ function AppMain() {
   // Events du superviseur backend : worker zombie arrêté, merge thread
   // redémarré de lui-même (le frontend n'est plus dans la boucle de vie).
   useSupervisorListener();
+  // État tape-recording backend → store (multi-fenêtres).
+  useTapeRecordingListener();
 
   // Le menu contextuel natif de la webview (back/forward/reload/inspect)
   // n'a pas de sens dans une app de show — et il masquait le release
@@ -333,7 +335,6 @@ function AppMain() {
     { id: 'cues', label: `Cues ${cuesCount || ''}`, content: <CuelistPanel /> },
     { id: 'poses', label: `Poses ${posesCount || ''}`, content: <PosesPanel /> },
     { id: 'fx', label: 'FX', content: <SpatialFxPanel /> },
-    { id: 'score', label: 'Rec', content: <ScorePanel /> },
     { id: 'log', label: 'Log', content: <ShowLogPanel /> },
   ];
 

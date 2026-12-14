@@ -577,7 +577,17 @@ pub async fn set_gesture(
 #[tauri::command]
 pub async fn set_pos_tape_record(on: bool, state: State<'_, AppState>) -> Result<(), IpcError> {
     lock_or_recover(&state.merge_runtime).set_tape_recording(on);
+    // Event dédié — plusieurs fenêtres/frontends (conduite détachée,
+    // remote) doivent voir l'état rec sans poller (même doctrine que
+    // osc-armed-changed).
+    emit_ui(&state.event_sink, "tape-recording-changed", on);
     Ok(())
+}
+
+/// État d'enregistrement de la bande — fetch initial des indicateurs.
+#[tauri::command]
+pub async fn get_pos_tape_recording(state: State<'_, AppState>) -> Result<bool, IpcError> {
+    Ok(lock_or_recover(&state.merge_runtime).is_tape_recording())
 }
 
 /// La bande enregistrée, sérialisée JSON (t, {obj: pos}).

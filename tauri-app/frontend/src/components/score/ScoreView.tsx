@@ -24,6 +24,8 @@ import {
   type ScoreClipDoc, type ScoreLaneMode,
 } from '../../store/useScoreStore';
 import { useGraphStore } from '../../store/useGraphStore';
+import { useRecorderStore } from '../../store/useRecorderStore';
+import { doRehearsal } from '../../utils/liveActions';
 import { useCuelistStore } from '../../store/useCuelistStore';
 import { buildGraphForSlot, type MoveSlot } from '../../store/slices/moveSlotsTypes';
 import {
@@ -61,6 +63,7 @@ const ScoreView: React.FC = () => {
   const laneStates = useScoreStore((s) => s.laneStates);
   const durationMs = useScoreStore((s) => s.durationMs);
   const playing = useScoreStore((s) => s.playing);
+  const scoreRecording = useRecorderStore((s) => s.scoreRecording);
   const playPending = useScoreStore((s) => s.playPending);
   const tcChase = useScoreStore((s) => s.tcChase);
   const cursorMs = useScoreStore((s) => s.cursorMs);
@@ -1167,6 +1170,8 @@ const ScoreView: React.FC = () => {
         onPointerUp={() => { splitDrag.current = false; }}
       />
       <ScoreTransport
+        recording={scoreRecording}
+        onToggleRec={() => doRehearsal(scoreRecording ? 'stop' : 'record', 'score-transport')}
         playing={playing}
         playPending={playPending}
         displayCursor={displayCursor}
