@@ -53,16 +53,27 @@ export const ScoreProgress: React.FC = () => {
   const pct = durationMs > 0 ? Math.min(100, (displayCursor / durationMs) * 100) : 0;
 
   return (
+    // Pas de flex-shrink-0 à la racine — sinon le span déborde du
+    // conteneur de contexte rétréci et se peint sous les boutons
+    // transport. Les éléments fixes internes (label, temps, barre)
+    // gardent leur taille ; seul le texte « prochains clips » tronque.
     <span
-      className="flex items-center gap-2 flex-shrink-0 min-w-0"
+      className="flex items-center gap-2 min-w-0 overflow-hidden"
       title="Score — playback progress (read-only: edit in the Score surface)"
     >
-      <span className="text-gray-500 uppercase text-[10px]">Score</span>
-      <span className={`text-[11px] font-mono tabular-nums ${playing ? 'text-stagespace-live' : 'text-gray-500'}`}>
+      <span className="text-gray-500 uppercase text-[10px] flex-shrink-0">Score</span>
+      {/* Ordre de sacrifice sous pression de largeur : les clips à venir
+          tronquent à zéro d'abord, puis la durée+loop (tronçables), le
+          temps courant et la barre restent lisibles le plus longtemps. */}
+      <span className={`text-[11px] font-mono tabular-nums flex-shrink-0 ${playing ? 'text-stagespace-live' : 'text-gray-500'}`}>
         {playing ? '▶' : '■'} {fmtMs(displayCursor)}
-        {durationMs > 0 && <span className="text-gray-600"> / {fmtMs(durationMs)}</span>}
-        {loopEndMs != null && <span className="text-stagespace-target" title="Loop active"> ⟳</span>}
       </span>
+      {(durationMs > 0 || loopEndMs != null) && (
+        <span className="text-[11px] font-mono tabular-nums text-gray-600 truncate">
+          {durationMs > 0 && ` / ${fmtMs(durationMs)}`}
+          {loopEndMs != null && <span className="text-stagespace-target" title="Loop active"> ⟳</span>}
+        </span>
+      )}
       <span className="w-16 h-1 rounded bg-gray-800 overflow-hidden flex-shrink-0" title={`${pct.toFixed(0)}%`}>
         <span className="block h-full bg-stagespace-accent/70 transition-[width] duration-100" style={{ width: `${pct}%` }} />
       </span>

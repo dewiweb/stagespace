@@ -387,7 +387,12 @@ export const PerformView: React.FC = () => {
         {/* Contexte show — cue courante/suivante + feedback GO. La
             position setlist n/m vit dans le bouton SETLIST GO : un seul
             endroit pour l'avancement, pas deux 'SETLIST' dans la barre. */}
-        <div className="flex items-center gap-3 min-w-0 flex-1">
+        {/* overflow-hidden — garantie dure : sans elle, un enfant en
+            flex-shrink-0 déborde du conteneur rétréci et se peint SOUS
+            les boutons PLAY/SETLIST (peints après dans le DOM). Et les
+            enfants variables ne portent pas flex-shrink-0 : la troncature
+            doit pouvoir s'engager au lieu de déborder. */}
+        <div className="flex items-center gap-3 min-w-0 flex-1 overflow-hidden">
           {isRecalling && (
             <span className="text-stagespace-tracking text-xs font-bold animate-pulse flex-shrink-0">
               RECALLING…
@@ -395,12 +400,12 @@ export const PerformView: React.FC = () => {
           )}
           {cues.length > 0 && (
             <span
-              className="text-xs flex-shrink-0 min-w-0"
+              className="text-xs flex items-baseline gap-1 min-w-0"
               title="Current cue / next cue (armed)"
             >
-              <span className="text-gray-500 uppercase">Cue </span>
+              <span className="text-gray-500 uppercase flex-shrink-0">Cue</span>
               <span className="text-stagespace-conduite font-semibold truncate">{cueLabel(curCue, currentCueIndex)}</span>
-              <span className="text-gray-500 mx-1">→</span>
+              <span className="text-gray-500 flex-shrink-0">→</span>
               <span className="text-gray-400 truncate">{nextCue ? cueLabel(nextCue, nextCueIndex) : '—'}</span>
             </span>
           )}
