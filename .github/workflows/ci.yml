@@ -18,6 +18,11 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: "-D warnings"
+  # Aucun test CI n'utilise puppeteer (vitest/jsdom) — le téléchargement
+  # de chrome-headless-shell au postinstall est ~120 Mio de surface de
+  # flake réseau pure (ENOTFOUND storage.googleapis.com sur macOS, 14/12).
+  # Les tests browser locaux (dev-bridge) téléchargent normalement.
+  PUPPETEER_SKIP_DOWNLOAD: "1"
 
 jobs:
   # ─── Rust engines (core library) ───

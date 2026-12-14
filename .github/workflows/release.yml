@@ -19,6 +19,9 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # Cf. ci.yml — le postinstall puppeteer ne doit pas télécharger Chrome
+  # en CI : aucun usage, pure surface de flake réseau.
+  PUPPETEER_SKIP_DOWNLOAD: "1"
 
 jobs:
   # Gate : la suite CI complète doit passer sur le tag avant de builder —
