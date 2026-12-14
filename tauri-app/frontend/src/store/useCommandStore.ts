@@ -10,7 +10,8 @@ import { dispatchCommand } from '../utils/commandDispatch';
 /// (chiffres, connecteurs, point) s'accole. C'est cette jonction qui
 /// rend la saisie pavé naturelle : `trk` `1` `+` `3` → `trk 1+3`.
 const WORD_KEYS = new Set([
-  'trk', 'cue', 'pose', 'slot',
+  'trk', 'cue', 'pose', 'slot', 'zone', 'mod',
+  'disarm', 'delete',
   'pos', 'park', 'unpark', 'release', 'origin', 'throw', 'attention',
   'arm', 'recall', 'go', 'next', 'prev',
   'snap', 'goto', 'capture', 'play', 'stop', 'solo',

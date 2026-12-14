@@ -31,16 +31,28 @@ trk 1 origin         make the current positions the track origins
 cue 2                arm cue 2 (selecting a cue is arming it)
 cue 2 recall 1.5     fire cue 2 with a 1.5 s fade override
 cue go / next / prev the console transport — 'go' alone works too
+disarm               un-arm the armed cue
 pose capture         capture the selection (or everything) — auto-named capture-N
 pose mesh snap       instant recall · goto 4 ramps in 4 s
 slot 3 play          busking — stop / solo / unsolo
 store myscene        capture the programmer alone into a new cue, then release it
 update               refresh the armed (or current) cue — programmer NOT released
-clear                release everything held — the console Clear
+clear                release what the SELECTION holds — positions, channels,
+                     targeted modulations (an empty selection is an error
+                     that teaches the doubled verb)
+clear clear          the doubled verb — release the WHOLE programmer:
+                     all positions, zones, modulations, channels, attention
+                     stasis. Parked tracks always survive both forms —
+                     surviving Clear is why Park exists
+zone 1 release       release a held zone — by 1-based index or exact name
+zone sphere delete   zones and modulations are first-class citizens:
+                     zone/mod <name|index> release|delete
+attention            bare = release the stasis. The focus form needs its
+                     target: trk 2 attention
 explode 0.8          gestures — converge / orbit / front, optional strength
 spatial 1.2          spatial compression factor
 macro speed 2        global macro
-soundcheck next      cyclic probe control
+soundcheck           bare toggles start/stop — next/prev navigate
 stop / panic         the transports you expect
 ```
 
@@ -60,7 +72,9 @@ command history instead.
 
 The dock's left pane lists **everything currently held** — manual
 positions, parked tracks, held zones, modulations and spatial channels —
-each row with its own release (×), plus *release all*. Releasing does
-not destroy anything: the entity simply becomes vulnerable to the next
-cue recall again. The count in the header is the truth of what will
-survive the next recall.
+each row with its own release (×), plus *release all* — the exact
+equivalent of `clear clear`: everything held is released, parked tracks
+survive. Releasing does not destroy anything: the entity simply becomes
+vulnerable to the next cue recall again. The count in the header is the
+truth of what dominates the next recall, and the toast tells you what
+was actually released.

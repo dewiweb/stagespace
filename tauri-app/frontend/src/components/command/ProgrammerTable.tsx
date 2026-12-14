@@ -10,6 +10,7 @@ import { doClearPosition, doUnpark } from '../../utils/liveActionsSpatial';
 import { objIndexLabel } from '../../store/slices/spatialFxSlice';
 import { SOURCE_CHIP } from '../../utils/sourceColors';
 import { toast } from '../../utils/toast-helpers';
+import { clearEverything } from '../../utils/commandDispatch';
 
 interface Row {
   id: string;
@@ -40,7 +41,6 @@ export const ProgrammerTable: React.FC = () => {
   const releaseZone = useGraphStore((s) => s.releaseZone);
   const releaseModulation = useGraphStore((s) => s.releaseModulation);
   const releaseChannel = useGraphStore((s) => s.releaseChannel);
-  const releaseAllHeld = useGraphStore((s) => s.releaseAllHeld);
 
   const rows: Row[] = [];
 
@@ -88,7 +88,11 @@ export const ProgrammerTable: React.FC = () => {
         {rows.length > 0 && (
           <button
             data-testid="programmer-release-all"
-            onClick={() => releaseAllHeld().catch((e) => toast.error(`Release failed: ${e}`))}
+            onClick={() => {
+              clearEverything()
+                .then((echo) => toast.info(echo))
+                .catch((e) => toast.error(`Release failed: ${e}`));
+            }}
             className="text-[10px] px-1.5 py-0.5 rounded bg-stagespace-warning/15 text-stagespace-warning border border-stagespace-warning/40 hover:bg-stagespace-warning/30 transition-colors"
           >
             release all

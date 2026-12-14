@@ -196,3 +196,63 @@ describe('parseCommand — erreurs', () => {
     expect(parseCommand('pose "mesh snap').ok).toBe(false);
   });
 });
+
+describe('parseCommand — homogénéité H : clear scopé, zone/mod, polarité', () => {
+  it('clear nu — zéro arg', () => {
+    const r = parseCommand('clear');
+    expect(r).toMatchObject({ ok: true, command: { verb: 'clear', args: [] } });
+  });
+  it('clear clear — la portée maximale (idiome du verbe doublé)', () => {
+    const r = parseCommand('clear clear');
+    expect(r).toMatchObject({ ok: true, command: { verb: 'clear', args: ['clear'] } });
+  });
+  it('clear avec un autre argument est une erreur de grammaire', () => {
+    const r = parseCommand('clear foo');
+    expect(r.ok).toBe(false);
+  });
+  it('zone par nom — release', () => {
+    const r = parseCommand('zone sphere release');
+    expect(r).toMatchObject({ ok: true, command: { entity: 'zone', target: 'sphere', verb: 'release' } });
+  });
+  it('zone par index numérique', () => {
+    const r = parseCommand('zone 2 delete');
+    expect(r).toMatchObject({ ok: true, command: { entity: 'zone', target: [2], verb: 'delete' } });
+  });
+  it('zone nom quoté avec espaces', () => {
+    const r = parseCommand('zone "zone sud" release');
+    expect(r.ok && r.command.target).toBe('zone sud');
+  });
+  it('zone sans verbe — erreur (A1 : pas de sélection pure hors trk/cue)', () => {
+    const r = parseCommand('zone sphere');
+    expect(r.ok).toBe(false);
+  });
+  it('zone verbe inconnu — erreur', () => {
+    const r = parseCommand('zone sphere explode');
+    expect(r.ok).toBe(false);
+  });
+  it('mod release par nom', () => {
+    const r = parseCommand('mod vibrato release');
+    expect(r).toMatchObject({ ok: true, command: { entity: 'mod', target: 'vibrato', verb: 'release' } });
+  });
+  it('mod delete par index', () => {
+    const r = parseCommand('mod 1 delete');
+    expect(r).toMatchObject({ ok: true, command: { entity: 'mod', target: [1], verb: 'delete' } });
+  });
+  it('disarm — verbe global nu', () => {
+    const r = parseCommand('disarm');
+    expect(r).toMatchObject({ ok: true, command: { verb: 'disarm', args: [] } });
+  });
+  it('attention nu — global, pas trk : la forme off déterministe', () => {
+    const r = parseCommand('attention');
+    expect(r).toMatchObject({ ok: true, command: { verb: 'attention', args: [] } });
+    expect(r.ok && r.command.entity).toBeFalsy();
+  });
+  it('trk 2 attention — la forme focus explicite survit', () => {
+    const r = parseCommand('trk 2 attention');
+    expect(r).toMatchObject({ ok: true, command: { entity: 'trk', verb: 'attention' } });
+  });
+  it('soundcheck nu parse toujours (le toggle est dispatch-time)', () => {
+    const r = parseCommand('soundcheck');
+    expect(r).toMatchObject({ ok: true, command: { verb: 'soundcheck', args: [] } });
+  });
+});

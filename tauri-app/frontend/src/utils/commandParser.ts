@@ -7,7 +7,7 @@
 /// courante ; `trk <range>` sans verbe = geste de sélection pure ;
 /// `cue <n>` sans verbe = arm (la sélection console des cues).
 
-export type EntityKind = 'trk' | 'cue' | 'pose' | 'slot';
+export type EntityKind = 'trk' | 'cue' | 'pose' | 'slot' | 'zone' | 'mod';
 
 export interface ParsedCommand {
   entity?: EntityKind;
@@ -61,9 +61,18 @@ const SLOT_VERBS: Record<string, ArgSpec> = {
   solo: { min: 0, max: 0 },
 };
 
+/// zone/mod partagent la même arithmétique — entités tenues adressables
+/// par nom (ou index 1-based, doctrine cue) : release/delete.
+export const HELD_ENTITY_VERBS: Record<string, ArgSpec> = {
+  release: { min: 0, max: 0 },
+  delete: { min: 0, max: 0 },
+};
+
 export const GLOBAL_VERBS: Record<string, ArgSpec> = {
   go: { min: 0, max: 0 },
-  clear: { min: 0, max: 0 },
+  clear: { min: 0, max: 1 }, // `clear clear` = portée maximale (idiome du verbe doublé)
+  disarm: { min: 0, max: 0 },
+  attention: { min: 0, max: 0 }, // nu = off déterministe ; le focus exige `trk N attention`
   stop: { min: 0, max: 0 },
   panic: { min: 0, max: 0 },
   unsolo: { min: 0, max: 0 },
@@ -271,19 +280,52 @@ export function parseCommand(input: string): ParseResult {
     return { ok: true, command: cmd };
   }
 
-  // ── Verbes trk nus (cible = sélection courante) ─────────
-  if (TRK_VERBS[head]) {
-    const spec = TRK_VERBS[head];
+  if (head === 'zone' || head === 'mod') {
+    cmd.entity = head;
+    const kind = head;
+    if (tokens.length < 2) return err(`${kind} expects a target — ${kind} sphere release · ${kind} 2 delete`);
+    const t1 = tokens[1];
+    let verbAt: number;
+    if (t1.quoted || Number.isNaN(Number(t1.text)) || t1.text === '') {
+      cmd.target = t1.text;
+      verbAt = 2;
+    } else {
+      const range = parseRangeTokens(tokens, 1);
+      if (!range) return err(`${kind} target malformed`);
+      cmd.target = range.ids;
+      verbAt = range.next;
+    }
+    if (verbAt >= tokens.length) {
+      return err(`${kind} target — verb missing (release/delete) ; la sélection pure est réservée à trk/cue`);
+    }
+    const v = tokens[verbAt].text.toLowerCase();
+    const spec = HELD_ENTITY_VERBS[v];
+    if (!spec) return err(`unknown ${kind} verb '${tokens[verbAt].text}' — release/delete`);
+    const args = parseArgs(tokens, verbAt + 1, spec);
+    if ('error' in args) return err(`${kind} ${v}: ${args.error}`);
+    cmd.verb = v;
+    cmd.args = args.args;
+    return { ok: true, command: cmd };
+  }
+
+  // ── Verbes globaux d'abord — `attention` existe dans les deux tables
+  // (trk = focus ciblé, global = off) ; la forme nue est le off
+  // déterministe, indépendant de la sélection (H3).
+  if (GLOBAL_VERBS[head]) {
+    const spec = GLOBAL_VERBS[head];
     const args = parseArgs(tokens, 1, spec);
     if ('error' in args) return err(`${head}: ${args.error}`);
+    if (head === 'clear' && args.args.length && args.args[0] !== 'clear') {
+      return err(`clear '${args.args[0]}' — seul 'clear clear' (verbe doublé) a un sens`);
+    }
     cmd.verb = head;
     cmd.args = args.args;
     return { ok: true, command: cmd };
   }
 
-  // ── Verbes globaux ──────────────────────────────────────
-  if (GLOBAL_VERBS[head]) {
-    const spec = GLOBAL_VERBS[head];
+  // ── Verbes trk nus (cible = sélection courante) ─────────
+  if (TRK_VERBS[head]) {
+    const spec = TRK_VERBS[head];
     const args = parseArgs(tokens, 1, spec);
     if ('error' in args) return err(`${head}: ${args.error}`);
     cmd.verb = head;

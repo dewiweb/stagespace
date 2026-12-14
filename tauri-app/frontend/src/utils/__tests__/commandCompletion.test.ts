@@ -14,6 +14,15 @@ const CTX: CompletionInput = {
   ],
   poses: ['mesh', 'face au public'],
   slots: [1, 2, 3, 4, 5],
+  zones: [
+    { position: 1, name: 'sphere' },
+    { position: 2, name: 'zone sud' },
+    { position: 3, name: '' },
+  ],
+  mods: [
+    { position: 1, name: 'vibrato' },
+    { position: 2, name: '' },
+  ],
 };
 
 const labels = (input: string) => completeCommand(input, CTX).map((c) => c.insert);
@@ -134,5 +143,49 @@ describe('completeCommand — filtrage par préfixe partiel', () => {
   });
   it('insensible à la casse', () => {
     expect(labels('TR')).toContain('trk');
+  });
+});
+
+describe('completeCommand — homogénéité H', () => {
+  it('zone/mod sont des entités proposées en tête', () => {
+    expect(labels('')).toContain('zone');
+    expect(labels('')).toContain('mod');
+  });
+  it('disarm et attention (off nu) proposés en tête', () => {
+    expect(labels('')).toContain('disarm');
+    expect(labels('')).toContain('attention');
+  });
+  it('zone nu — noms quotés, index, jamais les sans-nom par nom', () => {
+    const l = labels('zone ');
+    expect(l).toContain('sphere');
+    expect(l).toContain('"zone sud"');
+    expect(l).toContain('1');
+    expect(l).toContain('3'); // la sans-nom reste adressable par index
+    expect(l).not.toContain('""');
+  });
+  it('zone cible consommée — release/delete', () => {
+    const l = labels('zone sphere ');
+    expect(l).toEqual(['release', 'delete']);
+  });
+  it('zone index consommé — release/delete', () => {
+    const l = labels('zone 2 ');
+    expect(l).toEqual(['release', 'delete']);
+  });
+  it('mod nu — noms et index', () => {
+    const l = labels('mod ');
+    expect(l).toContain('vibrato');
+    expect(l).toContain('2');
+  });
+  it('mod cible consommée — release/delete', () => {
+    expect(labels('mod vibrato ')).toEqual(['release', 'delete']);
+  });
+  it('clear espace — propose son propre doublon', () => {
+    const l = labels('clear ');
+    expect(l).toContain('clear');
+  });
+  it('préfixe « zo » filtre vers zone', () => {
+    const l = labels('zo');
+    expect(l).toContain('zone');
+    expect(l).not.toContain('mod');
   });
 });

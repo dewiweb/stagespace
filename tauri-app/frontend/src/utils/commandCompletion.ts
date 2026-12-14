@@ -11,6 +11,8 @@ export interface CompletionInput {
   cues: { position: number; name: string }[];
   poses: string[];
   slots: number[];
+  zones: { position: number; name: string }[];
+  mods: { position: number; name: string }[];
 }
 
 export interface CompletionItem {
@@ -22,7 +24,7 @@ export interface CompletionItem {
   detail?: string;
 }
 
-const ENTITIES = ['trk', 'cue', 'pose', 'slot'];
+const ENTITIES = ['trk', 'cue', 'pose', 'slot', 'zone', 'mod'];
 const MACRO_NAMES = ['speed', 'scale', 'shift_x', 'shift_y', 'shift_z', 'yaw', 'pitch', 'roll', 'radius_scale', 'height_offset'];
 const SOUNDCHECK_SUBS = ['start', 'stop', 'next', 'prev'];
 
@@ -131,6 +133,27 @@ export function completeCommand(input: string, ctx: CompletionInput): Completion
     if (NUMERIC.test(rest[0])) {
       return finish(['play', 'stop', 'solo'].map((v) => item(v, 'verb')));
     }
+    return [];
+  }
+
+
+  // ── zone / mod — entités tenues (H2) ────────────────────
+  if (head === 'zone' || head === 'mod') {
+    const rest = completed.slice(1);
+    const list = head === 'zone' ? ctx.zones : ctx.mods;
+    if (rest.length === 0) {
+      return finish([
+        ...list.filter((z) => z.name).map((z) => item(quoted(z.name), 'target', `${head} ${z.position}`)),
+        ...list.map((z) => item(String(z.position), 'target', z.name || 'unnamed')),
+      ]);
+    }
+    return finish(['release', 'delete'].map((v) => item(v, 'verb')));
+  }
+
+  // ── clear — le doublon est la seule suite sensée ────────
+  if (head === 'clear') {
+    const rest = completed.slice(1);
+    if (rest.length === 0) return finish([item('clear', 'arg', 'whole programmer — doubled verb')]);
     return [];
   }
 

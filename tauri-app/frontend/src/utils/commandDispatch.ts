@@ -20,8 +20,9 @@ import {
   doCueRecallById, doCueGo, doCueNext, doCuePrev, doStop, doPanic,
 } from './liveActionsTransport';
 import { doSlot, doSlotStop, doSolo, doUnsolo, doMacro } from './liveActionsSlots';
+import { useSoundcheckStore } from './liveActionsSpatial';
+import { doClearAllPositions } from './liveActionsSpatial';
 import { storeProgrammerCapture, updateArmedOrCurrentCue } from './cueCapture';
-import { safeInvoke } from './tauri';
 
 export interface DispatchResult {
   ok: boolean;
@@ -228,6 +229,115 @@ async function dispatchSlot(cmd: ParsedCommand): Promise<DispatchResult> {
   return { ok: true, echo: `${cmd.verb} — slot${ids.length > 1 ? 's' : ''} ${ids.join(', ')}` };
 }
 
+
+// ── H1 — Le clear à deux portées (arbitrage owner) ───────────────
+// `clear` nu = la sélection (positions, canaux, modulations ciblées) ;
+// `clear clear` = le programmer entier — l'idiome du verbe doublé,
+// comme dd/yy appliquent le verbe à la portée maximale. Park survit
+// TOUJOURS aux deux portées — c'est sa raison d'être (la « version
+// renforcée » du design console) ; l'écho le dit. Les zones ne sont
+// jamais scopées — elles n'ont pas d'objet propre, leur libération
+// fine est `zone <name> release`.
+
+export interface ClearReport {
+  positions: number;
+  channels: number;
+  modulations: number;
+  parkedKept: number;
+}
+
+function echoClear(report: ClearReport, scope: string): string {
+  const parts: string[] = [];
+  if (report.positions) parts.push(`${report.positions} position${report.positions > 1 ? 's' : ''}`);
+  if (report.channels) parts.push(`${report.channels} channel${report.channels > 1 ? 's' : ''}`);
+  if (report.modulations) parts.push(`${report.modulations} modulation${report.modulations > 1 ? 's' : ''}`);
+  const kept = report.parkedKept ? ` — ${report.parkedKept} parked kept` : '';
+  if (!parts.length) return `nothing held ${scope}${kept}`;
+  return `cleared ${parts.join(', ')}${kept}`;
+}
+
+/// Portée maximale — partagée avec le bouton release-all de la table
+/// programmer (même sémantique, deux entrées).
+export async function clearEverything(): Promise<string> {
+  const gs = useGraphStore.getState();
+  const positions = Object.entries(gs.objectStates).filter(([, s]) => s === 'manual' || s === 'hold').length;
+  doClearAllPositions();
+  const modulations = gs.modulations.filter((m) => m.held).length;
+  const channels = gs.heldChannels.length;
+  await gs.releaseAllHeld();
+  doAttention(null, FROM);
+  const parkedKept = Object.values(gs.objectStates).filter((s) => s === 'park').length;
+  return echoClear({ positions, channels, modulations, parkedKept }, 'in the programmer');
+}
+
+async function clearScope(objs: number[]): Promise<{ report: ClearReport }> {
+  const gs = useGraphStore.getState();
+  const inScope = new Set(objs);
+  const report: ClearReport = { positions: 0, channels: 0, modulations: 0, parkedKept: 0 };
+  for (const o of objs) {
+    const st = gs.objectStates[o] ?? 'track';
+    if (st === 'manual' || st === 'hold') { doClearPosition(o); report.positions++; }
+    else if (st === 'park') report.parkedKept++;
+  }
+  for (const [o, ch] of gs.heldChannels) {
+    if (inScope.has(o)) { await gs.releaseChannel(o, ch); report.channels++; }
+  }
+  for (const m of gs.modulations) {
+    if (m.held && m.object != null && inScope.has(m.object)) {
+      await gs.releaseModulation(m.id);
+      report.modulations++;
+    }
+  }
+  return { report };
+}
+
+
+/// Résolution zone/mod — nom exact ou index 1-based dans la liste
+/// (doctrine cue). Liste vivante lue au moment de la dispatch.
+function resolveHeldEntity(
+  kind: 'zone' | 'mod',
+  target: number[] | string,
+): { items: { id: string; name: string }[] } | { error: string } {
+  const gs = useGraphStore.getState();
+  const list = kind === 'zone' ? gs.zones : gs.modulations;
+  if (typeof target === 'string') {
+    const found = list.find((z) => z.name === target);
+    if (!found) return { error: `${kind} '${target}' not found` };
+    return { items: [found] };
+  }
+  const items: { id: string; name: string }[] = [];
+  const missing: number[] = [];
+  for (const n of target) {
+    const z = list[n - 1];
+    if (z) items.push(z);
+    else missing.push(n);
+  }
+  if (missing.length) {
+    return { error: `${kind} ${missing.join(', ')} not found — ${list.length} ${kind}${list.length > 1 ? 's' : ''} in the list` };
+  }
+  return { items };
+}
+
+async function dispatchHeldEntity(cmd: ParsedCommand, kind: 'zone' | 'mod'): Promise<DispatchResult> {
+  if (!cmd.target) return { ok: false, echo: `${kind} verb '${cmd.verb}' needs a target` };
+  const r = resolveHeldEntity(kind, cmd.target);
+  if ('error' in r) return { ok: false, echo: r.error };
+  const gs = useGraphStore.getState();
+  const names: string[] = [];
+  for (const item of r.items) {
+    if (cmd.verb === 'release') {
+      if (kind === 'zone') await gs.releaseZone(item.id);
+      else await gs.releaseModulation(item.id);
+    } else if (cmd.verb === 'delete') {
+      if (kind === 'zone') await gs.removeZone(item.id);
+      else await gs.removeModulation(item.id);
+    }
+    names.push(item.name || `#${r.items.indexOf(item) + 1}`);
+  }
+  const label = names.length > 1 ? `${names.length} ${kind}s` : `'${names[0]}'`;
+  return { ok: true, echo: `${cmd.verb === 'release' ? 'released' : 'deleted'} ${kind} ${label}` };
+}
+
 export async function dispatchCommand(cmd: ParsedCommand): Promise<DispatchResult> {
   // ── Sélection pure trk — remplit manipSelection (obj_index) ──
   if (cmd.selectOnly && cmd.entity === 'trk') {
@@ -236,12 +346,14 @@ export async function dispatchCommand(cmd: ParsedCommand): Promise<DispatchResul
     useGraphStore.getState().setManipSelection(new Set(r.objs));
     return { ok: true, echo: `selected ${r.objs.length} track${r.objs.length > 1 ? 's' : ''}` };
   }
-  if (cmd.entity === 'trk' || (!cmd.entity && cmd.verb && ['pos', 'park', 'unpark', 'release', 'origin', 'throw', 'attention'].includes(cmd.verb))) {
+  if (cmd.entity === 'trk' || (!cmd.entity && cmd.verb && ['pos', 'park', 'unpark', 'release', 'origin', 'throw'].includes(cmd.verb))) {
     return dispatchTrkVerb(cmd);
   }
   if (cmd.entity === 'cue') return dispatchCue(cmd);
   if (cmd.entity === 'pose') return dispatchPose(cmd);
   if (cmd.entity === 'slot') return dispatchSlot(cmd);
+  if (cmd.entity === 'zone') return dispatchHeldEntity(cmd, 'zone');
+  if (cmd.entity === 'mod') return dispatchHeldEntity(cmd, 'mod');
 
   // ── Verbes globaux ──────────────────────────────────────
   switch (cmd.verb) {
@@ -249,9 +361,27 @@ export async function dispatchCommand(cmd: ParsedCommand): Promise<DispatchResul
     case 'stop': doStop(); return { ok: true, echo: 'all moves stopped' };
     case 'panic': doPanic(); return { ok: true, echo: 'panic' };
     case 'unsolo': doUnsolo(FROM); return { ok: true, echo: 'unsolo' };
-    case 'clear':
-      await safeInvoke('release_all_held');
-      return { ok: true, echo: 'programmer cleared — all held released' };
+    case 'clear': {
+      if (cmd.args.length) {
+        return { ok: true, echo: await clearEverything() };
+      }
+      const sel = [...useGraphStore.getState().manipSelection];
+      if (sel.length === 0) {
+        return { ok: false, echo: `nothing selected — 'clear' releases the selection, 'clear clear' the whole programmer` };
+      }
+      const { report } = await clearScope(sel);
+      return { ok: true, echo: echoClear(report, 'in the selection') };
+    }
+    case 'disarm': {
+      const cs = useCuelistStore.getState();
+      if (!cs.armedCueId) return { ok: false, echo: 'nothing armed' };
+      const name = cs.cues.find((c) => c.id === cs.armedCueId)?.name;
+      cs.armCue(null);
+      return { ok: true, echo: `disarmed${name ? ` '${name}'` : ''}` };
+    }
+    case 'attention':
+      doAttention(null, FROM);
+      return { ok: true, echo: 'attention off — stasis released' };
     case 'store': {
       const name = cmd.args.length ? String(cmd.args[0]) : `cue ${useCuelistStore.getState().cues.length + 1}`;
       try {
@@ -285,8 +415,9 @@ export async function dispatchCommand(cmd: ParsedCommand): Promise<DispatchResul
       if (sub && !['start', 'stop', 'next', 'prev'].includes(sub)) {
         return { ok: false, echo: `soundcheck '${sub}' — start/stop/next/prev` };
       }
-      doSoundcheck(sub);
-      return { ok: true, echo: `soundcheck ${sub ?? 'start'}` };
+      const effective = sub ?? (useSoundcheckStore.getState().running ? 'stop' : 'start');
+      doSoundcheck(effective);
+      return { ok: true, echo: `soundcheck ${effective}` };
     }
     default:
       return { ok: false, echo: `unimplemented command '${cmd.verb}'` };

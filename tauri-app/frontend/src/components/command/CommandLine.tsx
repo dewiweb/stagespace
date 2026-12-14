@@ -32,6 +32,8 @@ export const CommandLine: React.FC = () => {
   // Données vivantes de complétion — patch, cues, poses, slots.
   const manualOscIds = useGraphStore((s) => s.manualOscIds);
   const moveSlots = useGraphStore((s) => s.moveSlots);
+  const zones = useGraphStore((s) => s.zones);
+  const modulations = useGraphStore((s) => s.modulations);
   const cues = useCuelistStore((s) => s.cues);
   const poses = usePoseStore((s) => s.poses);
 
@@ -46,12 +48,14 @@ export const CommandLine: React.FC = () => {
       cues: cues.map((c, i) => ({ position: i + 1, name: c.name })),
       poses: poses.map((p) => p.name),
       slots: moveSlots.map((s) => s.oscIndex).filter((n): n is number => n != null),
+      zones: zones.map((z, i) => ({ position: i + 1, name: z.name })),
+      mods: modulations.map((m, i) => ({ position: i + 1, name: m.name })),
     };
     // Complétion sur le texte avant le curseur — le clavier peut éditer
     // au milieu ; le pavé appende toujours en fin.
     const pos = inputRef.current?.selectionStart ?? buffer.length;
     return completeCommand(buffer.slice(0, pos), ctx).slice(0, 8);
-  }, [buffer, dismissed, manualOscIds, cues, poses, moveSlots]);
+  }, [buffer, dismissed, manualOscIds, cues, poses, moveSlots, zones, modulations]);
 
   // Le highlight se borne à la liste courante — le buffer change sous lui.
   useEffect(() => {

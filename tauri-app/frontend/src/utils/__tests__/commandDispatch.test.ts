@@ -167,8 +167,9 @@ describe('dispatchCommand — poses et globaux', () => {
     expect(r.ok).toBe(false);
     expect(r.echo).toMatch(/mesh/);
   });
-  it('clear invoque release_all_held', async () => {
-    const r = await run('clear');
+  it('clear clear invoque release_all_held (la portée maximale — H1)', async () => {
+    useGraphStore.setState({ objectStates: {}, zones: [], modulations: [], heldChannels: [] } as never);
+    const r = await run('clear clear');
     expect(r.ok).toBe(true);
     expect(calls('release_all_held')).toHaveLength(1);
   });
@@ -194,5 +195,187 @@ describe('dispatchCommand — poses et globaux', () => {
   it('slot hors patch — erreur', async () => {
     const r = await run('slot 9 play');
     expect(r.ok).toBe(false);
+  });
+});
+
+describe('dispatchCommand — clear scopé (H1)', () => {
+  const seedHeld = () => {
+    useGraphStore.setState({
+      objectStates: { 0: 'manual', 1: 'track', 2: 'park', 3: 'manual', 4: 'track' },
+      manipSelection: new Set([0, 1, 2]),
+      zones: [
+        { id: 'z1', name: 'sphere', held: true, objects: null },
+      ],
+      modulations: [
+        { id: 'm1', name: 'vibrato', held: true, object: 0 },
+        { id: 'm2', name: 'globalmod', held: true, object: null },
+        { id: 'm3', name: 'hors-sélection', held: true, object: 3 },
+      ],
+      heldChannels: [[0, 'SPREAD'], [3, 'WIDTH']],
+    } as never);
+  };
+
+  it('clear nu sans sélection — erreur qui enseigne le verbe doublé', async () => {
+    const r = await run('clear');
+    expect(r.ok).toBe(false);
+    expect(r.echo).toMatch(/clear clear/);
+    expect(calls('release_all_held')).toHaveLength(0);
+  });
+
+  it('clear scopé — positions, canaux et modulations DE LA SÉLECTION seulement', async () => {
+    seedHeld();
+    const r = await run('clear');
+    expect(r.ok).toBe(true);
+    // obj 0 (manual, dans la sélection) libéré — obj 3 (manual, hors) survit
+    expect(calls('clear_manual_position').map((c) => c.args?.objectIndex)).toEqual([0]);
+    // canal SPREAD de obj 0 libéré — WIDTH de obj 3 survit
+    const rc = calls('release_channel');
+    expect(rc).toHaveLength(1);
+    expect(rc[0].args).toMatchObject({ objectIndex: 0, channel: 'SPREAD' });
+    // modulation vibrato (object 0) libérée — global (null) et hors-sélection (3) survivent
+    const rm = calls('release_modulation');
+    expect(rm).toHaveLength(1);
+    expect(rm[0].args?.id).toBe('m1');
+    // zones JAMAIS scopées — pas d'objet, pas de sélection
+    expect(calls('release_zone')).toHaveLength(0);
+    expect(calls('release_all_held')).toHaveLength(0);
+  });
+
+  it('clear scopé — park survit même dans la sélection, l’écho le dit', async () => {
+    seedHeld();
+    const r = await run('clear');
+    expect(calls('unpark_object')).toHaveLength(0);
+    expect(r.echo).toMatch(/parked/);
+  });
+
+  it('clear scopé — rien de tenu dans la sélection : honnête', async () => {
+    useGraphStore.setState({
+      objectStates: { 0: 'track' }, manipSelection: new Set([0]),
+      zones: [], modulations: [], heldChannels: [],
+    } as never);
+    const r = await run('clear');
+    expect(r.ok).toBe(true);
+    expect(r.echo).toMatch(/nothing held/);
+  });
+
+  it('clear clear — la portée maximale : positions globales, tout le tenu, stase attention', async () => {
+    seedHeld();
+    const r = await run('clear clear');
+    expect(r.ok).toBe(true);
+    expect(calls('clear_all_manual_positions')).toHaveLength(1);
+    expect(calls('release_all_held')).toHaveLength(1);
+    const att = calls('set_attention');
+    expect(att).toHaveLength(1);
+    expect(att[0].args?.obj).toBeNull();
+    // park survit TOUJOURS — la version renforcée, sa raison d'être
+    expect(calls('unpark_object')).toHaveLength(0);
+    expect(r.echo).toMatch(/parked/);
+  });
+});
+
+describe('dispatchCommand — entités zone/mod (H2)', () => {
+  beforeEach(() => {
+    useGraphStore.setState({
+      zones: [
+        { id: 'z1', name: 'sphere', held: true },
+        { id: 'z2', name: 'zone sud', held: false },
+      ],
+      modulations: [
+        { id: 'm1', name: 'vibrato', held: true },
+        { id: 'm2', name: '', held: true },
+      ],
+    } as never);
+  });
+
+  it('zone <nom> release — résolution par nom vers l’id', async () => {
+    const r = await run('zone sphere release');
+    expect(r.ok).toBe(true);
+    expect(calls('release_zone')).toHaveLength(1);
+    expect(calls('release_zone')[0].args?.id).toBe('z1');
+  });
+
+  it('zone <index> release — 1-based, doctrine cue', async () => {
+    const r = await run('zone 2 release');
+    expect(r.ok).toBe(true);
+    expect(calls('release_zone')[0].args?.id).toBe('z2');
+  });
+
+  it('zone nom quoté avec espaces', async () => {
+    const r = await run('zone "zone sud" release');
+    expect(r.ok).toBe(true);
+    expect(calls('release_zone')[0].args?.id).toBe('z2');
+  });
+
+  it('zone inconnue — erreur en clair, rien n’exécute', async () => {
+    const r = await run('zone nullepart release');
+    expect(r.ok).toBe(false);
+    expect(r.echo).toMatch(/nullepart/);
+    expect(calls('release_zone')).toHaveLength(0);
+  });
+
+  it('zone index hors liste — erreur avec la taille réelle', async () => {
+    const r = await run('zone 9 release');
+    expect(r.ok).toBe(false);
+    expect(r.echo).toMatch(/2/);
+  });
+
+  it('zone delete — destruction verbale explicite', async () => {
+    const r = await run('zone sphere delete');
+    expect(r.ok).toBe(true);
+    expect(calls('remove_zone')[0].args?.id).toBe('z1');
+  });
+
+  it('mod release par nom', async () => {
+    const r = await run('mod vibrato release');
+    expect(r.ok).toBe(true);
+    expect(calls('release_modulation')[0].args?.id).toBe('m1');
+  });
+
+  it('mod delete par index', async () => {
+    const r = await run('mod 2 delete');
+    expect(r.ok).toBe(true);
+    expect(calls('remove_channel_modulation')[0].args?.id).toBe('m2');
+  });
+});
+
+describe('dispatchCommand — polarité normalisée (H3)', () => {
+  it('disarm désarme la cue armée', async () => {
+    useCuelistStore.setState({ armedCueId: 'c1' } as never);
+    const r = await run('disarm');
+    expect(r.ok).toBe(true);
+    expect(useCuelistStore.getState().armedCueId).toBeNull();
+  });
+
+  it('disarm sans rien d’armé — honnête', async () => {
+    const r = await run('disarm');
+    expect(r.ok).toBe(false);
+    expect(r.echo).toMatch(/nothing armed/i);
+  });
+
+  it('attention nu — libère la stase (off déterministe)', async () => {
+    const r = await run('attention');
+    expect(r.ok).toBe(true);
+    const att = calls('set_attention');
+    expect(att).toHaveLength(1);
+    expect(att[0].args?.obj).toBeNull();
+  });
+
+  it('soundcheck nu — toggle : arrêté → démarre', async () => {
+    const { useSoundcheckStore } = await import('../../utils/liveActionsSpatial');
+    useSoundcheckStore.setState({ running: false });
+    const r = await run('soundcheck');
+    expect(r.echo).toMatch(/start/i);
+  });
+
+  it('soundcheck nu — toggle : en cours → arrête', async () => {
+    const { useSoundcheckStore } = await import('../../utils/liveActionsSpatial');
+    useSoundcheckStore.setState({ running: true });
+    const r = await run('soundcheck');
+    expect(r.echo).toMatch(/stop/i);
+  });
+
+  it('soundcheck start/stop explicites intacts', async () => {
+    const r = await run('soundcheck stop');
+    expect(r.echo).toMatch(/stop/);
   });
 });

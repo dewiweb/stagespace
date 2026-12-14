@@ -212,3 +212,51 @@ sélection→verbe composé (`trk 1+3` puis `park` — la fluidité console),
 erreur 99 sans exécution partielle, release par la table, cue arm/go/
 recall, snapshot véridique, historique. 1309/1309 tests, tsc/lint/build
 propres.
+
+### Chantier H — homogénéité des états tenus *(14 déc., arbitrages owner)*
+
+La command line a révélé — par l'entonnoir verbal qu'elle impose — les
+trous d'homogénéité entre les types d'états traités. Arbitrages :
+
+**H1 — le clear à deux portées** *(arbitrage owner, forme libre)* :
+`clear` nu libère **la sélection** (positions manuelles/hold, canaux
+tenus et modulations ciblées des objets sélectionnés) ; `clear clear`
+— l'idiome du verbe doublé, comme `dd`/`yy` appliquent le verbe à la
+portée maximale — libère le programmer entier (positions globales +
+zones + modulations + canaux + stase attention). **Park survit aux
+deux portées, toujours** — c'est sa raison d'être (« la version
+renforcée », design console D3) ; l'écho le dit (« cleared 2 positions,
+1 channel — 1 parked kept »). Doctrine tranchée en chemin : le clear
+est une maintenance idempotente — une sélection valide sans rien de
+tenu n'est pas une erreur, l'écho honnête suffit ; seule l'absence de
+sélection (pas de portée) est une erreur, et elle enseigne le doublon.
+Les **zones ne sont jamais scopées** — elles n'ont pas d'objet propre.
+Le bouton release-all de la table partage la portée maximale (helper
+commun `clearEverything`) — la table et le verbe ne divergent plus sur
+ce qu'est le programmer. Ancien trou T1 comblé : `release_all_held`
+backend ne couvre que zones/mods/canaux, la composition positions+tenu
+vit désormais dans la couche dispatch, partagée.
+
+**H2 — zone/mod entités de la grammaire** *(entité complète, owner)* :
+`zone <nom|index> release|delete`, `mod <nom|index> release|delete` —
+adressage par nom exact ou index 1-based (doctrine cue). L'unicité des
+noms de zones est déjà garantie par ailleurs ; les entités sans nom ne
+sont adressables que par index — la complétion ne peut pas inventer un
+nom. Pas de sélection pure pour ces entités (A1 : réservée à trk/cue).
+
+**H3 — polarité normalisée** *(normalisation complète, owner)* :
+`disarm` nu désarme la cue armée (explicite, même si arm reste un
+toggle) ; `attention` nu = off **déterministe** — la forme focus exige
+désormais `trk N attention` explicite : un verbe global nu ne peut
+dépendre de la sélection, l'inverse d'un état global est global ;
+`soundcheck` nu devient un toggle start/stop (les formes explicites
+start/stop/next/prev survivent). Ordre de résolution parser inversé
+(globaux avant trk-nus) pour que `attention` nu soit global.
+
+**Bug réel corrigé en chemin** — `trk N release` sur une stase attention
+passait `-1` à `set_attention(Option<usize>)` : indésérialisable, la
+libération échouait. Le clear attention est `null`. Verrou ajouté.
+
+**Pad inchangé** — sa doctrine d'étroitesse (« les verbes du live, pas
+l'exhaustivité ») couvre exactement zone/mod/disarm : entretien du
+programmer, pas geste live. La complétion les enseigne au clavier.
