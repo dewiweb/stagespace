@@ -362,6 +362,13 @@ Cue fields (`Cue`): `mode` (Full|Tracking), `scope` (8 category flags),
 `pre_wait`, `follow`, `timecode`. Tracking cues merge channels/positions
 (never clear-all), never stop unlisted moves; TC-fired recalls skip pre_wait.
 
+## Linux machine quirks (this dev machine)
+
+- **`gh` is a snap**: snaps get a private `/tmp` invisible from the host —
+  any `--notes-file`/`--body-file` path under `/tmp` fails with a confusing
+  "no such file" even though the file exists. Pass files from the home
+  directory instead (e.g. `~/release-notes.md`) for `gh release create/edit`.
+
 ## Windows machine quirks (this dev machine)
 
 - **Node/npm**: Git Bash shims in `AppData/Roaming/npm` are broken — use
