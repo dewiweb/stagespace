@@ -106,7 +106,7 @@ async function dispatchTrkVerb(cmd: ParsedCommand): Promise<DispatchResult> {
         const kind = releaseOf(gs.objectStates[o] ?? 'track');
         if (kind === 'clear') { doClearPosition(o); count++; }
         else if (kind === 'unpark') { doUnpark(o, FROM); count++; }
-        else if (kind === 'attention') { doAttention(-1, FROM); count++; }
+        else if (kind === 'attention') { doAttention(null, FROM); count++; }
       }
       return count
         ? { ok: true, echo: `released ${count}/${n} track${n > 1 ? 's' : ''}` }

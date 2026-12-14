@@ -105,6 +105,14 @@ describe('dispatchCommand — trk verbes', () => {
     expect(c[0].args).toMatchObject({ track: 1 });
     expect(r.echo).toMatch(/1\/2/);
   });
+  it('release en stase attention — libère avec null, pas -1', async () => {
+    useGraphStore.setState({ objectStates: { 0: 'freeze' } } as never);
+    const r = await run('trk 1 release');
+    expect(r.ok).toBe(true);
+    const c = calls('set_attention');
+    expect(c).toHaveLength(1);
+    expect(c[0].args?.obj).toBeNull();
+  });
   it('attention exige exactement un objet', async () => {
     const r = await run('trk 1+2 attention');
     expect(r.ok).toBe(false);
