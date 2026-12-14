@@ -27,6 +27,7 @@ import { STATUS_TONES } from './ui/StatusChip';
 import { PanicButton } from './ui/PanicButton';
 import { insertionIndexForPoint } from '../utils/padReorder';
 import { OscArmToggle } from './ui/OscArmToggle';
+import { CommandDock } from './command/CommandDock';
 
 /// ── PERFORM VIEW ──
 /// Surface live réduite : setlist + cues + canvas + params live à la demande.
@@ -775,6 +776,9 @@ export const PerformView: React.FC = () => {
           />
         );
       })()}
+
+      {/* Dock console — ligne de commande + pavé/programmer rétractable (COMMAND D1) */}
+      <CommandDock />
 
     </div>
   );
