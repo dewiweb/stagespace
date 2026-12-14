@@ -340,6 +340,8 @@ function zoneToParams(z: Zone): ZoneParams {
     objects: z.objects ?? null,
     effect: z.effect ?? null,
     hold: false,
+    id: z.id ?? null,
+    name: z.name ?? null,
   };
 }
 

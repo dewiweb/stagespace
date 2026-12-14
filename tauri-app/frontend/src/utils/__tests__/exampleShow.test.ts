@@ -134,6 +134,81 @@ describe('examples/full-feature-show.hfg', () => {
   });
 });
 
+it('demo sections cover the full surface — poses, score, signal graph, venue', () => {
+    // Poses — le PoseRamp du slot gallery référence 'cluster' : la pose
+    // doit exister dans le fichier (sinon la rampe se résout en échec).
+    const poseNames = raw.poses.map((p: { name: string }) => p.name);
+    for (const required of ['grille', 'front', 'cluster', 'ascension']) {
+      expect(poseNames).toContain(required);
+    }
+    for (const p of raw.poses) {
+      for (const pos of Object.values(p.positions)) {
+        expect(pos).toHaveLength(3);
+      }
+    }
+    // Le slot PoseRamp cible une pose existante — interdépendance gardée.
+    const poseramp = raw.slots.find((s: { id: string }) => s.id === 'slot-g-poseramp');
+    const prNodes = poseramp.graphJson.nodes;
+    const prEngine = prNodes.find((n: Node) => nodeType(n) === 'PoseRamp');
+    expect(prEngine.data.params.to).toBe('pose:cluster');
+
+    // Score — la partition de démo bouclée traverse les capacités :
+    // clips slots, événements gestuels, poses, OSC-out, markers, courbes.
+    expect(raw.score.durationMs).toBe(90000);
+    expect(raw.score.loopStartMs).toBe(0);
+    expect(raw.score.loopEndMs).toBe(90000);
+    expect(raw.score.clips.length).toBeGreaterThanOrEqual(20);
+    const refs = raw.score.clips.map((c: { ref: { type: string } }) => c.ref.type);
+    for (const kind of ['slot', 'gesture', 'pose', 'throw', 'osc', 'attention', 'manualClear']) {
+      expect(refs, `event ${kind}`).toContain(kind);
+    }
+    // Les refs slot pointent des slots existants.
+    const slotIds = new Set(raw.slots.map((s: { id: string }) => s.id));
+    for (const c of raw.score.clips) {
+      if (c.ref.type === 'slot') expect(slotIds.has(c.ref.slotId)).toBe(true);
+    }
+    expect(raw.score.markers.length).toBeGreaterThanOrEqual(5);
+    expect(Object.keys(raw.score.globalFxCurves)).toContain('radius_scale');
+    expect(Object.keys(raw.score.modulationCurves)).toContain('energy');
+    // Canon poly-temporel — un curseur additionnel persisté.
+    expect(raw.score.cursors.length).toBeGreaterThanOrEqual(1);
+    // Lane mutée pédagogique + mode stacked démontré.
+    expect(raw.score.laneStates['obj-8']?.muted).toBe(true);
+    expect(raw.score.laneStates['obj-1']?.mode).toBe('stacked');
+
+    // Signal graph global — LFO→yaw + écoute de la courbe score energy.
+    const sigTypes = raw.signalGraph.nodes.map(nodeType);
+    expect(sigTypes).toContain('SignalLfo');
+    expect(sigTypes).toContain('SignalOsc');
+    expect(sigTypes).toContain('SignalOut');
+    validateGraph('signal', raw.signalGraph.nodes, raw.signalGraph.edges);
+
+    // Venue de référence persistée.
+    expect(raw.referenceVenue.width).toBeGreaterThan(0);
+
+    // Continuous semantics — les slots chaînage/suivi/pose sont présents
+    // avec leurs flags (docs continuous-semantics).
+    type CsSlot = { id: string; endMode?: string; loopMode?: string; anchorMode?: string; anchorTarget?: number; anchorPose?: string };
+    const byId = new Map<string, CsSlot>((raw.slots as CsSlot[]).map((s) => [s.id, s]));
+    expect(byId.get('slot-cs-travel-hold')?.endMode).toBe('hold');
+    expect(byId.get('slot-cs-travel-hold')?.loopMode).toBe('oneshot');
+    expect(byId.get('slot-cs-orbit-current')?.anchorMode).toBe('current');
+    expect(byId.get('slot-cs-follow-me')?.anchorMode).toBe('follow');
+    expect(byId.get('slot-cs-follow-me')?.anchorTarget).toBe(1);
+    expect(byId.get('slot-cs-pose-start')?.anchorMode).toBe('pose');
+    expect(byId.get('slot-cs-pose-start')?.anchorPose).toBe('ascension');
+
+    // Physics stateful — jamais backward/ping_pong (validation backend :
+    // re-simulation depuis t=0 à chaque éval inverse — erreur de compile).
+    const STATEFUL = new Set(['Pendulum', 'Bouncing', 'Spring', 'Avoidance', 'Swarm']);
+    for (const slot of raw.slots) {
+      const types = slot.graphJson.nodes.map((n: Node) => nodeType(n));
+      if (types.some((t: NodeType) => STATEFUL.has(t))) {
+        expect(slot.direction, `${slot.id} stateful direction`).toBe('forward');
+      }
+    }
+  });
+
 // ─── End-to-end : le fichier réel passe par loadGraphFromFile (invoke mocké) ───
 
 describe('loadGraphFromFile — full-feature-show.hfg', () => {
@@ -184,8 +259,8 @@ describe('loadGraphFromFile — full-feature-show.hfg', () => {
     // Le show régénéré (A1.4) est natif Z2 : les 2 zones à effets et les 4
     // modulations vivent dans la collection — aucune migration n'a lieu.
     expect(getInvokeCalls().some((c) => c.cmd === 'clear_zones')).toBe(true);
-    expect(getInvokeCalls().filter((c) => c.cmd === 'add_zone')).toHaveLength(2);
-    expect(getInvokeCalls().filter((c) => c.cmd === 'add_channel_modulation')).toHaveLength(4);
+    expect(getInvokeCalls().filter((c) => c.cmd === 'add_zone')).toHaveLength(4);
+    expect(getInvokeCalls().filter((c) => c.cmd === 'add_channel_modulation')).toHaveLength(5);
     // La 4e modulation : speed→spread scale 0.12, canonisée dans la collection.
     const demoMod = getInvokeCalls()
       .filter((c) => c.cmd === 'add_channel_modulation')

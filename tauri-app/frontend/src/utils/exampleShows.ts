@@ -30,8 +30,8 @@ export const EXAMPLE_SHOWS: ExampleShowDef[] = [
   {
     file: 'full-feature-show.hfg',
     title: 'Feature tour',
-    blurb: 'Every engine family in one setlist — the guided tour',
-    slots: 15,
+    blurb: 'Every engine, continuous semantics, spatial FX, poses and a 90 s looped score — the guided tour',
+    slots: 38,
     cues: 7,
     tracks: 8,
   },
