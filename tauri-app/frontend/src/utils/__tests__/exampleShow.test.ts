@@ -1,4 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 // Import ?raw (vite/client) — pas de node:fs/__dirname, absents du tsconfig.
 import rawHfg from '../../../../../examples/full-feature-show.hfg?raw';
 import { isValidConnection, getInputPorts } from '../connectionRules';
@@ -359,4 +362,33 @@ describe('Z2 load-migration — legacy show avec nodes Zone/Velocity', () => {
     const cueGraph = useCuelistStore.getState().cues[0]?.global_graph as { nodes?: { data?: { type?: string } }[] } | null;
     expect((cueGraph?.nodes ?? []).map((n) => n.data?.type)).not.toContain('Zone');
   });
+});
+
+// ─── Non-drift : l'artefact EST ce que le générateur produit ───────────────
+// Le .hfg est un artefact généré (scripts/generate-example-show.ts). Cette
+// vérification relance le générateur et compare byte-à-byte : toute édition
+// directe du fichier — ou tout oubli de régénération après édition du
+// générateur — échoue ici. C'est le verrou qui manquait : l'artefact avait
+// déjà dérivé une fois (slot_id des moves de cues, ajouté hors générateur).
+describe('artefact reproductible — pas de drift générateur ↔ fichier', () => {
+  it(
+    'npm run generate:example régénère le fichier byte-à-byte à l\'identique',
+    () => {
+      // vitest tourne avec cwd = racine frontend — examples/ est deux étages au-dessus.
+      const frontendRoot = process.cwd();
+      const showPath = join(frontendRoot, '..', '..', 'examples', 'full-feature-show.hfg');
+      const before = readFileSync(showPath, 'utf8');
+      execSync('npx vite-node scripts/generate-example-show.ts', {
+        cwd: frontendRoot,
+        stdio: 'pipe',
+        timeout: 55000,
+      });
+      const after = readFileSync(showPath, 'utf8');
+      expect(
+        after === before,
+        'le .hfg a dérivé du générateur — éditer scripts/generate-example-show.ts puis régénérer, jamais le fichier à la main',
+      ).toBe(true);
+    },
+    60000,
+  );
 });

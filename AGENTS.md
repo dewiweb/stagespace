@@ -126,6 +126,17 @@ Third-party node types ship as `.ssx` bundles (zip: `manifest.json` +
   `import_plugin` validates before copying (duplicate-id refusal,
   symlink protection).
 
+### Example shows are GENERATED artifacts — never hand-edit
+
+`examples/full-feature-show.hfg` is produced byte-exact by
+`cd tauri-app/frontend && npm run generate:example` (script
+`scripts/generate-example-show.ts`). To change the show, edit the generator
+and regenerate — the drift test in `exampleShow.test.ts` fails CI otherwise.
+The backend test `example_show_tests::all_slot_engines_produce_movement`
+(tauri `--lib` suite) compiles every slot graph with the file's pose context
+and asserts real movement: run `cargo test --lib` in `tauri-app/src-tauri`
+after ANY example-file change, not just the frontend tests.
+
 ### Full verification (run before committing)
 
 ```bash
