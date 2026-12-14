@@ -92,3 +92,23 @@ describe('commandStore — navigation historique', () => {
     expect(useCommandStore.getState().historyDown()).toBe('');
   });
 });
+
+describe('consoleVisible — la visibilité est un choix utilisateur (pré-main)', () => {
+  it('visible par défaut — la presence enseigne l’existence', () => {
+    expect(useCommandStore.getState().consoleVisible).toBe(true);
+  });
+  it('setConsoleVisible persiste — le choix survit au rechargement', () => {
+    useCommandStore.getState().setConsoleVisible(false);
+    expect(useCommandStore.getState().consoleVisible).toBe(false);
+    expect(localStorage.getItem('stagespace.commandConsole')).toBe('0');
+    useCommandStore.getState().setConsoleVisible(true);
+    expect(localStorage.getItem('stagespace.commandConsole')).toBe('1');
+  });
+  it('summonConsole — invocation clavier : visible + focus demandé', () => {
+    useCommandStore.getState().setConsoleVisible(false);
+    const seq = useCommandStore.getState().focusSeq;
+    useCommandStore.getState().summonConsole();
+    expect(useCommandStore.getState().consoleVisible).toBe(true);
+    expect(useCommandStore.getState().focusSeq).toBe(seq + 1);
+  });
+});

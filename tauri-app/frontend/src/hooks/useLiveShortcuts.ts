@@ -1,5 +1,6 @@
 import React from 'react';
 import { useGraphStore } from '../store/useGraphStore';
+import { useCommandStore } from '../store/useCommandStore';
 import { useMoveEditorStore } from '../store/useMoveEditorStore';
 import { useScoreStore } from '../store/useScoreStore';
 import { toast } from '../utils/toast-helpers';
@@ -201,6 +202,16 @@ export function useLiveShortcuts() {
         if (e.key === 't' || e.key === 'T') gs.setViewerTrajectories(!gs.viewerTrajectories);
         else if (e.key === 'z' || e.key === 'Z') gs.setViewerShowZones(!gs.viewerShowZones);
         else gs.setViewerShowIdle(!gs.viewerShowIdle);
+      } else if (e.key === 'c' || e.key === 'C') {
+        // C = console à commandes — toggle de visibilité (le chrome
+        // Jeu/Conduite, choix utilisateur persisté). Au rappel c'est une
+        // invocation : le focus suit pour taper dans la foulée. Masquer
+        // une console visible reste un toggle franc — symétrie T/I/Z.
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        e.preventDefault();
+        const cs = useCommandStore.getState();
+        if (cs.consoleVisible) cs.setConsoleVisible(false);
+        else cs.summonConsole();
       }
     };
     window.addEventListener('keydown', handler);

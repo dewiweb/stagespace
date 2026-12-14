@@ -9,7 +9,12 @@ import { CommandPad } from './CommandPad';
 import { ProgrammerTable } from './ProgrammerTable';
 
 export const CommandDock: React.FC = () => {
+  // La visibilité est un choix utilisateur (menu View / touche C) —
+  // point unique : les surfaces montent le dock sans se soucier de la pref.
+  const consoleVisible = useCommandStore((s) => s.consoleVisible);
   const dockOpen = useCommandStore((s) => s.dockOpen);
+
+  if (!consoleVisible) return null;
 
   return (
     <div data-testid="command-dock" className="flex-shrink-0 flex flex-col border-t border-stagespace-border bg-stagespace-panel">

@@ -260,3 +260,26 @@ libération échouait. Le clear attention est `null`. Verrou ajouté.
 **Pad inchangé** — sa doctrine d'étroitesse (« les verbes du live, pas
 l'exhaustivité ») couvre exactement zone/mod/disarm : entretien du
 programmer, pas geste live. La complétion les enseigne au clavier.
+
+### Visibilité optionnelle *(14 déc., condition owner de l'intégration main)*
+
+L'intégration à main était conditionnée par l'owner à une visibilité
+**au choix de l'utilisateur**. Forme arrêtée — le pattern existant des
+prefs visualiseurs (T/I/Z), pas un mécanisme nouveau :
+
+- **Menu View** — « Command console — dock in Jeu/Conduite », à côté
+  de Expert graph editor (même famille : chrome d'interface par surface)
+- **Touche C** — toggle franc, symétrie T/I/Z. Au rappel c'est une
+  **invocation** : `summonConsole()` rend visible ET demande le focus
+  (`focusSeq` observé par la ligne, curseur en fin) — la console
+  appelée au clavier se pilote au clavier, taper suit le geste d'appel
+  sans clic intermédiaire
+- **Persistée** (`stagespace.commandConsole`, localStorage — même
+  véhicule que dockOpen) ; **défaut visible** : la présence enseigne
+  l'existence, le menu enseigne le contrôle — une feature cachée par
+  défaut meurt d'obscurité, une strip d'une ligne coûte peu
+- Point unique de rendu : `CommandDock` retourne null — les surfaces
+  ne connaissent pas la pref
+
+Le cheatsheet `?` documente C (sa liste doit rester en sync avec
+useLiveShortcuts, doctrine du composant).

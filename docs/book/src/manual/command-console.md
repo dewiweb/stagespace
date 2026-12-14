@@ -6,6 +6,11 @@ lives in a retractable dock at the bottom of the **Jeu** and **Conduite**
 surfaces: closed it is a single line (input + feedback), open it adds
 the command pad and the programmer table.
 
+**The console is optional chrome** — toggle it in the View menu
+(*Command console — dock in Jeu/Conduite*) or with the `C` key. The
+choice persists. Pressing `C` to bring it back also focuses the line:
+you can type the command in the same motion, no click needed.
+
 ## The model
 
 - **One buffer, two keyboards** — the on-screen pad and the physical

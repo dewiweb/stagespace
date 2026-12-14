@@ -57,6 +57,18 @@ export const CommandLine: React.FC = () => {
     return completeCommand(buffer.slice(0, pos), ctx).slice(0, 8);
   }, [buffer, dismissed, manualOscIds, cues, poses, moveSlots, zones, modulations]);
 
+  // Invocation clavier (touche C) — le focus suit le geste d'appel :
+  // la console appelée au clavier se pilote au clavier. Curseur en fin,
+  // comme après navigation historique.
+  const focusSeq = useCommandStore((s) => s.focusSeq);
+  useEffect(() => {
+    if (focusSeq > 0 && inputRef.current) {
+      inputRef.current.focus();
+      const len = inputRef.current.value.length;
+      inputRef.current.setSelectionRange(len, len);
+    }
+  }, [focusSeq]);
+
   // Le highlight se borne à la liste courante — le buffer change sous lui.
   useEffect(() => {
     setHighlight((h) => Math.min(h, Math.max(0, candidates.length - 1)));

@@ -33,6 +33,12 @@ interface CommandStoreState {
   /// -1 = pas de navigation ; 0 = plus récent, croissant vers le passé.
   historyIndex: number;
   dockOpen: boolean;
+  /// Visibilité de la console entière (strip + dock) — choix utilisateur
+  /// persisté, toggle menu View ou touche C. Défaut visible : la présence
+  /// enseigne l'existence, le menu enseigne le contrôle.
+  consoleVisible: boolean;
+  /// Compteur d'invocation clavier — la ligne observe et prend le focus.
+  focusSeq: number;
 
   keyPress: (key: string) => void;
   setBuffer: (s: string) => void;
@@ -42,6 +48,10 @@ interface CommandStoreState {
   historyUp: () => string | null;
   historyDown: () => string | null;
   setDockOpen: (open: boolean) => void;
+  setConsoleVisible: (v: boolean) => void;
+  /// Invocation clavier (touche C) — rend visible ET demande le focus :
+  /// le geste d'appel doit permettre de taper dans la foulée.
+  summonConsole: () => void;
 }
 
 const HISTORY_CAP = 50;
@@ -52,6 +62,17 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
   history: [],
   historyIndex: -1,
   dockOpen: typeof localStorage !== 'undefined' && localStorage.getItem('stagespace.commandDock') === '1',
+  // Persisté comme dockOpen — '0' seul cache (défaut visible).
+  consoleVisible: typeof localStorage === 'undefined' || localStorage.getItem('stagespace.commandConsole') !== '0',
+  focusSeq: 0,
+  setConsoleVisible: (v) => {
+    if (typeof localStorage !== 'undefined') localStorage.setItem('stagespace.commandConsole', v ? '1' : '0');
+    set({ consoleVisible: v });
+  },
+  summonConsole: () => {
+    get().setConsoleVisible(true);
+    set((s) => ({ focusSeq: s.focusSeq + 1 }));
+  },
 
   keyPress: (key) => {
     const { buffer } = get();
