@@ -120,6 +120,29 @@ pub enum ShowCommand {
     /// depuis le disque de la machine STAGESPACE (dispatch frontend —
     /// même fonction que le file dialog).
     ShowLoad(String),
+    /// `/stagespace/cue/disarm` — désarme la cue armée. Inverse explicite
+    /// de cue/arm — le toggle par ré-armement reste possible, mais la
+    /// console externe énonce son intention (alignement console, A1).
+    CueDisarm,
+    /// `/stagespace/release <obj>` — libération unifiée de l'objet :
+    /// la libération que son état commande (manual/hold → clear position,
+    /// park → unpark, stase attention → levée). L'inverse universel de
+    /// la prise de contrôle — même sémantique que le verbe console.
+    Release(usize),
+    /// `/stagespace/clear` — clear programmer complet : positions
+    /// manuelles + zones/modulations/canaux tenus + stase attention.
+    /// Park survit toujours — c'est sa raison d'être. Même sémantique
+    /// que `clear clear` de la console (le clear scopé n'a pas de sens
+    /// machine : la sélection est un concept de l'UI).
+    ClearProgrammer,
+    /// `/stagespace/cmd <ligne…>` — passthrough console : la ligne est
+    /// dispatchée par la même grammaire que la console à commandes
+    /// (couverture totale, présente et future — store/update/zone/mod
+    /// compris). Fire-and-forget : l'écho n'est pas renvoyé au
+    /// contrôleur mais apparaît dans la ligne si la console est visible.
+    /// Les formes à cibles explicites sont recommandées — une commande
+    /// à sélection implicite dépend de la sélection courante de l'UI.
+    CmdLine(String),
 }
 
 pub(crate) type ShowSink = Arc<dyn Fn(ShowCommand, std::net::SocketAddr) + Send + Sync>;
@@ -165,6 +188,39 @@ pub(crate) fn parse_show_command(addr: &str, args: &[OscType], fps: f64) -> Opti
             })
             .map(ShowCommand::CueArm),
         "cue/go" => Some(ShowCommand::CueGo),
+        "cue/disarm" => Some(ShowCommand::CueDisarm),
+        "clear" => Some(ShowCommand::ClearProgrammer),
+        "release" => args
+            .first()
+            .and_then(|a| match a {
+                OscType::Float(v) => Some(*v as usize),
+                OscType::Int(v) => Some((*v).max(0) as usize),
+                OscType::String(s) => s.parse::<usize>().ok(),
+                _ => None,
+            })
+            .map(ShowCommand::Release),
+        "cmd" => {
+            // La ligne de commande — jointure tolérante des args
+            // (une string unique est la forme attendue, mais un
+            // contrôleur qui fragmente reste compris).
+            let parts: Vec<String> = args
+                .iter()
+                .filter_map(|a| match a {
+                    OscType::String(s) => Some(s.clone()),
+                    OscType::Int(i) => Some(i.to_string()),
+                    OscType::Long(i) => Some(i.to_string()),
+                    OscType::Float(f) => Some(format!("{f}")),
+                    OscType::Double(f) => Some(format!("{f}")),
+                    _ => None,
+                })
+                .collect();
+            let line = parts.join(" ");
+            if line.trim().is_empty() {
+                None
+            } else {
+                Some(ShowCommand::CmdLine(line))
+            }
+        }
         "macro" => {
             let name = args.first().and_then(|a| match a {
                 OscType::String(s) => Some(s.clone()),

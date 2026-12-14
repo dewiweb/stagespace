@@ -2,6 +2,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { nextEnabledIndex } from '../utils/menuNav';
 import { useGraphStore } from '../store/useGraphStore';
+import { useCommandStore } from '../store/useCommandStore';
 import { useMoveEditorStore } from '../store/useMoveEditorStore';
 import { useCuelistStore } from '../store/useCuelistStore';
 import { useOscArmed } from '../hooks/useOscArmed';
@@ -181,6 +182,8 @@ export const MenuBar: React.FC = () => {
   const emittedPositions = useGraphStore((s) => s.emittedPositions);
   const pullShowFromHost = useGraphStore((s) => s.pullShowFromHost);
   // Prefs visualiseurs — toggles du menu View.
+  const consoleVisible = useCommandStore((s) => s.consoleVisible);
+  const setConsoleVisible = useCommandStore((s) => s.setConsoleVisible);
   const viewerTrajectories = useGraphStore((s) => s.viewerTrajectories);
   const setViewerTrajectories = useGraphStore((s) => s.setViewerTrajectories);
   const viewerShowIdle = useGraphStore((s) => s.viewerShowIdle);
@@ -653,6 +656,11 @@ export const MenuBar: React.FC = () => {
           disabled: surface !== 'atelier',
           disabledReason: 'Atelier only',
           onClick: () => setShowExpert(!showExpert),
+        },
+        {
+          label: 'Command console — dock in Jeu/Conduite',
+          checked: consoleVisible,
+          onClick: () => setConsoleVisible(!consoleVisible),
         },
         { separator: true },
         {

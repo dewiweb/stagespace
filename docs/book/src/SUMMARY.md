@@ -16,6 +16,7 @@
   - [Detachable windows](manual/detachable-windows.md)
   - [Coordinates & viewers](manual/coordinates-viewers.md)
 - [Ways of working](manual/ways-of-working.md)
+- [The command console](manual/command-console.md)
 - [Cues in detail](manual/cues.md)
 - [Spatial gestures & live expression](manual/gestures.md)
 - [Interactive controls](manual/interactive-controls.md)

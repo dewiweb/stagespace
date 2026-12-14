@@ -21,6 +21,10 @@ before your user mappings.
 | `/stagespace/pose/list` | dump poses → `/stagespace/pose/state <name> <ntracks>` per pose (backend-direct) |
 | `/stagespace/macro <name> <v>` | merge macro: speed, scale, shift_x/y/z, yaw/pitch/roll, radius_scale, height_offset |
 | `/stagespace/cue/arm <n>` · `/cue/go` | arm a cue without firing it · fire the armed one (console model) |
+| `/stagespace/cue/disarm` | un-arm the armed cue — explicit inverse (beware: `/disarm` alone is the OSC-output dry-run, a different beast) |
+| `/stagespace/release <obj>` | unified release — whatever the object's state commands (manual/hold→clear, park→unpark, attention stasis→lift) |
+| `/stagespace/clear` | whole-programmer clear — positions + held zones/modulations/channels + attention stasis. Parked objects always survive |
+| `/stagespace/cmd <line>` | command-console passthrough — the line is dispatched by the console's own grammar (`trk 1+3 park`, `store myscene`, `zone sphere release`…). Full coverage, present and future. The echo is not returned (fire-and-forget) but appears in the console line if visible; machine commands never enter the operator's ↑ history |
 | `/stagespace/positions` | dump emitted positions → `/stagespace/pos/state <obj> <x> <y> <z>` (backend-direct) |
 | `/stagespace/view <s>` | switch the operator surface: `atelier` · `jeu` · `score` · `conduite` |
 | `/stagespace/show/load <path>` | load a `.hfg` — **path local to the STAGESPACE machine** (alias `/stagespace/load`) |

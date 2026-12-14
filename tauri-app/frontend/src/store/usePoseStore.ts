@@ -20,9 +20,9 @@ interface PoseStore {
   /// Capture les positions live — `trackIds` undefined = toutes les
   /// tracks connues ; la sélection courante est passée par l'UI.
   capturePose: (name: string, trackIds?: number[]) => Promise<Pose | null>;
-  snapPose: (name: string) => Promise<void>;
+  snapPose: (name: string) => Promise<boolean>;
   /// Rampe animée vers la pose (oneshot + hold — la cible est tenue).
-  gotoPose: (name: string, duration?: number, easing?: string) => Promise<void>;
+  gotoPose: (name: string, duration?: number, easing?: string) => Promise<boolean>;
   /// Morph animé pose A → pose B (départ live pour les objets hors de A).
   morphPose: (fromPose: string, toPose: string, duration?: number, easing?: string) => Promise<void>;
   deletePose: (name: string) => Promise<void>;
@@ -73,8 +73,10 @@ export const usePoseStore = create<PoseStore>((set, get) => ({
     try {
       const applied = await invoke<number>('pose_snap', { name });
       toast.success(`Pose '${name}' — ${applied} object${applied > 1 ? 's' : ''} snapped`);
+      return true;
     } catch (e) {
       toast.error(`Pose snap failed: ${e}`);
+      return false;
     }
   },
 
@@ -86,8 +88,10 @@ export const usePoseStore = create<PoseStore>((set, get) => ({
       );
       const skip = res.skipped.length ? ` — ${res.skipped.length} track(s) skipped` : '';
       toast.success(`Goto '${name}' — ${res.objects} object${res.objects > 1 ? 's' : ''} ramping${skip}`);
+      return true;
     } catch (e) {
       toast.error(`Pose goto failed: ${e}`);
+      return false;
     }
   },
 

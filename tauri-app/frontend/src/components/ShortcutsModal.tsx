@@ -12,6 +12,7 @@ const SHORTCUTS: { keys: string; action: string }[] = [
   { keys: 'Esc', action: 'PANIC — stop all moves, send origin positions' },
   { keys: 'T', action: 'Toggle trajectories in the viewers' },
   { keys: 'I', action: 'Toggle idle objects visibility in the viewers' },
+  { keys: 'Alt+C', action: 'Toggle the command console (Jeu/Conduite dock) — summoning it focuses the line' },
   { keys: 'Ctrl+S', action: 'Save show (.hfg) — works while typing' },
   { keys: 'Ctrl+O', action: 'Load show (.hfg) — works while typing' },
   { keys: 'Ctrl+Z', action: 'Undo graph edit' },

@@ -224,21 +224,21 @@ export function doUnpark(obj: number, from?: string) {
 
 /** /stagespace/pose/capture <name> [track…] — capture les positions live
  *  dans la pose nommée (upsert). tracks vide/absent = toutes connues. */
-export function doPoseCapture(name: string, tracks?: number[], from?: string) {
+export async function doPoseCapture(name: string, tracks?: number[], from?: string) {
   logAction('doPoseCapture', from);
-  void usePoseStore.getState().capturePose(name, tracks);
+  return usePoseStore.getState().capturePose(name, tracks);
 }
 
 /** /stagespace/pose/snap <name> — rappel instantané : positions manuelles
  *  pour les tracks de la pose (partiel — les autres ne bougent pas). */
-export function doPoseSnap(name: string, from?: string) {
+export async function doPoseSnap(name: string, from?: string) {
   logAction('doPoseSnap', from);
   // Ref d'enregistrement : la tape rehearsal capture les positions
   // résolues (track_id-keyed, même shape que les clips `positions`) —
   // le replay ne dépend pas de l'existence future de la pose.
   const pose = usePoseStore.getState().poses.find((p) => p.name === name);
   if (pose) rec('doPoseSnap', [], { positions: pose.positions });
-  void usePoseStore.getState().snapPose(name);
+  return usePoseStore.getState().snapPose(name);
 }
 
 /// Courbes d'easing du poseramp backend — vocabulaire standard Penner.
@@ -258,9 +258,9 @@ export type PoseEasing = (typeof POSE_EASINGS)[number];
 
 /** /stagespace/pose/goto <name> [duration] — rampe animée vers la pose
  *  (oneshot + hold : la cible est tenue exactement, enchaînable). */
-export function doPoseGoto(name: string, duration?: number, easing?: string, from?: string) {
+export async function doPoseGoto(name: string, duration?: number, easing?: string, from?: string) {
   logAction('doPoseGoto', from);
-  void usePoseStore.getState().gotoPose(name, duration, easing);
+  return usePoseStore.getState().gotoPose(name, duration, easing);
 }
 
 /** /stagespace/pose/morph <from> <to> [duration] — morph animé A → B :

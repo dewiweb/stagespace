@@ -57,6 +57,32 @@ fn parses_every_command() {
         ),
         ("/stagespace/arm", vec![], ShowCommand::Arm),
         ("/stagespace/disarm", vec![], ShowCommand::Disarm),
+        ("/stagespace/cue/disarm", vec![], ShowCommand::CueDisarm),
+        ("/stagespace/clear", vec![], ShowCommand::ClearProgrammer),
+        (
+            "/stagespace/release",
+            vec![OscType::Int(2)],
+            ShowCommand::Release(2),
+        ),
+        (
+            "/stagespace/release",
+            vec![OscType::String("5".into())],
+            ShowCommand::Release(5),
+        ),
+        (
+            "/stagespace/cmd",
+            vec![OscType::String("trk 1+3 park".into())],
+            ShowCommand::CmdLine("trk 1+3 park".into()),
+        ),
+        (
+            // Jointure tolérante — un contrôleur qui fragmente reste compris
+            "/stagespace/cmd",
+            vec![
+                OscType::String("store".into()),
+                OscType::String("ma scene".into()),
+            ],
+            ShowCommand::CmdLine("store ma scene".into()),
+        ),
         ("/stagespace/status", vec![], ShowCommand::Status),
         ("/stagespace/panic", vec![], ShowCommand::Panic),
         ("/stagespace/stop", vec![], ShowCommand::Stop),

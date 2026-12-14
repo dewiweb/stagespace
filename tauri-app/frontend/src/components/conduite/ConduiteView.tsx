@@ -12,6 +12,7 @@ import { SOURCE_OUTLINE } from '../../utils/sourceColors';
 import { CueAuditionRadar } from '../cues/CueAuditionRadar';
 import ContextMenu from '../ui/ContextMenu';
 import { ConfirmModal } from '../ui/ConfirmModal';
+import { CommandDock } from '../command/CommandDock';
 
 /// UX-015 — fade éditable inline dans la rangée conduite : chip compacte
 /// (「2s」) qui devient input au clic — Enter/blur committent (clamp 0-30,
@@ -501,6 +502,8 @@ export const ConduiteView: React.FC<{
           onCancel={() => setPendingDelete(null)}
         />
       )}
+      {/* Dock console — ligne de commande + pavé/programmer rétractable (COMMAND D1) */}
+      <CommandDock />
     </div>
   );
 };

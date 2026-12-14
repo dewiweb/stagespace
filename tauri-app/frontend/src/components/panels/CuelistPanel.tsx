@@ -6,17 +6,14 @@ import { useCuelistStore, type CueData } from '../../store/useCuelistStore';
 import { useGraphStore } from '../../store/useGraphStore';
 import { CueContents } from '../cues/CueContents';
 import { doCuePrev, doCueNext, doCueRecallById } from '../../utils/liveActions';
-import { useGlobalGraphStore } from '../../store/useGlobalGraphStore';
-import { useSignalGraphStore } from '../../store/useSignalGraphStore';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import EmptyState from '../ui/EmptyState';
 import { OscArmToggle } from '../ui/OscArmToggle';
 import { Badge } from '../ui/Badge';
 import { toast } from '../../utils/toast-helpers';
 import { SelectField } from '../ui/SelectField';
-import { mergeCaptureIntoCue, scopeSummary, FULL_SCOPE } from '../../utils/cueUpdate';
-import { safeInvoke } from '../../utils/tauri';
-import type { Cue } from '../../types/generated/Cue';
+import { FULL_SCOPE } from '../../utils/cueUpdate';
+import { buildCaptureRequest, updateArmedOrCurrentCue } from '../../utils/cueCapture';
 import type { CueScope } from '../../types/generated/CueScope';
 
 export const CuelistPanel: React.FC<{ readonly?: boolean; canStore?: boolean }> = ({ readonly = false, canStore = true }) => {
@@ -26,7 +23,6 @@ export const CuelistPanel: React.FC<{ readonly?: boolean; canStore?: boolean }> 
   const storeCue = useCuelistStore((s) => s.storeCue);
   const pending = useCuelistStore((s) => s.pending);
   const deleteCue = useCuelistStore((s) => s.deleteCue);
-  const updateCue = useCuelistStore((s) => s.updateCue);
   const duplicateCue = useCuelistStore((s) => s.duplicateCue);
   const moveCue = useCuelistStore((s) => s.moveCue);
   // Rappels/next/prev passent par liveActions (guard recallBusy unifié).
@@ -72,90 +68,25 @@ export const CuelistPanel: React.FC<{ readonly?: boolean; canStore?: boolean }> 
   const armedCueId = useCuelistStore((s) => s.armedCueId);
   const setArmedCueId = useCuelistStore((s) => s.armCue);
 
-  // Récupérer l'état actuel pour le store
-  const nodes = useGraphStore((s) => s.nodes);
-  const edges = useGraphStore((s) => s.edges);
-  const editingSlotId = useGraphStore((s) => s.editingSlotId);
-  const moveSlots = useGraphStore((s) => s.moveSlots);
   const movements = useGraphStore((s) => s.movements);
-  const macros = useGraphStore((s) => s.macros);
-  const manualPositions = useGraphStore((s) => s.manualPositions);
-  const globalNodes = useGlobalGraphStore((s) => s.nodes);
-  const globalEdges = useGlobalGraphStore((s) => s.edges);
-  // Copie canonique du graphe GLOBAL — pas le buffer d'édition : en
-  // contexte per-move celui-ci contient la modulation du slot, et le cue
-  // capturerait des cibles `param:` incompilables en scope global au
-  // recall (même famille que B6 — show file).
-  const signalNodes = useSignalGraphStore((s) => s.global.nodes);
-  const signalEdges = useSignalGraphStore((s) => s.global.edges);
 
   const handleStoreCue = async (autoName?: string) => {
     const name = newCueName.trim() || autoName;
     if (!name) return;
-    const slot = moveSlots.find((s) => s.id === editingSlotId);
-    const graphJson = { nodes, edges };
-
-    // Récupérer le graph global + le graph de modulation (domaine signal)
-    const globalGraphJson = { nodes: globalNodes, edges: globalEdges };
-    // Un graphe signal sans SignalOut ne compile pas (sortie obligatoire)
-    // — le stocker rendrait le cue irrévocable. Sans sortie = pas de
-    // modulation à mémoriser → null.
-    const hasSignalOut = signalNodes.some(
-      (n) => (n.data as { type?: string }).type === 'SignalOut'
-    );
-    const signalGraphJson = hasSignalOut ? { nodes: signalNodes, edges: signalEdges } : null;
-
-    // IDs des moves actifs
-    const activeMoveIds = movements.map((m) => m.id);
-
-    // Manual positions au format HashMap
-    const manualPosMap: Record<number, [number, number, number]> = {};
-    Object.entries(manualPositions).forEach(([k, v]) => {
-      manualPosMap[Number(k)] = v;
-    });
-
-    const cueData = {
+    // CO5 — les flags cochés SONT le scope de la requête : le backend
+    // filtre la capture dessus (capture_scoped) et la cue les enregistre
+    // — une cue capturée « zones seul » ne sait rappeler que les zones,
+    // contenu et portée cohérents. Capture complète/store : FULL_SCOPE.
+    // Le plumbing de construction est partagé avec la console à
+    // commandes (cueCapture) — zéro duplication.
+    const cueData = buildCaptureRequest({
       name,
-      description: '',
-      graph: graphJson,
-      macros: {
-        speed: macros.speed,
-        scale: macros.scale,
-        shift_x: macros.shiftX,
-        shift_y: macros.shiftY,
-        shift_z: macros.shiftZ,
-        yaw: macros.yaw,
-        pitch: macros.pitch,
-        roll: macros.roll,
-      },
-      spatial_macros: {
-        radius_scale: macros.radius_scale ?? 1.0,
-        height_offset: macros.height_offset ?? 0.0,
-      },
-      track_indices: slot?.trackIds ?? [],
-      fade_duration: newCueFade,
-      cue_number: null,
-      global_graph: globalGraphJson,
-      signal_graph: signalGraphJson,
-      active_move_ids: activeMoveIds,
-      per_track_depths: [],
-      manual_positions: manualPosMap,
-      mode: 'Full' as const,
-      // CO5 — les flags cochés SONT le scope de la requête : le backend
-      // filtre la capture dessus (capture_scoped) et la cue les enregistre
-      // — une cue capturée « zones seul » ne sait rappeler que les zones,
-      // contenu et portée cohérents. Capture complète/store : FULL_SCOPE
-      // (activeScope vaut FULL_SCOPE hors opérations scopées).
+      fade: newCueFade,
+      captureScoped: captureOp === 'scope',
+      heldOnly: captureOp === 'store',
       scope: activeScope,
-      pre_wait: 0,
-      follow: null,
-      timecode: null,
-      // CO5 — le mode de capture est porté par la requête : le backend
-      // filtre au plus près du runtime (le strip held efface l'info).
-      capture_scoped: captureOp === 'scope',
-      held_only: captureOp === 'store',
       release: true,
-    };
+    });
 
     try {
       await storeCue(cueData as never);
@@ -171,49 +102,9 @@ export const CuelistPanel: React.FC<{ readonly?: boolean; canStore?: boolean }> 
   // cible. La cible par défaut = la cue armée, sinon la cue courante —
   // le flux console : tu es dans la cue, tu l'ajustes, tu updates.
   const handleUpdateCue = async () => {
-    const target = cues.find((c) => c.id === armedCueId) ?? cues[currentCueIndex];
-    if (!target) {
-      toast.error('No cue to update — arm or select one first');
-      return;
-    }
-    const scope = activeScope;
-    const slot = moveSlots.find((sl) => sl.id === editingSlotId);
-    const manualPosMap: Record<number, [number, number, number]> = {};
-    Object.entries(manualPositions).forEach(([k, v]) => {
-      manualPosMap[Number(k)] = v;
-    });
     try {
-      // store_cue est en réalité capture_state — il retourne le snapshot
-      // sans le persister (la cuelist vit ici) : on récolte les catégories,
-      // on jette l'enveloppe.
-      const captured = await safeInvoke<Cue>('store_cue', {
-        request: {
-          name: target.name,
-          description: '',
-          graph: { nodes, edges },
-          macros: null,
-          spatial_macros: null,
-          track_indices: slot?.trackIds ?? [],
-          fade_duration: target.fade_duration,
-          cue_number: null,
-          global_graph: null,
-          signal_graph: null,
-          active_move_ids: movements.map((m) => m.id),
-          per_track_depths: [],
-          manual_positions: manualPosMap,
-          mode: 'Full',
-          scope: FULL_SCOPE,
-          pre_wait: 0,
-          follow: null,
-          timecode: null,
-          capture_scoped: false,
-          held_only: false,
-          release: false,
-        },
-      });
-      const merged = mergeCaptureIntoCue(target as unknown as Cue, captured, scope);
-      updateCue(merged as unknown as CueData);
-      toast.success(`'${target.name}' updated — ${scopeSummary(scope)}`);
+      const echo = await updateArmedOrCurrentCue(activeScope);
+      toast.success(echo);
     } catch (e) {
       console.error('[updateCue] Failed:', e);
       toast.error(`Update failed: ${e instanceof Error ? e.message : String(e)}`);
