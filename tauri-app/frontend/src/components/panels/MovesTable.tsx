@@ -2,6 +2,7 @@ import React from 'react';
 import { formatTrackIds } from '../../utils/trackIds';
 import { Play, Square, Pencil, Star, MoreHorizontal } from 'lucide-react';
 import { useGraphStore } from '../../store/useGraphStore';
+import { doSlotById, doSlotStopById } from '../../utils/liveActions';
 import { useMoveEditorStore } from '../../store/useMoveEditorStore';
 import { SHAPE_PRESETS } from '../../utils/shapePresets';
 import { PresetBrowser } from './PresetBrowser';
@@ -33,9 +34,6 @@ export default function MovesTable() {
   const setSlotTemplate = useGraphStore((s) => s.setSlotTemplate);
   const setSlotTracks = useGraphStore((s) => s.setSlotTracks);
   const toggleSlotPreview = useGraphStore((s) => s.toggleSlotPreview);
-  const playSlot = useGraphStore((s) => s.playSlot);
-  const stopSlot = useGraphStore((s) => s.stopSlot);
-  const stopSlotWithFade = useGraphStore((s) => s.stopSlotWithFade);
   const goAllSlots = useGraphStore((s) => s.goAllSlots);
   const stopAllSlots = useGraphStore((s) => s.stopAllSlots);
   const editSlotGraph = useGraphStore((s) => s.editSlotGraph);
@@ -427,19 +425,19 @@ export default function MovesTable() {
                     {isPlaying ? (
                       <>
                         <button
-                          onClick={(e) => { e.stopPropagation(); stopSlotWithFade(slot.id, slot.fadeOut ?? 1); }}
+                          onClick={(e) => { e.stopPropagation(); doSlotStopById(slot.id, 'atelier'); }}
                           className="text-stagespace-danger/60 hover:text-stagespace-danger text-xs px-1 rounded hover:bg-stagespace-danger/15 flex-shrink-0 min-w-6 min-h-6 -my-1 flex items-center justify-center"
                           title="Stop with 1s fade"
                         ><Square size={10} /></button>
                         <button
-                          onClick={(e) => { e.stopPropagation(); stopSlot(slot.id); }}
+                          onClick={(e) => { e.stopPropagation(); doSlotStopById(slot.id, 'atelier', { hard: true }); }}
                           className="text-stagespace-danger hover:opacity-80 text-xs px-1 rounded hover:bg-stagespace-danger/15 flex-shrink-0 min-w-6 min-h-6 -my-1 flex items-center justify-center"
                           title="Immediate stop"
                         ><Square size={10} fill="currentColor" /></button>
                       </>
                     ) : (
                       <button
-                        onClick={(e) => { e.stopPropagation(); playSlot(slot.id); }}
+                        onClick={(e) => { e.stopPropagation(); doSlotById(slot.id, 'atelier'); }}
                         className={`text-xs px-1.5 rounded hover:bg-stagespace-live/20 font-bold flex-shrink-0 min-w-6 min-h-6 -my-1 flex items-center justify-center ${
                           slot.isPreview ? 'text-slate-400 hover:text-slate-300' : 'text-stagespace-live hover:opacity-80'
                         }`}

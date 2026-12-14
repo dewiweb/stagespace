@@ -7,7 +7,7 @@ import { emit } from '@tauri-apps/api/event';
 import { safeListen } from '../utils/tauri';
 import { useCuelistStore } from '../store/useCuelistStore';
 import { useGraphStore } from '../store/useGraphStore';
-import { doArm, doCueNext, doCuePrev, doCueRecall, doCueRecallById, doCueArm, doCueGo, doGo, doMacro, doTcChase, doTcFps, doPanic, doSlot, doSlotStop, doSolo, doUnsolo, doUnpark } from '../utils/liveActions';
+import { doArm, doCueNext, doCuePrev, doCueRecall, doCueRecallById, doCueArm, doCueGo, doGo, doMacro, doTcChase, doTcFps, doPanic, doSlot, doSlotStop, doSlotById, doSlotStopById, doSolo, doUnsolo, doUnpark } from '../utils/liveActions';
 import { useShowStatusStore } from '../store/useShowStatusStore';
 import { cueLabel, cueMeta, tcStr } from '../utils/showFormat';
 import { computeCueGhosts } from '../components/cues/CueAuditionRadar';
@@ -78,6 +78,14 @@ export function dispatchConduiteCommand(p: string) {
       }
       if (p.startsWith('cue:')) {
         doCueRecall(p.slice(4), undefined, 'conduite-window');
+        return;
+      }
+      if (p.startsWith('slotstopid:')) {
+        doSlotStopById(p.slice(11), 'conduite-window');
+        return;
+      }
+      if (p.startsWith('slotid:')) {
+        doSlotById(p.slice(7), 'conduite-window');
         return;
       }
       if (p.startsWith('slotstop:')) {

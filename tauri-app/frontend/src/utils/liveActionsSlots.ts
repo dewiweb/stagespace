@@ -30,11 +30,13 @@ export function doToggleSelectedSlot(from?: string): void {
   }
   const slot = gs.moveSlots?.find((s) => s.id === slotId);
   if (!slot) return;
-  logAction('doToggleSelectedSlot', from);
+  // Délégation aux chemins capturés — Space/menu écrivent dans la prise
+  // comme tout autre geste opérateur. Stop avec fade (uniforme pads/OSC :
+  // pas de clic spatial sur une coupure sèche).
   if (slot.movementId) {
-    void gs.stopSlot(slotId);
+    doSlotStopById(slotId, from);
   } else {
-    void gs.playSlot(slotId);
+    doSlotById(slotId, from);
   }
 }
 
@@ -73,43 +75,81 @@ export function doArm(armed: boolean, from?: string) {
   invoke('set_osc_armed', { armed }).catch((e) => toast.error('OSC arm failed: ' + e));
 }
 
-/** /stagespace/slot <n> — joue le slot n (index 1-based, busking). */
-export function doSlot(n: number, from?: string) {
-  if (routeDetached(`slot:${n}`)) return;
+/** Play par ID — LE chemin opérateur unifié : pads souris, transport
+ *  Jeu, Space, tables de l'atelier, délégation OSC. Toute l'intention
+ *  « jouer ce slot » transite ici : gardes (fenêtre détachée, recall en
+ *  cours), désarmement des pendus, capture rehearsal, log. Avant, les
+ *  surfaces appelaient `playSlot` nu — le recorder était sourd à la
+ *  souris et un tir pendant un recall produisait un move orphelin.
+ *  (Les chemins SYSTÈME — lecture score, cues, recall — continuent
+ *  d'appeler le store directement : ils ne sont pas le geste opérateur
+ *  et ne doivent jamais écrire dans la prise.) */
+export function doSlotById(slotId: string, from?: string) {
+  if (routeDetached(`slotid:${slotId}`)) return;
   logAction('doSlot', from);
   const gs = useGraphStore.getState();
-  const slot = gs.moveSlots.find((s) => s.oscIndex === n);
+  const slot = gs.moveSlots.find((s) => s.id === slotId);
   if (!slot) {
-    nack(from, `not-found: slot '${n}'`);
-    return void toast.warning(`Slot '${n}' not found`);
+    nack(from, `not-found: slot id '${slotId}'`);
+    return void toast.warning('Slot not found');
   }
   // Un slot tiré pendant un recall serait tué par la désactivation du
   // recall — rejet explicite plutôt qu'un tir orphelin.
   if (recallBusy(from)) return;
   disarmPending();
   // rec après les gardes — une action nackée n'écrit pas dans la prise.
-  rec('doSlot', [n], { slotId: slot.id });
+  // Slot preview : audition sans sortie OSC — rien n'a sonné dans le
+  // show, la prise ne doit pas raconter un move qui n'a jamais existé.
+  if (!slot.isPreview) rec('doSlot', [slot.oscIndex], { slotId: slot.id });
   void gs.playSlot(slot.id);
+}
+
+/** Stop par id — miroir de doSlotById, fade du slot. `hard` = coupure
+ *  sèche (feedback instantané des auditions d'atelier) — la capture est
+ *  identique, seule l'exécution diffère. */
+export function doSlotStopById(slotId: string, from?: string, opts?: { hard?: boolean }) {
+  if (routeDetached(`slotstopid:${slotId}`)) return;
+  logAction('doSlotStop', from);
+  const gs = useGraphStore.getState();
+  const slot = gs.moveSlots.find((s) => s.id === slotId);
+  if (!slot) {
+    nack(from, `not-found: slot id '${slotId}'`);
+    return void toast.warning('Slot not found');
+  }
+  // Un stop pendant un recall peut tuer un move que le recall vient de
+  // respawner — même garde que doSlot.
+  if (recallBusy(from)) return;
+  rec('doSlotStop', [slot.oscIndex], { slotId: slot.id });
+  if (slot.movementId) {
+    disarmPending();
+    if (opts?.hard) void gs.stopSlot(slot.id);
+    else void gs.stopSlotWithFade(slot.id, slot.fadeOut ?? 1);
+  }
+}
+
+/** /stagespace/slot <n> — joue le slot n (index 1-based, busking). */
+export function doSlot(n: number, from?: string) {
+  // La résolution oscIndex→id se fait ICI, dans la fenêtre principale —
+  // la fenêtre détachée forward l'oscIndex brut (son store peut être
+  // stale) ; le forwarding par id reste pour les surfaces déjà en id.
+  if (routeDetached(`slot:${n}`)) return;
+  const slot = useGraphStore.getState().moveSlots.find((s) => s.oscIndex === n);
+  if (!slot) {
+    nack(from, `not-found: slot '${n}'`);
+    return void toast.warning(`Slot '${n}' not found`);
+  }
+  doSlotById(slot.id, from);
 }
 
 /** /stagespace/slot/stop <n> — coupe le slot n avec son fade_out. */
 export function doSlotStop(n: number, from?: string) {
   if (routeDetached(`slotstop:${n}`)) return;
-  logAction('doSlotStop', from);
-  const gs = useGraphStore.getState();
-  const slot = gs.moveSlots.find((s) => s.oscIndex === n);
+  const slot = useGraphStore.getState().moveSlots.find((s) => s.oscIndex === n);
   if (!slot) {
     nack(from, `not-found: slot '${n}'`);
     return void toast.warning(`Slot '${n}' not found`);
   }
-  // Un stop pendant un recall peut tuer un move que le recall vient de
-  // respawner — même garde que doSlot.
-  if (recallBusy(from)) return;
-  rec('doSlotStop', [n], { slotId: slot.id });
-  if (slot.movementId) {
-    disarmPending();
-    void gs.stopSlotWithFade(slot.id, slot.fadeOut ?? 1);
-  }
+  doSlotStopById(slot.id, from);
 }
 
 /** /stagespace/solo <n> — coupe les autres slots puis joue n. */

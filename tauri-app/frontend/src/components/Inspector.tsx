@@ -46,6 +46,7 @@ import { GlobalTransformSurface } from './show/GlobalTransformSurface';
 import { AudioModList } from './AudioModControls';
 import { Zap, AudioLines, Hexagon, SlidersHorizontal, Play, CircleDot, X, Square, ChevronRight, TriangleAlert, Check, Library } from 'lucide-react';
 import { PORT_TEXT_COLORS } from '../utils/connectionRules';
+import { doSlotById, doSlotStopById } from '../utils/liveActions';
 
 export default function Inspector() {
   const showExpert = useMoveEditorStore((s) => s.showExpert);
@@ -64,8 +65,6 @@ export default function Inspector() {
   const setSelectedTracks = useGraphStore((s) => s.setSelectedTracks);
   const manualOscIds = useGraphStore((s) => s.manualOscIds);
   const panic = useGraphStore((s) => s.panic);
-  const playSlot = useGraphStore((s) => s.playSlot);
-  const stopSlot = useGraphStore((s) => s.stopSlot);
   const stopAllMovements = useGraphStore((s) => s.stopAllMovements);
   const stopMovement = useGraphStore((s) => s.stopMovement);
   const stopMovementWithFade = useGraphStore((s) => s.stopMovementWithFade);
@@ -548,7 +547,7 @@ export default function Inspector() {
         )}
         <div className={`flex gap-1.5 transition-all ${flashClass}`}>
           <button
-            onClick={() => editingSlot && (editingIsLive ? stopSlot(editingSlot.id) : playSlot(editingSlot.id))}
+            onClick={() => editingSlot && (editingIsLive ? doSlotStopById(editingSlot.id, 'atelier', { hard: true }) : doSlotById(editingSlot.id, 'atelier'))}
             disabled={!hasEditingSlot}
             className={`flex-1 py-2 text-xs rounded-lg font-bold transition-colors flex items-center justify-center gap-1.5 border ${
               editingIsLive

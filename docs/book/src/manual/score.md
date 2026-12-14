@@ -166,7 +166,13 @@ toolbar), the timeline carries the standard editing grammar:
 `record` (the ⏺ button in the Score transport, or
 `/stagespace/rehearsal`) captures live busking —
 slot plays, GOs, solos, gestures, drags, macros — as timestamped typed
-references. Two placements, no mode toggle: recording **while the score
+references. The capture seam is the operator action layer: every slot
+play/stop counts, whether it comes from a mouse pad, the Jeu transport,
+Space, the atelier tables, OSC or the command console. Two honest
+exclusions: system-triggered plays (score playback, cue recalls) are
+not operator gestures and never enter the take — the score cannot
+re-record itself in overdub; and preview slots produce no output, so
+nothing is captured for a move that never sounded. Two placements, no mode toggle: recording **while the score
 plays** is an overdub — the take materializes at the cursor position
 captured at record time, aligned with what you heard (limitation: seeking
 mid-take misaligns); recording with the transport stopped appends the take

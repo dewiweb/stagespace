@@ -16,7 +16,7 @@ import { useGraphStore } from '../store/useGraphStore';
 import { toast } from '../utils/toast-helpers';
 import { useCuelistStore } from '../store/useCuelistStore';
 import { usePoseStore } from '../store/usePoseStore';
-import { doSolo, doStop, doUnsolo, getSoloRestoreIds } from '../utils/liveActions';
+import { doSolo, doSlotById, doSlotStopById, doStop, doUnsolo, getSoloRestoreIds } from '../utils/liveActions';
 import { Radar2D } from './jeu/Radar2D';
 import type { RadarView } from './jeu/Radar2D';
 import { ScoreProgress } from './jeu/ScoreProgress';
@@ -44,8 +44,6 @@ export const PerformView: React.FC = () => {
   const currentSetlistIndex = useGraphStore((s) => s.currentSetlistIndex);
   const editingSlotId = useGraphStore((s) => s.editingSlotId);
   const selectSlotForEditing = useGraphStore((s) => s.selectSlotForEditing);
-  const playSlot = useGraphStore((s) => s.playSlot);
-  const stopSlotWithFade = useGraphStore((s) => s.stopSlotWithFade);
   const goToNextMove = useGraphStore((s) => s.goToNextMove);
   const pendingPlays = useGraphStore((s) => s.pendingPlays);
   const addMoveSlot = useGraphStore((s) => s.addMoveSlot);
@@ -294,8 +292,8 @@ export const PerformView: React.FC = () => {
         fadeState={slotFades[slot.id]}
         isSelected={editingSlotId === slot.id}
         onSelect={() => selectSlotForEditing(editingSlotId === slot.id ? null : slot.id)}
-        onPlay={() => void playSlot(slot.id)}
-        onStop={() => void stopSlotWithFade(slot.id, slot.fadeOut ?? 1)}
+        onPlay={() => doSlotById(slot.id, 'pad')}
+        onStop={() => doSlotStopById(slot.id, 'pad')}
         onSolo={() => (soloId === slot.id ? doUnsolo() : doSolo(oscNum))}
         onContextMenu={(e) => {
           e.preventDefault();
@@ -323,8 +321,8 @@ export const PerformView: React.FC = () => {
         isNextSetlist={setlistIdx === currentSetlistIndex + 1 || (currentSetlistIndex < 0 && setlistIdx === 0)}
         canSolo={playingCount > 1}
         showSetlistAdd={showSetlistAdd}
-        onPlay={() => void playSlot(slot.id)}
-        onStop={() => void stopSlotWithFade(slot.id, slot.fadeOut ?? 1)}
+        onPlay={() => doSlotById(slot.id, 'pad')}
+        onStop={() => doSlotStopById(slot.id, 'pad')}
         onSolo={() => doSolo(oscNum)}
         onSelect={() => selectSlotForEditing(isSelected ? null : slot.id)}
         onAddToSetlist={() => addToSetlist(slot.id)}
@@ -432,8 +430,8 @@ export const PerformView: React.FC = () => {
         <button
           onClick={() => {
             if (!armedSlot) return;
-            if (armedPlaying) stopSlotWithFade(armedSlot.id, armedSlot.fadeOut ?? 1);
-            else playSlot(armedSlot.id);
+            if (armedPlaying) doSlotStopById(armedSlot.id, 'transport');
+            else doSlotById(armedSlot.id, 'transport');
           }}
           disabled={!armedSlot}
           className={`px-6 py-2.5 rounded-lg transition-colors disabled:opacity-30 disabled:cursor-not-allowed active:scale-95 text-left min-w-[140px] ${
@@ -775,8 +773,8 @@ export const PerformView: React.FC = () => {
             isPlaying={isPlaying}
             inSetlist={inSetlist}
             onClose={() => setPadMenu(null)}
-            onPlay={() => void playSlot(slot.id)}
-            onStop={() => void stopSlotWithFade(slot.id, slot.fadeOut ?? 1)}
+            onPlay={() => doSlotById(slot.id, 'pad')}
+            onStop={() => doSlotStopById(slot.id, 'pad')}
             onInspect={() => selectSlotForEditing(slot.id)}
             onToggleSetlist={() =>
               inSetlist ? removeFromSetlist(slot.id) : addToSetlist(slot.id)
