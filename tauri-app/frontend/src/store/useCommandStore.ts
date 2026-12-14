@@ -44,6 +44,12 @@ interface CommandStoreState {
   setBuffer: (s: string) => void;
   clearBuffer: () => void;
   execute: () => Promise<void>;
+  /// Porte machine (passthrough OSC /stagespace/cmd, A2) — la même
+  /// grammaire, la même dispatch, l'écho visible dans la ligne (WYSIWYG :
+  /// l'opérateur voit ce que la machine a fait). `machine` épargne
+  /// l'historique (le spam contrôleur ne pollue pas la pile ↑↓) et ne
+  /// touche jamais le buffer en cours de frappe. Retourne le succès.
+  runCommand: (input: string, opts?: { machine?: boolean; from?: string }) => Promise<boolean>;
   pushHistory: (cmd: string) => void;
   historyUp: () => string | null;
   historyDown: () => string | null;
@@ -94,24 +100,22 @@ export const useCommandStore = create<CommandStoreState>((set, get) => ({
   execute: async () => {
     const input = get().buffer.trim();
     if (!input) return;
-    const parsed = parseCommand(input);
+    const ok = await get().runCommand(input);
+    // Succès seulement — erreurs de syntaxe comme sémantiques laissent
+    // le buffer pour correction sur place (et hors historique : une
+    // erreur n'est pas une commande réutilisable).
+    if (ok) set({ buffer: '', historyIndex: -1 });
+  },
+  runCommand: async (input, opts) => {
+    const parsed = parseCommand(input.trim());
     if (!parsed.ok) {
-      // Erreur de syntaxe — le buffer reste pour correction, rien
-      // n'exécute, rien n'entre en historique (une erreur n'est pas
-      // une commande réutilisable).
       set({ echo: { text: parsed.error, ok: false, at: Date.now() } });
-      return;
+      return false;
     }
-    const result = await dispatchCommand(parsed.command);
-    const echo = { text: result.echo, ok: result.ok, at: Date.now() };
-    if (result.ok) {
-      get().pushHistory(input);
-      set({ buffer: '', echo, historyIndex: -1 });
-    } else {
-      // Erreur sémantique (cible introuvable…) — pareil : correction
-      // sur place, pas d'historique.
-      set({ echo });
-    }
+    const result = await dispatchCommand(parsed.command, opts?.from);
+    set({ echo: { text: result.echo, ok: result.ok, at: Date.now() } });
+    if (result.ok && !opts?.machine) get().pushHistory(input.trim());
+    return result.ok;
   },
 
   pushHistory: (cmd) => {

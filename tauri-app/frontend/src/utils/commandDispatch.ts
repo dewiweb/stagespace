@@ -30,7 +30,10 @@ export interface DispatchResult {
   echo: string;
 }
 
-const FROM = 'commandline';
+/// Provenance par défaut — la console elle-même. Les commandes
+/// machine (passthrough OSC) passent leur provenance réseau : la tape
+/// rehearsal et le log attribuent justement.
+const DEFAULT_FROM = 'commandline';
 
 /// Release applicable selon la source de contrôle — miroir de la table
 /// du menu multi : chaque membre reçoit la libération que son état
@@ -82,7 +85,7 @@ function effectiveObjs(cmd: ParsedCommand): { objs: number[] } | { error: string
   return { objs: sel };
 }
 
-async function dispatchTrkVerb(cmd: ParsedCommand): Promise<DispatchResult> {
+async function dispatchTrkVerb(cmd: ParsedCommand, from: string): Promise<DispatchResult> {
   const eff = effectiveObjs(cmd);
   if ('error' in eff) return { ok: false, echo: eff.error };
   const objs = eff.objs;
@@ -96,18 +99,18 @@ async function dispatchTrkVerb(cmd: ParsedCommand): Promise<DispatchResult> {
       return { ok: true, echo: `pos ${x} ${y} ${z} — ${n} track${n > 1 ? 's' : ''}` };
     }
     case 'park':
-      for (const o of objs) doPark(o, FROM);
+      for (const o of objs) doPark(o, from);
       return { ok: true, echo: `parked ${n} track${n > 1 ? 's' : ''}` };
     case 'unpark':
-      for (const o of objs) doUnpark(o, FROM);
+      for (const o of objs) doUnpark(o, from);
       return { ok: true, echo: `unparked ${n} track${n > 1 ? 's' : ''}` };
     case 'release': {
       let count = 0;
       for (const o of objs) {
         const kind = releaseOf(gs.objectStates[o] ?? 'track');
         if (kind === 'clear') { doClearPosition(o); count++; }
-        else if (kind === 'unpark') { doUnpark(o, FROM); count++; }
-        else if (kind === 'attention') { doAttention(null, FROM); count++; }
+        else if (kind === 'unpark') { doUnpark(o, from); count++; }
+        else if (kind === 'attention') { doAttention(null, from); count++; }
       }
       return count
         ? { ok: true, echo: `released ${count}/${n} track${n > 1 ? 's' : ''}` }
@@ -135,7 +138,7 @@ async function dispatchTrkVerb(cmd: ParsedCommand): Promise<DispatchResult> {
     }
     case 'attention':
       if (objs.length !== 1) return { ok: false, echo: 'attention is mono — exactly one track (change blindness)' };
-      doAttention(objs[0], FROM);
+      doAttention(objs[0], from);
       return { ok: true, echo: `attention — only trk ${gs.manualOscIds[objs[0]]} moves` };
     default:
       return { ok: false, echo: `unimplemented trk verb '${cmd.verb}'` };
@@ -157,12 +160,12 @@ function resolveCue(target: number[] | string): { cue: { id: string; name: strin
   return { cue };
 }
 
-async function dispatchCue(cmd: ParsedCommand): Promise<DispatchResult> {
+async function dispatchCue(cmd: ParsedCommand, from: string): Promise<DispatchResult> {
   if (!cmd.target) {
     switch (cmd.verb) {
-      case 'go': doCueGo(FROM); return { ok: true, echo: 'go' };
-      case 'next': doCueNext(FROM); return { ok: true, echo: 'next cue' };
-      case 'prev': doCuePrev(FROM); return { ok: true, echo: 'previous cue' };
+      case 'go': doCueGo(from); return { ok: true, echo: 'go' };
+      case 'next': doCueNext(from); return { ok: true, echo: 'next cue' };
+      case 'prev': doCuePrev(from); return { ok: true, echo: 'previous cue' };
       default: return { ok: false, echo: `cue verb '${cmd.verb}' needs a target` };
     }
   }
@@ -175,13 +178,13 @@ async function dispatchCue(cmd: ParsedCommand): Promise<DispatchResult> {
   }
   if (cmd.verb === 'recall') {
     const fade = cmd.args.length ? Number(cmd.args[0]) : undefined;
-    doCueRecallById(r.cue.id, fade, FROM);
+    doCueRecallById(r.cue.id, fade, from);
     return { ok: true, echo: `recall '${r.cue.name}'` };
   }
   return { ok: false, echo: `unimplemented cue verb '${cmd.verb}'` };
 }
 
-async function dispatchPose(cmd: ParsedCommand): Promise<DispatchResult> {
+async function dispatchPose(cmd: ParsedCommand, from: string): Promise<DispatchResult> {
   if (cmd.verb === 'capture') {
     // Capture — la sélection courante si non vide (filtrée aux tracks
     // patchées), sinon toutes les tracks connues. Auto-nommée ou nommée.
@@ -191,7 +194,7 @@ async function dispatchPose(cmd: ParsedCommand): Promise<DispatchResult> {
       ? sel.map((o) => gs.manualOscIds[o]).filter((t): t is number => t != null)
       : undefined;
     const name = cmd.args.length ? String(cmd.args[0]) : nextCaptureName();
-    const pose = await doPoseCapture(name, tracks, FROM);
+    const pose = await doPoseCapture(name, tracks, from);
     if (!pose) return { ok: false, echo: `capture '${name}' failed — see the toast (nothing to capture?)` };
     const nc = Object.keys(pose.positions).length;
     return { ok: true, echo: `captured '${name}' — ${nc} track${nc > 1 ? 's' : ''}` };
@@ -201,12 +204,12 @@ async function dispatchPose(cmd: ParsedCommand): Promise<DispatchResult> {
   if (!pose) return { ok: false, echo: `pose '${name}' not found` };
   switch (cmd.verb) {
     case 'snap': {
-      const ok = await doPoseSnap(name, FROM);
+      const ok = await doPoseSnap(name, from);
       return ok ? { ok: true, echo: `snap '${name}'` } : { ok: false, echo: `snap '${name}' failed — see the toast` };
     }
     case 'goto': {
       const dur = cmd.args.length ? Number(cmd.args[0]) : undefined;
-      const ok = await doPoseGoto(name, dur, undefined, FROM);
+      const ok = await doPoseGoto(name, dur, undefined, from);
       return ok
         ? { ok: true, echo: `goto '${name}'${dur != null ? ` — ${dur}s` : ''}` }
         : { ok: false, echo: `goto '${name}' failed — see the toast` };
@@ -216,15 +219,15 @@ async function dispatchPose(cmd: ParsedCommand): Promise<DispatchResult> {
   }
 }
 
-async function dispatchSlot(cmd: ParsedCommand): Promise<DispatchResult> {
+async function dispatchSlot(cmd: ParsedCommand, from: string): Promise<DispatchResult> {
   const ids = Array.isArray(cmd.target) ? cmd.target : [];
   const gs = useGraphStore.getState();
   const missing = ids.filter((n) => !gs.moveSlots.some((s) => s.oscIndex === n));
   if (missing.length) return { ok: false, echo: `slot ${missing.join(', ')} not found` };
   for (const n of ids) {
-    if (cmd.verb === 'play') doSlot(n, FROM);
-    else if (cmd.verb === 'stop') doSlotStop(n, FROM);
-    else if (cmd.verb === 'solo') doSolo(n, FROM);
+    if (cmd.verb === 'play') doSlot(n, from);
+    else if (cmd.verb === 'stop') doSlotStop(n, from);
+    else if (cmd.verb === 'solo') doSolo(n, from);
   }
   return { ok: true, echo: `${cmd.verb} — slot${ids.length > 1 ? 's' : ''} ${ids.join(', ')}` };
 }
@@ -258,14 +261,14 @@ function echoClear(report: ClearReport, scope: string): string {
 
 /// Portée maximale — partagée avec le bouton release-all de la table
 /// programmer (même sémantique, deux entrées).
-export async function clearEverything(): Promise<string> {
+export async function clearEverything(from: string = DEFAULT_FROM): Promise<string> {
   const gs = useGraphStore.getState();
   const positions = Object.entries(gs.objectStates).filter(([, s]) => s === 'manual' || s === 'hold').length;
   doClearAllPositions();
   const modulations = gs.modulations.filter((m) => m.held).length;
   const channels = gs.heldChannels.length;
   await gs.releaseAllHeld();
-  doAttention(null, FROM);
+  doAttention(null, from);
   const parkedKept = Object.values(gs.objectStates).filter((s) => s === 'park').length;
   return echoClear({ positions, channels, modulations, parkedKept }, 'in the programmer');
 }
@@ -338,7 +341,7 @@ async function dispatchHeldEntity(cmd: ParsedCommand, kind: 'zone' | 'mod'): Pro
   return { ok: true, echo: `${cmd.verb === 'release' ? 'released' : 'deleted'} ${kind} ${label}` };
 }
 
-export async function dispatchCommand(cmd: ParsedCommand): Promise<DispatchResult> {
+export async function dispatchCommand(cmd: ParsedCommand, from: string = DEFAULT_FROM): Promise<DispatchResult> {
   // ── Sélection pure trk — remplit manipSelection (obj_index) ──
   if (cmd.selectOnly && cmd.entity === 'trk') {
     const r = resolveTracks(cmd.target as number[]);
@@ -347,23 +350,23 @@ export async function dispatchCommand(cmd: ParsedCommand): Promise<DispatchResul
     return { ok: true, echo: `selected ${r.objs.length} track${r.objs.length > 1 ? 's' : ''}` };
   }
   if (cmd.entity === 'trk' || (!cmd.entity && cmd.verb && ['pos', 'park', 'unpark', 'release', 'origin', 'throw'].includes(cmd.verb))) {
-    return dispatchTrkVerb(cmd);
+    return dispatchTrkVerb(cmd, from);
   }
-  if (cmd.entity === 'cue') return dispatchCue(cmd);
-  if (cmd.entity === 'pose') return dispatchPose(cmd);
-  if (cmd.entity === 'slot') return dispatchSlot(cmd);
+  if (cmd.entity === 'cue') return dispatchCue(cmd, from);
+  if (cmd.entity === 'pose') return dispatchPose(cmd, from);
+  if (cmd.entity === 'slot') return dispatchSlot(cmd, from);
   if (cmd.entity === 'zone') return dispatchHeldEntity(cmd, 'zone');
   if (cmd.entity === 'mod') return dispatchHeldEntity(cmd, 'mod');
 
   // ── Verbes globaux ──────────────────────────────────────
   switch (cmd.verb) {
-    case 'go': doCueGo(FROM); return { ok: true, echo: 'go' };
+    case 'go': doCueGo(from); return { ok: true, echo: 'go' };
     case 'stop': doStop(); return { ok: true, echo: 'all moves stopped' };
     case 'panic': doPanic(); return { ok: true, echo: 'panic' };
-    case 'unsolo': doUnsolo(FROM); return { ok: true, echo: 'unsolo' };
+    case 'unsolo': doUnsolo(from); return { ok: true, echo: 'unsolo' };
     case 'clear': {
       if (cmd.args.length) {
-        return { ok: true, echo: await clearEverything() };
+        return { ok: true, echo: await clearEverything(from) };
       }
       const sel = [...useGraphStore.getState().manipSelection];
       if (sel.length === 0) {
@@ -380,7 +383,7 @@ export async function dispatchCommand(cmd: ParsedCommand): Promise<DispatchResul
       return { ok: true, echo: `disarmed${name ? ` '${name}'` : ''}` };
     }
     case 'attention':
-      doAttention(null, FROM);
+      doAttention(null, from);
       return { ok: true, echo: 'attention off — stasis released' };
     case 'store': {
       const name = cmd.args.length ? String(cmd.args[0]) : `cue ${useCuelistStore.getState().cues.length + 1}`;
@@ -401,7 +404,7 @@ export async function dispatchCommand(cmd: ParsedCommand): Promise<DispatchResul
     case 'orbit':
     case 'front': {
       const k = cmd.args.length ? Number(cmd.args[0]) : 1;
-      doGesture(cmd.verb, k, FROM);
+      doGesture(cmd.verb, k, from);
       return { ok: true, echo: `${cmd.verb}${cmd.args.length ? ` ×${k}` : ''}` };
     }
     case 'spatial':

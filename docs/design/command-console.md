@@ -269,7 +269,9 @@ prefs visualiseurs (T/I/Z), pas un mécanisme nouveau :
 
 - **Menu View** — « Command console — dock in Jeu/Conduite », à côté
   de Expert graph editor (même famille : chrome d'interface par surface)
-- **Touche C** — toggle franc, symétrie T/I/Z. Au rappel c'est une
+- **Touche Alt+C** *(corrigé après owner review — C nu risquait l'effet
+  de bord d'une frappe perdue hors champ texte)* — toggle franc. Au
+  rappel c'est une
   **invocation** : `summonConsole()` rend visible ET demande le focus
   (`focusSeq` observé par la ligne, curseur en fin) — la console
   appelée au clavier se pilote au clavier, taper suit le geste d'appel
@@ -283,3 +285,42 @@ prefs visualiseurs (T/I/Z), pas un mécanisme nouveau :
 
 Le cheatsheet `?` documente C (sa liste doit rester en sync avec
 useLiveShortcuts, doctrine du composant).
+
+### Chantier A — alignement machine (OSC) *(14 déc., arbitrages owner)*
+
+La command line a posé la question d'alignement des portes d'entrée.
+Audit : l'OSC couvrait le live mais pas les verbes nés de la console
+(release unifié, disarm, zone/mod, clear programmer, store/update) ;
+le CLI est un outil dev/workflow niveau moteur, pas une console
+d'opération — hors du champ d'alignement par nature.
+
+**Forme arrêtée — les deux** :
+
+- **`/stagespace/cmd <ligne>` — le passthrough** : la ligne entière est
+  dispatchée par la grammaire console. Couverture totale, présente et
+  future — la course à l'alignement est finie par construction.
+  Fire-and-forget (nature OSC) mais **l'écho apparaît dans la ligne**
+  si la console est visible — WYSIWYG machine : l'opérateur voit ce que
+  le contrôleur a fait. Les commandes machine n'entrent jamais dans
+  l'historique ↑↓ (le spam contrôleur ne pollue pas la pile) et ne
+  touchent pas le buffer en cours de frappe (`runCommand` vs `execute`).
+  La provenance réseau (`osc:addr`) est threadée jusqu'à la tape
+  rehearsal — la dispatch accepte désormais un `from` paramétré.
+- **Routes dédiées pour les verbes live critiques** — et elles
+  *s'implémentent en funnelant dans la grammaire* (`runCommand`) :
+  alignement PAR CONSTRUCTION, jamais deux sémantiques à converger :
+  - `/stagespace/cue/disarm` — inverse explicite de cue/arm (le nom
+    `/disarm` était pris — dry-run de sortie OSC, collision documentée)
+  - `/stagespace/release <obj>` — libération unifiée par état, la même
+    que le verbe console (conversion obj→track avant funnel)
+  - `/stagespace/clear` — portée maximale du clear clear (park survit)
+- **store/update couverts par le passthrough** (`cmd "store myscene"`)
+  — arbitrage « alignement complet » satisfait sans route dédiée
+  supplémentaire, la forme texte étant nativement la leur.
+
+**Parse tolérant du passthrough** — les args fragmentés sont rejoints
+par espaces : un contrôleur qui envoie `cmd store "ma scene"` en deux
+strings reste compris.
+
+Vérité d'implémentation : le CLI n'a pas été touché — son vocabulaire
+moteur (zone-add/mod-add/channel/sample) répond à un autre métier.

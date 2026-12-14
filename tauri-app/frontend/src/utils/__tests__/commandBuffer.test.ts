@@ -112,3 +112,26 @@ describe('consoleVisible — la visibilité est un choix utilisateur (pré-main)
     expect(useCommandStore.getState().focusSeq).toBe(seq + 1);
   });
 });
+
+describe('runCommand — porte machine (passthrough OSC, A2)', () => {
+  it('machine : exécute et écho visible, mais JAMAIS dans l’historique opérateur', async () => {
+    useCommandStore.setState({ buffer: '', echo: null, history: [], historyIndex: -1 });
+    useGraphStore.setState({ manualOscIds: [1, 2], objectStates: {} } as never);
+    await useCommandStore.getState().runCommand('trk 1 park', { machine: true });
+    expect(useCommandStore.getState().echo?.text).toMatch(/parked/);
+    expect(useCommandStore.getState().history).toEqual([]);
+  });
+  it('machine : ne touche pas le buffer en cours de frappe opérateur', async () => {
+    useCommandStore.setState({ buffer: 'trk 2 po', history: [] });
+    useGraphStore.setState({ manualOscIds: [1, 2], objectStates: {} } as never);
+    await useCommandStore.getState().runCommand('trk 1 park', { machine: true });
+    expect(useCommandStore.getState().buffer).toBe('trk 2 po');
+  });
+  it('opérateur (execute) : succès en historique, buffer vidé — comportement inchangé', async () => {
+    useCommandStore.setState({ buffer: 'trk 1 park', echo: null, history: [], historyIndex: -1 });
+    useGraphStore.setState({ manualOscIds: [1, 2], objectStates: {} } as never);
+    await useCommandStore.getState().execute();
+    expect(useCommandStore.getState().history).toEqual(['trk 1 park']);
+    expect(useCommandStore.getState().buffer).toBe('');
+  });
+});

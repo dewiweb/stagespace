@@ -7,8 +7,8 @@ surfaces: closed it is a single line (input + feedback), open it adds
 the command pad and the programmer table.
 
 **The console is optional chrome** — toggle it in the View menu
-(*Command console — dock in Jeu/Conduite*) or with the `C` key. The
-choice persists. Pressing `C` to bring it back also focuses the line:
+(*Command console — dock in Jeu/Conduite*) or with `Alt+C`. The
+choice persists. Pressing `Alt+C` to bring it back also focuses the line:
 you can type the command in the same motion, no click needed.
 
 ## The model
@@ -83,3 +83,13 @@ survive. Releasing does not destroy anything: the entity simply becomes
 vulnerable to the next cue recall again. The count in the header is the
 truth of what dominates the next recall, and the toast tells you what
 was actually released.
+
+## OSC passthrough
+
+Everything the console can do is also reachable from an external
+controller: `/stagespace/cmd <line>` dispatches the line through this
+same grammar — including `store`/`update`/`zone`/`mod` which have no
+dedicated OSC route. Machine commands echo in the line (you see what
+the controller did) but never touch your typed buffer nor your ↑
+history. Prefer explicit-target forms — selection-implicit commands
+depend on whatever happens to be selected in the UI.

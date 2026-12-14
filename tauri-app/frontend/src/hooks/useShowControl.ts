@@ -4,6 +4,8 @@
 import { useEffect } from 'react';
 import { safeListen } from '../utils/tauri';
 import { useCuelistStore } from '../store/useCuelistStore';
+import { useGraphStore } from '../store/useGraphStore';
+import { useCommandStore } from '../store/useCommandStore';
 import { useScoreStore } from '../store/useScoreStore';
 import { doGo, doCueNext, doCuePrev, doCueRecall, doCueArm, doCueGo, doMacro, doTcChase, doTcFps, doPanic, doStop, doPark, doUnpark, doArm, doStatus, doSlot, doSlotStop, doSolo, doUnsolo, doSetPosition, doClearPosition, doClearAllPositions, doSetTrackPosition, doSoundcheck, doThrow, doSpatial, doAttention, doGesture, doRehearsal, doView, doShowLoad, doPoseCapture, doPoseSnap, doPoseGoto, doPoseMorph } from '../utils/liveActions';
 import type { ShowCommand } from '../types/generated/ShowCommand';
@@ -146,6 +148,36 @@ export function useShowControl() {
               break;
             case 'PoseMorph':
               if (cmd.value != null) doPoseMorph(cmd.value[0], cmd.value[1], cmd.value[2] ?? undefined, undefined, from);
+              break;
+            case 'CmdLine':
+              // Passthrough console (A3) — la grammaire entière, présente
+              // et future. machine: épargne l'historique opérateur ;
+              // l'écho reste visible dans la ligne (WYSIWYG machine).
+              if (cmd.value != null) {
+                void useCommandStore.getState().runCommand(String(cmd.value), { machine: true, from });
+              }
+              break;
+            case 'CueDisarm':
+              // Routes dédiées → grammaire console : alignement PAR
+              // CONSTRUCTION — jamais deux sémantiques à faire converger.
+              void useCommandStore.getState().runCommand('disarm', { machine: true, from });
+              break;
+            case 'Release': {
+              // release unifié — conversion obj_index → track_id (doctrine
+              // namespace) puis le verbe console, qui choisit la libération
+              // selon la source de contrôle.
+              if (cmd.value != null) {
+                const tid = useGraphStore.getState().manualOscIds[cmd.value];
+                if (tid != null) {
+                  void useCommandStore.getState().runCommand(`trk ${tid} release`, { machine: true, from });
+                }
+              }
+              break;
+            }
+            case 'ClearProgrammer':
+              // `/stagespace/clear` = portée maximale — `clear clear` de
+              // la console (park survit toujours).
+              void useCommandStore.getState().runCommand('clear clear', { machine: true, from });
               break;
             // PositionsQuery + PoseList : répondus côté backend (sink) — rien ici.
           }

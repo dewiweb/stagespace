@@ -286,6 +286,10 @@ dispatches to the same functions as the keyboard shortcuts (`liveActions.ts`).
 | `/stagespace/gesture <name> [strength]` | composed gesture `explode`/`converge`/`orbit`/`front` — per-object ballistic velocity | — |
 | `/stagespace/rehearsal <record\|stop\|play\|clear>` · alias `/stagespace/record` | timestamped busking-capture tape, replayable | — |
 | `/stagespace/pose/capture <name> [track…]` · `/pose/snap <name>` · `/pose/goto <name> [dur]` · `/pose/list` | position presets — capture, instant recall, animated ramp (oneshot+hold), dump | — |
+| `/stagespace/cue/disarm` | un-arm the armed cue (explicit inverse — `/disarm` is the OSC-output dry-run, do not confuse) | — |
+| `/stagespace/release <obj>` | unified release — whatever the object's state commands (manual/hold→clear, park→unpark, attention stasis→lift) | — |
+| `/stagespace/clear` | whole-programmer clear — positions + held zones/mods/channels + attention stasis; park ALWAYS survives | — |
+| `/stagespace/cmd <line>` | command-console passthrough — the line is dispatched by the console grammar (full coverage incl. store/update/zone/mod); echo not returned but visible in the line; machine commands skip operator history | — |
 
 ### "Continuous" semantics (per-move)
 
