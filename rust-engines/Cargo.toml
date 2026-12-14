@@ -34,6 +34,7 @@ realfft = "3.3"
 ts-rs = { version = "10", features = ["no-serde-warnings"] }
 wasmtime = "38"
 zip = "2"
+socket2 = "0.6.7"
 
 [dev-dependencies]
 criterion = "0.5"

@@ -546,6 +546,17 @@ impl OscReceiver {
         let socket = UdpSocket::bind(("0.0.0.0", self.port))
             .map_err(|e| format!("Failed to bind UDP socket on port {}: {}", self.port, e))?;
 
+        // Tampon de réception kernel élargi — la noise lane protège en
+        // userspace (lecture rapide, drop tôt) mais si le reader est un
+        // temps en retard, c'est le KERNEL qui droppe, sans distinction
+        // de lane : une rafale peut y noyer une commande de contrôle.
+        // 4 Mio demandés, l'OS plafonne silencieusement (rmem_max) —
+        // on prend ce qu'il donne, jamais d'échec pour ça.
+        {
+            let sock_ref = socket2::SockRef::from(&socket);
+            let _ = sock_ref.set_recv_buffer_size(4 * 1024 * 1024);
+        }
+
         // Port éphémère (0) → expose le port réellement bindé
         if let Ok(addr) = socket.local_addr() {
             self.port = addr.port();

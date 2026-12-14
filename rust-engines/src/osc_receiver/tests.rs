@@ -1244,6 +1244,15 @@ fn flood_never_drowns_show_control() {
                     let _ = sock.send_to(&bytes, ("127.0.0.1", port));
                     n += 1;
                 }
+                // Physique de production : un vrai flood arrive du RÉSEAU et
+                // ne coûte aucun CPU local au récepteur. Sans ce yield les
+                // threads de flood tournent à 100% CPU et privent le reader
+                // de scheduling — un artifact de test que la production ne
+                // connaît pas, et qui rendait ce test flaky (CI v1.3.0 :
+                // 14/15 panics reçus). Le flood reste massif (des milliers
+                // de paquets), il partage juste le CPU comme le ferait
+                // n'importe quel processus bien élevé.
+                std::thread::yield_now();
             }
             n
         }));
