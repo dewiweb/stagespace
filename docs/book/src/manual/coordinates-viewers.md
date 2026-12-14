@@ -55,6 +55,22 @@ selection's handle, visible only while the selection lives:
 - **drag the body** — rigid translation of the whole constellation
   (relative positions preserved, every member becomes a manual override)
 
+### The multi-selection menu
+
+Right-click a member of the selection (two or more objects) and the menu
+speaks for the **group** instead of the single object — same in the 3D
+viewer and the Jeu radar (members show a dashed ring there):
+
+| Entry | Action |
+|---|---|
+| **Capture pose — N tracks** | capture the live positions of the selection into a new pose, auto-named `capture-N` — rename it later in the pose inspector, at leisure |
+| **Set origins here — N tracks** | the current positions become the track origins in one pass (where panic and revert return them). Members with no live position yet are skipped, never invented — the toast reports the count |
+| **Park / Unpark — N objects** | freeze or release the whole selection |
+| **Release — N objects** | clear every override in the group — manual/held positions cleared, parked members unparked, attention lifted. Disabled when nothing is overridden |
+
+Right-clicking an object outside the selection keeps the familiar
+single-object menu.
+
 ### Formations — a move as a manipulable body
 
 Tap an object driven by a move — or tap the **trajectory line** itself —

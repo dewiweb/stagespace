@@ -33,6 +33,7 @@ import ContextMenu from '../ui/ContextMenu';
 import { buildViewMenuItems } from '../../utils/viewMenuItems';
 import { buildZoneMenuItems } from '../../utils/zoneMenuItems';
 import { buildObjectMenuItems } from '../../utils/objectMenuItems';
+import { buildMultiMenuItems, menuScopeFor } from '../../utils/multiMenuItems';
 
 interface Scene3DProps {
   width?: string | number;
@@ -236,7 +237,7 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
   // useSceneGestures : tap-select + release clic-droit + assign
   // Menu clic-droit objet — état lu via getState() à l'ouverture (pas de
   // subscription 30Hz à emittedPositions ici).
-  const [objMenu, setObjMenu] = useState<{ x: number; y: number; obj: number } | null>(null);
+  const [objMenu, setObjMenu] = useState<{ x: number; y: number; obj: number; multi: number[] | null } | null>(null);
   const objMenuAt = React.useRef(0);
   const [zoneMenu, setZoneMenu] = useState<{ x: number; y: number; zoneId: string } | null>(null);
   const zoneMenuAt = React.useRef(0);
@@ -247,8 +248,16 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
       raycastAt,
       zoneIdAt,
       // Clic-droit tap sur un objet → menu (Release/Park/Copy/Paste) —
-      // instantané reste Ctrl+clic, géré dans le hook.
-      onObjectContextMenu: (obj, x, y) => { objMenuAt.current = Date.now(); setObjMenu({ x, y, obj }); },
+      // instantané reste Ctrl+clic, géré dans le hook. Membre d'une
+      // multi-sélection marquee (≥ 2) → menu du GROUPE (capture pose,
+      // origins batch, park/release groupés) ; la sélection n'est pas
+      // modifiée par le clic-droit.
+      onObjectContextMenu: (obj, x, y) => {
+        objMenuAt.current = Date.now();
+        const sel = useGraphStore.getState().manipSelection;
+        const multi = menuScopeFor(obj, sel) === 'multi' ? [...sel] : null;
+        setObjMenu({ x, y, obj, multi });
+      },
       onZoneContextMenu: (zoneId, x, y) => { zoneMenuAt.current = Date.now(); setZoneMenu({ x, y, zoneId }); },
     });
 
@@ -509,13 +518,21 @@ const Scene3D: React.FC<Scene3DProps> = ({ width = '100%', height = '100%' }) =>
           <ContextMenu
             x={objMenu.x}
             y={objMenu.y}
-            header={`Object ${st.manualOscIds[objMenu.obj] ?? objMenu.obj + 1}`}
+            header={
+              objMenu.multi
+                ? `${objMenu.multi.length} objects selected`
+                : `Object ${st.manualOscIds[objMenu.obj] ?? objMenu.obj + 1}`
+            }
             onClose={() => setObjMenu(null)}
-            items={buildObjectMenuItems(
-              objMenu.obj,
-              st.objectStates[objMenu.obj] ?? 'track',
-              st.emittedPositions[objMenu.obj],
-            )}
+            items={
+              objMenu.multi
+                ? buildMultiMenuItems(objMenu.multi)
+                : buildObjectMenuItems(
+                    objMenu.obj,
+                    st.objectStates[objMenu.obj] ?? 'track',
+                    st.emittedPositions[objMenu.obj],
+                  )
+            }
           />
         );
       })()}

@@ -12,6 +12,7 @@ import ContextMenu from '../ui/ContextMenu';
 import { ViewToggles } from '../viewer3d/ViewToggles';
 import { buildViewMenuItems } from '../../utils/viewMenuItems';
 import { buildObjectMenuItems } from '../../utils/objectMenuItems';
+import { buildMultiMenuItems, menuScopeFor } from '../../utils/multiMenuItems';
 import { sourceHex, SOURCE_LABEL, SOURCE_HEX } from '../../utils/sourceColors';
 import { VIZ, UI_HEX } from '../../utils/uiColors';
 import { ObjectInspectBar } from '../viewer3d/ObjectInspectBar';
@@ -129,9 +130,12 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
       })
     : [];
   const selectedObj = useGraphStore((s) => s.selectedObjIndex);
+  // Multi-sélection marquee (partagée avec le viewer 3D) — anneaux des
+  // membres : le menu groupé doit pouvoir être raccordé à ce qu'on voit.
+  const manipSelection = useGraphStore((s) => s.manipSelection);
   const setSelectedObj = useGraphStore((s) => s.setSelectedObjIndex);
   // Menu clic-droit sur un objet — Release/Park/Copy/Paste position.
-  const [objMenu, setObjMenu] = React.useState<{ x: number; y: number; obj: number } | null>(null);
+  const [objMenu, setObjMenu] = React.useState<{ x: number; y: number; obj: number; multi: number[] | null } | null>(null);
   const [viewMenu, setViewMenu] = React.useState<{ x: number; y: number } | null>(null);
   const zones = useGraphStore((s) => s.zones);
   // Vue projetée — top/front/side, choisie via le sélecteur dans le
@@ -260,7 +264,13 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
           const d = Math.hypot(px - vx, py - vy);
           if (d < bd) { bd = d; best = Number(id); }
         }
-        if (best >= 0) setObjMenu({ x: e.clientX, y: e.clientY, obj: best });
+        if (best >= 0) {
+          // Membre d'une multi-sélection marquee (≥ 2) → menu du groupe —
+          // la sélection est partagée avec le viewer 3D via le store.
+          const sel = useGraphStore.getState().manipSelection;
+          const multi = menuScopeFor(best, sel) === 'multi' ? [...sel] : null;
+          setObjMenu({ x: e.clientX, y: e.clientY, obj: best, multi });
+        }
       }}
     >
       <circle cx="0" cy="0" r="105" fill="none" stroke={VIZ.radarGrid} strokeWidth="1" />
@@ -355,7 +365,9 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
               // l'inspect bar.
               e.preventDefault();
               e.stopPropagation();
-              setObjMenu({ x: e.clientX, y: e.clientY, obj: t });
+              const sel = useGraphStore.getState().manipSelection;
+              const multi = menuScopeFor(t, sel) === 'multi' ? [...sel] : null;
+              setObjMenu({ x: e.clientX, y: e.clientY, obj: t, multi });
             }}
             onPointerDown={(e) => {
               if (e.ctrlKey) {
@@ -371,6 +383,9 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
           >
             {isSelected && (
               <circle cx={cx} cy={cy} r={8} fill="none" stroke={VIZ.selRing} strokeWidth="1.5" opacity="0.9" />
+            )}
+            {!isSelected && manipSelection.size >= 2 && manipSelection.has(t) && (
+              <circle cx={cx} cy={cy} r={8} fill="none" stroke={VIZ.selRing} strokeWidth="1" opacity="0.55" strokeDasharray="2 2" />
             )}
             {out ? (
               <>
@@ -481,13 +496,17 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
       <ContextMenu
         x={objMenu.x}
         y={objMenu.y}
-        header={`Object ${objMenu.obj + 1}`}
+        header={objMenu.multi ? `${objMenu.multi.length} objects selected` : `Object ${objMenu.obj + 1}`}
         onClose={() => setObjMenu(null)}
-        items={buildObjectMenuItems(
-          objMenu.obj,
-          objectStates[objMenu.obj] ?? 'track',
-          emittedPositions[objMenu.obj],
-        )}
+        items={
+          objMenu.multi
+            ? buildMultiMenuItems(objMenu.multi)
+            : buildObjectMenuItems(
+                objMenu.obj,
+                objectStates[objMenu.obj] ?? 'track',
+                emittedPositions[objMenu.obj],
+              )
+        }
       />
     )}
     {viewMenu && (
