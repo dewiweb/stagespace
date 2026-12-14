@@ -18,14 +18,29 @@ rm -rf target/docs-book
 # Version stamp — l'online book suit main en continu : sans révision
 # visible, un lecteur ne peut pas savoir si une feature existe dans sa
 # release. Injecté post-build dans chaque page (les sources restent
-# canoniques — pas de staging). Exact tag si on build une release,
-# sinon branche@commit + date.
-STAMP_TAG="$(git describe --tags --exact-match 2>/dev/null || true)"
+# canoniques — pas de staging). Le numéro de RELEASE est la donnée
+# utile — `git describe` la résout : tag exact sur une release, sinon
+# vX.Y.Z+N (release de référence + commits depuis) — le lecteur voit
+# immédiatement que les docs sont en avance sur sa version. Fallback
+# branche@commit si les tags sont indisponibles (shallow clone).
 STAMP_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 STAMP_BRANCH="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?')"
 STAMP_DATE="$(date -u +%Y-%m-%d)"
-if [ -n "$STAMP_TAG" ]; then STAMP_REF="$STAMP_TAG"; else STAMP_REF="${STAMP_BRANCH}@${STAMP_COMMIT}"; fi
-STAMP_HTML="<div style=\"position:fixed;bottom:4px;right:8px;font-size:10px;opacity:.45;z-index:50;pointer-events:none;font-family:monospace\">docs ${STAMP_REF} · ${STAMP_DATE}</div>"
+STAMP_DESCRIBE="$(git describe --tags 2>/dev/null || true)"
+if [ -n "$STAMP_DESCRIBE" ]; then
+  # v1.2.0          → build exact de la release : « v1.2.0 »
+  # v1.2.0-5-gabcde → 5 commits après : « v1.2.0+5 »
+  if [[ "$STAMP_DESCRIBE" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+)-([0-9]+)-g[0-9a-f]+$ ]]; then
+    STAMP_REF="${BASH_REMATCH[1]}+${BASH_REMATCH[2]}"
+  else
+    STAMP_REF="$STAMP_DESCRIBE"
+  fi
+else
+  STAMP_REF="${STAMP_BRANCH}@${STAMP_COMMIT}"
+fi
+# Badge pilule — lisible sans être envahissant : la donnée ne sert que
+# si on la voit (l'ancien 10px/45% était invisible en pratique).
+STAMP_HTML="<div style=\"position:fixed;bottom:8px;right:10px;font-size:11px;z-index:1100;pointer-events:none;font-family:monospace;padding:2px 8px;border-radius:8px;background:rgba(128,128,128,.18);border:1px solid rgba(128,128,128,.35);opacity:.85\">docs ${STAMP_REF} · ${STAMP_DATE}</div>"
 find target/docs-book -name '*.html' -print0 | while IFS= read -r -d '' f; do
   sed -i "s|</body>|${STAMP_HTML}</body>|" "$f"
 done

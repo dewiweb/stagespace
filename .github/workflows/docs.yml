@@ -23,6 +23,10 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v6
+        with:
+          # Historique + tags complets — le stamp de version du book
+          # résout la release de référence via `git describe --tags`.
+          fetch-depth: 0
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
       - name: Install mdBook
