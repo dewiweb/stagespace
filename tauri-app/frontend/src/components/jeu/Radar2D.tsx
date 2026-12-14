@@ -175,12 +175,37 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
   // invisible avant).
   const [throwCursor, setThrowCursor] = React.useState<{ x: number; y: number } | null>(null);
 
+  /// Projection écran→viewBox — letterbox-aware : preserveAspectRatio
+  /// centre le carré 220×220 dans le viewport, les marges ne comptent
+  /// pas. Sans ça la math naïve diverge verticalement dès que l'élément
+  /// n'est pas exactement carré (panel court, layout full-height).
+  const toViewBox = (e: { clientX: number; clientY: number }, rect: DOMRect): [number, number] => {
+    const side = Math.min(rect.width, rect.height);
+    const ox = rect.left + (rect.width - side) / 2;
+    const oy = rect.top + (rect.height - side) / 2;
+    return [
+      ((e.clientX - ox) / side) * 220 - 110,
+      ((e.clientY - oy) / side) * 220 - 110,
+    ];
+  };
+
   return (
     <>
-    <div className="relative flex-1 min-h-0">
+    <div className="relative flex-1 min-h-0 flex flex-col">
+    {/* Strip de contrôles — HORS de la zone cliquable (avant : overlay
+        absolute sur la surface du radar, les toggles recouvraient des
+        objets et mangeaient les clics — doctrine du header du panneau :
+        jamais par-dessus la zone cliquable). */}
+    <div className="flex justify-end gap-0.5 pb-1 flex-shrink-0">
+      <ViewToggles compact />
+    </div>
+    {/* Radar carré centré verticalement — la surface cliquable épouse
+        le dessin au lieu de s'étendre dans l'espace mort. */}
+    <div className="flex-1 min-h-0 flex items-center justify-center relative">
     <svg
       viewBox="-110 -110 220 220"
-      className="flex-1 min-h-0"
+      className="w-full"
+      style={{ aspectRatio: '1 / 1', maxHeight: '100%' }}
       preserveAspectRatio="xMidYMid meet"
       onPointerDown={(e) => {
         // Sélection par proximité : un objet en mouvement est dur à viser —
@@ -188,8 +213,7 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
         // viewBox (≈15px écran). Le ring suit l'objet par index — stable
         // quelles que soient ses positions.
         const rect = e.currentTarget.getBoundingClientRect();
-        const vx = ((e.clientX - rect.left) / rect.width) * 220 - 110;
-        const vy = ((e.clientY - rect.top) / rect.height) * 220 - 110;
+        const [vx, vy] = toViewBox(e, rect);
         let best = -1;
         let bd = 18;
         for (const [id, p] of Object.entries(positions)) {
@@ -212,8 +236,8 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
         // Position du curseur en viewBox pour la flèche de lancer.
         const rect = e.currentTarget.getBoundingClientRect();
         setThrowCursor({
-          x: ((e.clientX - rect.left) / rect.width) * 220 - 110,
-          y: ((e.clientY - rect.top) / rect.height) * 220 - 110,
+          x: toViewBox(e, rect)[0],
+          y: toViewBox(e, rect)[1],
         });
       }}
       onPointerUp={(e) => {
@@ -238,7 +262,9 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
         const recent = drag.trail.filter((s) => now - s.t < 200);
         const from = recent.length > 0 ? recent[0] : { x: drag.x, y: drag.y, t: drag.t };
         const dt = Math.max(0.05, (now - from.t) / 1000);
-        const scale = 220 / rect.width / k; // px → viewBox → mètres
+        // px → viewBox → mètres — le dessin épouse le côté min du
+        // viewport (preserveAspectRatio meet), pas forcément la largeur.
+        const scale = 220 / Math.min(rect.width, rect.height) / k;
         // Vélocité écran → monde selon la vue : l'axe a = droite écran,
         // l'axe b = bas écran × ySign (top : +y monde vers le bas → pas
         // de négation ; front/side : +z vers le haut → négation).
@@ -255,8 +281,7 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
         // du menu ; Ctrl+clic reste le release instantané.
         e.preventDefault();
         const rect = e.currentTarget.getBoundingClientRect();
-        const vx = ((e.clientX - rect.left) / rect.width) * 220 - 110;
-        const vy = ((e.clientY - rect.top) / rect.height) * 220 - 110;
+        const [vx, vy] = toViewBox(e, rect);
         let best = -1;
         let bd = 18;
         for (const [id, p] of Object.entries(positions)) {
@@ -485,10 +510,6 @@ export const Radar2D: React.FC<{ view: RadarView }> = ({ view: radarView }) => {
         </marker>
       </defs>
     </svg>
-    {/* A3.1 — toggles visibilité en overlay (coin haut-droit), même
-        composant que la toolbar 3D — un seul geste à apprendre. */}
-    <div className="absolute top-1 right-1 flex gap-0.5 z-overlay">
-      <ViewToggles compact />
     </div>
     </div>
     {/* Menu clic-droit objet — Release/Park/Copy/Paste position */}
