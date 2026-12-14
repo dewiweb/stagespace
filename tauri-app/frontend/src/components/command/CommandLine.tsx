@@ -93,7 +93,12 @@ export const CommandLine: React.FC = () => {
         setHighlight((h) => (h + dir + candidates.length) % candidates.length);
       } else {
         const cmd = e.key === 'ArrowUp' ? historyUp() : historyDown();
-        if (cmd != null) setBuffer(cmd);
+        if (cmd != null) {
+          setBuffer(cmd);
+          requestAnimationFrame(() => {
+            inputRef.current?.setSelectionRange(cmd.length, cmd.length);
+          });
+        }
       }
       return;
     }

@@ -14,7 +14,7 @@ export const CommandDock: React.FC = () => {
   return (
     <div data-testid="command-dock" className="flex-shrink-0 flex flex-col border-t border-stagespace-border bg-stagespace-panel">
       {dockOpen && (
-        <div data-testid="command-dock-open" className="flex gap-2 px-2 pt-2 h-44 min-h-0">
+        <div data-testid="command-dock-open" className="flex gap-2 px-2 pt-2 h-60 min-h-0">
           <div className="flex-1 min-w-0 border border-stagespace-border rounded bg-stagespace-bg/60 overflow-hidden">
             <ProgrammerTable />
           </div>

@@ -190,18 +190,25 @@ async function dispatchPose(cmd: ParsedCommand): Promise<DispatchResult> {
       ? sel.map((o) => gs.manualOscIds[o]).filter((t): t is number => t != null)
       : undefined;
     const name = cmd.args.length ? String(cmd.args[0]) : nextCaptureName();
-    doPoseCapture(name, tracks, FROM);
-    return { ok: true, echo: `captured '${name}'${tracks ? ` — ${tracks.length} tracks` : ' — all tracks'}` };
+    const pose = await doPoseCapture(name, tracks, FROM);
+    if (!pose) return { ok: false, echo: `capture '${name}' failed — see the toast (nothing to capture?)` };
+    const nc = Object.keys(pose.positions).length;
+    return { ok: true, echo: `captured '${name}' — ${nc} track${nc > 1 ? 's' : ''}` };
   }
   const name = String(cmd.target);
   const pose = usePoseStore.getState().poses.find((p) => p.name === name);
   if (!pose) return { ok: false, echo: `pose '${name}' not found` };
   switch (cmd.verb) {
-    case 'snap': doPoseSnap(name, FROM); return { ok: true, echo: `snap '${name}'` };
+    case 'snap': {
+      const ok = await doPoseSnap(name, FROM);
+      return ok ? { ok: true, echo: `snap '${name}'` } : { ok: false, echo: `snap '${name}' failed — see the toast` };
+    }
     case 'goto': {
       const dur = cmd.args.length ? Number(cmd.args[0]) : undefined;
-      doPoseGoto(name, dur, FROM);
-      return { ok: true, echo: `goto '${name}'${dur != null ? ` — ${dur}s` : ''}` };
+      const ok = await doPoseGoto(name, dur, undefined, FROM);
+      return ok
+        ? { ok: true, echo: `goto '${name}'${dur != null ? ` — ${dur}s` : ''}` }
+        : { ok: false, echo: `goto '${name}' failed — see the toast` };
     }
     case 'morph': return { ok: false, echo: 'morph needs two poses — use the pose inspector' };
     default: return { ok: false, echo: `unimplemented pose verb '${cmd.verb}'` };

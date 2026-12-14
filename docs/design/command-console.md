@@ -167,4 +167,48 @@ memory : la feature d'expert devient découvrable.
 
 ## 9. Journal d'implémentation
 
-*(vide — le chantier commence)*
+### C1–C6 livrés *(14 déc.)* — la console existe, validée live
+
+**C1 parser** — grammaire complète avec ranges espacées ou accolées
+(`1+3-5`, `1 + 3`, `1 thru 3` — préjointure des tokens numériques,
+les négatifs ne vivent qu'en position d'args), noms quotés, erreurs
+typées. 39 verrous.
+
+**C2 complétion** — moteur pur tokenisé : position initiale, cibles
+vivantes (tracks patchées avec le vrai patch, cues position+nom, poses
+quotées si espaces, slots), verbes applicables par entité, args nommés
+(macro, soundcheck). 20+5 verrous.
+
+**C3 dispatch** — extraction `cueCapture.ts` : le panneau et la console
+partagent le même plumbing de capture (store programmer / update
+scopé). Conversion track_id→obj_index systématique, aucune exécution
+partielle sur cibles inconnues, la sélection tapée remplit manipSelection
+(pont marquee vérifié live : les anneaux radar apparaissent). 22 verrous.
+
+**C4 ligne** — buffer partagé (pavé et clavier interchangeables, D2),
+jonction mots-espacés/chiffres-accolés, écho inline, historique ↑↓,
+popup complétion navigable. Esc sans fuite (stopPropagation — jamais
+de panic parasite). 12+10 verrous.
+
+**C5 pavé + programmer** — le pavé tape (validé live : `trk` `2` `park`
+construit, Enter seul exécute). La table programmer **comble la lacune**
+relevée au chantier CONSOLE : positions manuelles et park y figurent
+aux côtés des zones/modulations/canaux — le tout tenu enfin totalisé
+au même endroit. 7 verrous.
+
+**C6 dock** — strip d'une ligne en Jeu/Conduite fermée ; ouverte :
+programmer à gauche, pavé à droite. Persistance localStorage.
+
+**Bug réel attrapé en validation live** — l'écho optimiste mentait :
+`pose capture` sur des tracks sans positions émises échouait côté
+backend (toast rouge) pendant que l'écho affirmait « captured ».
+Doctrine mensonge-d'interface : les `doPose*` sont devenus async
+véridiques (rec() rehearsal conservé à l'intérieur), la dispatch attend
+le résultat réel — l'échec est rouge et honnête, le succès compte les
+tracks réellement capturées. Verrous de vérité ajoutés.
+
+**Validé live** (bridge, Feature tour) : complétion exacte du patch,
+sélection→verbe composé (`trk 1+3` puis `park` — la fluidité console),
+erreur 99 sans exécution partielle, release par la table, cue arm/go/
+recall, snapshot véridique, historique. 1309/1309 tests, tsc/lint/build
+propres.

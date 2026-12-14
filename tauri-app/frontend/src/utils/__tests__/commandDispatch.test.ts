@@ -20,6 +20,9 @@ const calls = (cmd: string) => getInvokeCalls().filter((c) => c.cmd === cmd);
 
 beforeEach(() => {
   resetStore();
+  setInvokeResponse('pose_capture', { name: 'capture-1', positions: { 1: [0, 0, 0], 2: [1, 0, 0] }, description: '', created_at: 0 });
+  setInvokeResponse('pose_snap', 2);
+  setInvokeResponse('pose_goto', { movement_id: 'm', objects: 2, skipped: [] });
   setInvokeResponse('store_cue', {
     id: 'captured-new', name: 'x', moves: [], zones: [], object_channels: {},
     channel_modulations: [], manual_positions: {}, per_track_depths: [],
@@ -138,6 +141,18 @@ describe('dispatchCommand — poses et globaux', () => {
     const r = await run('pose capture');
     expect(r.ok).toBe(true);
     expect(r.echo).toMatch(/capture-1/);
+  });
+  it('capture refusée par le backend — l\'écho ne ment pas', async () => {
+    setInvokeResponse('pose_capture', new Error('Nothing to capture'));
+    useGraphStore.setState({ manipSelection: new Set([0]) } as never);
+    const r = await run('pose capture');
+    expect(r.ok).toBe(false);
+    expect(r.echo).not.toMatch(/captured/);
+  });
+  it('snap vérifie l\'existence puis rapporte le résultat réel', async () => {
+    usePoseStore.setState({ poses: [{ name: 'mesh', positions: {}, description: '', created_at: 0 }] } as never);
+    const r = await run('pose mesh snap');
+    expect(r.ok).toBe(true);
   });
   it('pose inconnue — erreur', async () => {
     const r = await run('pose mesh snap');
