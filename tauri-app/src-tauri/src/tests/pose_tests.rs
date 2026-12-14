@@ -4,7 +4,7 @@
 mod pose_tests {
     use crate::commands::poses::{
         capture_pose, goto_pose, list_with_virtual, morph_pose, origins_pose, poseramp_graph_json,
-        resolve_pose, snap_pose, validate_pose_name_write, ORIGINS_POSE_NAME,
+        resolve_pose, snap_pose, update_pose, validate_pose_name_write, ORIGINS_POSE_NAME,
     };
     use crate::commands::state::Shared;
     use stagespace_engines::{AudioState, MergeRuntime, OscProfile, OscReceiver, OscSender, Pose};
@@ -785,5 +785,124 @@ mod pose_tests {
             listed.iter().any(|p| p.name == ORIGINS_POSE_NAME),
             "virtuelle présente dès qu'une origine existe"
         );
+    }
+
+    // ── update_pose — maintenance d'entité : rafraîchit les positions des
+    // membres depuis le live, merge-keep pour les positions inconnues ──
+
+    #[test]
+    fn update_refreshes_member_positions_from_live() {
+        let sh = make_shared();
+        let mut positions = HashMap::new();
+        positions.insert(1u32, [0.0, 0.0, 0.0]);
+        positions.insert(3u32, [0.0, 0.0, 0.0]);
+        sh.poses.lock().unwrap_or_else(|e| e.into_inner()).insert(
+            "line".to_string(),
+            Pose {
+                name: "line".to_string(),
+                positions,
+            },
+        );
+        {
+            let merge = sh.merge_runtime.lock().unwrap_or_else(|e| e.into_inner());
+            merge.set_manual_position(0, [2.0, 1.5, 0.0]); // track 1
+            merge.set_manual_position(2, [-2.5, 2.0, 0.5]); // track 3
+        }
+        let (pose, updated, kept) = update_pose(&sh, "line").expect("update");
+        assert_eq!(pose.positions.get(&1), Some(&[2.0, 1.5, 0.0]));
+        assert_eq!(pose.positions.get(&3), Some(&[-2.5, 2.0, 0.5]));
+        assert_eq!(updated, 2);
+        assert_eq!(kept, 0);
+    }
+
+    #[test]
+    fn update_keeps_members_with_unknown_live_position() {
+        let sh = make_shared();
+        let mut positions = HashMap::new();
+        positions.insert(1u32, [9.0, 9.0, 9.0]); // membre — live inconnu : doit survivre
+        positions.insert(3u32, [0.0, 0.0, 0.0]);
+        sh.poses.lock().unwrap_or_else(|e| e.into_inner()).insert(
+            "mix".to_string(),
+            Pose {
+                name: "mix".to_string(),
+                positions,
+            },
+        );
+        {
+            let merge = sh.merge_runtime.lock().unwrap_or_else(|e| e.into_inner());
+            merge.set_manual_position(2, [1.0, 1.0, 1.0]); // track 3 seule connue
+        }
+        let (pose, updated, kept) = update_pose(&sh, "mix").expect("update");
+        assert_eq!(
+            pose.positions.get(&1),
+            Some(&[9.0, 9.0, 9.0]),
+            "jamais de perte silencieuse"
+        );
+        assert_eq!(pose.positions.get(&3), Some(&[1.0, 1.0, 1.0]));
+        assert_eq!(updated, 1);
+        assert_eq!(kept, 1);
+    }
+
+    #[test]
+    fn update_does_not_extend_membership() {
+        let sh = make_shared();
+        let mut positions = HashMap::new();
+        positions.insert(1u32, [0.0, 0.0, 0.0]);
+        sh.poses.lock().unwrap_or_else(|e| e.into_inner()).insert(
+            "one".to_string(),
+            Pose {
+                name: "one".to_string(),
+                positions,
+            },
+        );
+        {
+            let merge = sh.merge_runtime.lock().unwrap_or_else(|e| e.into_inner());
+            merge.set_manual_position(0, [1.0, 0.0, 0.0]);
+            merge.set_manual_position(1, [5.0, 5.0, 5.0]); // track 2 connue mais HORS pose
+        }
+        let (pose, _, _) = update_pose(&sh, "one").expect("update");
+        assert_eq!(
+            pose.positions.len(),
+            1,
+            "l'appartenance est un acte d'édition, pas de l'update"
+        );
+    }
+
+    #[test]
+    fn update_errors_on_unknown_pose() {
+        let sh = make_shared();
+        assert!(
+            update_pose(&sh, "ghost").is_err(),
+            "pas de pose fantôme — capture existe pour créer"
+        );
+    }
+
+    #[test]
+    fn update_errors_on_origins_system_pose() {
+        let sh = make_shared();
+        assert!(
+            update_pose(&sh, ORIGINS_POSE_NAME).is_err(),
+            "origins est vivante — jamais figée"
+        );
+    }
+
+    #[test]
+    fn update_all_unknown_is_honest_noop_not_error() {
+        let sh = make_shared();
+        let mut positions = HashMap::new();
+        positions.insert(1u32, [3.0, 3.0, 3.0]);
+        sh.poses.lock().unwrap_or_else(|e| e.into_inner()).insert(
+            "still".to_string(),
+            Pose {
+                name: "still".to_string(),
+                positions,
+            },
+        );
+        // Aucune position live connue — spectre du merge : tout est kept,
+        // succès véridique à compteurs nuls (le toast dit la vérité).
+        let (pose, updated, kept) = update_pose(&sh, "still").expect("update noop honnête");
+        assert_eq!(updated, 0);
+        assert_eq!(kept, 1);
+        assert_eq!(pose.positions.get(&1), Some(&[3.0, 3.0, 3.0]));
     }
 }

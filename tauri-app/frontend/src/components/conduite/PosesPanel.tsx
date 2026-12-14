@@ -20,6 +20,8 @@ export const PosesPanel: React.FC<{ fill?: boolean }> = ({ fill = true }) => {
   const selectPose = usePoseStore((s) => s.selectPose);
   const refreshPoses = usePoseStore((s) => s.refreshPoses);
   const deletePose = usePoseStore((s) => s.deletePose);
+  const updatePose = usePoseStore((s) => s.updatePose);
+  const duplicatePose = usePoseStore((s) => s.duplicatePose);
   const manualOscIds = useGraphStore((s) => s.manualOscIds);
   const holProject = useGraphStore((s) => s.holProject);
   const [newName, setNewName] = useState('');
@@ -269,8 +271,24 @@ export const PosesPanel: React.FC<{ fill?: boolean }> = ({ fill = true }) => {
                 )}
                 {!isSystemPose && (
                   <button
+                    onClick={() => void updatePose(p.name)}
+                    className="px-1.5 py-0.5 rounded bg-gray-800 text-gray-500 hover:text-stagespace-accent text-xs opacity-70 group-hover:opacity-100"
+                    title={`Update '${p.name}' — re-capture live positions into this pose (member tracks only — a member with no known live position keeps its stored value, nothing is silently lost)`}
+                  >
+                    upd
+                  </button>
+                )}
+                <button
+                  onClick={() => void duplicatePose(p.name)}
+                  className="px-1.5 py-0.5 rounded bg-gray-800 text-gray-500 hover:text-stagespace-accent text-xs opacity-70 group-hover:opacity-100"
+                  title={`Duplicate '${p.name}' — copy as '${p.name} copy'${isSystemPose ? ' (freezes the current rest positions into a normal pose)' : ''}`}
+                >
+                  dup
+                </button>
+                {!isSystemPose && (
+                  <button
                     onClick={() => void deletePose(p.name)}
-                    className="px-1 py-0.5 rounded text-gray-600 hover:text-stagespace-danger text-xs opacity-0 group-hover:opacity-100"
+                    className="px-1 py-0.5 rounded text-gray-600 hover:text-stagespace-danger text-xs opacity-70 group-hover:opacity-100"
                     title="Delete pose"
                   >
                     ×

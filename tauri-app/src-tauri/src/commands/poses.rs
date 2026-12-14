@@ -146,6 +146,42 @@ pub async fn pose_capture(
     Ok(pose)
 }
 
+/// Update — maintenance d'entité : rafraîchit les positions des membres
+/// de la pose depuis le live, atomiquement. Merge-keep : un membre dont
+/// la position live est inconnue (jamais émis, pas de trackpos, non
+/// patché) GARDE sa position stockée — jamais de perte silencieuse.
+/// L'appartenance n'est pas étendue : ajouter une track est un acte
+/// d'édition (inspector), pas de l'update. Retourne la pose fusionnée
+/// et les compteurs (updated, kept) pour l'écho véridique de la surface.
+#[tauri::command]
+pub async fn pose_update(
+    name: String,
+    state: State<'_, AppState>,
+) -> Result<PoseUpdateResult, IpcError> {
+    let sh = Shared::from_state(&state);
+    let (pose, updated, kept) =
+        tauri::async_runtime::spawn_blocking(move || update_pose(&sh, &name))
+            .await
+            .map_err(|e| IpcError::io(format!("pose_update task failed: {e}")))??;
+    lock_or_recover(&state.poses).insert(pose.name.clone(), pose.clone());
+    Ok(PoseUpdateResult {
+        pose,
+        updated,
+        kept,
+    })
+}
+
+/// Compte-rendu d'update — la surface affiche la vérité des compteurs.
+#[derive(Debug, Clone, serde::Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct PoseUpdateResult {
+    pub pose: Pose,
+    /// Membres rafraîchis depuis une position live connue.
+    pub updated: usize,
+    /// Membres gardés faute de position live connue (rien n'est perdu).
+    pub kept: usize,
+}
+
 /// Rappel instantané : écrit les positions de la pose en positions
 /// manuelles — même chemin que `/stagespace/position` (takeover
 /// opérateur, persiste jusqu'à override/clear). Partiel : les tracks
@@ -297,6 +333,56 @@ pub(crate) fn capture_pose(
         );
     }
     Ok(Pose { name, positions })
+}
+
+/// Rafraîchit les positions des membres d'une pose depuis le live —
+/// logique pure de `pose_update` (le wrapper insère dans la table).
+/// Merge par membre : position live connue → écrase la stockée ;
+/// inconnue → la stockée survit. Erreurs : pose inexistante (capture
+/// existe pour créer), nom système réservé.
+pub(crate) fn update_pose(sh: &Shared, name: &str) -> Result<(Pose, usize, usize), IpcError> {
+    validate_pose_name_write(name)?;
+    let existing = {
+        let table = sh.poses.lock().unwrap_or_else(|e| e.into_inner());
+        table.get(name).cloned().ok_or_else(|| {
+            IpcError::not_found(format!(
+                "Pose '{name}' not found — nothing to update (capture creates)"
+            ))
+        })?
+    };
+    let members: Vec<u32> = existing.positions.keys().copied().collect();
+    if members.is_empty() {
+        return Err(IpcError::validation(format!(
+            "Pose '{name}' is empty — nothing to update"
+        )));
+    }
+    let merge = lock_or_recover(&sh.merge_runtime);
+    let ids = merge.osc_ids();
+    let mut positions = existing.positions.clone();
+    let mut updated = 0usize;
+    let mut kept = 0usize;
+    for track in members {
+        let known = ids
+            .iter()
+            .position(|id| *id == track)
+            .and_then(|obj| merge.last_position(obj))
+            .filter(|p| p.iter().all(|v| v.is_finite()));
+        match known {
+            Some(p) => {
+                positions.insert(track, p);
+                updated += 1;
+            }
+            None => kept += 1,
+        }
+    }
+    Ok((
+        Pose {
+            name: name.to_string(),
+            positions,
+        },
+        updated,
+        kept,
+    ))
 }
 
 /// Applique la pose en positions manuelles — retourne le nombre de

@@ -33,6 +33,26 @@ recall, partial by nature — tracks outside the pose don't move.
   *View* menu — objects without a move stay visible (ghosted at their
   origin) so you can drag them into place before capturing.
 
+## Entity maintenance — update, duplicate, delete
+
+Each pose row carries three maintenance verbs next to the recall verbs
+(line 2 of the row):
+
+- **upd** — re-captures the live positions into the pose, atomically.
+  Member tracks only: membership never changes (adding or removing a
+  track is editing — use the inspector). Merge-keep semantics: a member
+  whose live position is unknown (never emitted, no origin, unpatched)
+  **keeps its stored value** — nothing is silently lost, and the toast
+  reports the truthful counts (`3 refreshed — 1 kept`).
+- **dup** — copies the pose as `<name> copy` (numbered suffix on
+  collision). Also available on `origins`: duplicating it freezes the
+  current rest positions into a normal, editable pose.
+- **×** — delete. The entity verbs stay dimmed-but-visible at rest
+  (hover raises them) — maintenance is discoverable without hunting.
+
+Fine-grained editing (per-track values, membership) lives in the pose
+inspector — click the pose name to open it.
+
 ## The system pose `origins`
 
 The track **rest positions** (trackpos — imported with the `.hol` or set

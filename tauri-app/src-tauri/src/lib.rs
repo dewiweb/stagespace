@@ -59,7 +59,7 @@ use commands::playback::set_macro;
 use commands::plugins::{import_plugin, list_plugins, reload_plugins};
 use commands::poses::{
     pose_capture, pose_delete, pose_goto, pose_list, pose_morph, pose_replace_all, pose_save,
-    pose_snap,
+    pose_snap, pose_update,
 };
 use commands::presets::{preset_delete, preset_list, preset_load, preset_save};
 use commands::remote_ui::{remote_ui_status, set_remote_ui};
@@ -578,6 +578,7 @@ pub fn stagespace_invoke_handler<R: tauri::Runtime>(invoke: tauri::ipc::Invoke<R
         pose_list,
         pose_replace_all,
         pose_save,
+        pose_update,
         pose_snap,
         preset_save,
         preset_load,

@@ -192,3 +192,73 @@ describe('PosesPanel — pose système virtuelle origins (acte 20)', () => {
     expect(nameZone.textContent).toContain('⌂');
   });
 });
+
+describe('PosesPanel — maintenance d\'entité (update/duplicate/delete)', () => {
+  // Le montage déclenche refreshPoses (pose_list) — le seeding passe par le
+  // mock IPC, pas par setState (qui serait écrasé par le refresh).
+  const seedPoses = () => {
+    setInvokeResponse('pose_list', [
+      { name: 'cluster', positions: { 1: [0, 0, 0], 2: [1, 0, 0] } },
+      { name: 'origins', positions: { 1: [-3, 0, -1] } },
+    ]);
+  };
+
+  it('chaque row expose un bouton update qui invoque pose_update', async () => {
+    seedPoses();
+    setInvokeResponse('pose_update', { pose: { name: 'cluster', positions: { 1: [0, 0, 0] } }, updated: 1, kept: 1 });
+    render(<PosesPanel />);
+    const btn = await screen.findByTitle(/Update 'cluster'/);
+    fireEvent.click(btn);
+    await waitFor(() => {
+      expect(getInvokeCalls().some((c) => c.cmd === 'pose_update' && c.args!.name === 'cluster')).toBe(true);
+    });
+  });
+
+  it('la pose système origins n\'a PAS de bouton update — elle est vivante', async () => {
+    seedPoses();
+    render(<PosesPanel />);
+    await screen.findByText(/origins/);
+    expect(screen.queryByTitle(/Update 'origins'/)).toBeNull();
+  });
+
+  it("duplicate invoque pose_save sous \"copy\" avec les mêmes positions", async () => {
+    seedPoses();
+    render(<PosesPanel />);
+    const btn = await screen.findByTitle(/Duplicate 'cluster'/);
+    fireEvent.click(btn);
+    await waitFor(() => {
+      const call = getInvokeCalls().find((c) => c.cmd === 'pose_save');
+      expect(call, 'pose_save invoqué').toBeTruthy();
+      expect(call!.args!.pose.name).toBe('cluster copy');
+      expect(call!.args!.pose.positions).toEqual({ 1: [0, 0, 0], 2: [1, 0, 0] });
+    });
+  });
+
+  it('duplicate suffixe numéroté en cas de collision', async () => {
+    setInvokeResponse('pose_list', [
+      { name: 'cluster', positions: { 1: [0, 0, 0] } },
+      { name: 'cluster copy', positions: { 1: [0, 0, 0] } },
+    ]);
+    render(<PosesPanel />);
+    fireEvent.click(await screen.findByTitle(/Duplicate 'cluster'/));
+    await waitFor(() => {
+      const call = getInvokeCalls().find((c) => c.cmd === 'pose_save');
+      expect(call!.args!.pose.name).toBe('cluster copy 2');
+    });
+  });
+
+  it('duplicate est autorisé sur origins — fige les origines en pose normale', async () => {
+    seedPoses();
+    render(<PosesPanel />);
+    expect(await screen.findByTitle(/Duplicate 'origins'/)).toBeInTheDocument();
+  });
+
+  it('delete n\'est plus invisible au repos — découvrabilité des verbes d\'entité', async () => {
+    seedPoses();
+    render(<PosesPanel />);
+    const del = await screen.findByTitle("Delete pose");
+    // opacity-0 group-hover = caché jusqu'au survol — le trou de
+    // découvrabilité d'origine. Les verbes d'entité restent perceptibles.
+    expect(del.className).not.toContain('opacity-0');
+  });
+});
