@@ -1869,4 +1869,37 @@ mod rolling_tests {
         kill_thread(&sh);
         assert!(!alive, "rolling retombé → le transport meurt naturellement");
     }
+
+    #[test]
+    fn spawn_on_empty_rolling_succeeds_and_transport_rolls() {
+        // Verrou du garde interne du spawn — le punch-in sur partition
+        // vide est LE cas d'usage premier du recorder (la prise écrit
+        // là où rien n'existe encore). Le garde de la commande play et
+        // celui du spawn doivent rester en phase : un oubli ici rejetait
+        // le play avec « score timeline empty » malgré le rolling posé.
+        let sh = test_shared();
+        *lock_or_recover(&sh.score_timeline) = ScoreTimeline {
+            rolling: true,
+            ..Default::default()
+        };
+        super::super::scheduler::spawn_score_thread(&sh, &sh.score_timeline.clone())
+            .expect("spawn sur vide + rolling doit réussir");
+        std::thread::sleep(Duration::from_millis(300));
+        let pos = cursor_pos(&sh);
+        let started = master_started(&sh);
+        kill_thread(&sh);
+        assert!(started, "partition vide en rolling → le transport roule");
+        assert!(pos > 100, "le curseur avance dans le vide (pos {pos})");
+    }
+
+    #[test]
+    fn spawn_on_empty_without_rolling_still_refused() {
+        // Le garde naturel ne doit pas être dissous par l'exception
+        // rolling : play sur partition vide reste une erreur hors prise.
+        let sh = test_shared();
+        *lock_or_recover(&sh.score_timeline) = ScoreTimeline::default();
+        let r = super::super::scheduler::spawn_score_thread(&sh, &sh.score_timeline.clone());
+        kill_thread(&sh);
+        assert!(r.is_err(), "vide sans rolling → refusé");
+    }
 }

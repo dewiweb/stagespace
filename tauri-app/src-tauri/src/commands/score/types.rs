@@ -460,6 +460,10 @@ pub struct ScoreTimelineState {
     pub cursor_ms: u64,
     pub duration_ms: u64,
     pub len: usize,
+    /// Rolling recorder — exposé pour la cohérence multi-fenêtres
+    /// (conduite détachée, remote bridge) : un front reconnecté sait
+    /// que le transport roule en mode magnétophone.
+    pub rolling: bool,
     pub loop_start_ms: Option<u64>,
     pub loop_end_ms: Option<u64>,
     /// Tous les curseurs, maître en tête — playheads superposés (PT3).
@@ -472,6 +476,7 @@ pub(crate) fn timeline_state(tl: &ScoreTimeline) -> ScoreTimelineState {
         cursor_ms: cursor_now_ms(tl),
         duration_ms: tl.duration_ms,
         len: tl.clips.len(),
+        rolling: tl.rolling,
         loop_start_ms: tl.master().loop_region.map(|r| r.0),
         loop_end_ms: tl.master().loop_region.map(|r| r.1),
         cursors: tl

@@ -5,7 +5,7 @@ import { toast } from './toast-helpers';
 import { safeInvoke as invoke } from './tauri';
 import { rehearsalState, logAction } from './liveActionsShared';
 import { recordingToScore } from './recordingToScore';
-import { useScoreStore, GLOBALFX_LANE, SPATIALFX_LANE } from '../store/useScoreStore';
+import { useScoreStore, liveMasterCursorMs, GLOBALFX_LANE, SPATIALFX_LANE } from '../store/useScoreStore';
 import { useRecorderStore } from '../store/useRecorderStore';
 import type { ScoreKeyframe } from '../store/useScoreStore';
 
@@ -33,7 +33,10 @@ export function doRehearsal(action: string, from?: string) {
       // Limitation assumée : seek ou wrap de boucle en cours de prise
       // désaligne le feedback visuel — la capture, elle, reste juste.
       const sc0 = useScoreStore.getState();
-      s.anchorMs = sc0.cursorMs;
+      // Ancre LIVE du curseur — pas le cursorMs du store, stale de
+      // plusieurs secondes quand le transport roule déjà (overdub) :
+      // la prise serait matérialisée d'autant en arrière du punch-in.
+      s.anchorMs = liveMasterCursorMs();
       // Chaînage obligatoire : le rolling doit atterrir AVANT le play —
       // les invokes ne sont pas ordonnancés entre eux, et c'est le flag
       // qui lève le garde « partition vide » côté backend.

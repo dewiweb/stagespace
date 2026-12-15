@@ -1327,6 +1327,22 @@ export function liveScoreCursorMs(id: string): number | undefined {
   return a.ms + (performance.now() - a.wall) * a.rate;
 }
 
+/// Position live du curseur MAÎTRE — arrêté : la valeur exacte du store ;
+/// roulant : l'estimation par ancre + écoulement (le `cursorMs` du store
+/// n'est rafraîchi qu'aux events, il est stale de plusieurs secondes en
+/// lecture continue). Le punch-in du recorder s'ancre ici — ancrer sur
+/// la valeur stale décalerait la prise d'autant en overdub.
+export function liveMasterCursorMs(): number {
+  const s = useScoreStore.getState();
+  if (!s.playing) return s.cursorMs;
+  const masterId = s.scoreCursors[0]?.id;
+  if (masterId) {
+    const live = liveScoreCursorMs(masterId);
+    if (live !== undefined) return Math.max(0, live);
+  }
+  return cursorAnchorMs + (performance.now() - cursorAnchorWall);
+}
+
 /// Fin de contenu du transport — le dernier instant où le scheduler
 /// backend peut encore tirer quelque chose : dernière itération de
 /// clip, EndMove des slots bornés (`start + durationMs`), tir unique

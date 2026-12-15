@@ -243,7 +243,10 @@ pub(crate) fn spawn_score_thread(
         active_snapshot,
     ) = {
         let mut tl = lock_or_recover(tl_arc);
-        if !timeline_has_content(&tl) {
+        // Rolling (recorder) : une partition vide ROULE quand même — le
+        // thread tail-idle en attendant la fin de prise (cf. garde de la
+        // commande play, même règle — les deux doivent rester en phase).
+        if !timeline_has_content(&tl) && !tl.rolling {
             for c in tl.cursors.iter_mut() {
                 c.started_at = None;
             }
@@ -700,6 +703,12 @@ fn spawn_cursor_thread(
                         // curseur déroule dans le vide, il est l'horloge
                         // visible de la prise. Le flag est relu à chaque
                         // réveil : retombé, la mort naturelle reprend.
+                        // En rolling, heartbeat transport 500 ms — la
+                        // cadence naturelle des events (wrap/mort/panic)
+                        // ne tire jamais dans le vide, or le frontend en
+                        // a besoin : extension du canvas de la prise et
+                        // ré-ancrage du curseur passent par ce funnel.
+                        let mut last_tl_emit = Instant::now();
                         while cursor() < curves_end || lock_or_recover(&tl_arc).rolling {
                             if !thread_alive(&lock_or_recover(&tl_arc)) {
                                 return;
@@ -724,6 +733,13 @@ fn spawn_cursor_thread(
                             );
                             if is_master {
                                 emit_score_tc(&sh, cursor());
+                                if lock_or_recover(&tl_arc).rolling
+                                    && last_tl_emit.elapsed() >= Duration::from_millis(500)
+                                {
+                                    last_tl_emit = Instant::now();
+                                    let st = timeline_state(&lock_or_recover(&tl_arc));
+                                    emit_ui(&sink, "score-timeline", st);
+                                }
                             }
                         }
                         break 'outer;

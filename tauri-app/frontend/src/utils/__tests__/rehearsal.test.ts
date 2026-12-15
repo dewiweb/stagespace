@@ -56,11 +56,18 @@ describe('rehearsal — recorder → clips Score', () => {
   });
 
   it('overdub — partition en lecture : la prise se matérialise à l\'ancre curseur', async () => {
-    // Partition existante de 60s en lecture au curseur 20s.
-    useScoreStore.setState({ durationMs: 60000, playing: true, cursorMs: 20000 });
+    // Partition existante de 60s en lecture au curseur 20s. Un transport
+    // qui roule a TOUJOURS une ancre live établie par les events — c'est
+    // elle que le punch-in doit lire, pas le cursorMs stale du store.
+    useScoreStore.setState({ durationMs: 60000 });
+    useScoreStore.getState()._setTransport(true, 20000, undefined, undefined, [
+      { id: 'master', cursorMs: 20000, clockRate: 1 },
+    ]);
     rehearsalState.anchorMs = null;
     doRehearsal('record');
-    expect(rehearsalState.anchorMs).toBe(20000);
+    // Ancre live ≈ 20s + les quelques ms murales écoulées depuis l'ancrage.
+    expect(rehearsalState.anchorMs).toBeGreaterThanOrEqual(20000);
+    expect(rehearsalState.anchorMs).toBeLessThan(20500);
     doSlot(1);
     doRehearsal('stop');
     await settle(50);
@@ -75,7 +82,10 @@ describe('rehearsal — recorder → clips Score', () => {
   });
 
   it('overdub — matériel au-delà de la fin : la partition s\'étend quand même', async () => {
-    useScoreStore.setState({ durationMs: 500, playing: true, cursorMs: 100 });
+    useScoreStore.setState({ durationMs: 500 });
+    useScoreStore.getState()._setTransport(true, 100, undefined, undefined, [
+      { id: 'master', cursorMs: 100, clockRate: 1 },
+    ]);
     doRehearsal('record');
     doSlot(1);
     await settle(1200); // prise d'1,2s — fin de matériel ≈ 1300+1000 > 500
