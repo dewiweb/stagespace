@@ -11,6 +11,7 @@
 ///   liveActionsRehearsal.ts  — répétition, tape, scores
 import { useMoveEditorStore } from '../store/useMoveEditorStore';
 import { useGraphStore } from '../store/useGraphStore';
+import { useRecorderStore } from '../store/useRecorderStore';
 import { feLog } from './tauri';
 import { nack } from './liveActionsShared';
 import { toast } from './toast-helpers';
@@ -42,6 +43,13 @@ export function doShowLoad(path: string | number | null, from?: string): void {
   if (useGraphStore.getState().movements.length > 0) {
     nack(from, 'busy: playback — stop all moves before show load');
     toast.warning('Cannot load a show during playback — stop all moves first.');
+    return;
+  }
+  // Prise en cours — même refus que la garde système (loadShowEnvelope),
+  // mais NACKé ici : le contrôleur OSC doit savoir que son load est refusé.
+  if (useRecorderStore.getState().scoreRecording) {
+    nack(from, 'busy: recording — close the take before show load');
+    toast.warning('Cannot load a show while recording — close the take first (⏹).');
     return;
   }
   void useGraphStore.getState().loadGraphFromFile(p);

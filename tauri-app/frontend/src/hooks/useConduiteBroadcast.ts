@@ -7,8 +7,9 @@ import { emit } from '@tauri-apps/api/event';
 import { safeListen } from '../utils/tauri';
 import { useCuelistStore } from '../store/useCuelistStore';
 import { useGraphStore } from '../store/useGraphStore';
-import { doArm, doCueNext, doCuePrev, doCueRecall, doCueRecallById, doCueArm, doCueGo, doGo, doMacro, doTcChase, doTcFps, doPanic, doSlot, doSlotStop, doSlotById, doSlotStopById, doSolo, doUnsolo, doUnpark } from '../utils/liveActions';
+import { doArm, doCueNext, doCuePrev, doCueRecall, doCueRecallById, doCueArm, doCueGo, doGo, doMacro, doTcChase, doTcFps, doPanic, doSlot, doSlotStop, doSlotById, doSlotStopById, doSolo, doUnsolo, doUnpark, doRehearsal } from '../utils/liveActions';
 import { useShowStatusStore } from '../store/useShowStatusStore';
+import { useRecorderStore } from '../store/useRecorderStore';
 import { cueLabel, cueMeta, tcStr } from '../utils/showFormat';
 import { computeCueGhosts } from '../components/cues/CueAuditionRadar';
 
@@ -72,6 +73,10 @@ export function computeConduiteState() {
 /// de ConduitePage en navigateur (l'emit frontend ne quitte pas la page
 /// dans le bridge : sans dispatch local, la console FOH serait muette).
 export function dispatchConduiteCommand(p: string) {
+      if (p.startsWith('rehearsal:')) {
+        doRehearsal(p.slice(10), 'conduite-window');
+        return;
+      }
       if (p.startsWith('recall:')) {
         doCueRecallById(p.slice(7), undefined, 'conduite-window');
         return;
@@ -186,6 +191,10 @@ export function useConduiteBroadcast() {
   useEffect(() => {
     const t = setInterval(() => {
       void emit('conduite:state', computeConduiteState()).catch(() => {});
+      // Heartbeat recorder — les fenêtres ouvertes en cours de prise se
+      // synchronisent (la transition seule ne les atteindrait pas).
+      const r = useRecorderStore.getState();
+      void emit('recorder:state', { score: r.scoreRecording, since: r.scoreSince, events: r.takeEvents }).catch(() => {});
     }, 500);
 
     let un: (() => void) | undefined;

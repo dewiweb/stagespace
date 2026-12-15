@@ -4,7 +4,7 @@ import { useCommandStore } from '../store/useCommandStore';
 import { useMoveEditorStore } from '../store/useMoveEditorStore';
 import { useScoreStore } from '../store/useScoreStore';
 import { toast } from '../utils/toast-helpers';
-import { doGo, doCueGo, doCueNext, doCuePrev, doToggleSelectedSlot } from '../utils/liveActions';
+import { doGo, doCueGo, doCueNext, doCuePrev, doToggleSelectedSlot, doScoreTransportToggle } from '../utils/liveActions';
 import { doSetPosition } from '../utils/liveActionsSpatial';
 import {
   writePositionClipboard, readPositionClipboard,
@@ -143,9 +143,7 @@ export function useLiveShortcuts() {
       if (useMoveEditorStore.getState().surface === 'score') {
         if (e.key === ' ') {
           e.preventDefault();
-          const ss = useScoreStore.getState();
-          if (ss.playing) ss.stopScore();
-          else void ss.playScore();
+          doScoreTransportToggle('shortcut');
         }
         // Undo/redo du domaine score (UX-001) — la branche retournait
         // déjà avant l'undo graphe (mauvais domaine) ; elle route

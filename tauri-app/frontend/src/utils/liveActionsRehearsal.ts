@@ -3,7 +3,8 @@
 /// (flux 30 Hz, renderer externe). Extrait de liveActions.ts.
 import { toast } from './toast-helpers';
 import { safeInvoke as invoke } from './tauri';
-import { rehearsalState, logAction } from './liveActionsShared';
+import { emit } from '@tauri-apps/api/event';
+import { rehearsalState, logAction, routeDetached } from './liveActionsShared';
 import { recordingToScore } from './recordingToScore';
 import { useScoreStore, liveMasterCursorMs, GLOBALFX_LANE, SPATIALFX_LANE } from '../store/useScoreStore';
 import { useRecorderStore } from '../store/useRecorderStore';
@@ -14,13 +15,27 @@ import type { ScoreKeyframe } from '../store/useScoreStore';
  *  horodatées + refs typées) puis la MATÉRIALISE en clips/courbes de la
  *  timeline Score — pas de tape parallèle : la prise devient de la
  *  partition éditable (Conduite → Score → réédition → re-jeu). */
+/// État recorder vers les autres fenêtres — la détachée affiche le même
+/// REC que la propriétaire (T3). Ré-émis aussi au heartbeat 500ms du
+/// broadcast conduite : une fenêtre ouverte en cours de prise se sync.
+export function broadcastRecorderState() {
+  const r = useRecorderStore.getState();
+  void emit('recorder:state', { score: r.scoreRecording, since: r.scoreSince, events: r.takeEvents }).catch(() => {});
+}
+
 export function doRehearsal(action: string, from?: string) {
+  // Ownership (T2) — la prise appartient à la fenêtre principale, comme
+  // l'exécution des actions : une détachée forwarde, sinon la prise
+  // s'armait dans la fenêtre où rien ne s'exécute (capture vide et
+  // indicateur mensonger).
+  if (routeDetached(`rehearsal:${action}`)) return;
   logAction('doRehearsal', from);
   const s = rehearsalState;
   switch (action) {
     case 'record': {
       s.recording = true;
       useRecorderStore.getState().setScoreRecording(true);
+      broadcastRecorderState();
       s.t0 = Date.now();
       s.entries = [];
       // Punch-in unifié — le modèle magnétophone/DAW : l'enregistrement
@@ -49,14 +64,24 @@ export function doRehearsal(action: string, from?: string) {
         : 'Score REC — transport rolling from cursor');
       break;
     }
-    case 'stop': {
+    case 'stop':
+    case 'stop-live': {
+      // stop-live — punch-out de la surface Jeu : clôt la prise SANS
+      // arrêter le transport. En live on n'arrête jamais la musique pour
+      // arrêter de capter — le couplage magnétophone ('stop') reste la
+      // sémantique de studio de la surface Score, où la bobine est
+      // visible. Le rolling de soutien est désarmé dans les deux cas :
+      // la partition retrouve sa physique (fin de contenu = fin) — sur
+      // busking de partition fraîche le transport s'y arrête naturellement
+      // là où la prise s'est matérialisée, prêt pour le punch suivant.
+      const live = action === 'stop-live';
       const wasRecording = s.recording;
       s.recording = false;
-      if (wasRecording) useRecorderStore.getState().setScoreRecording(false);
+      if (wasRecording) { useRecorderStore.getState().setScoreRecording(false); broadcastRecorderState(); }
       // STOP est sans ambiguïté : hors enregistrement il coupe la
       // lecture score ; en enregistrement il clôt la prise.
       if (!wasRecording) {
-        useScoreStore.getState().stopScore();
+        if (!live) useScoreStore.getState().stopScore();
         return;
       }
       const take = recordingToScore(s.entries);
@@ -64,7 +89,7 @@ export function doRehearsal(action: string, from?: string) {
       // Magnétophone : ⏹ clôt la prise ET arrête le transport — même
       // geste, même finalité, dans les deux contextes (décision design).
       void invoke('score_timeline_set_rolling', { rolling: false }).catch(() => {});
-      useScoreStore.getState().stopScore();
+      if (!live) useScoreStore.getState().stopScore();
       if (take.clips.length === 0 && Object.keys(take.globalFx).length === 0
           && Object.keys(take.spatialFx).length === 0
           && Object.keys(take.objectCurves).length === 0) {
@@ -118,6 +143,22 @@ export function doRehearsal(action: string, from?: string) {
       useScoreStore.getState().clearScore();
       toast.info('Score cleared');
       break;
+  }
+}
+
+/** Toggle du transport Score qui HONORE la prise — le chemin canonique
+ *  des gestes opérateur (bouton transport, menu Show, Space). Contrat
+ *  magnétophone : pendant une prise, stopper le transport clôt la prise
+ *  — sinon la capture continuait en wall-clock sur une timeline arrêtée
+ *  et la matérialisation projetait du temps mort (corruption silencieuse
+ *  de la prise par le bouton le plus basique du transport, trou T1). */
+export function doScoreTransportToggle(from?: string) {
+  const ss = useScoreStore.getState();
+  if (ss.playing) {
+    if (rehearsalState.recording) doRehearsal('stop', from);
+    else ss.stopScore();
+  } else {
+    void ss.playScore();
   }
 }
 

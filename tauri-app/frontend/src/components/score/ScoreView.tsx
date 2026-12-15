@@ -25,7 +25,7 @@ import {
 } from '../../store/useScoreStore';
 import { useGraphStore } from '../../store/useGraphStore';
 import { useRecorderStore } from '../../store/useRecorderStore';
-import { doRehearsal } from '../../utils/liveActions';
+import { doRehearsal, doScoreTransportToggle } from '../../utils/liveActions';
 import { useCuelistStore } from '../../store/useCuelistStore';
 import { buildGraphForSlot, type MoveSlot } from '../../store/slices/moveSlotsTypes';
 import {
@@ -75,7 +75,7 @@ const ScoreView: React.FC = () => {
   const spatialFxCurves = useScoreStore((s) => s.spatialFxCurves);
   const objectCurves = useScoreStore((s) => s.objectCurves);
   const pendingSlotIds = useScoreStore((s) => s.pendingSlotIds);
-  const { addClip, moveClip, resizeClip, removeClip, duplicateClip, splitClip, glueClips, copyClips, pasteClips, toggleClipMulti, setDurationMs, setClipRepeat, setClipFades, setClipCurve, setClipTrackIds, setLaneCurve, setLoop, playScore, stopScore, seekScore, toggleLaneMute, setLaneMode, selectClip, selectGlobalLane, clearScoreSelection, retargetClip, addMarker, moveMarker, renameMarker, removeMarker, setSnapMs } =
+  const { addClip, moveClip, resizeClip, removeClip, duplicateClip, splitClip, glueClips, copyClips, pasteClips, toggleClipMulti, setDurationMs, setClipRepeat, setClipFades, setClipCurve, setClipTrackIds, setLaneCurve, setLoop, seekScore, toggleLaneMute, setLaneMode, selectClip, selectGlobalLane, clearScoreSelection, retargetClip, addMarker, moveMarker, renameMarker, removeMarker, setSnapMs } =
     useScoreStore.getState();
   const markers = useScoreStore((s) => s.markers);
   const snapMs = useScoreStore((s) => s.snapMs);
@@ -1180,7 +1180,7 @@ const ScoreView: React.FC = () => {
         loopEndMs={loopEndMs}
         pxPerSec={pxPerSec}
         laneH={laneH}
-        onPlayStop={() => (playing ? stopScore() : void playScore())}
+        onPlayStop={() => doScoreTransportToggle('score-transport')}
         onSetDurationMs={setDurationMs}
         onSetLoop={setLoop}
         onZoom={(dir) => {

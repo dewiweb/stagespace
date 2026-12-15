@@ -2,7 +2,7 @@ import React from 'react';
 import { formatTrackIds } from '../../utils/trackIds';
 import { Play, Square, Pencil, Star, MoreHorizontal } from 'lucide-react';
 import { useGraphStore } from '../../store/useGraphStore';
-import { doSlotById, doSlotStopById } from '../../utils/liveActions';
+import { doGo, doSlotById, doSlotStopById } from '../../utils/liveActions';
 import { useMoveEditorStore } from '../../store/useMoveEditorStore';
 import { SHAPE_PRESETS } from '../../utils/shapePresets';
 import { PresetBrowser } from './PresetBrowser';
@@ -44,7 +44,6 @@ export default function MovesTable() {
   const removeFromSetlist = useGraphStore((s) => s.removeFromSetlist);
   const moveSetlistItem = useGraphStore((s) => s.moveSetlistItem);
   const moveSetlistItemTo = useGraphStore((s) => s.moveSetlistItemTo);
-  const goToNextMove = useGraphStore((s) => s.goToNextMove);
   const holProject = useGraphStore((s) => s.holProject);
   const manualOscIds = useGraphStore((s) => s.manualOscIds);
   const refreshMovements = useGraphStore((s) => s.refreshMovements);
@@ -160,9 +159,13 @@ export default function MovesTable() {
   const nextSetlistSlot = nextSetlistSlotId ? moveSlots.find((s) => s.id === nextSetlistSlotId) : null;
 
   const handleGO = async () => {
-    const res = await goToNextMove();
-    setGoFeedback(res);
-    setTimeout(() => setGoFeedback(null), 3000);
+    // Couche action (doGo) — même chemin que PerformView et le clavier :
+    // la capture rehearsal ne dépend plus du geste (souris ou touche).
+    const res = await doGo('atelier');
+    if (res) {
+      setGoFeedback(res);
+      setTimeout(() => setGoFeedback(null), 3000);
+    }
   };
 
   /// UX-020 — verbes secondaires du slot, partagés entre le menu overflow ⋯

@@ -524,22 +524,91 @@ le moment est passé.
    positionnement du curseur reste de toute façon un geste de surface
    Score. Les deux surfaces sont complémentaires, pas concurrentes.
 
-**Orientation retenue pour implémentation** (à valider) :
+**Orientation validée et implémentée** (2026-12-15) — après analyse
+systémique exhaustive qui a d'abord déterré quatre trous structurels,
+réparés AVANT le bouton (leur portée dépassait la question du
+placement) :
 
-- L'indicateur ●REC existant devient un **contrôle toggle** persistant
-  — ⏺ dimmé au repos (découvrable — on ne peut pas frapper ce qu'on
-  ne voit pas), rouge pulsant pendant la prise.
-- Placement : la zone indicateur actuelle près du readout CUE — déjà
-  le locus de l'état d'enregistrement.
-- Question ouverte : symétrie **Conduite** (les recalls de cues y
-  sont capturables, même argument) — hors scope initial.
-- **Horizon documenté, hors scope** : la vérité profonde du live est
-  que la décision de capturer vient souvent APRÈS le moment (« c'était
-  bien — si seulement je l'avais enregistré »). Le punch-in ne peut
-  pas servir ça. Une **capture rétroactive** — ring buffer des
-  dernières N minutes d'actions (déjà typées et cheap — ce ne sont
-  pas des signaux) matérialisable a posteriori — est la vraie réponse
-  de la capture de performance. À étudier comme feature séparée.
+**T1 — le STOP du transport contournait le recorder.** Les trois
+chemins opérateur (bouton transport, menu Show, Space en surface
+Score) appelaient `stopScore()` nu : pendant une prise, le transport
+s'arrêtait mais la capture continuait en wall-clock — la
+matérialisation projetait du temps mort, corruption silencieuse de la
+prise par le bouton le plus basique du transport. Tous passent
+maintenant par `doScoreTransportToggle` — le chemin canonique qui
+honore le contrat magnétophone (stopper en enregistrement clôt la
+prise, même geste même finalité).
+
+**T2/T3 — la prise avait un problème d'ownership.** `doRehearsal`
+était la seule action live sans `routeDetached` : un punch depuis la
+fenêtre run détachée armait la capture dans la fenêtre où rien ne
+s'exécute — prise vide silencieuse, indicateur pulsant quand même.
+La doctrine des actions show est maintenant appliquée à la prise :
+**la fenêtre principale est propriétaire unique** (l'exécution des
+actions y transite déjà — la capture vit au même endroit), les
+détachées forwardent le punch (`rehearsal:<action>` sur le fil
+conduite) et affichent l'état synchronisé (`recorder:state` aux
+transitions + heartbeat 500 ms — elapsed et compteur exacts, la
+propriétaire ne se ré-écoute jamais). Limite honnête documentée :
+les remotes navigateur exécutent localement par nature — en
+multi-instance navigateur, chaque console porte sa propre prise
+(cohérent avec le modèle d'exécution, à connaître).
+
+**T5 — show load pendant une prise.** Le load remplace les slots/cues
+que les entries accumulées référencent (refs vivantes) — la
+matérialisation aurait écrit des refs mortes dans le nouveau show.
+Refus net au point de convergence (`loadShowEnvelope` — couvre menu,
+OSC, new show, sync) avec toast clair, NACK compris pour le
+contrôleur OSC. L'opérateur clôt la prise d'abord.
+
+**Le bouton lui-même** :
+
+- L'indicateur est devenu un **contrôle toggle persistant** — ⏺ dimmé
+  au repos (découvrable), rouge pulsant pendant la prise avec
+  **elapsed et compteur d'actions captées**. Le compteur répond à
+  l'aveuglement de la prise hors Score : en Jeu il n'y a pas de
+  curseur qui déroule, l'argument « elapsed = pansement symptomatique
+  » ne s'y applique pas — sans lui, le premier feedback était le
+  toast de matérialisation, trop tard pour réagir.
+- **Punch-out découplé dans Jeu** (`stop-live`) — l'arbitrage central
+  de l'analyse : le couplage magnétophone « stopper la prise arrête
+  le transport » est un modèle de studio qui suppose l'opérateur
+  devant la bobine. En Jeu ce couplage est invisible — arrêter de
+  capter y arrêterait les clips de la partition en cours, la scène
+  changerait sans avoir été voulue. Le punch-out Jeu clôt la prise
+  et matérialise, le transport roule, le rolling de soutien est
+  désarmé (la partition retrouve sa physique — sur busking de
+  partition fraîche le transport s'arrête naturellement là où la
+  prise s'est matérialisée, prêt pour le punch suivant). La surface
+  Score garde le couplage magnétophone — les deux comportements sont
+  contextuels, pas contradictoires : studio là où la bobine est
+  visible, live là où la musique ne doit jamais s'arrêter pour une
+  raison d'enregistrement.
+- Placement : la zone indicateur près du readout CUE — inchangé,
+  c'était déjà le locus de l'état d'enregistrement.
+
+**Questions ouvertes** :
+
+- Symétrie **Conduite** (les recalls de cues y sont capturables, même
+  argument) — hors scope initial, à réévaluer à l'usage.
+- Raccourci clavier du punch — la touche est encore plus rapide que
+  le bouton pour une décision d'instant ; non tranché.
+- **Horizon documenté** : la vérité profonde du live est que la
+  décision de capturer vient souvent APRÈS le moment (« c'était bien
+  — si seulement je l'avais enregistré »). Le punch-in ne peut pas
+  servir ça. Une **capture rétroactive** — ring buffer des dernières
+  N minutes d'actions (déjà typées et cheap — ce ne sont pas des
+  signaux) matérialisable a posteriori — est la vraie réponse de la
+  capture de performance ; elle résoudrait aussi la volatilité de la
+  prise (crash = perte intégrale aujourd'hui) par construction, et
+  changerait la nature du bouton : REC deviendrait une confirmation
+  a posteriori plutôt qu'un pari sur l'avenir. Feature séparée à
+  étudier.
+- Capture wall-clock vs score-time : seeks, wraps de boucle et
+  varispeed TC en cours de prise désalignent le matériel capté du
+  curseur visible (limite assumée — l'horodatage en score-time est
+  envisageable puisque `liveMasterCursorMs` est accessible à la
+  couche action, au prix de la gestion des discontinuités).
 
 ## The engine — backend-evaluated
 

@@ -16,7 +16,7 @@ import { useGraphStore } from '../store/useGraphStore';
 import { toast } from '../utils/toast-helpers';
 import { useCuelistStore } from '../store/useCuelistStore';
 import { usePoseStore } from '../store/usePoseStore';
-import { doSolo, doSlotById, doSlotStopById, doStop, doUnsolo, getSoloRestoreIds } from '../utils/liveActions';
+import { doGo, doSolo, doSlotById, doSlotStopById, doStop, doUnsolo, getSoloRestoreIds } from '../utils/liveActions';
 import { Radar2D } from './jeu/Radar2D';
 import type { RadarView } from './jeu/Radar2D';
 import { ScoreProgress } from './jeu/ScoreProgress';
@@ -44,7 +44,6 @@ export const PerformView: React.FC = () => {
   const currentSetlistIndex = useGraphStore((s) => s.currentSetlistIndex);
   const editingSlotId = useGraphStore((s) => s.editingSlotId);
   const selectSlotForEditing = useGraphStore((s) => s.selectSlotForEditing);
-  const goToNextMove = useGraphStore((s) => s.goToNextMove);
   const pendingPlays = useGraphStore((s) => s.pendingPlays);
   const addMoveSlot = useGraphStore((s) => s.addMoveSlot);
   const addToSetlist = useGraphStore((s) => s.addToSetlist);
@@ -247,9 +246,14 @@ export const PerformView: React.FC = () => {
   const tc = lastTimecode == null ? 'TC —' : tcStr(lastTimecode, tcFps);
 
   const handleGO = async () => {
-    const res = await goToNextMove();
-    setGoFeedback(res);
-    setTimeout(() => setGoFeedback(null), 3000);
+    // Couche action (doGo) — capture rehearsal, log, gardes. Avant, le
+    // clic souris appelait goToNextMove nu : le clavier écrivait dans la
+    // prise, la souris non.
+    const res = await doGo('jeu');
+    if (res) {
+      setGoFeedback(res);
+      setTimeout(() => setGoFeedback(null), 3000);
+    }
   };
 
   // Deux collections distinctes : la setlist est une VUE ordonnée (le flux
@@ -409,8 +413,9 @@ export const PerformView: React.FC = () => {
             </span>
           )}
           <ScoreProgress />
-          {/* ● REC — visible là où le busking se joue ; avant la migration
-              on pouvait rouler sans le savoir. Clic → surface Score. */}
+          {/* ⏺ REC — toggle persistant de la prise score, là où le busking
+              se joue. Punch-out découplé : le transport survit (on n'arrête
+              pas la musique pour arrêter de capter). */}
           <RecIndicator />
           {goFeedback && (
             <span

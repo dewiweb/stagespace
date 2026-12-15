@@ -36,6 +36,7 @@ import { useLiveShortcuts, usePerfStatsPolling } from './hooks/useLiveShortcuts'
 import { useShowControl } from './hooks/useShowControl';
 import { useScoreTape } from './hooks/useScoreTape';
 import { useConduiteBroadcast } from './hooks/useConduiteBroadcast';
+import { useRecorderSync } from './hooks/useRecorderSync';
 import { prepareGraphForSave } from './components/nodeParamSchema';
 import { usePersistedState } from './utils/usePersistedState';
 import { useGraphStore, useMovementPositionsListener, useAudioErrorListener, useAudioStateListener, useCueRecallListener, useSupervisorListener } from './store/useGraphStore';
@@ -55,6 +56,9 @@ const RunWindow: React.FC = () => {
   useCueRecallListener();
   useSupervisorListener();
   useLiveShortcuts();
+  // État recorder synchronisé depuis la principale — le REC de la prise
+  // en cours doit être visible dans la fenêtre FOH (T3).
+  useRecorderSync();
   return (
     <div className="h-screen w-screen flex flex-col">
       <div className="flex-1 min-h-0 flex flex-col">
@@ -209,6 +213,7 @@ function AppMain() {
   useShowControl();
   useScoreTape();
   useConduiteBroadcast();
+  useRecorderSync();
   usePerfStatsPolling();
 
   // Remote-UI : ré-appliquer le réglage persisté au boot — l'opérateur

@@ -8,17 +8,25 @@ import {
 } from './liveActionsShared';
 
 /// GO setlist (= Enter) — crossfade vers le prochain move.
-export function doGo(from?: string) {
-  if (routeDetached('go')) return;
+export function doGo(from?: string): Promise<{ ok: boolean; message: string } | undefined> {
+  // Forwardé en détachée : fire-and-forget, pas de résultat à attendre —
+  // le feedback y est la scène elle-même qui change.
+  if (routeDetached('go')) return Promise.resolve(undefined);
   logAction('doGo', from);
-  if (recallBusy(from)) return;
+  if (recallBusy(from)) return Promise.resolve(undefined);
   disarmPending();
   const gs = useGraphStore.getState();
   // GO = stop all + play du prochain slot de la setlist — la ref
   // capturée permet au recorder d'écrire le clip typé.
   rec('doGo', [], { slotId: gs.setlistOrder[gs.currentSetlistIndex + 1] });
-  gs.goToNextMove().then((res: { ok: boolean; message: string }) => {
+  // Le résultat est RETOURNÉ : les boutons GO des surfaces (Jeu, Atelier)
+  // en ont besoin pour leur feedback visuel — avant, ils appelaient
+  // goToNextMove nu pour l'obtenir, bypassant capture/log/gardes (le
+  // clavier écrivait dans la prise, la souris non — même geste, deux
+  // vérités).
+  return gs.goToNextMove().then((res: { ok: boolean; message: string }) => {
     if (!res.ok) toast.warning(res.message);
+    return res;
   });
 }
 

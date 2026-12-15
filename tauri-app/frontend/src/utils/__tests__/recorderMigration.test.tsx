@@ -93,14 +93,18 @@ describe('ScoreTransport — le REC vit dans le transport', () => {
 });
 
 describe('RecIndicator — visible là où le busking se joue', () => {
-  it('rendu si score ou tape enregistre, absent sinon', async () => {
+  it('TOUJOURS rendu (toggle persistant, doctrine 2026-12) — dimmé au repos, pulsant en prise', async () => {
+    // Doctrine migrée : l'indicateur passif conditionnel est devenu un
+    // contrôle toggle persistant — on ne peut pas frapper ce qu'on ne
+    // voit pas. Le comportement de toggle est verrouillé dans
+    // jeuRecButton.test.tsx.
     const { RecIndicator } = await import('../../components/jeu/RecIndicator');
     useRecorderStore.setState({ scoreRecording: false, tapeRecording: false });
     const { rerender, container } = render(<RecIndicator />);
-    expect(container.textContent).not.toContain('REC');
+    expect(container.textContent).toContain('⏺');
     useRecorderStore.setState({ scoreRecording: true, scoreSince: Date.now() });
     rerender(<RecIndicator />);
-    expect(container.textContent).toContain('REC');
+    expect(container.textContent).toContain('⏹');
   });
 });
 

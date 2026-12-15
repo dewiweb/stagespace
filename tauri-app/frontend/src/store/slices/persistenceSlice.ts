@@ -432,6 +432,16 @@ export const createPersistenceSlice: StateCreator<PersistenceStore, [], [], Pers
       toast.warning('Cannot load a show during playback — stop all moves first.');
       throw new Error('Cannot load show during playback');
     }
+    // Prise recorder en cours : le load remplacerait slots/cues que les
+    // entries accumulées référencent (refs vivantes) — la matérialisation
+    // écrirait des refs mortes dans le nouveau show, et la prise serait
+    // corrompue sans même un toast. Refus net : l'opérateur clôt la prise
+    // d'abord (⏹ — la matérialisation écrit dans le show EN COURS).
+    const { useRecorderStore } = await import('../useRecorderStore');
+    if (useRecorderStore.getState().scoreRecording) {
+      toast.warning('Cannot load a show while recording — close the take first (⏹).');
+      throw new Error('Cannot load show while recording');
+    }
     const raw = await invoke<ShowFileEnvelope>('load_graph_from_file', { filePath });
     // Fichier legacy antérieur au séquenceur — pas de section score :
     // la vérité du fichier prime, le score courant est remplacé par un
@@ -453,6 +463,16 @@ export const createPersistenceSlice: StateCreator<PersistenceStore, [], [], Pers
     if (get().movements.length > 0) {
       toast.warning('Cannot load a show during playback — stop all moves first.');
       throw new Error('Cannot load show during playback');
+    }
+    // Prise recorder en cours : le load remplacerait slots/cues que les
+    // entries accumulées référencent (refs vivantes) — la matérialisation
+    // écrirait des refs mortes dans le nouveau show, et la prise serait
+    // corrompue sans même un toast. Refus net : l'opérateur clôt la prise
+    // d'abord (⏹ — la matérialisation écrit dans le show EN COURS).
+    const { useRecorderStore } = await import('../useRecorderStore');
+    if (useRecorderStore.getState().scoreRecording) {
+      toast.warning('Cannot load a show while recording — close the take first (⏹).');
+      throw new Error('Cannot load show while recording');
     }
 
     const version = validateShowFile(raw);

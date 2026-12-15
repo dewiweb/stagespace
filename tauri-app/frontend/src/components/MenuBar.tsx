@@ -29,8 +29,7 @@ import {
   doToggleSelectedSlot,
   doUnsolo,
   doTape,
-  tapeImport,
-} from '../utils/liveActions';
+  tapeImport, doScoreTransportToggle } from '../utils/liveActions';
 import { useScoreStore } from '../store/useScoreStore';
 import { useRecorderStore } from '../store/useRecorderStore';
 import { useModalGuardOn } from '../utils/modalGuard';
@@ -364,7 +363,7 @@ export const MenuBar: React.FC = () => {
             entries: [
               {
                 label: scorePlaying ? 'Stop score' : 'Play score',
-                onClick: () => (scorePlaying ? useScoreStore.getState().stopScore() : void useScoreStore.getState().playScore()),
+                onClick: () => doScoreTransportToggle('menu'),
               },
               {
                 label: scoreLoopArmed ? 'Disarm loop region' : 'Disarm loop region',
