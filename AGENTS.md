@@ -188,9 +188,9 @@ CI fails if the committed files drift from the Rust sources.
 |-------|-------|
 | Rust engines | 690 |
 | Tauri backend | 164 |
-| Frontend (vitest) | 1421 |
+| Frontend (vitest) | 1426 |
 | E2E CLI | ~100 assertions |
-| **Total** | **~2365** |
+| **Total** | **~2370** |
 
 ## Live Show Safety Features
 

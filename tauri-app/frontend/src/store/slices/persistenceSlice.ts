@@ -11,6 +11,8 @@ import {
   envelopeComparable,
   beginApply,
   endApply,
+  canonScore,
+  markScoreSynced,
 } from '../../utils/showSyncState';
 import { toast } from '../../utils/toast-helpers';
 import type { MoveSlot } from './moveSlotsSlice';
@@ -967,12 +969,19 @@ export const createPersistenceSlice: StateCreator<PersistenceStore, [], [], Pers
       const local = envelopeComparable(await buildShowEnvelope(get()));
       if (local === snapJson) {
         markApplied(snapJson);
+        // Déjà convergé — la baseline read-before-write doit quand même
+        // refléter la vérité remote (sinon le prochain push se croirait
+        // stale de ce qu'on n'a jamais formellement appliqué).
+        markScoreSynced('score' in snap ? canonScore((snap as { score?: unknown }).score) : null);
         return true;
       }
       beginApply();
       try {
         await get().loadShowEnvelope(snap, { skipSnapshotPush: true });
         markApplied(snapJson);
+        // La partition appliquée devient la baseline — un pair qui écrirait
+        // ensuite serait détecté stale au prochain push, pas nous.
+        markScoreSynced('score' in snap ? canonScore((snap as { score?: unknown }).score) : null);
         if (!opts?.quiet) toast.success('Show synced from host');
       } finally {
         endApply();

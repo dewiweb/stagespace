@@ -2082,3 +2082,78 @@ non versé au registre, à confirmer par usage réel).
 - Le ctrl+z validé dans la surface Score passait par le handler CAPTURE
   de ScoreView — indépendant de useLiveShortcuts : un succès dans une
   surface ne prouve rien pour les autres.
+
+---
+
+## Acte 13 — « stop all écrase le score » : reproduction, mécanisme, réparation A+C (2026-12-15)
+
+### Le bug utilisateur
+
+Report : « le score était arrêté en lecture, un slot continuait de play dans
+le jeu, j'ai appuyé sur stop all et quand je suis retourné dans la vue score,
+la timeline était vide — les lanes créés par la rec précédente avaient
+disparu ». Non reproductible par l'utilisateur — flaky par nature.
+
+### La chaîne causale (prouvée live à deux onglets, snapshot inspecté par curl)
+
+Le stop-all n'efface rien — **il est le détonateur, pas la charge** :
+
+1. Un **second client** (onglet/fenêtre/remote) boote, tire le snapshot —
+   il devient « score-known » avec la partition X.
+2. Le playback démarre — les pulls de B sont bloqués par la garde live,
+   retry armé toutes les 5 s.
+3. A enregistre une prise → clip matérialisé → push → snapshot = X+1.
+   **B reste stale** tant que la musique joue.
+4. B mute une lane (ou toute mutation — y compris PASSIVES : positions
+   propagées par poll/broadcast comptaient comme des édits locales) →
+   B pousse son enveloppe stale → last-writer-wins aveugle →
+   **snapshot empoisonné, retombé à X** (mesuré live : 24 → 23 clips).
+5. A reçoit `show-state-changed` → pull bloqué (playback) → pendingPull.
+6. **STOP ALL** → la garde s'ouvre → le pull de A détone →
+   `setScoreDoc(X)` remplace le document vivant — la prise s'évapore
+   (mesuré : « 23 clip(s) » dans la vue score de A au lieu de 24).
+   Permanent : le snapshot lui-même est corrompu, rien ne repousse.
+
+La flakiness s'explique : le poison exige une mutation de B **pendant** le
+playback — sinon B converge au pull post-stop avant d'avoir poussé.
+
+### La réparation arbitrée (A+C) — test-first, validée live
+
+**A — read-before-write** (`showSync.pushNow`) : avant de pousser, le client
+relit le snapshot ; si la section score remote diffère de sa baseline
+(`lastSyncedScore`, canonique), un pair a écrit depuis — **il est stale :
+il omet la section score** (le merge backend conserve l'autoritaire) et
+arme un pull. La baseline avance à chaque push/pull convergent.
+
+**C — trigger hygiène** (`runPassiveWrite`) : les écritures-miroirs
+(broadcast `live:state` de la détachée, relectures storage, positions
+remontées par le poll) ne comptent plus comme des éditions locales — le
+simple fait d'être connecté ne peut plus armer un push. La mutation passive
+voyage dans la prochaine enveloppe poussée pour une vraie édition — rien
+n'est perdu.
+
+**Preuve live du fix** — même séquence exacte : la mutation de B **passe**
+(`conductor.muted` dans le snapshot) mais la partition **ne régresse plus**
+(24 clips constants) ; au STOP ALL, A conserve tout (« 24 clip(s) ») et B
+converge proprement — win-win au lieu de destruction. 5 vitest nouveaux
+(`showSyncStaleGuard`) — staleness/omission/pull/convergence/cas limites.
+
+### Dette reconnue — hors scope, documentée
+
+Le même poison existe en théorie pour les AUTRES sections (slots/cues/
+graphes) : un client stale qui édite peut écraser le travail plus récent
+d'un pair sur ces sections aussi. La généralisation du read-before-write à
+l'enveloppe complète est une conversation design à part entière (le pull-
+first-y perd l'édit local — conflit fusionnable seulement). La section
+score était la plus exposée (irremplaçable + non persistée en localStorage).
+
+Corner case connu, accepté : un **load de fichier explicite** (Ctrl+O) pendant
+qu'un pair a des écritures non synchronisées en vol (playback long + mutation
++ load, les trois ensemble) voit sa section score omise par le même garde —
+la convergence qui suit écrase le document fraîchement chargé. Rarissime en
+pratique (hors playback les pulls convergent en quelques secondes — la
+staleness exige des pulls bloqués) et sans résolution évidemment : les deux
+vérités sont légitimes, seule une fusion CRDT les réconcilierait. Si le cas
+mord un jour, un flag « force-include-score once » armé par le chemin de load
+explicite est la couture naturelle.
+

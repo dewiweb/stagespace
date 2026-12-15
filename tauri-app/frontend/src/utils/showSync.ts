@@ -16,6 +16,10 @@ import {
   envelopeForSyncPush,
   isScoreKnown,
   markScoreKnown,
+  canonScore,
+  markScoreSynced,
+  getLastSyncedScore,
+  isPassiveWrite,
 } from './showSyncState';
 
 const PUSH_DEBOUNCE_MS = 800;
@@ -28,12 +32,36 @@ async function pushNow() {
   if (isApplying()) return;
   const { useGraphStore } = await import('../store/useGraphStore');
   const { buildShowEnvelope } = await import('../store/slices/persistenceSlice');
-  const envelope = envelopeForSyncPush(await buildShowEnvelope(useGraphStore.getState()), isScoreKnown());
+  let envelope = envelopeForSyncPush(await buildShowEnvelope(useGraphStore.getState()), isScoreKnown());
+  // Read-before-write (bug « stop all écrase le score », roadtrip 15 déc) :
+  // si la section score du snapshot a bougé depuis notre dernière synchro,
+  // un pair a écrit pendant que nos pulls étaient bloqués (playback) — nous
+  // sommes STALE. Pousser notre section écraserait son travail (une prise
+  // matérialisée ne se rejoue pas). On omet la section — le merge backend
+  // conserve l'autoritaire — et on converge par un pull. La fenêtre de
+  // course résiduelle (read→write non atomique) est sub-seconde : le dernier
+  // rédacteur gagne entre deux écritures simultanées, ce qui est la doctrine
+  // last-writer-wins — mais plus JAMAIS un client minutes-stale.
+  if ('score' in envelope) {
+    const snap = await invoke<{ score?: unknown } | null>('get_show_snapshot').catch(() => null);
+    const remoteCanon = snap && 'score' in (snap as object) ? canonScore((snap as { score?: unknown }).score) : null;
+    if (remoteCanon !== null && remoteCanon !== getLastSyncedScore()) {
+      // Même omission que le cas « jamais connu » — le helper centralise
+      // la sémantique (et le merge backend conserve la section autoritaire).
+      envelope = envelopeForSyncPush(envelope, false);
+      // Convergence immédiate — le pull a sa propre garde playback :
+      // il partira dès que possible et réconciliera les deux vérités.
+      void pullNow();
+    }
+  }
   const json = envelopeComparable(envelope);
   if (isDuplicateSyncContent(json)) return;
   try {
     await invoke('set_show_snapshot', { clientId: SYNC_CLIENT_ID, envelope });
     markPushed(json);
+    // La baseline avance avec notre propre écriture — sinon notre push
+    // suivant se croirait stale de sa propre vérité.
+    if ('score' in envelope) markScoreSynced(canonScore((envelope as { score?: unknown }).score));
   } catch (e) {
     console.error('[showSync] push failed:', e);
   }
@@ -123,20 +151,25 @@ export async function initShowSync() {
   // Mutations locales → push débouncé — enregistrées EN PREMIER : si le
   // listen échoue, pousser doit quand même marcher (sync sortante saine).
   useGraphStore.subscribe((s, p) => {
+    if (isPassiveWrite()) return;
     if (contentChanged(s, p)) schedulePush();
   });
   useCuelistStore.subscribe((s, p) => {
+    if (isPassiveWrite()) return;
     if (s.cues !== p.cues) schedulePush();
   });
   useGlobalGraphStore.subscribe((s, p) => {
+    if (isPassiveWrite()) return;
     if (s.nodes !== p.nodes || s.edges !== p.edges) schedulePush();
   });
   useSignalGraphStore.subscribe((s, p) => {
+    if (isPassiveWrite()) return;
     if (s.nodes !== p.nodes || s.edges !== p.edges) schedulePush();
   });
   // Doc score = contenu de show — le transport (playing/cursorMs) ne
   // pousse pas, il est runtime.
   useScoreStore.subscribe((s, p) => {
+    if (isPassiveWrite()) return;
     const contentChanged =
       s.clips !== p.clips ||
       s.laneStates !== p.laneStates ||

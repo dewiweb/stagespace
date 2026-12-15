@@ -158,3 +158,42 @@ export function envelopeForSyncPush<T extends { score?: unknown }>(envelope: T, 
   delete copy.score;
   return copy;
 }
+
+/// Sérialisation canonique de la SEULE section score — même pipeline que
+/// l'enveloppe complète (clés triées, volatils exclus). Sert au test de
+/// staleness du read-before-write : la comparaison porte sur le contenu,
+/// pas sur les références ni l'ordre des clés.
+export function canonScore(score: unknown): string {
+  const idMap = new Map<string, string>();
+  buildIdMap(score, idMap);
+  return JSON.stringify(canon(score, idMap));
+}
+
+/// Read-before-write (bug « stop all écrase le score ») — la section score
+/// du snapshot telle que CE client l'a vue la dernière fois (pull appliqué
+/// ou push accepté), canonique. `null` = jamais synchronisé. Au push, si la
+/// section remote diffère de cette baseline, un pair a écrit depuis — le
+/// client est stale : il doit omettre la section plutôt que l'écraser.
+let lastSyncedScore: string | null = null;
+export const markScoreSynced = (canonJson: string | null) => {
+  lastSyncedScore = canonJson;
+};
+export const getLastSyncedScore = () => lastSyncedScore;
+
+/// Trigger hygiène — une écriture PASSIVE (miroir d'un broadcast live:state,
+/// relecture localStorage d'un pair, vérité backend remontée par le poll)
+/// n'est pas une édition locale : elle ne doit pas armer le push. Sans ça,
+/// le simple fait d'être connecté générait des mutations de « contenu » dans
+/// les clients secondaires — le déclencheur silencieux de l'empoisonnement.
+/// La mutation passive voyage de toute façon dans la prochaine enveloppe
+/// poussée pour une vraie édition — rien n'est perdu.
+let passiveDepth = 0;
+export const isPassiveWrite = () => passiveDepth > 0;
+export function runPassiveWrite<T>(fn: () => T): T {
+  passiveDepth += 1;
+  try {
+    return fn();
+  } finally {
+    passiveDepth -= 1;
+  }
+}

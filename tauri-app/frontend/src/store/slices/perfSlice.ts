@@ -1,4 +1,5 @@
 import { StateCreator } from 'zustand';
+import { runPassiveWrite } from '../../utils/showSyncState';
 import { safeInvoke as invoke } from '../../utils/tauri';
 import { isDetachedWindow, safeParseStoredJson } from '../../utils/safeStorage';
 import type { PerfStatsResponse } from '../../types/generated/PerfStatsResponse';
@@ -205,7 +206,11 @@ async function pollLive(broadcast: boolean) {
   if (manualPositions != null) {
     const cur = m.useGraphStore.getState().manualPositions;
     if (JSON.stringify(manualPositions) !== JSON.stringify(cur)) {
-      m.useGraphStore.setState({ manualPositions });
+      // Vérité backend remontée par le poll — pas une édition locale :
+      // ne doit pas armer un push sync (elle voyage dans la prochaine
+      // enveloppe poussée pour une vraie édition, et les autres clients
+      // la reçoivent déjà par le broadcast/poll).
+      runPassiveWrite(() => m.useGraphStore.setState({ manualPositions }));
     }
   }
   // Même guard contenu pour les origines (quasi-statiques — un /trackpos
@@ -213,7 +218,7 @@ async function pollLive(broadcast: boolean) {
   if (trackPositions != null) {
     const cur = m.useGraphStore.getState().trackPositions;
     if (JSON.stringify(trackPositions) !== JSON.stringify(cur)) {
-      m.useGraphStore.setState({ trackPositions });
+      runPassiveWrite(() => m.useGraphStore.setState({ trackPositions }));
     }
   }
   if (!broadcast) return;
@@ -254,22 +259,29 @@ if (isDetachedWindow()) {
       lastStateAt = Date.now();
       const p = e.payload;
       void import('../useGraphStore').then((m) =>
-        m.useGraphStore.setState({
-          objectStates: p.objectStates,
-          flowHealth: p.flowHealth,
-          emittedPositions: p.emittedPositions,
-          perceptual: p.perceptual,
-          movements: p.movements ?? [],
-          manualPositions: p.manualPositions,
-          trackPositions: p.trackPositions,
-          currentSetlistIndex: p.setlistIndex,
-          soloSavedIds: p.soloSavedIds,
-          // États des pads = vérité de la fenêtre principale (les définitions
-          // viennent du storage local ; movementId vient du payload).
-          moveSlots: m.useGraphStore
-            .getState()
-            .moveSlots.map((s) => ({ ...s, movementId: p.slotMovements[s.id] ?? null })),
-        }),
+        // Miroir passif de la principale — champs de contenu inclus
+        // (moveSlots/setlistIndex/positions) : ne doit JAMAIS armer un
+        // push depuis la détachée, sinon le simple fait d'être connecté
+        // générait des « éditions » — le déclencheur silencieux de
+        // l'empoisonnement du snapshot (roadtrip 15 déc).
+        runPassiveWrite(() =>
+          m.useGraphStore.setState({
+            objectStates: p.objectStates,
+            flowHealth: p.flowHealth,
+            emittedPositions: p.emittedPositions,
+            perceptual: p.perceptual,
+            movements: p.movements ?? [],
+            manualPositions: p.manualPositions,
+            trackPositions: p.trackPositions,
+            currentSetlistIndex: p.setlistIndex,
+            soloSavedIds: p.soloSavedIds,
+            // États des pads = vérité de la fenêtre principale (les définitions
+            // viennent du storage local ; movementId vient du payload).
+            moveSlots: m.useGraphStore
+              .getState()
+              .moveSlots.map((s) => ({ ...s, movementId: p.slotMovements[s.id] ?? null })),
+          }),
+        ),
       );
       // Index cue — sinon NOW/NEXT détachés restaient à -1 (NOW/NEXT figés).
       void import('../useCuelistStore').then((cs) =>
@@ -297,13 +309,16 @@ if (isDetachedWindow()) {
       // doSlot (revue M6).
       void import('./moveSlotsSlice').then(({ normalizeSlot }) =>
         import('../useGraphStore').then((m) =>
-          m.useGraphStore.setState({ moveSlots: slots.map(normalizeSlot) }),
+          // Relecture du storage d'un pair — miroir passif, jamais un edit.
+          runPassiveWrite(() =>
+            m.useGraphStore.setState({ moveSlots: slots.map(normalizeSlot) }),
+          ),
         ),
       );
     } else if (e.key === 'stagespace-move-setlist') {
       const order = safeParseStoredJson<string[]>('stagespace-move-setlist', []);
       void import('../useGraphStore').then((m) =>
-        m.useGraphStore.setState({ setlistOrder: order }),
+        runPassiveWrite(() => m.useGraphStore.setState({ setlistOrder: order })),
       );
     }
   });
