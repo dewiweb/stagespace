@@ -6,6 +6,7 @@ import { usePoseStore } from '../store/usePoseStore';
 import { toast } from './toast-helpers';
 import { safeInvoke as invoke, silentCatch } from './tauri';
 import { logAction, rec } from './liveActionsShared';
+import type { ChannelModulation } from '../types/generated/ChannelModulation';
 
 /** /stagespace/position <obj> <x> <y> <z> — position manuelle par OSC
  *  (reprise opérateur sans drag 3D). */
@@ -19,12 +20,73 @@ export function doSetPosition(obj: number, x: number, y: number, z: number) {
     .catch((e) => toast.error('Set position failed: ' + e));
 }
 
+/** Chemin STREAMING du geste position — le drag 3D continu. Même capture
+ *  que doSetPosition (même nom d'entrée → même write-through/courbes)
+ *  mais SANS log : un drag émet à 30Hz, le show log est pour les actions
+ *  discrètes. Le throttle IPC reste à la charge de l'appelant (le spine
+ *  le fait déjà — keyed par objet). L'état frontend du store est mis à
+ *  jour ici aussi — l'appelant ne garde que le feedback mesh immédiat. */
+export function doPositionStream(obj: number, x: number, y: number, z: number) {
+  const gs = useGraphStore.getState();
+  const tid = gs.manualOscIds[obj];
+  rec('doSetPosition', [obj, x, y, z], tid !== undefined ? { positions: { [tid]: [x, y, z] } } : undefined);
+  gs.setManualPosition(obj, [x, y, z]);
+  invoke('set_manual_position', { objectIndex: obj, position: [x, y, z] })
+    .catch((e) => console.error('Position stream failed:', e));
+}
+
 /** /stagespace/position/clear <obj> — retire la position manuelle. */
 export function doClearPosition(obj: number) {
   logAction('doClearPosition');
   const tid = useGraphStore.getState().manualOscIds[obj];
   rec('doClearPosition', [obj], { trackId: tid ?? null });
   invoke('clear_manual_position', { objectIndex: obj }).catch(silentCatch);
+}
+
+/// Formes canoniques `from_str` du playback (score/curves.rs) — la clé
+/// écrite dans la courbe doit parser côté Rust à la relecture.
+const MOD_SRC_KEY: Record<ChannelModulation['source'], string> = {
+  Speed: 'speed',
+  Acceleration: 'accel',
+  Jerk: 'jerk',
+  AngularSpeed: 'angvel',
+};
+
+/// Clé de courbe d'une règle de modulation — `mod:<src>><ch>[@<obj>][#<n>]`
+/// — sémantique et stable à travers les réinstallations de table
+/// (contrairement à l'index positionnel) ; `#n` départage les règles
+/// qui partagent le même triplet (occurrence dans l'ordre de la table
+/// COURANTE — la même à l'écriture et à la relecture tant que la table
+/// est stable, limite documentée du format playback).
+export function modulationCurveKey(m: ChannelModulation): string {
+  let key = `mod:${MOD_SRC_KEY[m.source]}>${m.channel.toLowerCase()}`;
+  if (m.object !== null) key += `@${m.object}`;
+  const table = useGraphStore.getState().modulations;
+  let seen = 0;
+  for (const r of table) {
+    if (r.id === m.id) break;
+    if (r.source === m.source && r.channel === m.channel && r.object === m.object) seen++;
+  }
+  if (seen > 0) key += `#${seen}`;
+  return key;
+}
+
+/** Capture d'une édition live de modulation (ModulationInspector — le
+ *  runtime push reste affaire de l'inspector, le geste performance est
+ *  capté ICI). Diff des champs automatisables — scale/offset/min/max
+ *  sont les seuls que le playback `update_modulation` sache rejouer ;
+ *  l'identité (name/source/channel/object) est de la lutherie — elle
+ *  re-clé la règle, elle n'a pas de sens comme automation. min/max
+ *  null = borne retirée, inexprimable dans une courbe {t,v} — non capté
+ *  (limite documentée). */
+export function doModulationEdit(before: ChannelModulation, after: ChannelModulation): void {
+  const key = modulationCurveKey(after);
+  for (const f of ['scale', 'offset', 'min', 'max'] as const) {
+    const av = after[f];
+    if (av === before[f]) continue;
+    if (av === null || !Number.isFinite(av)) continue;
+    rec('doModulationEdit', [av], { modKey: `${key}:${f}` });
+  }
 }
 
 /** /stagespace/position/clearall — retire toutes les positions manuelles. */

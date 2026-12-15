@@ -98,10 +98,39 @@ function openSlotAt(slotId: string, atMs: number): void {
   wt.openSlots.set(slotId, clip.id);
 }
 
-/// Append de keyframes streamés — insertion puis tri par `setLaneCurve`
-/// (les positions arrivent en ordre mural mais le curseur peut repartir
-/// en arrière au wrap : le tri structure la courbe, l'entrelacement
-/// overdub multi-passages reste une limite documentée de v1).
+/// Append de keyframes streamés — insertion puis tri (les positions
+/// arrivent en ordre mural mais le curseur peut repartir en arrière au
+/// wrap : le tri structure la courbe, l'entrelacement overdub
+/// multi-passages reste une limite documentée de v1). Logique partagée
+/// lanes/clips : la coalescence micro-burst et l'ancre de tenue sont
+/// les mêmes partout — seules diffèrent les tables lues et écrites.
+function appendStreamedPoint(
+  existing: ScoreKeyframe[],
+  t: number,
+  v: number,
+  write: (kfs: ScoreKeyframe[]) => void,
+): void {
+  // Coalescence micro-burst : un drag émet à ~30-60Hz — deux points à
+  // moins de 30ms n'ajoutent rien de musical, le second écrase le premier.
+  const last = existing[existing.length - 1];
+  if (last && Math.abs(last.t - t) < 30) {
+    write([...existing.slice(0, -1), { t, v, interp: 'linear' }]);
+    return;
+  }
+  // Ancre de tenue — un NOUVEAU geste après un trou (>250ms) : la valeur
+  // a tenu pendant le silence (latch naturel des positions/macros — rien
+  // ne les ramène), la courbe doit le dire — sinon l'interpolation
+  // linéaire dérive de la fin du geste 1 vers le début du geste 2
+  // pendant tout le trou. L'ancre porte la valeur tenue 1ms avant la
+  // reprise : transition perceptuellement instantanée, tenue exacte.
+  if (last && t - last.t > 250 && last.t < t - 1) {
+    const anchor = { t: t - 1, v: last.v, interp: 'linear' as const };
+    write([...existing, anchor, { t, v, interp: 'linear' }]);
+    return;
+  }
+  write([...existing, { t, v, interp: 'linear' }]);
+}
+
 function appendLanePoint(laneId: string, param: string, t: number, v: number): void {
   const sc = useScoreStore.getState();
   const read = (lane: string, p: string): ScoreKeyframe[] => {
@@ -110,15 +139,15 @@ function appendLanePoint(laneId: string, param: string, t: number, v: number): v
     if (lane === SPATIALFX_LANE) return sc.spatialFxCurves?.[p] ?? [];
     return sc.modulationCurves?.[p] ?? [];
   };
-  const existing = read(laneId, param);
-  // Coalescence micro-burst : un drag émet à ~30-60Hz — deux points à
-  // moins de 30ms n'ajoutent rien de musical, le second écrase le premier.
-  const last = existing[existing.length - 1];
-  if (last && Math.abs(last.t - t) < 30) {
-    sc.setLaneCurve(laneId, param, [...existing.slice(0, -1), { t, v, interp: 'linear' }]);
-    return;
-  }
-  sc.setLaneCurve(laneId, param, [...existing, { t, v, interp: 'linear' }]);
+  appendStreamedPoint(read(laneId, param), t, v, (kfs) => sc.setLaneCurve(laneId, param, kfs));
+}
+
+/// Append dans une courbe de CLIP (params-gestes) — temps relatifs au
+/// début du clip, même coalescence/ancre que les lanes.
+function appendClipPoint(clipId: string, param: string, t: number, v: number): void {
+  const sc = useScoreStore.getState();
+  const existing = sc.clips.find((c) => c.id === clipId)?.curves?.[param] ?? [];
+  appendStreamedPoint(existing, Math.max(0, t), v, (kfs) => sc.setClipCurve(clipId, param, kfs));
 }
 
 /// Écriture d'une action captée — appelée depuis `rec()` AVANT
@@ -218,6 +247,26 @@ export function writeThroughEntry(name: string, args: number[], ref?: RecRef): v
     case 'doSpatial':
       appendLanePoint(SPATIALFX_LANE, 'spatial', at, args[0] ?? 1);
       break;
+    case 'doModulationEdit':
+      // La clé complète `mod:<src>><ch>[@<obj>][#<n>]:<field>` est
+      // construite à la capture (identité + occurrence de la table du
+      // moment) — le write-through ne fait que poser le keyframe.
+      if (r.modKey) appendLanePoint(SPATIALFX_LANE, r.modKey, at, args[0] ?? 0);
+      break;
+    case 'doParamStream': {
+      // Params-gestes — la courbe `param:<node>:<key>` va dans le clip
+      // OUVERT du slot dans cette prise, en temps relatif au début du
+      // clip. Pas de clip ouvert = le slot n'a pas été (re)triggeré
+      // dans cette prise — l'overdub sur un clip préexistant est un
+      // incrément documenté, pas un cas caché.
+      if (!r.slotId || !r.paramKey) break;
+      const clipId = wt.openSlots.get(r.slotId);
+      if (!clipId) break;
+      const clip = useScoreStore.getState().clips.find((c) => c.id === clipId);
+      if (!clip) break;
+      appendClipPoint(clipId, r.paramKey, at - clip.startMs, args[0] ?? 0);
+      break;
+    }
     default:
       // Config système / non convertible — jamais écrit, jamais perdu :
       // le journal les conserve et le toast de clôture les signale.

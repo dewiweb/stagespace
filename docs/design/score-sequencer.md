@@ -782,8 +782,51 @@ performance.
    retire la prise entière d'un coup. Punch-out = clôture, la
    matérialisation différée est retirée (le convertisseur
    `recordingToScore` survivra pour le ring rétroactif).
-6. ⏳ Vocabulaire étendu : bypass macros réparé, modulation captée,
-   params-gestes (le plus gros morceau — le geste à inventer). Tranche 2.
+6. ✅ Vocabulaire étendu — tranche 2 livrée (15 déc) :
+   - *Trou 1 réparé* — le bypass macros ET le bypass drag 3D (découvert
+     en cours de route, même famille : `useInputSpine` invoquait
+     `set_manual_position` directement) passent par la couche action :
+     `doMacroStream` / `doPositionStream` — capture write-through +
+     pacing possédé par l'action, plus de double vérité. 7 tests
+     `gestureStreaming.test.ts`. Bonus : l'ancre de tenue — deux gestes
+     séparés par un trou n'interpolent plus une dérive fantôme (la
+     valeur tient — latch naturel — la courbe le dit).
+   - *Trou 2 fermé* — modulation nommée captée : l'édition live d'une
+     règle (ModulationInspector) écrit les champs automatisables
+     scale/offset/min/max en keyframes `mod:<src>><ch>[@<obj>][#<n>]:<field>`
+     sur SPATIALFX — clés sémantiques stables, formes canoniques
+     `from_str` du playback. 8 tests `modulationCapture.test.ts`.
+     Limites : min/max null (borne retirée) inexprimable dans une
+     courbe {t,v} ; l'identité (name/source/channel/object) reste de
+     la lutherie non captée.
+   - *Trou 3 fermé* — params-gestes captés : le balayage d'un param
+     dans le drawer Params de Jeu passe par `doParamGesture` — capture
+     en courbe `param:<node_id>:<key>` DANS le clip ouvert du slot
+     (temps relatifs au clip, valeurs absolues) + exécution par le
+     chemin lutherie existant (updateNodeData — le latch est le
+     comportement natif : la base garde la valeur finale). La frontière
+     est dessinée par l'appelant : la surface Jeu capture, l'Inspector
+     Edit de l'atelier reste lutherie pure. 7 tests `paramGesture.test.ts`.
+
+**Arbitrages de la tranche 2** (décisions d'implémentation) :
+
+- *Le plan performance des params n'est pas encore inventé* — le
+  balayage live passe toujours par le hot-swap recompile débouncé
+  (status quo que les opérateurs vivent déjà). La capture, elle, écrit
+  l'intention absolue — la RELECTURE est lisse par construction
+  (deltas per-frame). Reste à faire : le canal deltas en live
+  (`param_deltas` du runtime exposé par IPC) pour que le geste live
+  soit aussi lisse que sa relecture — la promesse « ce que tu entends
+  est ce qui s'écrit » n'est qu'approchée pendant le balayage.
+- *Overdub sur clip préexistant non capté* — le sweep d'un slot joué
+  par un clip des passages précédents (pas rouvert dans la prise) est
+  audible mais non écrit : la cible serait ambiguë (quelle instance ?)
+  et modifier du matériau préexistant demande sa propre sémantique.
+  Incrément futur — c'est le workflow looping central, à faire.
+- *Zones* — même famille que les modulations (inspecteur live, clés
+  playback `zone:<i>:<field>` existantes) mais non captées : les clés
+  sont positionnelles (fragiles) et le drag de centre de zone n'a même
+  pas de champ dans le keyspace playback. À arbitrer séparément.
 
 **Limites connues de la tranche 1** (mesurées en validation live bridge) :
 

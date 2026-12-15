@@ -4,6 +4,7 @@ import { useGraphStore } from '../../store/useGraphStore';
 import { DrawMenuBar } from './DrawToolbar';
 import { GlobalTransformSurface } from '../show/GlobalTransformSurface';
 import { MACRO_NEUTRAL } from '../../store/slices/macrosSlice';
+import { doMacroStream } from '../../utils/liveActions';
 import { SlidersHorizontal, ChevronDown, RotateCcw, Box } from 'lucide-react';
 import { safeInvoke } from '../../utils/tauri';
 import { toast } from '../../utils/toast-helpers';
@@ -33,8 +34,6 @@ export const ViewerToolbar: React.FC<ViewerToolbarProps> = ({ isPlaying }) => {
   const drawView = useGraphStore((s) => s.drawView);
   const setDrawView = useGraphStore((s) => s.setDrawView);
   const movements = useGraphStore((s) => s.movements);
-  const setMacros = useGraphStore((s) => s.setMacros);
-  const pushMacrosToRuntime = useGraphStore((s) => s.pushMacrosToRuntime);
   const [macrosOpen, setMacrosOpen] = React.useState(false);
 
   // Les macros ne vivent plus en pilules dans la toolbar (illisibles en
@@ -42,8 +41,12 @@ export const ViewerToolbar: React.FC<ViewerToolbarProps> = ({ isPlaying }) => {
   // à la demande. Le popover meurt avec le mode (render conditionnel).
   const toggleMacros = () => setMacrosOpen((o) => !o);
   const resetMacros = () => {
-    setMacros({ ...MACRO_NEUTRAL });
-    void pushMacrosToRuntime();
+    // Reset discret par la couche action — un geste de performance comme
+    // un autre : capté dans la prise (une rafale de keyframes au même
+    // instant, fidèle au snap), push débouncé unique en sortie.
+    for (const [key, v] of Object.entries(MACRO_NEUTRAL)) {
+      doMacroStream(key, v);
+    }
   };
 
   return (

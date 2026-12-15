@@ -1,12 +1,11 @@
 import { useRef, useCallback, MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { safeInvoke as invoke } from '../utils/tauri';
 import { useGraphStore } from '../store/useGraphStore';
 import { useMoveEditorStore } from '../store/useMoveEditorStore';
 import { throttleTrailingKeyed } from '../utils/throttle';
 import { fromThree } from '../utils/coords';
-import { doClearPosition } from '../utils/liveActions';
+import { doClearPosition, doPositionStream } from '../utils/liveActions';
 import { GestureSpine, SpineTarget, SpineEffect } from '../utils/gestureSpine';
 import { orbitCamera, panCamera } from '../utils/cameraControl';
 import { dollyCamera } from '../utils/three';
@@ -129,9 +128,12 @@ export function useInputSpine({
 
   // Drag 3D : un invoke par pointermove saturerait l'IPC — throttle trailing
   // ~33ms, keyed par objectIndex (repris tel quel de useManipulateMode).
+  // Le chemin streaming de la couche action — capture write-through
+  // (courbes pos.x/y/z) + push backend + état store. Le drag ne bypasse
+  // plus la prise : la trajectoire de la main s'écrit dans la partition.
   const pushManualPositionThrottled = useRef(
     throttleTrailingKeyed((objectIndex: number, position: [number, number, number]) => {
-      invoke('set_manual_position', { objectIndex, position }).catch(console.error);
+      doPositionStream(objectIndex, position[0], position[1], position[2]);
     }, 33),
   );
 

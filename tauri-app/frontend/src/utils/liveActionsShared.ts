@@ -32,6 +32,12 @@ export interface RecRef {
   vel?: [number, number, number];
   /// Nom de macro normalisé (clé store) ou 'spatial'.
   macro?: string;
+  /// Clé de courbe modulation complète — `mod:<src>><ch>[@<obj>][#<n>]:<field>`
+  /// (formes canoniques du playback score/curves.rs, occurrence comprise).
+  modKey?: string;
+  /// Clé de courbe param-geste — `param:<node_id>:<key>` (node_id = id
+  /// React Flow = `__fe_id` stable à travers les recompilations).
+  paramKey?: string;
 }
 export interface RecEntry { t: number; name: string; args: number[]; ref?: RecRef }
 export const rehearsalState: {

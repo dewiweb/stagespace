@@ -5,6 +5,7 @@ import { Section } from '../ui/Section';
 import { NumField } from '../ui/NumField';
 import { SelectField } from '../ui/SelectField';
 import { InspectorHeader } from '../ui/InspectorHeader';
+import { doModulationEdit } from '../../utils/liveActionsSpatial';
 import {
   SPATIAL_CHANNELS,
   modulationToParamsFull,
@@ -67,6 +68,12 @@ export default function ModulationInspector({ modulationId }: { modulationId: st
   const write = (updater: (m: ChannelModulation) => ChannelModulation) => {
     const freshest = useGraphStore.getState().modulations.find((m) => m.id === modulationId) ?? mod;
     const updated = updater(freshest);
+    // Capture write-through — les champs automatisables (scale/offset/
+    // min/max) deviennent des keyframes mod:<clé>:<champ> sur SPATIALFX
+    // pendant une prise ; no-op hors prise. L'édition live d'une règle
+    // EST un geste de performance — le substrat de lecture le savait
+    // déjà, la capture rejoignait.
+    doModulationEdit(freshest, updated);
     patchModulationLocal(mod.id, updated);
     pending.current = updated;
     if (debounce.current) clearTimeout(debounce.current);

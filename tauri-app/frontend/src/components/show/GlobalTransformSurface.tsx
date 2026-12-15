@@ -1,6 +1,7 @@
 import React from 'react';
 import { useGraphStore } from '../../store/useGraphStore';
 import { Slider } from '../ui/Slider';
+import { doMacroStream } from '../../utils/liveActions';
 
 /// Surface GLOBAL TRANSFORM — macros du merge (affecte tous les moves live).
 /// Taxonomie app : « Global transform » = scope merge (MacroScope::Global),
@@ -24,14 +25,13 @@ export const GlobalTransformSurface: React.FC<{
   title?: string;
 }> = ({ includeRadius = true, layout = 'row', live = false, title, horizontal = false }) => {
   const macros = useGraphStore((s) => s.macros);
-  const setMacros = useGraphStore((s) => s.setMacros);
-  const pushMacrosToRuntime = useGraphStore((s) => s.pushMacrosToRuntime);
-  const debounce = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Le chemin streaming de la couche action — capture write-through
+  // (courbe globalfx pendant une prise) + pacing débouncé possédé par
+  // l'action. Plus de bypass : le slider écrit dans la prise comme la
+  // console OSC — même geste, même vérité.
   const set = (key: string, value: number) => {
-    setMacros({ [key]: value } as Partial<typeof macros>);
-    if (debounce.current) clearTimeout(debounce.current);
-    debounce.current = setTimeout(() => { void pushMacrosToRuntime(); }, 100);
+    doMacroStream(key, value);
   };
 
   const S = (key: keyof typeof macros, label: string, min: number, max: number, step: number, unit?: string, dec?: number) => (

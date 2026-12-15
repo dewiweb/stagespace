@@ -9,6 +9,7 @@ import { NodeParamsPanel } from '../panels/NodeParamsPanel';
 import { OscMappingsPanel } from './OscMappingsPanel';
 import { ConfidencePanel } from './ConfidencePanel';
 import { useGraphStore } from '../../store/useGraphStore';
+import { doParamGesture } from '../../utils/liveActionsSlots';
 import { usePoseStore } from '../../store/usePoseStore';
 import { useMoveEditorStore } from '../../store/useMoveEditorStore';
 import { SOURCE_CHIP } from '../../utils/sourceColors';
@@ -59,7 +60,6 @@ export const LiveDrawer: React.FC = () => {
   const holProject = useGraphStore((s) => s.holProject);
   const manualOscIds = useGraphStore((s) => s.manualOscIds);
   const nodes = useGraphStore((s) => s.nodes);
-  const updateNodeData = useGraphStore((s) => s.updateNodeData);
   const updateCurrent = useMoveEditorStore((s) => s.updateCurrent);
   const updateAssignment = useMoveEditorStore((s) => s.updateAssignment);
   const current = useMoveEditorStore((s) => s.current);
@@ -75,8 +75,12 @@ export const LiveDrawer: React.FC = () => {
   // Params du graphe du slot — chips de nodes + grille de champs via le
   // NodeParamsPanel partagé (même mécanique dans l'Inspector Edit).
   const setNodeParam = (nodeId: string, key: string, value: NodeParamValue, params: Record<string, NodeParamValue>) => {
-    // Hot-swap debouncé intégré dans updateNodeData (updateGraphLive interne)
-    updateNodeData(nodeId, { params: { ...params, [key]: value } });
+    // PARAMS-GESTES — la surface Jeu est la surface de performance :
+    // le balayage est capté en courbe `param:<node>:<key>` dans le clip
+    // ouvert du slot pendant une prise, et exécuté par le chemin
+    // lutherie (latch — la base garde la valeur finale). L'Inspector
+    // Edit de l'atelier, lui, reste de la lutherie pure non captée.
+    doParamGesture(nodeId, key, value, params);
   };
 
   // Tracks du projet (.hol) ou IDs manuels — pour la grille d'assignation

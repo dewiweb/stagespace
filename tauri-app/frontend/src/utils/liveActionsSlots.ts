@@ -57,6 +57,48 @@ export async function doMacro(name: string, v: number, from?: string) {
   await st.pushMacrosToRuntime();
 }
 
+/** PARAMS-GESTES — le balayage d'un param de node dans la surface Jeu
+ *  est un geste de performance : capté en courbe `param:<node>:<key>`
+ *  dans le clip ouvert du slot édité (write-through), exécuté par le
+ *  chemin lutherie existant (updateNodeData — la base garde la valeur
+ *  finale, convention latch du design). La frontière est dessinée par
+ *  l'appelant : seule la surface Jeu passe ici — l'Inspector Edit de
+ *  l'atelier reste de la lutherie pure, jamais captée.
+ *  Les valeurs non numériques (enums, chaînes) ne sont pas capturables
+ *  dans une courbe {t,v} — exécutées mais pas écrites. */
+export function doParamGesture(
+  nodeId: string,
+  key: string,
+  value: string | number | boolean | number[] | undefined,
+  params: Record<string, string | number | boolean | number[] | undefined>,
+): void {
+  const gs = useGraphStore.getState();
+  const slotId = gs.editingSlotId as string | null;
+  if (typeof value === 'number' && Number.isFinite(value) && slotId) {
+    rec('doParamStream', [value], { slotId, paramKey: `param:${nodeId}:${key}` });
+  }
+  gs.updateNodeData(nodeId, { params: { ...params, [key]: value } });
+}
+
+/** Chemin STREAMING du geste macro — sliders des surfaces (Global
+ *  Transform, toolbar viewer 3D). Même capture que doMacro mais sans
+ *  log (un drag émet à 30-60Hz) ; le push runtime est débouncé ICI —
+ *  la couche action possède le pacing, l'UI n'a plus à le porter.
+ *  (Répare le bypass : les panneaux appelaient setMacros directement —
+ *  même classe de trou que le GO-souris.) */
+const macroPushTimer: { current: ReturnType<typeof setTimeout> | null } = { current: null };
+export function doMacroStream(name: string, v: number) {
+  const key = MACRO_KEYS[name.toLowerCase()];
+  if (!key) return;
+  const st = useGraphStore.getState();
+  rec('doMacro', [v], { macro: key });
+  st.setMacros({ [key]: v } as Record<string, number>);
+  if (macroPushTimer.current) clearTimeout(macroPushTimer.current);
+  macroPushTimer.current = setTimeout(() => {
+    void useGraphStore.getState().pushMacrosToRuntime();
+  }, 100);
+}
+
 /** /stagespace/timecode/chase <0|1> — chase TC on/off. */
 export function doTcChase(on: boolean, from?: string) {
   if (routeDetached(`tcchase:${on ? 1 : 0}`)) return;
