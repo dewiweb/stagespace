@@ -2132,11 +2132,23 @@ simple fait d'être connecté ne peut plus armer un push. La mutation passive
 voyage dans la prochaine enveloppe poussée pour une vraie édition — rien
 n'est perdu.
 
-**Preuve live du fix** — même séquence exacte : la mutation de B **passe**
-(`conductor.muted` dans le snapshot) mais la partition **ne régresse plus**
-(24 clips constants) ; au STOP ALL, A conserve tout (« 24 clip(s) ») et B
-converge proprement — win-win au lieu de destruction. 5 vitest nouveaux
+**Preuve live du fix** — même séquence exacte : au STOP ALL, A conserve
+tout (« 24 clip(s) ») et B converge proprement. 5 vitest nouveaux
 (`showSyncStaleGuard`) — staleness/omission/pull/convergence/cas limites.
+
+**Sémantique exacte de l'omission** (mesurée au second roadtrip, captures à
+l'appui — correction de la première lecture) : un client **convergé** qui
+édite voit sa mutation voyager normalement. Mais un client **stale** qui
+édite la section score voit son édit **omis du push puis écrasé à la
+convergence** — perdu, pas différé. C'est le bon trade-off (mieux vaut perdre
+un mute qu'une prise irremplaçable), mais il faut le dire exactement : le
+client stale est en lecture seule de facto sur la section score tant que la
+garde playback le tient. Amélioration UX à considérer : signaler « vous
+éditez une copie stale » plutôt que laisser l'opérateur croire que son geste
+a compté. La première validation avait montré le mute « voyager » parce
+qu'un freeze-gap moteur avait rouvert la garde et convergé B avant son
+push — les freezes du watchdog ne tuent pas que des moves, ils reshufflent
+la convergence (et participent de la flakiness du bug d'origine).
 
 ### Dette reconnue — hors scope, documentée
 
