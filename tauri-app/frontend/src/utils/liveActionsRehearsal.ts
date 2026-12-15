@@ -5,10 +5,9 @@ import { toast } from './toast-helpers';
 import { safeInvoke as invoke } from './tauri';
 import { emit } from '@tauri-apps/api/event';
 import { rehearsalState, logAction, routeDetached } from './liveActionsShared';
-import { recordingToScore } from './recordingToScore';
-import { useScoreStore, liveMasterCursorMs, GLOBALFX_LANE, SPATIALFX_LANE } from '../store/useScoreStore';
+import { writeThroughBegin, writeThroughEnd } from './writeThroughTake';
+import { useScoreStore, liveMasterCursorMs } from '../store/useScoreStore';
 import { useRecorderStore } from '../store/useRecorderStore';
-import type { ScoreKeyframe } from '../store/useScoreStore';
 
 /** /stagespace/record <start|stop> · /stagespace/rehearsal <play|clear> —
  *  Recorder du séquenceur : capture la session busking (commandes
@@ -49,9 +48,13 @@ export function doRehearsal(action: string, from?: string) {
       // désaligne le feedback visuel — la capture, elle, reste juste.
       const sc0 = useScoreStore.getState();
       // Ancre LIVE du curseur — pas le cursorMs du store, stale de
-      // plusieurs secondes quand le transport roule déjà (overdub) :
-      // la prise serait matérialisée d'autant en arrière du punch-in.
+      // plusieurs secondes quand le transport roule déjà (overdub).
+      // Conservée pour le journal — le write-through ne s'en sert plus :
+      // chaque action lit le curseur live à l'instant du geste.
       s.anchorMs = liveMasterCursorMs();
+      // Write-through — la prise écrit directement dans la partition :
+      // ouverture de l'état et de la transaction undo (prise = 1 Ctrl+Z).
+      writeThroughBegin();
       // Chaînage obligatoire : le rolling doit atterrir AVANT le play —
       // les invokes ne sont pas ordonnancés entre eux, et c'est le flag
       // qui lève le garde « partition vide » côté backend.
@@ -73,7 +76,7 @@ export function doRehearsal(action: string, from?: string) {
       // visible. Le rolling de soutien est désarmé dans les deux cas :
       // la partition retrouve sa physique (fin de contenu = fin) — sur
       // busking de partition fraîche le transport s'y arrête naturellement
-      // là où la prise s'est matérialisée, prêt pour le punch suivant.
+      // là où la prise s'est écrite, prêt pour le punch suivant.
       const live = action === 'stop-live';
       const wasRecording = s.recording;
       s.recording = false;
@@ -84,56 +87,22 @@ export function doRehearsal(action: string, from?: string) {
         if (!live) useScoreStore.getState().stopScore();
         return;
       }
-      const take = recordingToScore(s.entries);
+      // Write-through — la prise est DÉJÀ dans la partition : le punch-out
+      // ne matérialise plus rien, il referme les clips ouverts et clôt la
+      // transaction undo. Le journal reste en mémoire (debug, ring futur).
+      writeThroughEnd();
+      const entriesCount = s.entries.length;
       s.entries = [];
+      s.anchorMs = null;
       // Magnétophone : ⏹ clôt la prise ET arrête le transport — même
       // geste, même finalité, dans les deux contextes (décision design).
       void invoke('score_timeline_set_rolling', { rolling: false }).catch(() => {});
       if (!live) useScoreStore.getState().stopScore();
-      if (take.clips.length === 0 && Object.keys(take.globalFx).length === 0
-          && Object.keys(take.spatialFx).length === 0
-          && Object.keys(take.objectCurves).length === 0) {
+      if (entriesCount === 0) {
         toast.warning('Empty take — nothing captured');
         return;
       }
-      // La prise se matérialise là où était le curseur au moment du
-      // rec — punch-in unifié, éditable immédiatement (déliage,
-      // quantize, retarget…).
-      const sc = useScoreStore.getState();
-      const base = s.anchorMs ?? 0;
-      s.anchorMs = null;
-      let end = base;
-      for (const c of take.clips) {
-        sc.addClip(c.ref, base + c.startMs, {
-          durationMs: c.durationMs,
-          trackIds: c.trackIds,
-        });
-        end = Math.max(end, base + c.startMs + (c.durationMs ?? 0));
-      }
-      const mergeKfs = (
-        lane: string, param: string, kfs: ScoreKeyframe[],
-        cur: Record<string, ScoreKeyframe[]> | undefined,
-      ) => {
-        const existing = cur?.[param] ?? [];
-        sc.setLaneCurve(lane, param, [...existing, ...kfs.map((k) => ({ ...k, t: k.t + base }))]);
-      };
-      for (const [param, kfs] of Object.entries(take.globalFx)) {
-        mergeKfs(GLOBALFX_LANE, param, kfs, sc.globalFxCurves);
-      }
-      for (const [param, kfs] of Object.entries(take.spatialFx)) {
-        mergeKfs(SPATIALFX_LANE, param, kfs, sc.spatialFxCurves);
-      }
-      // Trajectoires capturées — merge par lane objet (`obj-<trackId>`).
-      for (const [laneId, params] of Object.entries(take.objectCurves)) {
-        for (const [param, kfs] of Object.entries(params)) {
-          mergeKfs(laneId, param, kfs, sc.objectCurves?.[laneId]);
-        }
-      }
-      if (end + 1000 > sc.durationMs) sc.setDurationMs(end + 1000);
-      const skippedNote = take.skipped.length
-        ? ` — ${take.skipped.length} action(s) skipped: ${take.skipped.slice(0, 3).join(', ')}${take.skipped.length > 3 ? '…' : ''}`
-        : '';
-      toast.info(`Take materialized — ${take.clips.length} clip(s) at ${Math.round(base / 100) / 10}s${skippedNote}`);
+      toast.info(`Take written — ${entriesCount} action(s) into the score — Ctrl+Z undoes the take`);
       break;
     }
     case 'play':

@@ -357,6 +357,13 @@ interface ScoreState extends ScoreDoc {
   _redo: Partial<ScoreDoc>[];
   undoScore: () => void;
   redoScore: () => void;
+  /// Transaction undo (write-through recording) — une prise = UNE unité
+  /// d'undo : begin pousse le snapshot pré-prise comme un seul pas puis
+  /// suspend la capture ; les écritures de la prise (clips, courbes
+  /// streamées — des centaines de mutations) ne gonflent pas la pile.
+  /// Ctrl+Z après la prise la retire entièrement, geste universel.
+  _beginUndoTransaction: () => void;
+  _endUndoTransaction: () => void;
   addClip: (ref: ScoreClipRef, startMs: number, opts?: { durationMs?: number; trackIds?: number[]; repeatEveryMs?: number }) => ScoreClipDoc;
   /// Réassigne la couverture d'un clip (ajoute/retire des objets —
   /// même effet qu'une réassignation de tracks dans l'Atelier).
@@ -565,7 +572,13 @@ function readCurveAt(s: { clips: ScoreClipDoc[]; globalFxCurves?: Record<string,
   return field?.[t.paramId];
 }
 
+/// Profondeur de transaction undo — >0 suspend la capture document ET
+/// courbes (une prise write-through = une seule unité d'undo, le snapshot
+/// pré-prise a déjà été poussé au begin). Module-level comme les piles.
+let undoTxDepth = 0;
+
 function pushCurveUndo(s: Parameters<typeof readCurveAt>[0], t: CurveTarget) {
+  if (undoTxDepth > 0) return;
   const key = targetKey(t);
   const stack = curveUndoStacks.get(key) ?? [];
   stack.push(readCurveAt(s, t));
@@ -684,7 +697,7 @@ export const useScoreStore = create<ScoreState>()((rawSet, get) => {
         const signature = probe.filter((k) => UNDO_DOC_KEYS.has(k)).sort().join(',');
         const now = Date.now();
         const coalesce = signature === lastSignature && now - lastMutationAt <= UNDO_BURST_MS;
-        if (!coalesce) {
+        if (!coalesce && undoTxDepth === 0) {
           const undo = [...get()._undo, snapshotDoc()].slice(-UNDO_CAP);
           rawSet({ _undo: undo, _redo: [] } as Partial<ScoreState>);
         }
@@ -713,6 +726,24 @@ export const useScoreStore = create<ScoreState>()((rawSet, get) => {
     const redo = [...s._redo, snapshotDoc()].slice(-UNDO_CAP);
     rawSet({ _undo: s._undo.slice(0, -1), _redo: redo } as Partial<ScoreState>);
     restoreDoc(prev);
+  },
+  _beginUndoTransaction: () => {
+    if (undoTxDepth === 0) {
+      // Le snapshot pré-prise est l'unique pas d'undo de la transaction —
+      // poussé AVANT la première écriture, capture par référence (les
+      // mutations sont immutables partout). Le redo est invalidé comme
+      // pour toute nouvelle branche d'historique.
+      const undo = [...get()._undo, snapshotDoc()].slice(-UNDO_CAP);
+      rawSet({ _undo: undo, _redo: [] } as Partial<ScoreState>);
+    }
+    undoTxDepth += 1;
+  },
+  _endUndoTransaction: () => {
+    undoTxDepth = Math.max(0, undoTxDepth - 1);
+    // La coalescence ne doit pas fusionner la première mutation d'après
+    // transaction avec un état de rafale d'avant — reset de la fenêtre.
+    lastMutationAt = 0;
+    lastSignature = '';
   },
   redoScore: () => {
     const s = get();

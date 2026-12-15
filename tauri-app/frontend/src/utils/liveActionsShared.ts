@@ -5,6 +5,7 @@ import { useGraphStore } from '../store/useGraphStore';
 import { useRecorderStore } from '../store/useRecorderStore';
 import { useCuelistStore } from '../store/useCuelistStore';
 import { broadcastTimerCancel } from './timerBroadcast';
+import { writeThroughEntry } from './writeThroughTake';
 import { isDetachedWindow } from './safeStorage';
 import { emit } from '@tauri-apps/api/event';
 import { checkTauri, safeInvoke as invoke, silentCatch } from './tauri';
@@ -46,6 +47,9 @@ export const rehearsalState: {
 export function rec(name: string, args: number[] = [], ref?: RecRef) {
   if (rehearsalState.recording) {
     rehearsalState.entries.push({ t: Date.now() - rehearsalState.t0, name, args, ref });
+    // Write-through — l'action s'écrit dans la partition AU curseur live,
+    // maintenant, au plus près du geste audible.
+    writeThroughEntry(name, args, ref);
     // Compteur réactif de la prise — feedback « la prise n'est pas vide »
     // dans les surfaces sans curseur (Jeu). useRecorderStore est sans
     // dépendances : aucun cycle d'import possible.

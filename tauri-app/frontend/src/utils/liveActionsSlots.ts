@@ -2,6 +2,8 @@
 /// timecode chase/fps, arm OSC. Extrait de liveActions.ts.
 import { useGraphStore } from '../store/useGraphStore';
 import { useCuelistStore } from '../store/useCuelistStore';
+import { useScoreStore } from '../store/useScoreStore';
+import { manualSpawnAdoptsClipInstances } from './scoreClipAdoption';
 import { toast } from './toast-helpers';
 import { safeInvoke as invoke } from './tauri';
 import {
@@ -102,6 +104,18 @@ export function doSlotById(slotId: string, from?: string) {
   // show, la prise ne doit pas raconter un move qui n'a jamais existé.
   if (!slot.isPreview) rec('doSlot', [slot.oscIndex], { slotId: slot.id });
   void gs.playSlot(slot.id);
+  // Adoption réciproque — le tir manuel supplante les instances clip du
+  // même slot en jeu (console = override) ; la boucle les reprendra au
+  // passage suivant, le document est inchangé. Les instances sont déjà
+  // listées dans movements — pas besoin d'attendre le spawn.
+  if (!slot.isPreview) {
+    manualSpawnAdoptsClipInstances({
+      slotId: slot.id,
+      movements: gs.movements,
+      clips: useScoreStore.getState().clips,
+      stopMovementWithFade: gs.stopMovementWithFade,
+    });
+  }
 }
 
 /** Stop par id — miroir de doSlotById, fade du slot. `hard` = coupure

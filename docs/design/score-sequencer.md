@@ -610,6 +610,208 @@ contrôleur OSC. L'opérateur clôt la prise d'abord.
   envisageable puisque `liveMasterCursorMs` est accessible à la
   couche action, au prix de la gestion des discontinuités).
 
+### Write-through recording — l'architecture cible du REC (2026-12-15, arbitrée)
+
+L'audit expectation-first du 15 déc (et le roadtrip qui l'a motivé) a
+mis le doigt sur le fait que la matérialisation différée au punch-out
+est la source structurelle des deux failles majeures du recorder.
+L'orientation arbitrée : **la timeline se peuple DES ÉVÉNEMENTS
+PENDANT la prise, pas au punch-out** — écriture directe, pas capture-
+puis-projection.
+
+#### Pourquoi — trois propriétés que le write-through dissout structurellement
+
+1. **T7 dissous par construction, pas par patch.** Le problème wall-
+   clock n'existait que parce que la matérialisation différée tentait
+   de *reconstruire* après coup la position score-time — impossible à
+   travers wrap/seek/varispeed. En écriture directe chaque action est
+   estampillée du curseur score-time À L'INSTANT où elle arrive
+   (`liveMasterCursorMs`, déjà interpolé) — il n'y a plus rien à
+   reconstruire. Un geste joué à la position X de la boucle s'écrit à
+   la position X, point — boucle, seek et TC compris.
+2. **La volatilité se dissout largement.** Le document score EST la
+   persistence : chaque action y atterrit immédiatement, la sync la
+   pousse au backend dans la foulée — un crash ne perd plus que les
+   dernières fractions de seconde, pas la prise intégrale.
+3. **Bonus musical : le live-looping véritable.** Sur une boucle, au
+   second passage tu entends ce que tu as écrit au premier — le
+   paradigme pédale de loop, qui est l'usage musical naturel d'un
+   enregistreur dans un séquenceur bouclé. La matérialisation différée
+   ne pourra jamais le faire : rien n'existait avant le punch-out.
+
+**L'infrastructure est déjà en production** : `useScoreTape` hot-swappe
+toute mutation du document vers le backend qui joue
+(`score_timeline_update` — les clips inchangés survivent). Le write-
+through est le même chemin d'écriture, déclenché par les actions
+opérateur au lieu des drags éditeur. Tranche bornée, pas refonte.
+
+#### La contrainte anti-usine-à-gaz : un seul mode, une seule règle invisible
+
+PAS de modes d'enregistrement au lancement. Le cas « je refais ce
+passage raté » est un cas de composition — il a déjà sa réponse dans
+l'éditeur de score (éditable en live via hot-swap). Un mode Replace en
+performance serait destructeur par nature ; s'il s'avère nécessaire à
+l'usage, il viendra plus tard avec sémantique d'effacement live (on
+entend le trou qu'on punch — sinon la promesse est rompue PENDANT la
+prise). Ne pas le construire préventivement, c'est précisément ne pas
+construire l'usine à gaz.
+
+**L'analyse des events concurrents** (existant vs enregistré) :
+
+- *Cas 1 — contenu différent, tracks différentes* : superposition pure,
+  trivial, rien à faire.
+- *Cas 2 — contenu différent, tracks partagées* : le combat runtime
+  (bump/crossfade) pendant la prise est le même qu'à la relecture —
+  cohérent avec la promesse, rien à faire.
+- *Cas 3 — MÊME slot re-joué à l'unisson de sa copie* : le geste le plus
+  naturel du monde (jouer AVEC la boucle). L'analogie pédale de loop
+  casse exactement ici : chez elle les couches sont des streams audio
+  indépendants et l'empilement épaissit ; ici les instances rivales
+  pilotent les MÊMES objets avec des départs à quelques ms d'écart —
+  flam, bouillie géométrique à chaque passage. L'opérateur n'a jamais
+  voulu dupliquer : il jouait avec la boucle.
+
+**La règle invisible — dedup d'unisson** : re-frapper le même slot dans
+une fenêtre de tolérance (~200 ms) d'un clip existant du même slot =
+renforcement, pas duplication — no-op d'écriture. Une règle, pas un
+mode : invisible, jamais configurée, elle encode exactement l'intuition
+musicale. Sans elle l'additif s'auto-détruit en trois passages ; avec
+elle l'opérateur accompagne sa boucle en confiance.
+
+**Fait runtime à établir avant implémentation** : que se passe-t-il
+aujourd'hui quand on déclenche manuellement un slot dont une instance
+clip est déjà en jeu — coexistence, bump, ou skip ? La réponse détermine
+le reste du besoin dedup et la sémantique d'adoption (le clip qui
+spawne face au move manuel encore vivant).
+
+#### Le test de la page de manuel — le design est racontable
+
+La preuve que « un seul mode + une règle invisible » est le bon niveau
+de complexité : la page utilisateur se tient en huit phrases sans un
+seul concept technique. « Enregistrer ce que tu joues : tant qu'il est
+rouge, ce que tu joues s'écrit dans la partition à l'endroit exact où
+tu l'entends. La règle d'or : ce que tu entends est ce qui s'écrit. Tu
+peux jouer AVEC la boucle sans la doubler. Enregistrer n'efface jamais
+rien. Arrêter d'enregistrer n'arrête pas la musique. Raté ? Ctrl+Z,
+la prise disparaît d'un coup ; un détail à corriger, la timeline
+s'édite directement, même pendant la lecture. » Si la page avait eu
+besoin d'un paragraphe « choisissez votre mode », le design se serait
+dénoncé lui-même.
+
+#### « Tous les gestes comptent » — le vocabulaire de capture complet
+
+L'attendu utilisateur est absolu : une courbe d'automation des params
+bougés pendant la prise DOIT s'écrire — c'est le comportement de base
+de tout outil musical, pas un luxe. État des lieux :
+
+- *Déjà capté* : positions manuelles (courbes pos.x/y/z — un drag
+  devient une trajectoire lisse éditable), compresseur spatial, macros
+  via OSC/conduite, tout le vocabulaire de déclenchement (slots, GO,
+  cues avec sémantique Full/Tracking, panic, stop-all, park, throw,
+  gestes composés).
+- *Trou 1 — bypass macros* : les panneaux macros (Global Transform,
+  toolbar viewer 3D) appellent `setMacros` directement — même classe
+  de trou que le GO-souris (fermé le 15 déc). À router par la couche
+  action.
+- *Trou 2 — modulation nommée* : aucun chemin de capture.
+- *Trou 3 — params de nodes, le trou de fond* : toucher un param dans
+  l'onglet Params de Jeu est aujourd'hui de la LUTHERIE EN DIRECT —
+  `updateNodeData` édite la définition du slot, la nouvelle valeur
+  devient la base permanente de l'instrument. Il n'existe pas de plan
+  performance pour les params. « Enregistrer l'automation » suppose
+  donc d'abord d'inventer le geste, puis de le capter.
+
+**Le substrat de lecture est déjà complet** : les courbes de clip
+ciblent `param:<node_id>:<key>` (côté backend score/curves.rs), en
+valeurs absolues, résolues au fire sur le canal de deltas
+(`base + delta` par slot de param, lock-free, stable à travers les
+recompilations via `__fe_id`). Rejouer une automation de param marche
+aujourd'hui — personne ne peut encore l'enregistrer.
+
+**Convention latch** — la seule décision, et elle ne fait pas de mode :
+à la fin du geste la valeur de base garde la position finale, comme un
+potard physique reste où on l'a laissé. Le touch-auto-return, si le
+besoin émerge, sera un réglage, pas une architecture.
+
+**La frontière** : la surface captée = les params exposés en surface
+Jeu (l'app a déjà dessiné sa surface de performance). L'éditeur nodal
+profond reste de la lutherie — non pas parce que capter serait
+impossible, mais parce qu'aucun opérateur n'y balaie un param en
+performance.
+
+#### Mécanique
+
+- **Transaction undo** : une prise = une unité d'undo. Les écritures de
+  la prise groupées en une transaction ouverte au punch-in, fermée au
+  punch-out. Jeter une prise = Ctrl+Z — plus découvrable que n'importe
+  quel geste de discard dédié (que le modèle magnétophone n'a jamais eu).
+- **Le buffer capture ne meurt pas, il change de rôle** : de zone de
+  staging il devient journal de transaction (undo) — et future matière
+  du ring buffer rétroactif.
+- **Le punch-out devient trivial** : fermer les clips ouverts (durées),
+  clore la transaction. Plus de cliff de matérialisation.
+- **Courbes streamées** : append incrémental de keyframes pendant le
+  geste (le hot-swap est débouncé) ou finalisation en fin de geste —
+  les deux marchent, à trancher à l'implémentation.
+- **La capture rétroactive repositionnée** : non pas opposée mais
+  complémentaire — le punch-in est write-through intentionnel ; le ring
+  reste le filet volatil jusqu'à « garde ça ». Les deux partagent le
+  même primitif : l'estampille score-time à l'instant de l'action.
+
+#### Séquence de migration — état d'avancement (15 déc, tranche 1 livrée)
+
+1. ✅ Fait runtime double-trigger établi — **coexistence** : ids manuels
+   `mv-<ts>` uniques, ids clip `sc-<clip>[-cycle]` disjoints, aucun
+   bump ni skip ; les pads ne reflètent jamais les instances clip.
+   Découverte décisive en passant : un clip à cheval du curseur spawn
+   **avec offset** (`Ev::Fire(i, k, seek - fire_at)`) — phase-aligné,
+   donc la passation peut être seamless pour un moteur déterministe.
+2. ✅ Estampille score-time — chaque action captée écrit au curseur
+   `liveMasterCursorMs()` de l'instant du geste ; l'horodatage mural
+   ne sert plus qu'au journal (`writeThroughTake.ts`).
+3. ✅ Write-through — les actions écrivent clips/courbes au fil de la
+   prise, la timeline se peuple pendant le jeu, le hot-swap existant
+   propage. 10 tests `writeThroughTake.test.ts` ; les 12 tests
+   historiques de la matérialisation différée passent tels quels —
+   l'état final est identique, ils deviennent tests d'équivalence.
+4. ✅ Dedup d'unisson — règle invisible, 200ms, linéaire ET circulaire
+   dans la boucle armée ; porte sur toute la partition (préexistants
+   et prise en cours, un seul mécanisme).
+5. ✅ Transaction undo — suspension de la capture undo document+courbes
+   pendant la prise, snapshot pré-prise poussé au punch-in : Ctrl+Z
+   retire la prise entière d'un coup. Punch-out = clôture, la
+   matérialisation différée est retirée (le convertisseur
+   `recordingToScore` survivra pour le ring rétroactif).
+6. ⏳ Vocabulaire étendu : bypass macros réparé, modulation captée,
+   params-gestes (le plus gros morceau — le geste à inventer). Tranche 2.
+
+**Limites connues de la tranche 1** (mesurées en validation live bridge) :
+
+- *Les clips ouverts ne se rendent pas dans les lanes* — le rendu de
+  l'arrangeur suppose une durée ; pendant la prise le clip existe au
+  document (compteur « 1 clip(s) » correct) mais reste invisible
+  graphiquement jusqu'à sa fermeture. La promesse « la timeline montre
+  la prise qui se forme » n'est donc que partiellement tenue — tranche
+  de visualisation à venir (rendu « clip ouvert jusqu'au curseur »).
+- *L'undo d'une prise ne tue pas les moves orphelins* si le transport
+  est arrêté (le hot-swap ne tire qu'en lecture) — le clip instance
+  finit sa course ou meurt au prochain stop/play. Console = override.
+- *Les pads ne reflètent pas les instances clip* — après le handover,
+  le pad est sombre alors que la voix du slot joue encore (le stop
+  reste fonctionnel — complétion vocale implémentée). Un état de pad
+  « joué par le score » est l'intégration attendue d'une tranche future.
+- *Course au bord de wrap* — un tir manuel <1s avant le fire du clip
+  peut élire le mauvais gagnant à l'adoption (v1 réactive frontend).
+7. ✅ Adoption — « un même slot ne pilote jamais deux fois le même objet »,
+   symétrique newest-wins : l'instance clip supplante le manuel vivant
+   (handover seamless), le tir manuel supplante les instances clip
+   (console = override, la boucle reprend au passage suivant). v1
+   frontend réactive (`scoreClipAdoption.ts`, fade 0.4s) — promotion
+   backend atomique possible ultérieurement. Limite connue : la course
+   au bord de wrap (tir manuel <1s avant le fire) peut élire le
+   mauvais gagnant — acceptable en v1.
+
+
 ## The engine — backend-evaluated
 
 The score is **evaluated inside the merge/runtime at the 60 Hz tick**,

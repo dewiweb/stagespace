@@ -4,6 +4,8 @@
 import { safeInvoke as invoke, feLog } from '../../utils/tauri';
 import { toast } from '../../utils/toast-helpers';
 import { useCuelistStore } from '../useCuelistStore';
+import { useScoreStore } from '../useScoreStore';
+import { clipInstancesAdoptManuals, clipInstancesOfSlot } from '../../utils/scoreClipAdoption';
 import type { StateCreator } from 'zustand';
 import type { MoveSlotsSlice, MoveSlotsStore } from './moveSlotsSlice';
 import {
@@ -53,6 +55,25 @@ function setSlotFade(
       return { slotFades: next };
     });
   }, duration * 1000 + 100));
+}
+
+/// Fade des instances CLIP d'un slot — la complétion vocale des stops
+/// opérateur quand l'instance manuelle a été adoptée (write-through) ou
+/// n'existe pas. Ne touche que les moves score du slot, jamais les
+/// autres voix de la partition.
+function fadeClipInstancesOfSlot(
+  get: () => MoveSlotsStore,
+  slotId: string,
+  fadeDuration: number,
+) {
+  const ids = clipInstancesOfSlot(
+    slotId,
+    get().movements,
+    useScoreStore.getState().clips,
+  );
+  for (const moveId of ids) {
+    void get().stopMovementWithFade(moveId, Math.max(fadeDuration, 0.3)).catch(() => {});
+  }
 }
 
 export const createSlotPlaybackMethods = (set: CreatorArgs[0], get: CreatorArgs[1]): Pick<MoveSlotsSlice, 'playSlot' | 'stopSlot' | 'stopSlotWithFade' | 'goAllSlots' | 'stopAllSlots' | 'editSlotGraph' | 'saveEditorToSlot' | 'goToNextMove' | 'syncSlotMovements'> => ({
@@ -151,7 +172,11 @@ export const createSlotPlaybackMethods = (set: CreatorArgs[0], get: CreatorArgs[
 
   stopSlot: async (id) => {
     const slot = get().moveSlots.find((s) => s.id === id);
-    if (!slot?.movementId) return;
+    if (!slot?.movementId) {
+      // Même complétion que stopSlotWithFade — la voix clip du slot.
+      fadeClipInstancesOfSlot(get, id, 0);
+      return;
+    }
     const movementId = slot.movementId;
     // Stop opérateur → désarmer les pre_wait/follow pendus : sinon une cue
     // armée ressuscite le move N secondes après le stop (audit P2).
@@ -180,7 +205,14 @@ export const createSlotPlaybackMethods = (set: CreatorArgs[0], get: CreatorArgs[
 
   stopSlotWithFade: async (id, fadeDuration) => {
     const slot = get().moveSlots.find((s) => s.id === id);
-    if (!slot?.movementId) return;
+    if (!slot?.movementId) {
+      // Pas d'instance manuelle — mais une instance CLIP du même slot peut
+      // être en jeu (adoption, lecture score) : le pad contrôle la VOIX du
+      // slot, pas seulement l'instance manuelle — sinon le stop devenait
+      // un no-op mensonger après le handover write-through.
+      fadeClipInstancesOfSlot(get, id, fadeDuration);
+      return;
+    }
     const movementId = slot.movementId;
     feLog(`[stopSlotWithFade] slot=${id} movementId=${movementId} fade=${fadeDuration}`);
     void import('../useCuelistStore').then((m) =>
@@ -429,5 +461,17 @@ export const createSlotPlaybackMethods = (set: CreatorArgs[0], get: CreatorArgs[
       toast.warning(`${orphans.length} orphan move(s) running without a slot — use STOP ALL to clear`);
       console.warn('[syncSlotMovements] orphan movements:', orphans.map((o) => o.id));
     }
+    // Adoption — une instance clip fraîche supplante l'instance manuelle
+    // vivante du même slot (write-through handover, design §Write-through).
+    // Le point de reconciliation naturel : ce funnel tourne déjà à chaque
+    // mouvement de la population runtime, dans toutes les fenêtres —
+    // les stops étant idempotents côté backend, la duplication de tir
+    // entre fenêtres est sans conséquence.
+    clipInstancesAdoptManuals({
+      movements,
+      clips: useScoreStore.getState().clips,
+      moveSlots: get().moveSlots,
+      stopMovementWithFade: get().stopMovementWithFade,
+    });
   },
 });
