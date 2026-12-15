@@ -421,8 +421,7 @@ c'est lui le scrub, pas le fader speed.
 l'opérateur et l'OSC — Conduite, Jeu, GUI) en entrées horodatées
 enrichies de **refs typées** (`RecRef` : slotId/cueId/trackIds/
 positions résolus à l'enregistrement). Au stop, `recordingToScore`
-matérialise la prise en clips + courbes ajoutés en fin de
-partition :
+matérialise la prise en clips + courbes **éditables** :
 
 - `doSlot`/`doSlotStop` s'apparient en clips bornés ; `doGo`/`doSolo`
   = stop-all + play ; panic/stop/cue Full ferment les clips ouverts ;
@@ -434,8 +433,9 @@ partition :
   compresseur global, même chemin que `/stagespace/spatial`).
 - Actions non convertibles (trackpos, config…) → `skipped` remonté
   à l'opérateur — jamais perdu silencieusement.
-- Enregistrer pendant la lecture fonctionne (overdub) : les clips
-  ajoutés rejoignent la lecture via le hot-swap.
+- La lecture score ne se ré-enregistre pas elle-même : la capture vit
+  dans la couche action (`doXxx`), la lecture passe par le store —
+  seul le geste opérateur entre dans la prise.
 
 Explicitement **non matérialisé** — rapporté à l'opérateur (toast +
 `skipped`), jamais silencieusement perdu : `osc_mappings` (table
@@ -444,6 +444,102 @@ OSC-IN — config système, cas d'usage timeline discutable), `graph`
 dont rien n'est matérialisable est **conservé**, pas effacé.
 Modèle du clip imbriqué de DAW : référence vivante par défaut, flatten
 quand on veut éditer l'intérieur — jamais l'inverse.
+
+### Punch-in unifié — le transport EST le magnétophone (implémenté 2026-12)
+
+Le modèle historique à deux modes (append en fin +500 ms / overdub à
+la position de lecture) est **abandonné** au profit du modèle
+magnétophone/DAW unifié — l'enregistrement est un **état du
+transport**, pas une couche détachée :
+
+- **La prise se matérialise toujours là où était le curseur au moment
+  du rec** — « append en fin » n'est plus un mode : c'est un curseur
+  parqué en fin de partition, un geste opérateur, pas une logique
+  cachée. L'ancre est lue sur le curseur **live** interpolé
+  (`liveMasterCursorMs`) — le `cursorMs` du store, rafraîchi seulement
+  aux events, serait stale de plusieurs secondes en lecture continue.
+- **Transport arrêté + rec → le transport roule depuis le curseur**,
+  même sur partition vide : le flag runtime `rolling` (jamais
+  sérialisé — session, pas document) lève le garde « partition vide »
+  des deux étages (commande play ET spawn interne — les deux doivent
+  rester en phase, la désynchronisation a été le bug live inaugural)
+  et fait survivre le scheduler à la fin du contenu ; retombé, la mort
+  naturelle reprend.
+- **Le canvas de la timeline grandit devant le curseur** pendant la
+  prise (bonds de +5 s quand le curseur approche à 2 s du bord) —
+  sinon le playhead tomberait hors de la timeline rendue exactement
+  là où la prise écrit. Mécanisme : heartbeat transport 500 ms émis
+  par le scheduler dans la queue rolling (la cadence naturelle des
+  events — wrap/mort/panic — ne tire jamais dans le vide) → funnel
+  `_setTransport` → extension.
+- **⏹ clôt la prise ET arrête le transport** — même geste, même
+  finalité. Le bouton rec du transport Score n'a **pas** de ticker
+  elapsed propre : la transport clock est l'unique horloge (le ticker
+  n'existait que comme pansement du curseur figé — symptôme, pas
+  choix).
+- Capture matérielle : toute action slot opérateur (pads, transport
+  Jeu, tables, inspector, Space) transite par `doSlotById`/
+  `doSlotStopById` — un seul point d'instrumentation, gardes partagées
+  (`recallBusy` compris). Les slots **preview** (audition sans sortie)
+  n'écrivent jamais dans la prise.
+
+Limites assumées, documentées au fil du code : capture horodatée en
+wall-clock (un seek, un wrap de boucle ou du varispeed TC en cours de
+prise désaligne le matériel capté du curseur visible) ; matérialisation
+**additive** — pas de punch-in « replace » de plage, le chevauchement
+se nettoie à l'édition.
+
+### REC dans la surface Jeu — ré-évaluation design (2026-12-15, en discussion)
+
+**La demande** : un bouton rec score directement dans la surface Jeu —
+c'est là que se joue ce qui doit être enregistré.
+
+**L'argument de fond est solide.** Le punch-in est une décision
+*musicale* — elle se prend en réaction à ce qui sonne MAINTENANT.
+Le flux actuel (Jeu → surface Score → ⏺ → retour Jeu) coûte deux
+changements de surface et quelques secondes au pire moment possible :
+l'instant de la décision. Quand l'opérateur est de retour dans Jeu,
+le moment est passé.
+
+**Analyse des dangers — honnête :**
+
+1. **Stop accidentel** — bénin : la prise se matérialise tronquée,
+   le modèle est additif, rien n'est détruit, on re-punch. La décision
+   historique « l'indicateur ne stoppe jamais » datait de quand il
+   était une information *passive* ; s'il devient un contrôle
+   *délibéré*, le toggle est le modèle magnétophone standard — un
+   bouton, une fonction, pas de confusion modale.
+2. **Start accidentel** — le vrai point : le punch-in LANCE le
+   transport score. Sur partition vide : sans conséquence. Sur
+   partition chargée : output-affecting — des clips peuvent tirer.
+   Mais c'est intrinsèque au modèle punch-in, pas au placement du
+   bouton : le même accident existe depuis la surface Score. La
+   mitigation est la discipline de placement (petit bouton, hors des
+   zones d'action panique) et la connaissance du contrat par
+   l'opérateur — rec = le transport roule.
+3. **L'invisibilité de l'ancre dans Jeu** — dans Score, on voit où la
+   prise atterrit ; dans Jeu, non. Pour le flux busking courant
+   (partition fraîche, curseur à 0 ou parqué en fin) le modèle fait
+   automatiquement ce qu'il faut ; pour l'overdub de précision, le
+   positionnement du curseur reste de toute façon un geste de surface
+   Score. Les deux surfaces sont complémentaires, pas concurrentes.
+
+**Orientation retenue pour implémentation** (à valider) :
+
+- L'indicateur ●REC existant devient un **contrôle toggle** persistant
+  — ⏺ dimmé au repos (découvrable — on ne peut pas frapper ce qu'on
+  ne voit pas), rouge pulsant pendant la prise.
+- Placement : la zone indicateur actuelle près du readout CUE — déjà
+  le locus de l'état d'enregistrement.
+- Question ouverte : symétrie **Conduite** (les recalls de cues y
+  sont capturables, même argument) — hors scope initial.
+- **Horizon documenté, hors scope** : la vérité profonde du live est
+  que la décision de capturer vient souvent APRÈS le moment (« c'était
+  bien — si seulement je l'avais enregistré »). Le punch-in ne peut
+  pas servir ça. Une **capture rétroactive** — ring buffer des
+  dernières N minutes d'actions (déjà typées et cheap — ce ne sont
+  pas des signaux) matérialisable a posteriori — est la vraie réponse
+  de la capture de performance. À étudier comme feature séparée.
 
 ## The engine — backend-evaluated
 
