@@ -114,6 +114,14 @@ const ScoreView: React.FC = () => {
       if (!e.ctrlKey) return;
       e.preventDefault();
       e.stopPropagation();
+      // ctrl+shift+molette = zoom VERTICAL (hauteur des pistes) — même
+      // geste que l'horizontal avec un modifieur en plus, symétrie du
+      // réflexe DAW. ctrl+molette seul = horizontal ancré sur la souris.
+      if (e.shiftKey) {
+        const step = e.deltaY < 0 ? 8 : -8;
+        setLaneH((h) => Math.min(96, Math.max(24, h + step)));
+        return;
+      }
       const rect = el.getBoundingClientRect();
       const viewportX = e.clientX - rect.left;
       const contentX = viewportX + el.scrollLeft;
