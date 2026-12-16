@@ -22,13 +22,18 @@ export const ScoreClipBlock: React.FC<{
   /// Offset (ms) où le move meurt de sa mort naturelle dans la
   /// fenêtre (oneshot) — la zone au-delà est muette.
   moveEndMs?: number;
+  /// Clip OUVERT en cours d'enregistrement (write-through) — le corps
+  /// est la tête d'écriture qui s'étire avec le curseur, pas encore un
+  /// objet éditable : pas de poignées, pas de queue fade-out (la fin
+  /// n'existe pas), non interactif, bord droit danger pulsant.
+  recording?: boolean;
   onPointerDown: (e: React.PointerEvent, clip: ScoreClipDoc, mode: ClipDragMode, origMs?: number) => void;
   onPointerMove: (e: React.PointerEvent, clip: ScoreClipDoc) => void;
   onPointerUp: (e: React.PointerEvent) => void;
   /// Clic droit sur ce rendu — la lane parente complète le contexte
   /// (clipId + trackId pour le déliage de couverture).
   onContextMenu?: (e: React.MouseEvent) => void;
-}> = ({ clip: c, label, orphan, selected, top, h, ms2px, fades, moveEndMs, onPointerDown, onPointerMove, onPointerUp, onContextMenu }) => {
+}> = ({ clip: c, label, orphan, selected, top, h, ms2px, fades, moveEndMs, recording, onPointerDown, onPointerMove, onPointerUp, onContextMenu }) => {
   /// Événement ponctuel (cue/marker/gesture/throw…, durationMs null)
   /// — pas de fenêtre, et le rendu ne doit JAMAIS en suggérer une :
   /// un bloc solide à bord droit franc se lit comme une durée. Le
@@ -48,8 +53,10 @@ export const ScoreClipBlock: React.FC<{
   return (
     <React.Fragment>
       {/* Tail fade-out — déborde le bord droit : le move s'éteint
-          APRÈS la fin de sa fenêtre (EndMove à end + ramp). */}
-      {fades && fades.outMs > 0 && c.durationMs != null && (
+          APRÈS la fin de sa fenêtre (EndMove à end + ramp). Supprimé
+          en cours d'enregistrement : la fin n'existe pas encore, le
+          wedge voyagerait avec la tête d'écriture sans rien signifier. */}
+      {fades && fades.outMs > 0 && c.durationMs != null && !recording && (
         <div
           className="absolute z-0 pointer-events-none"
           style={{ left: ms2px(c.startMs + c.durationMs), top, height: h, width: ms2px(fades.outMs) }}
@@ -68,7 +75,8 @@ export const ScoreClipBlock: React.FC<{
         </div>
       )}
       <div
-        className={`absolute rounded border text-[10px] font-bold px-1.5 flex items-center overflow-hidden cursor-grab ${instant ? 'whitespace-nowrap pr-2 bg-transparent text-gray-100 ' + (selected ? 'border-white' : 'border-gray-400/70') : CLIP_COLORS[c.ref.type] + (selected ? ' ring-2 ring-white' : '')} ${!instant && orphan ? 'border-dashed border-stagespace-warning opacity-60 saturate-50' : ''} ${instant && orphan ? 'opacity-60 saturate-50' : ''}`}
+        {...(recording ? { 'data-recording': true } : {})}
+        className={`absolute rounded border text-[10px] font-bold px-1.5 flex items-center overflow-hidden ${recording ? 'pointer-events-none' : 'cursor-grab'} ${instant ? 'whitespace-nowrap pr-2 bg-transparent text-gray-100 ' + (selected ? 'border-white' : 'border-gray-400/70') : CLIP_COLORS[c.ref.type] + (selected ? ' ring-2 ring-white' : '')} ${!instant && orphan ? 'border-dashed border-stagespace-warning opacity-60 saturate-50' : ''} ${instant && orphan ? 'opacity-60 saturate-50' : ''}`}
         style={{ left: ms2px(c.startMs), width: instant ? undefined : Math.max(14, w), minWidth: 14, top, height: h }}
         title={orphan ? `${label} — missing reference` : label}
         onPointerDown={(e) => onPointerDown(e, c, 'move')}
@@ -90,7 +98,7 @@ export const ScoreClipBlock: React.FC<{
             style={{ width: ms2px(fades.inMs) }}
           />
         )}
-        {fades && (
+        {fades && !recording && (
           <div
             className="absolute left-0 top-0 w-2.5 h-2.5 cursor-ew-resize"
             style={{ clipPath: 'polygon(0 0, 100% 0, 0 100%)', background: 'rgba(255,255,255,.4)' }}
@@ -131,13 +139,18 @@ export const ScoreClipBlock: React.FC<{
         <span className="truncate pointer-events-none">
           {c.repeatEveryMs != null ? '⟳ ' : ''}{label}
         </span>
-        {c.ref.type === 'slot' && c.durationMs != null && (
+        {c.ref.type === 'slot' && c.durationMs != null && !recording && (
           <div
             className="absolute right-0 top-0 bottom-0 w-1.5 cursor-ew-resize bg-white/20 hover:bg-white/50"
             onPointerDown={(e) => onPointerDown(e, c, 'resize')}
             onPointerMove={(e) => onPointerMove(e, c)}
             onPointerUp={onPointerUp}
           />
+        )}
+        {/* Tête d'écriture — bord droit danger pulsant : la région
+            grandit avec le curseur tant que la prise roule. */}
+        {recording && (
+          <div className="absolute right-0 top-0 bottom-0 w-[3px] bg-stagespace-danger animate-pulse pointer-events-none" />
         )}
       </div>
     </React.Fragment>

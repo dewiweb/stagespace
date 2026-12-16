@@ -2294,3 +2294,36 @@ enregistrement qu'on ne voit pas prendre est un enregistrement qu'on
 vérifie par défiance. Le pad « joué par le score » suit en seconde priorité
 (E7). Tout le reste de la page — fidélité, unisson, additif, undo unique —
 est vérifié vrai.
+
+### Épilogue — le P1 est résolu (2026-12-16, même jour)
+
+Le trou E1 est fermé dans la foulée de l'acte — tranche visualisation des
+clips ouverts, exactement selon le mécanisme diagnostiqué :
+
+- **Durée vivante en dérivation de rendu** — jamais d'écriture store à
+  60 fps (ce qui aurait spammer les hot-swaps) : `ScoreTimeline` dérive
+  `displayCursor − clip.startMs` pour les clips dont l'id est dans
+  `writeThroughOpenClipIds()`, avec un plancher de 200 ms pour que le corps
+  naisse visible au moment même de la frappe. Le store ne sait rien — à la
+  clôture, `resizeClip` écrit la durée réelle, qui coïncide avec la durée
+  vivante du dernier frame : transition seamless.
+- **Langage visuel de l'ouvert** — corps solide grandissant (plus classé
+  ponctuel), bord droit discontinu rouge animé « en cours », pas de
+  poignée de resize ni de queue de fade : un clip ouvert n'a pas encore de
+  fin. `pointer-events: none` — impossible de draguer un clip qui n'est
+  pas encore né.
+- **Tests** : 8 nouveaux (`openClipLiveRendering.test.tsx`) — rouges avant
+  implémentation, verts après ; la garde existante du langage ponctuel
+  (`ScoreClipBlock.test.tsx`) intacte.
+- **Validation live** (bridge + browser, document `show-score-test.hfg`) :
+  prise armée, frappe Orbit — les corps violets dans les lanes T1-T6
+  **s'arrêtent pile à la ligne de curseur mouvante**, net, sans queue de
+  fade — la fin du clip *est* le curseur. Après punch-out : fin figée à
+  04:30, queue de fade restaurée, toast « Take written — 1 action(s) ».
+  Ctrl+Z unique : la prise entière de 3,5 minutes disparaît (compteur
+  « 5 clip(s) » → « 4 clip(s) », auto-extension de la durée annulée avec —
+  274 s → 139 s).
+
+La promesse « la timeline montre la prise qui se forme » est maintenant
+tenue. Reste en tête de file : E7 — le pad « joué par le score » (le pad
+s'éteint ~2 s après la frappe alors que la musique continue).

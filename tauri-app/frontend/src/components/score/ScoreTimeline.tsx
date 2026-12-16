@@ -12,6 +12,7 @@ import {
 import { NumField } from '../ui/NumField';
 import { CLIP_COLORS, estimateInstantTextWidth, fmtMs, layoutInstants, rulerTicks, snapTo, type InstantLayoutEntry } from './scoreUtils';
 import { effectiveTrackIds } from '../../utils/scoreResolve';
+import { writeThroughOpenClipIds } from '../../utils/writeThroughTake';
 import { ScoreClipBlock, type ClipDragMode } from './ScoreClipBlock';
 import { marqueeClipIds } from './scoreMarquee';
 
@@ -327,6 +328,14 @@ export const ScoreTimeline: React.FC<{
     const twoRows = layout.some((e) => e.row === 1) || statics.length !== instants.length;
     globalLaneLayouts.set(laneId, { layout, laneH: twoRows ? 48 : 24, laneClips });
   }
+
+  /// Clips ouverts par la prise en cours (write-through) — rendus avec
+  /// une durée VIVANTE dérivée du curseur, jamais écrite au store (aucun
+  /// hot-swap spam). Lecture non réactive suffisante : ce composant se
+  /// re-rend à chaque frame du curseur pendant la lecture, et la clôture
+  /// de la prise mute le store. Acte 14 P1 — la prise doit se VOIR se
+  /// former pendant le jeu.
+  const openRecIds = writeThroughOpenClipIds();
 
 return (
     <div className="flex overflow-hidden min-h-0" style={{ flexGrow: grow, flexBasis: 0 }}>
@@ -752,11 +761,19 @@ return (
                   const top = stacked ? 2 + row * rowH : 6;
                   const h = stacked ? rowH - 4 : lay.height - 12;
                   const orphan = clipOrphan(c);
-                  const fades = c.ref.type === 'slot' ? effFades(c) : null;
+                  // Clip ouvert par la prise — la durée vivante suit le
+                  // curseur (plancher 200ms pour que le corps naisse
+                  // visible). Clampé à 0 en cas de seek/wrap arrière —
+                  // la physique du hard-wrap est documentée.
+                  const isOpenRec = openRecIds.has(c.id);
+                  const cEff = isOpenRec
+                    ? { ...c, durationMs: Math.max(200, displayCursor - c.startMs) }
+                    : c;
+                  const fades = c.ref.type === 'slot' && !isOpenRec ? effFades(c) : null;
                   return (
                     <ScoreClipBlock
                       key={c.id}
-                      clip={c}
+                      clip={cEff}
                       label={clipLabel(c)}
                       orphan={orphan}
                       selected={isSel(c.id)}
@@ -764,6 +781,7 @@ return (
                       h={h}
                       ms2px={ms2px}
                       fades={fades}
+                      recording={isOpenRec}
                       moveEndMs={moveEndOf(c)}
                       onPointerDown={onClipPointerDown}
                       onPointerMove={onClipPointerMove}

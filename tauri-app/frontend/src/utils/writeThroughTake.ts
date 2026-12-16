@@ -32,6 +32,16 @@ const wt: WTState = { active: false, openSlots: new Map() };
 
 export const writeThroughActive = (): boolean => wt.active;
 
+/// Clips actuellement ouverts par la prise — exposés au RENDU pour la
+/// durée vivante (la région qui s'étire avec le curseur, acte 14 P1 :
+/// un clip ouvert a durationMs null et se classait « ponctuel » — rien
+/// ne grandissait, la prise était invisible pendant le jeu). Lecture
+/// non réactive assumée : le rAF du curseur réévalue le rendu à chaque
+/// frame pendant la lecture, et la clôture mute le store (re-render).
+export function writeThroughOpenClipIds(): ReadonlySet<string> {
+  return new Set(wt.openSlots.values());
+}
+
 /// Punch-in — initialise l'état et ouvre la transaction undo (la prise
 /// entière = UN pas de Ctrl+Z). Idempotent : un double punch-in ne doit
 /// pas imbriquer les transactions — la profondeur ne serait plus jamais
