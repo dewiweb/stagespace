@@ -122,11 +122,6 @@ export const ScoreTransport: React.FC<{
       className="px-1.5 py-1 text-xs rounded bg-gray-800 text-gray-400 hover:text-gray-200"
       title="Go to end (End)"
     >⏭</button>
-    <button
-      onClick={onFollow}
-      className={`px-1.5 py-1 text-[10px] font-bold rounded ${follow ? 'bg-stagespace-accent/80 text-white' : 'bg-gray-800 text-gray-500 hover:text-gray-300'}`}
-      title="Follow — auto-scroll: the playhead stays visible during playback"
-    >⇉</button>
     <span className={`font-mono text-sm w-28 ${tcChase ? 'text-stagespace-live' : 'text-gray-300'}`} title={tcChase ? 'Position — timecode display (chase active)' : 'Position'}>
       {tcChase ? fmtTc(displayCursor) : fmtMs(displayCursor)}
     </span>
@@ -228,6 +223,15 @@ export const ScoreTransport: React.FC<{
       ))}
     </div>
     )}
+    {/* Follow — comportement de la VUE (auto-scroll du playhead), pas un
+        contrôle de transport : il vit dans la zone options de vue à
+        droite, loin des boutons de lecture, en toutes lettres — le glyph
+        ⇉ se confondait avec une avance rapide. */}
+    <button
+      onClick={onFollow}
+      className={`px-1.5 py-0.5 text-[10px] font-bold rounded ${follow ? 'bg-stagespace-accent/80 text-white' : 'bg-gray-800 text-gray-500 hover:text-gray-300'}`}
+      title="Follow — auto-scroll: the playhead stays visible during playback"
+    >follow</button>
     <label className="text-[10px] text-gray-500 flex items-center gap-1" title="Magnetic snap — drag grid (clips, keyframes, bounds, markers)">
       snap
       <select
