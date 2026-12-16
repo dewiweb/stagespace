@@ -1,9 +1,10 @@
 /// Éditeur de courbe — keyframes {t, v} sur [0, endMs]. Grammaire par
 /// cible, zéro mode : clic vide = pose un point · drag point = déplace
 /// (toute la sélection si le point est dedans) · shift+drag vide =
-/// marquee · clic droit point = supprime · drag poignée = tangente
-/// bezier. Interp par keyframe (linear/step/smooth/bezier) — la
-/// sélection révèle le sélecteur et les poignées. Évaluée par le
+/// marquee · clic droit point = MENU (delete/interp — jamais de
+/// destruction directe, même convention que les clips) · drag poignée
+/// = tangente bezier. Interp par keyframe (linear/step/smooth/bezier) —
+/// la sélection révèle le sélecteur et les poignées. Évaluée par le
 /// backend au play — le ghost rend exactement la même math (bissection
 /// 40 itérations, mêmes clamps) via scoreCurveMath.
 import React, { useRef, useState } from 'react';
@@ -13,6 +14,7 @@ import type { ParamDef } from './scoreParams';
 import { useElementSize } from './useElementSize';
 import { sampleKfs, curvePolyline } from '../../utils/scoreCurveMath';
 import { UI_HEX } from '../../utils/uiColors';
+import ContextMenu, { type ContextMenuItem } from '../ui/ContextMenu';
 
 const SNAP_MS = 50;
 
@@ -57,6 +59,7 @@ export const CurveEditor: React.FC<{
   const [selection, setSelection] = useState<Set<number>>(new Set());
   const [snapOn, setSnapOn] = useState(true);
   const [marquee, setMarquee] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const [kfMenu, setKfMenu] = useState<{ x: number; y: number } | null>(null);
 
   type DragTarget =
     | { kind: 'point'; idx: number; startT: number; startV: number; origin: Map<number, ScoreKeyframe> }
@@ -129,6 +132,43 @@ export const CurveEditor: React.FC<{
 
   const selInterp: ScoreInterp | undefined =
     selection.size > 0 && kfs ? kfs[[...selection][0]]?.interp ?? 'linear' : undefined;
+
+  /// Suppression de la sélection courante — le seul chemin destructeur,
+  /// atteint par le menu (acte intentionnel labellé). Un keyframe restant
+  /// est une courbe valide (valeur constante) ; zéro = courbe effacée.
+  const deleteSelection = () => {
+    if (!kfs || selection.size === 0) return;
+    const next = kfs.filter((_, j) => !selection.has(j));
+    setSelection(new Set());
+    onCurve(next.length ? next : undefined);
+  };
+
+  /// Menu contextuel du keyframe — convention transversale de l'app :
+  /// le clic droit PROPOSE, il ne détruit jamais directement (trou
+  /// d'audit CRUD — c'était la seule surface inverse). Le menu enseigne
+  /// les interps, ✓ sur le mode courant de la sélection.
+  const kfMenuItems = (): ContextMenuItem[] => {
+    const n = selection.size;
+    const modes: { id: ScoreInterp; label: string }[] = [
+      { id: 'linear', label: 'linear' },
+      { id: 'step', label: 'step' },
+      { id: 'smooth', label: 'smooth' },
+      { id: 'bezier', label: 'bezier' },
+    ];
+    return [
+      {
+        label: n > 1 ? `Delete ${n} keyframes` : 'Delete keyframe',
+        danger: true,
+        onClick: deleteSelection,
+      },
+      { separator: true },
+      ...modes.map((m): ContextMenuItem => ({
+        label: selInterp === m.id ? `✓ ${m.label}` : m.label,
+        title: `${m.label} interpolation — selection`,
+        onClick: () => setInterp(m.id),
+      })),
+    ];
+  };
 
   return (
     <div ref={wrapRef} className="flex-1 min-h-0 min-w-0 relative">
@@ -277,9 +317,14 @@ export const CurveEditor: React.FC<{
                 onContextMenu={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
-                  const next = kfs.filter((_, j) => j !== i);
-                  setSelection(new Set());
-                  onCurve(next.length ? next : undefined);
+                  // Sélection d'abord, menu ensuite — même convention que
+                  // les clips : membre d'une multi-sélection = le groupe
+                  // est conservé (les verbes visent le groupe) ; hors
+                  // sélection = le point cliqué la remplace.
+                  if (!selection.has(i)) {
+                    setSelection(new Set([i]));
+                  }
+                  setKfMenu({ x: e.clientX, y: e.clientY });
                 }}
               />
             ))}
@@ -371,6 +416,15 @@ export const CurveEditor: React.FC<{
       >
         snap
       </button>
+      {kfMenu && (
+        <ContextMenu
+          x={kfMenu.x}
+          y={kfMenu.y}
+          header={selection.size > 1 ? `${selection.size} keyframes` : `keyframe @${Math.round(kfs?.[[...selection][0]]?.t ?? 0)}ms`}
+          items={kfMenuItems()}
+          onClose={() => setKfMenu(null)}
+        />
+      )}
     </div>
   );
 };

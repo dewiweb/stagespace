@@ -41,7 +41,8 @@ import { ScoreTransport } from './ScoreTransport';
 import { ScoreTimeline, type ScoreLaneLayout, type ScoreMenuTarget } from './ScoreTimeline';
 import { chooseZoomAnchor, zoomScrollLeft } from './scoreZoom';
 import ContextMenu, { type ContextMenuItem } from '../ui/ContextMenu';
-import { detachLaneFromClip, makeClipUnique, sharedClipCount } from '../../utils/scoreDetach';
+import { clipCtxMenuEntries, ctxClipTargets } from './scoreClipMenu';
+import { detachLaneFromClip, makeClipUnique } from '../../utils/scoreDetach';
 import { flattenCueClip, reportFlatten } from '../../utils/scoreFlatten';
 import { snapshotScoreAt } from '../../utils/scoreSnapshot';
 import { validateScore, type ScoreIssue } from '../../utils/scoreValidate';
@@ -475,89 +476,15 @@ const ScoreView: React.FC = () => {
     if (t.kind === 'clip') {
       const c = clips.find((x) => x.id === t.clipId);
       if (!c) return { items: [] };
-      const eff = effectiveTrackIds(c);
+      // Construction extraite (scoreClipMenu) — testable en jsdom, la
+      // vue ne résout plus que cible + header. Multi-aware : les verbes
+      // collectifs remplacent les singuliers quand le clic droit vise
+      // un membre de la multi-sélection.
       const laneSuffix = t.trackId !== undefined ? ` — T${t.trackId}` : '';
-      const isSlot = c.ref.type === 'slot';
-      const isCue = c.ref.type === 'cue';
-      const canDetach = isSlot && t.trackId !== undefined && eff.length > 1;
-      const n = sharedClipCount(c.ref);
-      const items: ContextMenuItem[] = [
-        // Le déliage de couverture n'existe que sur un clip slot —
-        // afficher « Détacher Tundefined » désactivé sur les autres
-        // types (cue, markers, graph) n'apporte que du bruit.
-        ...(isSlot
-          ? [
-              {
-                label: `Detach T${t.trackId}`,
-                disabled: !canDetach,
-                title: canDetach
-                  ? 'Split coverage: this track becomes an independent clip (same move, free placement)'
-                  : 'Detachable only on a multi-object clip (slot)',
-                onClick: () => {
-                  if (detachLaneFromClip(c.id, t.trackId!, false)) toast.success(`T${t.trackId} detached as independent clip`);
-                },
-              },
-              {
-                label: `Detach T${t.trackId} as new move`,
-                disabled: !canDetach,
-                title: canDetach
-                  ? 'The track becomes a clip following a NEW move in the bank (content can diverge)'
-                  : 'Detachable only on a multi-object clip (slot)',
-                onClick: () => {
-                  if (detachLaneFromClip(c.id, t.trackId!, true)) toast.success(`New move created for T${t.trackId}`);
-                },
-              },
-            ]
-          : []),
-        {
-          label: `Make unique${n > 1 ? ` (linked ×${n})` : ''}`,
-          disabled: !isSlot && !isCue,
-          title: isSlot
-            ? `Clone the move in the bank — this clip follows the copy, ${n > 1 ? `the other ${n - 1} clip(s) keep the original` : 'edit without affecting the original'}`
-            : isCue
-              ? 'Duplicate the cue in the cuelist — this clip follows the copy, other references keep the original'
-              : 'No entity to duplicate on a marker',
-          onClick: () => {
-            const id = makeClipUnique(c.id);
-            if (id) toast.success(isCue ? 'Cue duplicated in cuelist — clip follows the copy' : 'Move duplicated — clip follows the copy');
-          },
-        },
-        {
-          label: 'Explode cue → clips',
-          disabled: !isCue,
-          title: isCue
-            ? 'Materialize the snapshot as an editable arrangement (moves → clips, macros → GLOBALFX) — the original cue stays intact'
-            : 'Explode: cue clips only',
-          onClick: () => {
-            const r = flattenCueClip(c.id);
-            if (r) { const rep = reportFlatten(r); toast[rep.kind](rep.message); }
-          },
-        },
-        { separator: true },
-        { label: 'Duplicate clip', onClick: () => duplicateClip(c.id) },
-        {
-          label: 'Delete',
-          danger: true,
-          onClick: () => { removeClip(c.id); if (selected === c.id) clearScoreSelection(); },
-        },
-      ];
-      if (isSlot || isCue) {
-        items.push(
-          { separator: true },
-          c.trackIds === undefined
-            ? {
-                label: 'Freeze coverage',
-                title: 'Current coverage becomes an explicit override (stops following the entity)',
-                onClick: () => setClipTrackIds(c.id, eff),
-              }
-            : {
-                label: 'Return to live follow',
-                title: 'Coverage derives from the referenced entity again (operator reassignments reflected)',
-                onClick: () => setClipTrackIds(c.id, undefined),
-              },
-        );
-      }
-      return { header: `${clipLabel(c)}${laneSuffix}`, items };
+      return {
+        header: `${clipLabel(c)}${laneSuffix}`,
+        items: clipCtxMenuEntries({ clip: c, trackId: t.trackId, selClipIds: useScoreStore.getState().selClipIds }),
+      };
     }
     if (t.kind === 'lane') {
       const muted = laneMutedOf(t.laneId);
@@ -646,7 +573,18 @@ const ScoreView: React.FC = () => {
 
   const openCtxMenu = (target: ScoreMenuTarget, x: number, y: number) => {
     setPicker(null);
-    if (target.kind === 'clip') selectClip(target.clipId);
+    if (target.kind === 'clip') {
+      // Multi-aware (convention DAW/NLE) — clic droit sur un membre de
+      // la multi-sélection conserve le groupe, les verbes collectifs du
+      // menu viseront l'ensemble ; ailleurs le clip cliqué devient la
+      // sélection. Sans ça le clic droit détruisait la multi-sélection
+      // avant même l'ouverture du menu — glue/duplicate groupés
+      // impossibles au clic droit (trou 2 de l'audit CRUD).
+      const st = useScoreStore.getState();
+      if (ctxClipTargets(st.selClipIds, target.clipId).length === 1) {
+        selectClip(target.clipId);
+      }
+    }
     setCtxMenu({ target, x, y });
   };
 

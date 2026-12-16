@@ -597,6 +597,17 @@ return (
                                 e.stopPropagation();
                                 useScoreStore.getState().setClipSelection(entry.ids);
                               }}
+                              onContextMenu={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                // Le cluster est un GROUPE de clips — le clic
+                                // droit sélectionne les membres puis ouvre le
+                                // menu clip, qui devient collectif de fait
+                                // (multi-aware). Sans ça le geste fuyait vers
+                                // le menu de lane vide — fausse porte.
+                                useScoreStore.getState().setClipSelection(entry.ids);
+                                onContextMenu({ kind: 'clip', clipId: entry.ids[0], laneId }, e.clientX, e.clientY);
+                              }}
                             >
                               ×{entry.ids.length}
                             </div>
