@@ -2169,3 +2169,128 @@ vérités sont légitimes, seule une fusion CRDT les réconcilierait. Si le cas
 mord un jour, un flag « force-include-score once » armé par le chemin de load
 explicite est la couture naturelle.
 
+
+
+## Acte 14 — expectation-first de la prise write-through : les promesses tiennent, la visibilité en cours de prise est le trou P1 (2026-12-16)
+
+Premier roadtrip de l'enregistrement write-through (tranches 1+2 livrées la
+veille : capture directe dans la partition, unisson, adoption, transaction
+undo, macros/modulation/params-gestes). Méthode expectation-first : chaque
+attente de la « page de manuel » rédigée en design est éprouvée en live sur
+le bridge, captures à l'appui (`.scratch/acte14-*.png`). Session croisée avec
+les 9 commits amont Score/UI intégrés le matin même.
+
+### Verdicts en une phrase chacun
+
+- **E1 — la prise se forme-t-elle visiblement pendant le jeu ? PARTIEL —
+  c'est le trou P1.** Pendant la prise, la frappe écrit bien un repère dans
+  les lanes — mais c'est un *chip ponctuel* figé à l'instant du geste, pas
+  une région qui grandit avec le curseur. Dès que la vue suit le curseur
+  (follow) et dépasse le chip, les lanes redeviennent vides :
+  indistinguable d'une prise qui ne prend pas. Tout apparaît d'un coup au
+  punch-out (capture `acte14-e1-prise-lanes-vides.png` vs
+  `acte14-e1-apres-punchout.png`, et preuve par comparaison à scroll
+  identique en session manuelle : avant punch-out lanes vides, après
+  punch-out barres pleines — même fenêtre 00:16–00:34).
+  **Mécanisme exact trouvé dans le code** : le clip ouvert a
+  `durationMs == null` jusqu'à la fermeture — le rendu le classe donc
+  « événement ponctuel » (`ScoreTimeline.tsx` — `instants = laneClips.filter
+  (c => c.durationMs == null)`) et ne lui donne jamais de corps. Ironie
+  heureuse : c'est le langage visuel des ponctuels (commit amont de la
+  nuit) qui donne aux frappes leur visibilité partielle — les deux
+  chantiers se sont rencontrés sans le savoir. La tranche visualisation
+  documentée au design doc est confirmée prioritaire : durée vivante
+  `curseur − début` pour les clips ouverts.
+- **E2 — réécoute fidèle : VALIDÉ.** Réécoute après navigation par
+  événements : pas de doublon (« 1 live », jamais 2), continuité seamless,
+  le clip refeu exactement à sa frontière. Le punch-out Jeu (`stop-live`)
+  tient sa promesse : la musique continue après la clôture — et la physique
+  documentée est visible : le transport, rolling désarmé, meurt de sa fin
+  naturelle là où la prise s'est écrite, « prêt pour le punch suivant ».
+- **E3 — Ctrl+Z unique jette la prise entière : VALIDÉ deux fois**, dont
+  une dans le script de capture lui-même (compteur « 2 clip(s) » restauré
+  après undo de la mini-prise de capture).
+- **E4 — unisson en overdub : VALIDÉ en live.** Protocole : curseur navigué
+  pile sur la frontière du clip (01:11.59), punch-in + frappe quasi
+  simultanées — la frappe tombe dans la fenêtre ±200 ms — le document
+  reste à « 1 clip(s) ». L'action est journalisée au compteur (le renfort
+  est un geste entendu) mais n'écrit aucun doublon. La règle invisible
+  fonctionne comme conçue.
+- **E5 — automation visible et éditable : VALIDÉ.** Sweep spatial en deux
+  commits clavier (1.0 → 0.5 → 1.8) pendant une prise : la courbe
+  « SPATIALFX spatial • » apparaît au dopesheet, sélectionnable — l'éditeur
+  grand format montre le plateau à 0.5 tenu entre les deux commits
+  (l'ancre de tenue visible à l'écran : pas de dérive fantôme pendant le
+  silence du geste), le saut à 1.8, les keyframes déplaçables
+  (capture `acte14-e5-courbe-spatial.png`).
+- **E6 — overdub additif : VALIDÉ.** Montee frappé par-dessus la réécoute
+  du clip Orbit : « 2 clip(s) » au compteur, les deux couches coexistent
+  (capture `acte14-e6-clips-lanes.png`). Bonus de physique découvert au
+  passage : la durée de la partition **s'auto-étend** (120 s → 139 s) quand
+  la prise dépasse la fin nominale — le document grandit avec le geste.
+- **E7 — aveuglement des pads : CONFIRMÉ, et c'est pire que documenté.**
+  Le pad redevient sombre **environ deux secondes après la frappe, pendant
+  la prise elle-même** — l'adoption supplante l'instance manuelle quasi
+  immédiatement (dès le premier hot-swap du clip écrit). L'utilisateur voit
+  son pad s'éteindre alors que la musique continue : « mon geste a-t-il
+  pris ? » est la question que la surface pose sans réponse. L'état « joué
+  par le score » des pads est confirmé comme l'intégration manquante la
+  plus importante côté Jeu.
+- **E8 — cas limites.** Punch sans transport : le punch-in roule depuis le
+  curseur, c'est le design magnétophone — validé dès la première prise.
+  Punch-out en cours de geste : couvert par l'ancre de tenue (tests
+  unitaires). Observation de session : un freeze watchdog du worker
+  (« engine worker froze ») est survenu pendant la capture scriptée —
+  machine chargée (bridge + deux browsers, CPU 211 % mesuré à un moment) —
+  environnemental, mais à garder en tête : les freezes reshufflent la
+  convergence (acte 13) et peuvent parasiter n'importe quelle mesure live.
+
+### Découvertes de session au-delà de la checklist
+
+1. **Les sémantiques de punch-out sont contextuelles — cohérent par design,
+   mais apprenable ?** Jeu = stop-live (la musique continue, jamais on
+   n'arrête la musique pour arrêter d'enregistrer) ; Score = magnétophone
+   (⏹ clôt la prise ET arrête le transport — la musique meurt avec si tout
+   venait du score). Un utilisateur qui apprend les deux surfaces les
+   apprendra comme deux machines — la question reste ouverte de savoir si
+   la différence se devine ou se documente.
+2. **La vue ne suit pas les seeks à l'arrêt.** Navigation par événements ou
+   stop → le curseur saute, la fenêtre reste où elle était — « j'ai appuyé
+   et rien ne s'est passé » alors que le curseur est parti ailleurs. Le
+   follow ne s'applique qu'en lecture. Friction d'autant plus visible que
+   la navigation par événements (excellente, utilisée intensivement dans
+   cette session) invite à sauter de repère en repère.
+3. **La navigation par événements est asynchrone** — le clic est appliqué
+   avec une latence sensible (le curseur ne bouge pas dans la même frame) —
+   deux clics rapides se basent sur le même état et le second ne fait rien.
+   Bénin mais surprenant au premier usage.
+4. **Le cycle de vie des instances après unisson mérite une relecture.**
+   Séquence observée : frappe à l'unisson en overdub → la musique continue
+   → au bout du clip existant, silence complet. L'instance manuelle du
+   renfort semble absorbée par l'adoption forward quand le hot-swap réévalue
+   — « the console is the override » mais l'override est transient. Cohérent
+   avec la doctrine, à documenter précisément dans le design.
+5. **Le stop remonte à zéro, la pause fige** — distinction amont validée
+   live (curseur 02:14.91 → ■ → 00:00.00).
+
+### Captures produites
+
+`.scratch/acte14-e5-courbe-spatial.png` — l'éditeur de courbe ouvert sur le
+sweep spatial enregistré (ancre de tenue visible).
+`.scratch/acte14-e6-clips-lanes.png` — les deux clips overdub dans les lanes.
+`.scratch/acte14-e1-jeu-rec.png` — la surface Jeu en cours de prise
+(compteur rouge, temps, compteur d'actions).
+`.scratch/acte14-e1-prise-lanes-vides.png` — la surface Score pendant la
+prise : chips ponctuels des frappes, pas de région grandissante.
+`.scratch/acte14-e1-apres-punchout.png` — la même vue après clôture : le
+clip plein apparaît d'un coup (+ toast de freeze watchdog, bruit de machine).
+
+### Ce que l'acte change
+
+La tranche visualisation (clips ouverts à durée vivante) passe de « limite
+connue » à **P1 mesuré** : c'est la seule promesse de la page de manuel qui
+n'est pas tenue, et elle conditionne la confiance dans tout le reste — un
+enregistrement qu'on ne voit pas prendre est un enregistrement qu'on
+vérifie par défiance. Le pad « joué par le score » suit en seconde priorité
+(E7). Tout le reste de la page — fidélité, unisson, additif, undo unique —
+est vérifié vrai.
