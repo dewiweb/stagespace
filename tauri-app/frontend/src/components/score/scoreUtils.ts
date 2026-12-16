@@ -51,19 +51,18 @@ export type InstantLayoutEntry =
 /// prend la première rangée libre ; si les deux sont occupées dans sa
 /// largeur, l'événement fusionne dans l'entry chevauchée la plus
 /// proche — le burst dense se replie honnêtement, le zoom le résout.
-/// `excludeIds` (clip en cours de drag) ne sont jamais absorbés dans
-/// un cluster ni cibles de fusion — la chip qui détient la capture du
-/// pointeur ne doit pas être démontée en cours de geste.
+/// Les clips en cours de drag ne passent PAS dans cette fonction —
+/// l'appelant les filtre en amont : le layout des événements
+/// stationnaires reste figé pendant le geste (pas de reflow intempestif),
+/// et la chip draggée suit le curseur en rangée fixe.
 export function layoutInstants(
   items: { id: string; x: number; textW: number }[],
-  opts: { excludeIds?: string[] } = {},
 ): InstantLayoutEntry[] {
   const PAD = 10;    // padding horizontal de la chip (barre + marges)
   const GAP = 2;     // espace minimal entre chips d'une même rangée
   const ROWS = 2;
   const sorted = [...items].sort((a, b) => a.x - b.x);
-  const excluded = new Set(opts.excludeIds ?? []);
-  type Placed = InstantLayoutEntry & { w: number; excluded: boolean };
+  type Placed = InstantLayoutEntry & { w: number };
   const entries: Placed[] = [];
   const rowEnd = new Array(ROWS).fill(-Infinity) as number[];
   const chipW = (textW: number) => textW + PAD;
@@ -71,24 +70,20 @@ export function layoutInstants(
   for (const it of sorted) {
     const w = chipW(it.textW);
     const row = rowEnd.findIndex((end) => it.x >= end);
-    if (row >= 0 || excluded.has(it.id)) {
-      // Rangée libre — ou clip draggé, placé quoiqu'il arrive (rangée 0
-      // en dernier recours : le chevauchement transitoire d'un drag est
-      // préférable à la perte de capture du pointeur).
-      const r = row >= 0 ? row : 0;
-      entries.push({ kind: 'single', id: it.id, x: it.x, row: r, maxW: Infinity, w, excluded: excluded.has(it.id) });
-      rowEnd[r] = Math.max(rowEnd[r], it.x + w + GAP);
+    if (row >= 0) {
+      entries.push({ kind: 'single', id: it.id, x: it.x, row, maxW: Infinity, w });
+      rowEnd[row] = Math.max(rowEnd[row], it.x + w + GAP);
       continue;
     }
     // Débordement de capacité — fusion dans l'entry chevauchée la plus
-    // récemment placée (la plus proche en pratique), jamais une exclue.
-    const target = [...entries].reverse().find((e) => !e.excluded && e.x + e.w > it.x);
+    // récemment placée (la plus proche en pratique).
+    const target = [...entries].reverse().find((e) => e.x + e.w > it.x);
     if (!target) {
-      entries.push({ kind: 'single', id: it.id, x: it.x, row: 0, maxW: Infinity, w, excluded: false });
+      entries.push({ kind: 'single', id: it.id, x: it.x, row: 0, maxW: Infinity, w });
       continue;
     }
     if (target.kind === 'single') {
-      const cl: Placed = { kind: 'cluster', ids: [target.id, it.id], x: target.x, row: target.row, maxW: Infinity, w: target.w, excluded: false };
+      const cl: Placed = { kind: 'cluster', ids: [target.id, it.id], x: target.x, row: target.row, maxW: Infinity, w: target.w };
       entries.splice(entries.indexOf(target), 1, cl);
     } else {
       target.ids.push(it.id);
@@ -104,7 +99,7 @@ export function layoutInstants(
   }
   return entries
     .sort((a, b) => a.x - b.x)
-    .map(({ w: _w, excluded: _ex, ...e }) => e as InstantLayoutEntry);
+    .map(({ w: _w, ...e }) => e as InstantLayoutEntry);
 }
 
 

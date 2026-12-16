@@ -84,15 +84,6 @@ describe('layoutInstants — cascade deux rangées, repli ×N résiduel', () => 
     expect(out[2]).toMatchObject({ id: 'c', row: 0 });
   });
 
-  it('clip draggé exclu du repli — il reste single même en débordement', () => {
-    const out = layoutInstants([
-      { id: 'a', x: 100, textW: W },
-      { id: 'b', x: 100, textW: W },
-      { id: 'c', x: 100, textW: W },
-    ], { excludeIds: ['c'] });
-    expect(out.some((e) => e.kind === 'single' && e.id === 'c')).toBe(true);
-  });
-
   it('troncature — maxW borné par le prochain item de la MÊME rangée', () => {
     const out = layoutInstants([
       { id: 'a', x: 100, textW: W },

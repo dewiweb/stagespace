@@ -87,8 +87,9 @@ export const ScoreTimeline: React.FC<{
   moveEndOf: (c: ScoreClipDoc) => number | undefined;
   clipLabel: (c: ScoreClipDoc) => string;
   onClipPointerDown: (e: React.PointerEvent, clip: ScoreClipDoc, mode: ClipDragMode, origMs?: number) => void;
-  /// Clip en cours de drag — exclu de l'agrégation ×N des ponctuels.
-  draggedClipId?: string | null;
+  /// Clips en cours de drag — exclus du layout des ponctuels
+  /// (lane figée pendant le geste), rendus en rangée fixe.
+  draggedClipIds?: string[];
   onClipPointerMove: (e: React.PointerEvent, clip: ScoreClipDoc) => void;
   onClipPointerUp: (e: React.PointerEvent) => void;
   onContextMenu: (target: ScoreMenuTarget, x: number, y: number) => void;
@@ -107,7 +108,7 @@ export const ScoreTimeline: React.FC<{
   selGlobal, selected, onSelectLane, onClearSelection, onOpenPicker,
   onToggleLaneMute, onSetLaneMode,
   clipOrphan, effFades, moveEndOf, clipLabel,
-  onClipPointerDown, onClipPointerMove, onClipPointerUp, onContextMenu, draggedClipId,
+  onClipPointerDown, onClipPointerMove, onClipPointerUp, onContextMenu, draggedClipIds,
   onLaneDrop,
 }) => {
   const selClipIds = useScoreStore((st) => st.selClipIds);
@@ -305,14 +306,18 @@ export const ScoreTimeline: React.FC<{
   /// entre les deux colonnes). Hauteur : 24px tant que tout tient en
   /// rangée unique, 48px dès qu'une cascade produit une rangée basse.
   const globalLaneLayouts = new Map<string, { layout: InstantLayoutEntry[]; laneH: number; laneClips: ScoreClipDoc[] }>();
+  const dragSet = new Set(draggedClipIds ?? []);
   for (const laneId of GLOBAL_LANES) {
     const laneClips = clips.filter((c) => clipLaneIds(c, effectiveTrackIds(c)).includes(laneId));
     const instants = laneClips.filter((c) => c.durationMs == null);
+    // Pendant un drag, les clips draggés sont HORS du layout — la lane
+    // reste figée (aucun reflow des stationnaires au passage) et les
+    // chips draggées sont rendues à part, rangée fixe, au-dessus.
+    const statics = instants.filter((c) => !dragSet.has(c.id));
     const layout = layoutInstants(
-      instants.map((c) => ({ id: c.id, x: ms2px(c.startMs), textW: estimateInstantTextWidth(clipLabel(c)) })),
-      { excludeIds: dragClipIdRefSafe(draggedClipId) },
+      statics.map((c) => ({ id: c.id, x: ms2px(c.startMs), textW: estimateInstantTextWidth(clipLabel(c)) })),
     );
-    const twoRows = layout.some((e) => e.row === 1);
+    const twoRows = layout.some((e) => e.row === 1) || statics.length !== instants.length;
     globalLaneLayouts.set(laneId, { layout, laneH: twoRows ? 48 : 24, laneClips });
   }
 
@@ -588,6 +593,25 @@ return (
                           </div>
                         );
                       })}
+                      {/* Chips draggées — rangée haute fixe (pas de
+                          saut de rangée sous le curseur), au-dessus du
+                          reste, jamais absorbées dans un ×N. */}
+                      {instants.filter((c) => dragSet.has(c.id)).map((c) => {
+                        const sel = isSel(c.id);
+                        return (
+                          <div
+                            key={c.id}
+                            className={`absolute h-[18px] z-10 rounded border text-[9px] font-bold pl-[3px] pr-1 flex items-center cursor-grabbing whitespace-nowrap overflow-hidden bg-gray-900/80 text-gray-100 ${sel ? 'border-white' : 'border-gray-400/70'}`}
+                            style={{ left: ms2px(c.startMs), top: 3 }}
+                            title={clipLabel(c)}
+                            onPointerMove={(e) => onClipPointerMove(e, c)}
+                            onPointerUp={onClipPointerUp}
+                          >
+                            <span className={`absolute left-0 top-0 bottom-0 border-l-[3px] rounded-l-sm ${CLIP_COLORS[c.ref.type].split(' ')[1]} pointer-events-none`} />
+                            <span className="pointer-events-none pl-0.5">{clipLabel(c)}</span>
+                          </div>
+                        );
+                      })}
                       {/* Clips à durée — langage bloc inchangé */}
                       {laneClips.filter((c) => c.durationMs != null).map((c) => (
                         <div
@@ -766,9 +790,4 @@ return (
     </div>
   );
 };
-
-/// Normalise l'id exclu en tableau pour layoutInstants.
-function dragClipIdRefSafe(id: string | null | undefined): string[] {
-  return id ? [id] : [];
-}
 

@@ -269,11 +269,12 @@ const ScoreView: React.FC = () => {
     /// Origines du groupe au drag start — déplacement multi-sélection.
     group?: Map<string, number>;
   } | null>(null);
-  /// Id du clip en cours de drag — state (pas ref) : le layout des
-  /// ponctuels l'exclut de l'agrégation ×N pendant le geste, sinon la
-  /// chip qui détient la capture du pointeur serait démontée au premier
-  /// survol d'un voisin (drag mort, « stuck en ×2 »).
-  const [dragClipId, setDragClipId] = useState<string | null>(null);
+  /// Ids des clips en cours de drag (lead + groupe) — state (pas ref) :
+  /// le layout des ponctuels les EXCLUT entièrement pendant le geste —
+  /// les événements stationnaires restent figés (pas de reflow chaotique)
+  /// et les chips draggées suivent le curseur en rangée fixe, sans
+  /// jamais pouvoir être absorbées dans un ×N.
+  const [dragClipIds, setDragClipIds] = useState<string[]>([]);
   const onClipPointerDown = (e: React.PointerEvent, clip: ScoreClipDoc, mode: ClipDragMode, origMs?: number) => {
     e.stopPropagation();
     e.preventDefault();
@@ -292,11 +293,25 @@ const ScoreView: React.FC = () => {
       }
     }
     dragRef.current = { clipId: clip.id, mode, startX: e.clientX, origMs: origMs ?? (mode === 'move' ? clip.startMs : clip.durationMs ?? 0), group: group.size ? group : undefined };
-    setDragClipId(clip.id);
+    setDragClipIds(group.size ? [...group.keys()] : [clip.id]);
+    // Listeners WINDOW — le pattern drag robuste : la chip d'origine peut
+    // être démontée en cours de geste (les ponctuels sortent du layout
+    // pendant le drag) sans que le geste meure avec elle. La capture du
+    // pointeur devient un simple bonus, plus une nécessité.
+    const move = (ev: PointerEvent) => onClipPointerMoveRef.current(ev, clip);
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      dragRef.current = null;
+      setDragClipIds([]);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
     try { (e.target as HTMLElement).setPointerCapture(e.pointerId); }
-    catch { /* pointeur déjà relâché — le geste survit sans capture */ }
+    catch { /* pointeur déjà relâché — les listeners window suffisent */ }
   };
-  const onClipPointerMove = (e: React.PointerEvent, clip: ScoreClipDoc) => {
+  const onClipPointerMoveRef = useRef<(e: { clientX: number }, clip: ScoreClipDoc) => void>(() => {});
+  const onClipPointerMove = (e: { clientX: number }, clip: ScoreClipDoc) => {
     const d = dragRef.current;
     if (!d || d.clipId !== clip.id) return;
     // Delta SIGNÉ — pas px2ms (borné à ≥0 pour les positions absolues) :
@@ -328,7 +343,8 @@ const ScoreView: React.FC = () => {
     else if (d.mode === 'fadeIn') setClipFades(clip.id, Math.max(0, snapTo(d.origMs + deltaMs, snapMs)), clip.fadeOutMs);
     else if (d.mode === 'fadeOut') setClipFades(clip.id, clip.fadeInMs, Math.max(0, snapTo(d.origMs + deltaMs, snapMs)));
   };
-  const onClipPointerUp = () => { dragRef.current = null; setDragClipId(null); };
+  const onClipPointerUp = () => { dragRef.current = null; setDragClipIds([]); };
+  onClipPointerMoveRef.current = onClipPointerMove;
 
   // Suppression au clavier du clip sélectionné. Phase CAPTURE : le
   // handler global (useLiveShortcuts, Backspace → cue précédent) est
@@ -1300,7 +1316,7 @@ const ScoreView: React.FC = () => {
         moveEndOf={moveEndOf}
         clipLabel={clipLabel}
         onClipPointerDown={onClipPointerDown}
-        draggedClipId={dragClipId}
+        draggedClipIds={dragClipIds}
         onClipPointerMove={onClipPointerMove}
         onClipPointerUp={onClipPointerUp}
         onContextMenu={openCtxMenu}
