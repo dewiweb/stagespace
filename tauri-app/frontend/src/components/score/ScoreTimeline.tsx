@@ -441,11 +441,6 @@ return (
               >
                 T{lane.trackId}{lane.ghost ? ' ⚠' : ''}
               </span>
-              <button
-                onClick={(e) => onOpenPicker(lane.id, e.clientX, e.clientY)}
-                title="Add a clip (slot/cue) — coverage follows the assignment"
-                className="text-gray-500 hover:text-white text-sm leading-none"
-              >+</button>
             </div>
           );
         })}
