@@ -34,77 +34,82 @@ describe('isTextEntryTarget', () => {
 });
 
 
-describe('layoutInstants — glyphes constants, agrégation, texte conditionnel', () => {
-  const GW = 14; // largeur de la boîte-glyphe en px
+describe('layoutInstants — cascade deux rangées, repli ×N résiduel', () => {
+  const W = 60; // texte type
 
-  it('événement isolé en fin de lane → single avec texte', () => {
-    const out = layoutInstants([{ id: 'a', x: 500, textW: 60 }], GW);
-    expect(out).toEqual([{ kind: 'single', id: 'a', x: 500, showText: true }]);
+  it('événement isolé → rangée 0, pas de troncature', () => {
+    const out = layoutInstants([{ id: 'a', x: 500, textW: W }]);
+    expect(out).toEqual([{ kind: 'single', id: 'a', x: 500, row: 0, maxW: Infinity }]);
   });
 
-  it('deux événements distants → singles, texte si la place est libre', () => {
+  it('paire proche → cascade rangées 0 et 1 (pas de cluster)', () => {
     const out = layoutInstants([
-      { id: 'a', x: 100, textW: 60 },
-      { id: 'b', x: 300, textW: 50 },
-    ], GW);
-    expect(out[0]).toMatchObject({ kind: 'single', id: 'a', showText: true });
-    expect(out[1]).toMatchObject({ kind: 'single', id: 'b', showText: true });
+      { id: 'a', x: 100, textW: W },
+      { id: 'b', x: 120, textW: W },  // dans la largeur de a → rangée 1
+    ]);
+    expect(out[0]).toMatchObject({ kind: 'single', id: 'a', row: 0 });
+    expect(out[1]).toMatchObject({ kind: 'single', id: 'b', row: 1 });
   });
 
-  it('texte masqué quand le voisin suivant est dans la largeur du label', () => {
-    // a en 100, b en 130 — glyphes séparés (30 >= 14) mais le texte de a
-    // (60px + glyphe 14 + marge) dépasserait sur b → pas de texte pour a.
+  it('paire exactement simultanée → rangées distinctes, JAMAIS de cluster à deux', () => {
     const out = layoutInstants([
-      { id: 'a', x: 100, textW: 60 },
-      { id: 'b', x: 130, textW: 50 },
-    ], GW);
-    expect(out[0]).toMatchObject({ kind: 'single', id: 'a', showText: false });
-    expect(out[1]).toMatchObject({ kind: 'single', id: 'b', showText: true });
+      { id: 'a', x: 100, textW: W },
+      { id: 'b', x: 100, textW: W },
+    ]);
+    expect(out[0]).toMatchObject({ kind: 'single', row: 0 });
+    expect(out[1]).toMatchObject({ kind: 'single', row: 1 });
   });
 
-  it('glyphes qui se chevauchent → agrégation en cluster ×N à la position du premier', () => {
+  it('trio simultané → la capacité déborde : repli ×N sur le bloqueur', () => {
     const out = layoutInstants([
-      { id: 'a', x: 100, textW: 60 },
-      { id: 'b', x: 105, textW: 50 },  // 5 < 14 → chevauchement
-    ], GW);
-    expect(out).toEqual([{ kind: 'cluster', ids: ['a', 'b'], x: 100 }]);
+      { id: 'a', x: 100, textW: W },
+      { id: 'b', x: 100, textW: W },
+      { id: 'c', x: 100, textW: W },
+    ]);
+    // a rangée 0, b rangée 1, c ne trouve aucune rangée libre → fusionne
+    // dans le bloqueur le plus proche (b) → cluster ×2 en rangée 1.
+    expect(out).toHaveLength(2);
+    expect(out.some((e) => e.kind === 'cluster' && e.ids.length === 2)).toBe(true);
+    expect(out.some((e) => e.kind === 'single')).toBe(true);
   });
 
-  it('chaîne de trois → un seul cluster (règle de voisinage, pas de rayon)', () => {
+  it('chaîne modérée alterne les rangées — la troisième revient en haut', () => {
     const out = layoutInstants([
+      { id: 'a', x: 100, textW: 40 },   // fin ~110
+      { id: 'b', x: 120, textW: 40 },   // rangée 1
+      { id: 'c', x: 200, textW: 40 },   // rangée 0 libre depuis 110+…
+    ]);
+    expect(out[0]).toMatchObject({ id: 'a', row: 0 });
+    expect(out[1]).toMatchObject({ id: 'b', row: 1 });
+    expect(out[2]).toMatchObject({ id: 'c', row: 0 });
+  });
+
+  it('clip draggé exclu du repli — il reste single même en débordement', () => {
+    const out = layoutInstants([
+      { id: 'a', x: 100, textW: W },
+      { id: 'b', x: 100, textW: W },
+      { id: 'c', x: 100, textW: W },
+    ], { excludeIds: ['c'] });
+    expect(out.some((e) => e.kind === 'single' && e.id === 'c')).toBe(true);
+  });
+
+  it('troncature — maxW borné par le prochain item de la MÊME rangée', () => {
+    const out = layoutInstants([
+      { id: 'a', x: 100, textW: W },
+      { id: 'b', x: 300, textW: W },  // même rangée (lointain) — borne a
+      { id: 'c', x: 120, textW: W },  // rangée 1 — ne borne PAS a
+    ]);
+    const a = out.find((e) => e.kind === 'single' && e.id === 'a');
+    expect(a && a.kind === 'single' && a.maxW).toBeLessThanOrEqual(300 - 100);
+  });
+
+  it('les entrées restent triées par x', () => {
+    const out = layoutInstants([
+      { id: 'c', x: 300, textW: 10 },
       { id: 'a', x: 100, textW: 10 },
-      { id: 'b', x: 110, textW: 10 },  // chaîne avec a
-      { id: 'c', x: 120, textW: 10 },  // chaîne avec b — loin de a mais absorbé
-    ], GW);
-    expect(out).toEqual([{ kind: 'cluster', ids: ['a', 'b', 'c'], x: 100 }]);
-  });
-
-  it('trou dans la chaîne → le cluster se referme, le reste repart single', () => {
-    const out = layoutInstants([
-      { id: 'a', x: 100, textW: 10 },
-      { id: 'b', x: 108, textW: 10 },  // cluster avec a
-      { id: 'c', x: 140, textW: 10 },  // 32px de b → libre
-    ], GW);
-    expect(out[0]).toMatchObject({ kind: 'cluster', ids: ['a', 'b'] });
-    expect(out[1]).toMatchObject({ kind: 'single', id: 'c', showText: true });
-  });
-
-  it('le texte avant un cluster tient compte de la position du cluster', () => {
-    const out = layoutInstants([
-      { id: 'a', x: 100, textW: 50 },
-      { id: 'b', x: 130, textW: 10 },
-      { id: 'c', x: 135, textW: 10 },  // cluster b+c en 130
-    ], GW);
-    // a→cluster à 130 : 130-100 = 30 < 14+50+4 → pas de texte
-    expect(out[0]).toMatchObject({ kind: 'single', id: 'a', showText: false });
-    expect(out[1]).toMatchObject({ kind: 'cluster', ids: ['b', 'c'], x: 130 });
-  });
-
-  it('entrée non triée → tri interne', () => {
-    const out = layoutInstants([
-      { id: 'b', x: 105, textW: 10 },
-      { id: 'a', x: 100, textW: 10 },
-    ], GW);
-    expect(out).toEqual([{ kind: 'cluster', ids: ['a', 'b'], x: 100 }]);
+      { id: 'b', x: 200, textW: 10 },
+    ]);
+    expect(out.map((e) => e.x)).toEqual([100, 200, 300]);
   });
 });
+

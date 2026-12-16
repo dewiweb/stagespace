@@ -9,7 +9,7 @@ import {
   GLOBALFX_LANE, MODULATION_LANE, CONDUCTOR_LANE, OSC_LANE, SPATIALFX_LANE, GLOBAL_LANES, clipLaneIds,
   type ScoreClipDoc, type ScoreKeyframe, type ScoreLaneMode, type ScoreMarker,
 } from '../../store/useScoreStore';
-import { CLIP_COLORS, clipGlyph, estimateInstantTextWidth, fmtMs, layoutInstants, rulerTicks, snapTo } from './scoreUtils';
+import { CLIP_COLORS, estimateInstantTextWidth, fmtMs, layoutInstants, rulerTicks, snapTo, type InstantLayoutEntry } from './scoreUtils';
 import { effectiveTrackIds } from '../../utils/scoreResolve';
 import { ScoreClipBlock, type ClipDragMode } from './ScoreClipBlock';
 import { marqueeClipIds } from './scoreMarquee';
@@ -87,6 +87,8 @@ export const ScoreTimeline: React.FC<{
   moveEndOf: (c: ScoreClipDoc) => number | undefined;
   clipLabel: (c: ScoreClipDoc) => string;
   onClipPointerDown: (e: React.PointerEvent, clip: ScoreClipDoc, mode: ClipDragMode, origMs?: number) => void;
+  /// Clip en cours de drag — exclu de l'agrégation ×N des ponctuels.
+  draggedClipId?: string | null;
   onClipPointerMove: (e: React.PointerEvent, clip: ScoreClipDoc) => void;
   onClipPointerUp: (e: React.PointerEvent) => void;
   onContextMenu: (target: ScoreMenuTarget, x: number, y: number) => void;
@@ -105,7 +107,7 @@ export const ScoreTimeline: React.FC<{
   selGlobal, selected, onSelectLane, onClearSelection, onOpenPicker,
   onToggleLaneMute, onSetLaneMode,
   clipOrphan, effFades, moveEndOf, clipLabel,
-  onClipPointerDown, onClipPointerMove, onClipPointerUp, onContextMenu,
+  onClipPointerDown, onClipPointerMove, onClipPointerUp, onContextMenu, draggedClipId,
   onLaneDrop,
 }) => {
   const selClipIds = useScoreStore((st) => st.selClipIds);
@@ -298,7 +300,23 @@ export const ScoreTimeline: React.FC<{
       onLaneDrop?.(laneId, Math.max(0, snapTo(px2ms(e.clientX - rect.left), snapMs)), p);
     },
   });
-  return (
+    /// Layouts des ponctuels par lane globale — calculés une fois pour
+  /// les en-têtes ET les corps (la hauteur auto doit être cohérente
+  /// entre les deux colonnes). Hauteur : 24px tant que tout tient en
+  /// rangée unique, 48px dès qu'une cascade produit une rangée basse.
+  const globalLaneLayouts = new Map<string, { layout: InstantLayoutEntry[]; laneH: number; laneClips: ScoreClipDoc[] }>();
+  for (const laneId of GLOBAL_LANES) {
+    const laneClips = clips.filter((c) => clipLaneIds(c, effectiveTrackIds(c)).includes(laneId));
+    const instants = laneClips.filter((c) => c.durationMs == null);
+    const layout = layoutInstants(
+      instants.map((c) => ({ id: c.id, x: ms2px(c.startMs), textW: estimateInstantTextWidth(clipLabel(c)) })),
+      { excludeIds: dragClipIdRefSafe(draggedClipId) },
+    );
+    const twoRows = layout.some((e) => e.row === 1);
+    globalLaneLayouts.set(laneId, { layout, laneH: twoRows ? 48 : 24, laneClips });
+  }
+
+return (
     <div className="flex overflow-hidden min-h-0" style={{ flexGrow: grow, flexBasis: 0 }}>
       <div ref={laneHeadRef} className="w-32 shrink-0 border-r border-gray-800 bg-gray-900/40 flex flex-col overflow-y-hidden">
         <div className="h-6 shrink-0 border-b border-gray-800" />
@@ -315,7 +333,8 @@ export const ScoreTimeline: React.FC<{
           return (
             <div
               key={laneId}
-              className={`h-6 shrink-0 flex items-center gap-1 px-2 border-b border-gray-800 cursor-pointer ${sel ? 'bg-stagespace-accent/10 ring-1 ring-stagespace-accent' : 'hover:bg-gray-800/40'}`}
+              className={`shrink-0 flex items-center gap-1 px-2 border-b border-gray-800 cursor-pointer ${sel ? 'bg-stagespace-accent/10 ring-1 ring-stagespace-accent' : 'hover:bg-gray-800/40'}`}
+              style={{ height: globalLaneLayouts.get(laneId)?.laneH ?? 24 }}
               onClick={() => onSelectLane(laneId)}
               onContextMenu={(e) => {
                 e.preventDefault();
@@ -506,7 +525,8 @@ export const ScoreTimeline: React.FC<{
               <div
                 key={laneId}
                 data-lane-row={laneId}
-                className={`relative h-6 border-b border-gray-800 cursor-pointer ${selGlobal === laneId ? 'bg-stagespace-accent/10' : 'hover:bg-gray-800/20'} ${laneMutedOf(laneId) ? 'opacity-40' : ''}`}
+                className={`relative border-b border-gray-800 cursor-pointer ${selGlobal === laneId ? 'bg-stagespace-accent/10' : 'hover:bg-gray-800/20'} ${laneMutedOf(laneId) ? 'opacity-40' : ''}`}
+                style={{ height: globalLaneLayouts.get(laneId)?.laneH ?? 24 }}
                 {...dropProps(laneId)}
                 onClick={(e) => { e.stopPropagation(); onSelectLane(laneId); }}
                 onContextMenu={(e) => {
@@ -517,67 +537,41 @@ export const ScoreTimeline: React.FC<{
                 }}
               >
                 {(() => {
-                  const laneClips = clips.filter((c) => clipLaneIds(c, effectiveTrackIds(c)).includes(laneId));
-                  // Ponctuels — synthèse des patterns de l'industrie
-                  // (grandMA3, Ableton, clustering cartographique) :
-                  // glyphes de taille CONSTANTE colorés par type plutôt
-                  // qu'étiquettes structurelles, agrégation ×N des trop
-                  // proches (se résout au zoom), texte conditionnel —
-                  // affiché si l'espace est libre, toujours à la
-                  // sélection, sinon au survol (title). Le trait fin
-                  // pleine hauteur porte l'exactitude temporelle, le
-                  // glyphe le type, jamais le texte.
-
-                  // Le texte ne redouble pas le glyphe du token — le
-                  // label complet reste disponible au survol (title).
-                  const bareLabel = (c: ScoreClipDoc) => {
-                    const full = clipLabel(c);
-                    const g = clipGlyph(c.ref.type);
-                    if (full.startsWith(g + ' ')) return full.slice(g.length + 1);
-                    if (full.startsWith(g)) return full.slice(g.length);
-                    return full;
-                  };
+                  const { laneClips, layout } = globalLaneLayouts.get(laneId) ?? { laneClips: [], layout: [] };
+                  // Ponctuels — chips à cascade deux rangées : la rangée
+                  // basse absorbe les paires proches (la lane grandit
+                  // automatiquement), le repli ×N ne survit que pour les
+                  // bursts 3+ qui dépassent la capacité — clic =
+                  // multi-sélection, le zoom résout.
                   const instants = laneClips.filter((c) => c.durationMs == null);
                   const byId = new Map(instants.map((c) => [c.id, c]));
-                  const layout = layoutInstants(
-                    instants.map((c) => ({ id: c.id, x: ms2px(c.startMs), textW: estimateInstantTextWidth(clipLabel(c)) })),
-                  );
                   return (
                     <>
-                      {/* Traits temporels — un par événement, cluster ou non */}
-                      {instants.map((c) => (
-                        <div
-                          key={`ln-${c.id}`}
-                          className={`absolute top-0 bottom-0 border-l ${CLIP_COLORS[c.ref.type].split(' ')[1]} opacity-50 pointer-events-none`}
-                          style={{ left: ms2px(c.startMs) }}
-                        />
-                      ))}
                       {layout.map((entry) => {
                         if (entry.kind === 'cluster') {
                           const members = entry.ids.map((id) => byId.get(id)!);
                           return (
                             <div
                               key={`cl-${entry.ids[0]}`}
-                              className="absolute w-3.5 h-3.5 rounded-full bg-gray-300 text-gray-900 text-[8px] font-bold flex items-center justify-center cursor-pointer hover:bg-white select-none"
-                              style={{ left: entry.x - 7, top: 5 }}
+                              className="absolute h-[18px] rounded border border-gray-300 bg-gray-300/15 text-gray-100 text-[9px] font-bold px-1 flex items-center cursor-pointer hover:border-white whitespace-nowrap select-none"
+                              style={{ left: entry.x, top: entry.row === 0 ? 3 : 27 }}
                               title={`${entry.ids.length} événements — zoomez pour les séparer :\n${members.map((c) => clipLabel(c)).join('\n')}`}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 useScoreStore.getState().setClipSelection(entry.ids);
                               }}
                             >
-                              {entry.ids.length}
+                              ×{entry.ids.length}
                             </div>
                           );
                         }
                         const c = byId.get(entry.id)!;
                         const sel = isSel(c.id);
-                        const showText = entry.showText || sel;
                         return (
                           <div
                             key={c.id}
-                            className="absolute top-0 bottom-0 flex items-center cursor-grab select-none"
-                            style={{ left: entry.x }}
+                            className={`absolute h-[18px] rounded border text-[9px] font-bold pl-[3px] pr-1 flex items-center cursor-grab whitespace-nowrap overflow-hidden bg-transparent text-gray-100 ${sel ? 'border-white' : 'border-gray-400/70'}`}
+                            style={{ left: entry.x, top: entry.row === 0 ? 3 : 27, maxWidth: entry.maxW === Infinity ? undefined : Math.max(entry.maxW, 8) }}
                             title={clipLabel(c)}
                             onPointerDown={(e) => onClipPointerDown(e, c, 'move')}
                             onPointerMove={(e) => onClipPointerMove(e, c)}
@@ -589,16 +583,8 @@ export const ScoreTimeline: React.FC<{
                               onContextMenu({ kind: 'clip', clipId: c.id, laneId }, e.clientX, e.clientY);
                             }}
                           >
-                            <span
-                              className={`w-3.5 h-3.5 rounded-full text-[8px] font-bold leading-none flex items-center justify-center pointer-events-none ${CLIP_COLORS[c.ref.type].split(' ')[0]} ${CLIP_COLORS[c.ref.type].split(' ')[2]} ${sel ? 'ring-1 ring-white' : ''}`}
-                            >
-                              {clipGlyph(c.ref.type)}
-                            </span>
-                            {showText && (
-                              <span className="text-[9px] font-bold text-gray-200 whitespace-nowrap pointer-events-none pl-1">
-                                {bareLabel(c)}
-                              </span>
-                            )}
+                            <span className={`absolute left-0 top-0 bottom-0 border-l-[3px] rounded-l-sm ${CLIP_COLORS[c.ref.type].split(' ')[1]} pointer-events-none`} />
+                            <span className="pointer-events-none pl-0.5">{clipLabel(c)}</span>
                           </div>
                         );
                       })}
@@ -606,8 +592,8 @@ export const ScoreTimeline: React.FC<{
                       {laneClips.filter((c) => c.durationMs != null).map((c) => (
                         <div
                           key={c.id}
-                          className={`absolute top-0.5 bottom-0.5 rounded border text-[9px] font-bold px-1 flex items-center cursor-grab ${CLIP_COLORS[c.ref.type]} ${isSel(c.id) ? 'ring-2 ring-white' : ''}`}
-                          style={{ left: ms2px(c.startMs), minWidth: 14 }}
+                          className={`absolute h-[18px] rounded border text-[9px] font-bold px-1 flex items-center cursor-grab ${CLIP_COLORS[c.ref.type]} ${isSel(c.id) ? 'ring-2 ring-white' : ''}`}
+                          style={{ left: ms2px(c.startMs), top: 3, minWidth: 14 }}
                           title={clipLabel(c)}
                           onPointerDown={(e) => onClipPointerDown(e, c, 'move')}
                           onPointerMove={(e) => onClipPointerMove(e, c)}
@@ -780,3 +766,9 @@ export const ScoreTimeline: React.FC<{
     </div>
   );
 };
+
+/// Normalise l'id exclu en tableau pour layoutInstants.
+function dragClipIdRefSafe(id: string | null | undefined): string[] {
+  return id ? [id] : [];
+}
+

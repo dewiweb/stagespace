@@ -42,69 +42,73 @@ export function estimateInstantTextWidth(label: string): number {
 /// - l'exactitude temporelle ne dépend JAMAIS du texte : le trait
 ///   vertical par événement la porte à part
 export type InstantLayoutEntry =
-  | { kind: 'single'; id: string; x: number; showText: boolean }
-  | { kind: 'cluster'; ids: string[]; x: number };
+  | { kind: 'single'; id: string; x: number; row: number; maxW: number }
+  | { kind: 'cluster'; ids: string[]; x: number; row: number; maxW: number };
 
+/// Layout des événements ponctuels — cascade à deux rangées (pattern
+/// Reaper, la hauteur de lane doublée le permet), repli ×N résiduel
+/// quand la capacité déborde (grandMA). Balayage glouton : chaque chip
+/// prend la première rangée libre ; si les deux sont occupées dans sa
+/// largeur, l'événement fusionne dans l'entry chevauchée la plus
+/// proche — le burst dense se replie honnêtement, le zoom le résout.
+/// `excludeIds` (clip en cours de drag) ne sont jamais absorbés dans
+/// un cluster ni cibles de fusion — la chip qui détient la capture du
+/// pointeur ne doit pas être démontée en cours de geste.
 export function layoutInstants(
   items: { id: string; x: number; textW: number }[],
-  glyphW = 14,
-  textMargin = 4,
+  opts: { excludeIds?: string[] } = {},
 ): InstantLayoutEntry[] {
+  const PAD = 10;    // padding horizontal de la chip (barre + marges)
+  const GAP = 2;     // espace minimal entre chips d'une même rangée
+  const ROWS = 2;
   const sorted = [...items].sort((a, b) => a.x - b.x);
-  // 1. groupes par chevauchement de glyphes (chaîne de voisinage)
-  type Group = { ids: string[]; x: number; lastX: number; textW: number };
-  const groups: Group[] = [];
+  const excluded = new Set(opts.excludeIds ?? []);
+  type Placed = InstantLayoutEntry & { w: number; excluded: boolean };
+  const entries: Placed[] = [];
+  const rowEnd = new Array(ROWS).fill(-Infinity) as number[];
+  const chipW = (textW: number) => textW + PAD;
+
   for (const it of sorted) {
-    const g = groups[groups.length - 1];
-    if (g && it.x - g.lastX < glyphW) {
-      g.ids.push(it.id);
-      g.lastX = it.x;
+    const w = chipW(it.textW);
+    const row = rowEnd.findIndex((end) => it.x >= end);
+    if (row >= 0 || excluded.has(it.id)) {
+      // Rangée libre — ou clip draggé, placé quoiqu'il arrive (rangée 0
+      // en dernier recours : le chevauchement transitoire d'un drag est
+      // préférable à la perte de capture du pointeur).
+      const r = row >= 0 ? row : 0;
+      entries.push({ kind: 'single', id: it.id, x: it.x, row: r, maxW: Infinity, w, excluded: excluded.has(it.id) });
+      rowEnd[r] = Math.max(rowEnd[r], it.x + w + GAP);
+      continue;
+    }
+    // Débordement de capacité — fusion dans l'entry chevauchée la plus
+    // récemment placée (la plus proche en pratique), jamais une exclue.
+    const target = [...entries].reverse().find((e) => !e.excluded && e.x + e.w > it.x);
+    if (!target) {
+      entries.push({ kind: 'single', id: it.id, x: it.x, row: 0, maxW: Infinity, w, excluded: false });
+      continue;
+    }
+    if (target.kind === 'single') {
+      const cl: Placed = { kind: 'cluster', ids: [target.id, it.id], x: target.x, row: target.row, maxW: Infinity, w: target.w, excluded: false };
+      entries.splice(entries.indexOf(target), 1, cl);
     } else {
-      groups.push({ ids: [it.id], x: it.x, lastX: it.x, textW: it.textW });
+      target.ids.push(it.id);
     }
   }
-  // 2. entries — le texte d'un single doit tenir avant le repère suivant
-  return groups.map((g, i) => {
-    if (g.ids.length > 1) return { kind: 'cluster' as const, ids: g.ids, x: g.x };
-    const next = groups[i + 1];
-    const room = next ? next.x - g.x : Infinity;
-    const showText = room >= glyphW + g.textW + textMargin;
-    return { kind: 'single' as const, id: g.ids[0], x: g.x, showText };
-  });
-}
 
-/// Glyphe constant d'un type de clip — le marqueur symbolique qui
-/// remplace l'étiquette-texte comme élément structurel du ponctuel
-/// (langage grandMA : forme constante, type = glyphe + couleur).
-export function clipGlyph(type: ScoreClipRef['type']): string {
-  switch (type) {
-    case 'slot': return '▸';
-    case 'cue': return '★';
-    case 'stopAll': return '⏹';
-    case 'panic': return '⚠';
-    case 'positions': return '⌖';
-    case 'modGraph': return '∿';
-    case 'postGraph': return '≋';
-    case 'chanMods': return '≣';
-    case 'zones': return '⬡';
-    case 'gesture': return '◈';
-    case 'throw': return '↗';
-    case 'park': return '⏸';
-    case 'unpark': return '⏵';
-    case 'manualClear': return '⌫';
-    case 'attention': return '◎';
-    case 'osc': return '→';
-    case 'soundcheck': return '♪';
-    case 'solo': return '◈';
-    case 'unsolo': return '◈';
-    case 'view': return '▣';
-    case 'cueArm': return '⇥';
-    case 'cueGo': return '▶';
-    case 'pose': return '◆';
+  // Troncature — le texte d'une chip ne déborde jamais sur le prochain
+  // item de la MÊME rangée (les autres rangées sont libres de passage).
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i];
+    const nextSameRow = entries.slice(i + 1).find((n) => n.row === e.row);
+    e.maxW = nextSameRow ? Math.max(0, nextSameRow.x - e.x - GAP) : Infinity;
   }
+  return entries
+    .sort((a, b) => a.x - b.x)
+    .map(({ w: _w, excluded: _ex, ...e }) => e as InstantLayoutEntry);
 }
 
-import type { ScoreClipDoc, ScoreClipRef } from '../../store/useScoreStore';
+
+import type { ScoreClipDoc } from '../../store/useScoreStore';
 import type { MoveSlot } from '../../store/slices/moveSlotsTypes';
 import type { Cue } from '../../types/generated/Cue';
 

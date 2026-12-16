@@ -269,6 +269,11 @@ const ScoreView: React.FC = () => {
     /// Origines du groupe au drag start — déplacement multi-sélection.
     group?: Map<string, number>;
   } | null>(null);
+  /// Id du clip en cours de drag — state (pas ref) : le layout des
+  /// ponctuels l'exclut de l'agrégation ×N pendant le geste, sinon la
+  /// chip qui détient la capture du pointeur serait démontée au premier
+  /// survol d'un voisin (drag mort, « stuck en ×2 »).
+  const [dragClipId, setDragClipId] = useState<string | null>(null);
   const onClipPointerDown = (e: React.PointerEvent, clip: ScoreClipDoc, mode: ClipDragMode, origMs?: number) => {
     e.stopPropagation();
     e.preventDefault();
@@ -287,7 +292,9 @@ const ScoreView: React.FC = () => {
       }
     }
     dragRef.current = { clipId: clip.id, mode, startX: e.clientX, origMs: origMs ?? (mode === 'move' ? clip.startMs : clip.durationMs ?? 0), group: group.size ? group : undefined };
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    setDragClipId(clip.id);
+    try { (e.target as HTMLElement).setPointerCapture(e.pointerId); }
+    catch { /* pointeur déjà relâché — le geste survit sans capture */ }
   };
   const onClipPointerMove = (e: React.PointerEvent, clip: ScoreClipDoc) => {
     const d = dragRef.current;
@@ -321,7 +328,7 @@ const ScoreView: React.FC = () => {
     else if (d.mode === 'fadeIn') setClipFades(clip.id, Math.max(0, snapTo(d.origMs + deltaMs, snapMs)), clip.fadeOutMs);
     else if (d.mode === 'fadeOut') setClipFades(clip.id, clip.fadeInMs, Math.max(0, snapTo(d.origMs + deltaMs, snapMs)));
   };
-  const onClipPointerUp = () => { dragRef.current = null; };
+  const onClipPointerUp = () => { dragRef.current = null; setDragClipId(null); };
 
   // Suppression au clavier du clip sélectionné. Phase CAPTURE : le
   // handler global (useLiveShortcuts, Backspace → cue précédent) est
@@ -1293,6 +1300,7 @@ const ScoreView: React.FC = () => {
         moveEndOf={moveEndOf}
         clipLabel={clipLabel}
         onClipPointerDown={onClipPointerDown}
+        draggedClipId={dragClipId}
         onClipPointerMove={onClipPointerMove}
         onClipPointerUp={onClipPointerUp}
         onContextMenu={openCtxMenu}
