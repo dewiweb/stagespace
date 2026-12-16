@@ -1249,7 +1249,6 @@ const ScoreView: React.FC = () => {
         onFollow={() => setFollow((f) => { localStorage.setItem('stagespace.score.follow', f ? '0' : '1'); return !f; })}
         onSeek={seekScore}
         scoreCursors={scoreCursors}
-        onAddCursor={() => { void useScoreStore.getState().addScoreCursor(1.0); }}
         onRemoveCursor={(id) => useScoreStore.getState().removeScoreCursor(id)}
         onCursorRate={(id, rate) => useScoreStore.getState().setScoreCursorRate(id, rate)}
       />

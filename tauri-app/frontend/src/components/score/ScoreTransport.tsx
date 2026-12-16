@@ -72,9 +72,11 @@ export const ScoreTransport: React.FC<{
   /// en enregistrement, le bouton devient « stop & materialize ».
   recording: boolean;
   onToggleRec: () => void;
-  /// Curseurs additionnels (S4 poly-temporel) — chips de gestion.
+  /// Curseurs additionnels (S4 poly-temporel) — chips de gestion. Pas de
+  /// chemin de création en surface (feature retirée du transport — non
+  /// intuitive, inusitée) : les chips n'apparaissent que si le document
+  /// chargé porte déjà des curseurs, et ne servent qu'à les régler/retirer.
   scoreCursors: { id: string; clockRate: number }[];
-  onAddCursor: () => void;
   onRemoveCursor: (id: string) => void;
   onCursorRate: (id: string, rate: number) => void;
 }> = ({
@@ -82,7 +84,7 @@ export const ScoreTransport: React.FC<{
   laneH, onPlayStop, onSetDurationMs, onSetLoop,
   onLaneH, onCaptureCue, onValidate, tcChase, onTcChase,
   snapMs, onSnapMs, follow, onFollow, onSeek, onStop, onPrevEvent, onNextEvent,
-  scoreCursors, onAddCursor, onRemoveCursor, onCursorRate,
+  scoreCursors, onRemoveCursor, onCursorRate,
   recording, onToggleRec,
 }) => (
   <div className="flex items-center gap-3 px-3 py-1.5 border-b border-gray-800 bg-gray-900/60">
@@ -196,6 +198,7 @@ export const ScoreTransport: React.FC<{
       TC
     </button>
     <div className="flex-1" />
+    {scoreCursors.length > 0 && (
     <div className="flex items-center gap-1 pr-2 border-r border-gray-800">
       {scoreCursors.map((c) => (
         <span key={c.id} className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-stagespace-osc/10 ring-1 ring-stagespace-osc/40" title={`Cursor ${c.id} — independent playback of the same score (canon/stratum). Rate applies continuously, without a cut.`}>
@@ -223,12 +226,8 @@ export const ScoreTransport: React.FC<{
           >×</button>
         </span>
       ))}
-      <button
-        onClick={onAddCursor}
-        className="px-1.5 py-0.5 text-[10px] rounded bg-gray-800 text-gray-400 hover:text-stagespace-osc hover:bg-stagespace-osc/10"
-        title="Add a playback cursor — the same score read in parallel (canon, speed strata, phase shifts). Enters at the score start."
-      >+ cursor</button>
     </div>
+    )}
     <label className="text-[10px] text-gray-500 flex items-center gap-1" title="Magnetic snap — drag grid (clips, keyframes, bounds, markers)">
       snap
       <select
