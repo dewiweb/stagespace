@@ -16,42 +16,95 @@ export function isTextEntryTarget(t: EventTarget | null): boolean {
     return !NON_TEXT_INPUT_TYPES.has((t as HTMLInputElement).type);
   return false;
 }
-/// Cascade des étiquettes d'événements ponctuels — deux rangées dans
-/// une lane globale (h-6 = 24 px : rangée 0 en haut, rangée 1 en bas).
-/// Les étiquettes ponctuelles ont une largeur imposée par leur texte,
-/// pas par le temps : deux événements proches se recouvrent quel que
-/// soit le zoom, et le corps transparent rend la superposition
-/// illisible. Balayage glouton par x croissant : rangée haute si
-/// libre, sinon basse, sinon la rangée qui se libère le plus tôt
-/// (3+ simultanés — rare, dégradé accepté). `gap` = respiration
-/// minimale entre étiquettes d'une même rangée.
-export function instantRowAssignments(
-  items: { id: string; x: number; w: number }[],
-  gap = 2,
-): Map<string, number> {
-  const rows = new Map<string, number>();
-  const end: [number, number] = [-Infinity, -Infinity];
-  for (const it of [...items].sort((a, b) => a.x - b.x)) {
-    let row: number;
-    if (it.x >= end[0] + gap) row = 0;
-    else if (it.x >= end[1] + gap) row = 1;
-    else row = end[0] <= end[1] ? 0 : 1;
-    rows.set(it.id, row);
-    end[row] = Math.max(end[row], it.x + it.w);
+
+/// Largeur estimée du TEXTE NU d'un label de ponctuel (9px gras) —
+/// la visibilité conditionnelle du texte en a besoin avant le rendu
+/// réel. Approximation assumée : surestimer masque un texte un peu
+/// trop tôt (direction sûre), jamais l'inverse.
+export function estimateInstantTextWidth(label: string): number {
+  return Math.round(label.length * 5.5 + 6);
+}
+
+/// Layout des événements ponctuels d'une lane — synthèse des patterns
+/// de l'industrie (grandMA3, clustering cartographique, Ableton) :
+/// glyphes de taille constante plutôt qu'étiquettes-texte structurelles,
+/// agrégation des trop-proches en cluster, texte conditionnel.
+///
+/// Règles :
+/// - deux événements dont les boîtes-glyphe (`glyphW` px) se
+///   chevauchent s'agrègent en UN cluster positionné au premier —
+///   la chaîne de voisinage absorbe les suivants (un groupe dense
+///   reste un groupe) ; le cluster se résout au zoom, comme dans
+///   grandMA (« disappears when zooming in »)
+/// - un single n'affiche son texte que si l'espace jusqu'au repère
+///   suivant (single ou cluster) est libre — zones clairsemées =
+///   lecture complète, zones denses = propres
+/// - l'exactitude temporelle ne dépend JAMAIS du texte : le trait
+///   vertical par événement la porte à part
+export type InstantLayoutEntry =
+  | { kind: 'single'; id: string; x: number; showText: boolean }
+  | { kind: 'cluster'; ids: string[]; x: number };
+
+export function layoutInstants(
+  items: { id: string; x: number; textW: number }[],
+  glyphW = 14,
+  textMargin = 4,
+): InstantLayoutEntry[] {
+  const sorted = [...items].sort((a, b) => a.x - b.x);
+  // 1. groupes par chevauchement de glyphes (chaîne de voisinage)
+  type Group = { ids: string[]; x: number; lastX: number; textW: number };
+  const groups: Group[] = [];
+  for (const it of sorted) {
+    const g = groups[groups.length - 1];
+    if (g && it.x - g.lastX < glyphW) {
+      g.ids.push(it.id);
+      g.lastX = it.x;
+    } else {
+      groups.push({ ids: [it.id], x: it.x, lastX: it.x, textW: it.textW });
+    }
   }
-  return rows;
+  // 2. entries — le texte d'un single doit tenir avant le repère suivant
+  return groups.map((g, i) => {
+    if (g.ids.length > 1) return { kind: 'cluster' as const, ids: g.ids, x: g.x };
+    const next = groups[i + 1];
+    const room = next ? next.x - g.x : Infinity;
+    const showText = room >= glyphW + g.textW + textMargin;
+    return { kind: 'single' as const, id: g.ids[0], x: g.x, showText };
+  });
 }
 
-/// Largeur estimée d'une étiquette ponctuelle compacte (texte 8px
-/// gras + padding + bordure) — la cascade en a besoin AVANT le rendu
-/// réel. Approximation assumée : une erreur de quelques px ne change
-/// qu'une rangée frontière, jamais l'exactitude temporelle (portée
-/// par le trait pleine hauteur, pas par l'étiquette).
-export function estimateInstantChipWidth(label: string): number {
-  return Math.round(label.length * 5.5 + 14);
+/// Glyphe constant d'un type de clip — le marqueur symbolique qui
+/// remplace l'étiquette-texte comme élément structurel du ponctuel
+/// (langage grandMA : forme constante, type = glyphe + couleur).
+export function clipGlyph(type: ScoreClipRef['type']): string {
+  switch (type) {
+    case 'slot': return '▸';
+    case 'cue': return '★';
+    case 'stopAll': return '⏹';
+    case 'panic': return '⚠';
+    case 'positions': return '⌖';
+    case 'modGraph': return '∿';
+    case 'postGraph': return '≋';
+    case 'chanMods': return '≣';
+    case 'zones': return '⬡';
+    case 'gesture': return '◈';
+    case 'throw': return '↗';
+    case 'park': return '⏸';
+    case 'unpark': return '⏵';
+    case 'manualClear': return '⌫';
+    case 'attention': return '◎';
+    case 'osc': return '→';
+    case 'soundcheck': return '♪';
+    case 'solo': return '◈';
+    case 'unsolo': return '◈';
+    case 'view': return '▣';
+    case 'cueArm': return '⇥';
+    case 'cueGo': return '▶';
+    case 'pose': return '◆';
+  }
 }
 
-import type { ScoreClipDoc } from '../../store/useScoreStore';
+import type { ScoreClipDoc, ScoreClipRef } from '../../store/useScoreStore';
 import type { MoveSlot } from '../../store/slices/moveSlotsTypes';
 import type { Cue } from '../../types/generated/Cue';
 
@@ -124,6 +177,7 @@ export const CLIP_COLORS: Record<string, string> = {
   soundcheck: 'bg-cyan-500/80 border-cyan-300 text-gray-950',
   view: 'bg-cyan-900/80 border-cyan-500 text-white',
 };
+
 
 /// Survol du picker — teinte de la FAMILLE du clip (miroir de
 /// CLIP_COLORS : re-teinter une famille = éditer les deux maps
