@@ -134,8 +134,25 @@ fn parse_request(
 }
 
 fn respond(stream: &mut std::net::TcpStream, status: &str, content_type: &str, body: &[u8]) {
+    respond_cache(stream, status, content_type, body, "no-cache");
+}
+
+fn respond_cache(
+    stream: &mut std::net::TcpStream,
+    status: &str,
+    content_type: &str,
+    body: &[u8],
+    cache: &str,
+) {
+    // Cache-Control systématique — sans lui le navigateur cache en
+    // heuristique : après un rebuild du frontend, les clients déjà
+    // connectés gardaient un index.html ou un chunk mort référençant des
+    // hashes disparus (« Failed to fetch dynamically imported module »,
+    // vues lazy bloquées sur le fallback Suspense). Les assets vite sont
+    // content-hashés — immutables par construction ; tout le reste est
+    // revalidé à chaque hit (bridge de dev : la fraîcheur prime).
     let head = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: content-type\r\n\r\n",
+        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: {cache}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: content-type\r\n\r\n",
         body.len()
     );
     let _ = stream.write_all(head.as_bytes());
@@ -296,7 +313,21 @@ fn handle_conn(
                     } else {
                         bytes
                     };
-                    respond(stream, "200 OK", &mime, &body);
+                    // Tout ce qui vit sous assets/ est émis par vite avec
+                    // un hash de contenu dans le nom — l'URL change quand
+                    // le contenu change, donc immutable. index.html et le
+                    // reste : no-cache (hérité du défaut de `respond`).
+                    if p.starts_with("assets/") {
+                        respond_cache(
+                            stream,
+                            "200 OK",
+                            &mime,
+                            &body,
+                            "public, max-age=31536000, immutable",
+                        );
+                    } else {
+                        respond(stream, "200 OK", &mime, &body);
+                    }
                     return;
                 }
             }
@@ -612,6 +643,55 @@ mod tests {
         assert!(unknown.contains("404"), "unknown: {unknown}");
         let traversal = get("/../Cargo.toml");
         assert!(traversal.contains("404"), "traversal: {traversal}");
+
+        shutdown.store(true, Ordering::SeqCst);
+    }
+
+    /// Cache-Control — sans lui le navigateur cachait en heuristique et
+    /// un rebuild cassait les clients connectés (chunks de hashes morts).
+    /// assets/* (hashés par vite) → immutable ; index.html et le reste
+    /// → no-cache.
+    #[test]
+    fn statics_carry_cache_headers() {
+        let listener_probe = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener_probe.local_addr().unwrap().port();
+        drop(listener_probe);
+
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let (_tx, rx) = channel::<Value>();
+        let dispatch: Dispatch = Arc::new(|_cmd, _args| Ok(Value::Array(vec![])));
+        let statics: StaticFiles = Arc::new(|p: &str| match p {
+            "index.html" => Some((b"<html></html>".to_vec(), "text/html".to_string())),
+            "assets/index-abc123.js" => Some((b"let a=1;".to_vec(), "text/javascript".to_string())),
+            _ => None,
+        });
+        let sd = shutdown.clone();
+        let listener = TcpListener::bind(format!("127.0.0.1:{port}")).unwrap();
+        std::thread::spawn(move || {
+            let _ = serve(listener, dispatch, rx, sd, Some(statics));
+        });
+        std::thread::sleep(Duration::from_millis(150));
+
+        let get = |path: &str| {
+            let mut stream = TcpStream::connect(format!("127.0.0.1:{port}")).unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_millis(2000)))
+                .unwrap();
+            stream
+                .write_all(format!("GET {path} HTTP/1.1\r\nHost: x\r\n\r\n").as_bytes())
+                .unwrap();
+            let mut buf = Vec::new();
+            let _ = stream.read_to_end(&mut buf);
+            String::from_utf8_lossy(&buf).into_owned()
+        };
+
+        let index = get("/");
+        assert!(index.contains("Cache-Control: no-cache"), "index: {index}");
+        let asset = get("/assets/index-abc123.js");
+        assert!(
+            asset.contains("Cache-Control: public, max-age=31536000, immutable"),
+            "asset: {asset}"
+        );
 
         shutdown.store(true, Ordering::SeqCst);
     }
