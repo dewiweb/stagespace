@@ -519,7 +519,13 @@ export const ScoreTimeline: React.FC<{
                 {clips.filter((c) => clipLaneIds(c, effectiveTrackIds(c)).includes(laneId)).map((c) => (
                   <div
                     key={c.id}
-                    className={`absolute top-0.5 bottom-0.5 rounded border text-[9px] font-bold px-1 flex items-center cursor-grab ${CLIP_COLORS[c.ref.type]} ${isSel(c.id) ? 'ring-2 ring-white' : ''}`}
+                    // Ponctuel (durationMs null — quasi tout ce qui vit
+                    // sur les lanes globales) : trait vertical franc DE
+                    // LA COULEUR DU TYPE à l'instant, corps transparent,
+                    // label lisible — jamais un bloc à bord droit franc
+                    // qui se lirait comme une durée (langage partagé
+                    // avec ScoreClipBlock).
+                    className={`absolute top-0.5 bottom-0.5 rounded border text-[9px] font-bold px-1 flex items-center cursor-grab ${c.durationMs == null ? 'whitespace-nowrap pr-1.5 bg-transparent text-gray-100 ' + (isSel(c.id) ? 'border-white' : 'border-gray-400/70') : CLIP_COLORS[c.ref.type]} ${c.durationMs != null && isSel(c.id) ? 'ring-2 ring-white' : ''}`}
                     style={{ left: ms2px(c.startMs), minWidth: 14 }}
                     title={clipLabel(c)}
                     onPointerDown={(e) => onClipPointerDown(e, c, 'move')}
@@ -532,6 +538,9 @@ export const ScoreTimeline: React.FC<{
                       onContextMenu({ kind: 'clip', clipId: c.id, laneId }, e.clientX, e.clientY);
                     }}
                   >
+                    {c.durationMs == null && (
+                      <div className={`absolute left-0 top-0 bottom-0 border-l-[3px] ${CLIP_COLORS[c.ref.type].split(' ')[1]} pointer-events-none`} />
+                    )}
                     <span className="truncate pointer-events-none">{clipLabel(c)}</span>
                   </div>
                 ))}
