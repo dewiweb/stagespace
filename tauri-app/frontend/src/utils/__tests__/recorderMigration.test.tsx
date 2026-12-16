@@ -57,9 +57,9 @@ describe('ScoreTransport — le REC vit dans le transport', () => {
     render(
       <ScoreTransport
         playing={false} playPending={false} displayCursor={0} durationMs={90000}
-        pxPerSec={60} laneH={40}
+        laneH={40}
         onPlayStop={() => {}} onSetDurationMs={() => {}} onSetLoop={() => {}}
-        onZoom={() => {}} onLaneH={() => {}} onCaptureCue={() => {}}
+        onLaneH={() => {}} onCaptureCue={() => {}}
         onValidate={() => {}} tcChase={false} onTcChase={() => {}}
         snapMs={50} onSnapMs={() => {}} follow={false} onFollow={() => {}}
         onSeek={() => {}} scoreCursors={[]} onAddCursor={() => {}}
@@ -77,9 +77,9 @@ describe('ScoreTransport — le REC vit dans le transport', () => {
     render(
       <ScoreTransport
         playing={false} playPending={false} displayCursor={0} durationMs={90000}
-        pxPerSec={60} laneH={40}
+        laneH={40}
         onPlayStop={() => {}} onSetDurationMs={() => {}} onSetLoop={() => {}}
-        onZoom={() => {}} onLaneH={() => {}} onCaptureCue={() => {}}
+        onLaneH={() => {}} onCaptureCue={() => {}}
         onValidate={() => {}} tcChase={false} onTcChase={() => {}}
         snapMs={50} onSnapMs={() => {}} follow={false} onFollow={() => {}}
         onSeek={() => {}} scoreCursors={[]} onAddCursor={() => {}}

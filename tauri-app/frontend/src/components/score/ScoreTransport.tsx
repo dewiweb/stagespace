@@ -3,6 +3,7 @@
 /// des pistes. Transport = commandes IPC, jamais de lecture
 /// frontend (setTimeout) — l'horloge de vérité est le backend.
 import { NumField } from '../ui/NumField';
+import { Slider } from '../ui/Slider';
 import React from 'react';
 import { fmtMs, fmtTc } from './scoreUtils';
 
@@ -41,12 +42,10 @@ export const ScoreTransport: React.FC<{
   durationMs: number;
   loopStartMs?: number;
   loopEndMs?: number;
-  pxPerSec: number;
   laneH: number;
   onPlayStop: () => void;
   onSetDurationMs: (ms: number) => void;
   onSetLoop: (startMs: number | undefined, endMs: number | undefined) => void;
-  onZoom: (dir: 1 | -1) => void;
   onLaneH: (h: number) => void;
   /// ★ re-capture : snapshot de l'état de la partition au curseur → cue.
   onCaptureCue: () => void;
@@ -74,8 +73,8 @@ export const ScoreTransport: React.FC<{
   onCursorRate: (id: string, rate: number) => void;
 }> = ({
   playing, playPending, displayCursor, durationMs, loopStartMs, loopEndMs,
-  pxPerSec, laneH, onPlayStop, onSetDurationMs, onSetLoop,
-  onZoom, onLaneH, onCaptureCue, onValidate, tcChase, onTcChase,
+  laneH, onPlayStop, onSetDurationMs, onSetLoop,
+  onLaneH, onCaptureCue, onValidate, tcChase, onTcChase,
   snapMs, onSnapMs, follow, onFollow, onSeek,
   scoreCursors, onAddCursor, onRemoveCursor, onCursorRate,
   recording, onToggleRec,
@@ -226,28 +225,15 @@ export const ScoreTransport: React.FC<{
         <option value={1000}>1s</option>
       </select>
     </label>
-    {/* Zoom horizontal — boutons + readout */}
-    <span className="flex items-center gap-1" title="Horizontal zoom (ctrl+wheel on the timeline — anchored)">
-      <button onClick={() => onZoom(-1)} className="px-2 py-0.5 text-xs bg-gray-800 rounded hover:bg-gray-700">−</button>
-      <button onClick={() => onZoom(1)} className="px-2 py-0.5 text-xs bg-gray-800 rounded hover:bg-gray-700">+</button>
-      <span className="text-[10px] text-gray-500 w-10 text-right">{pxPerSec.toFixed(0)}px/s</span>
-    </span>
-    {/* Zoom vertical — MÊME contrôle que l'horizontal : boutons −/+ à
-        pas régulier (8px — les chips font 18px, les hauteurs restent
-        rondes) + readout, borné 24–96px. */}
-    <span className="flex items-center gap-1" title="Vertical zoom — track height">
-      <span className="text-[9px] text-gray-500">⇳</span>
-      <button
-        onClick={() => onLaneH(Math.max(24, laneH - 8))}
-        disabled={laneH <= 24}
-        className="px-2 py-0.5 text-xs bg-gray-800 rounded hover:bg-gray-700 disabled:opacity-40"
-      >−</button>
-      <button
-        onClick={() => onLaneH(Math.min(96, laneH + 8))}
-        disabled={laneH >= 96}
-        className="px-2 py-0.5 text-xs bg-gray-800 rounded hover:bg-gray-700 disabled:opacity-40"
-      >+</button>
-      <span className="text-[10px] text-gray-500 w-10 text-right">{laneH}px</span>
-    </span>
+    {/* Zoom vertical — champ scrubbable Blender. L'horizontal ne vit
+        PAS ici : il est au coin de la colonne des lanes, au niveau de
+        la règle qu'il pilote (pattern NLE — le zoom de la timeline est
+        contextuel à la timeline). */}
+    <label className="text-[10px] text-gray-500 flex items-center gap-1" title="Vertical zoom — track height (ctrl+shift+wheel on the timeline)">
+      <span className="text-[9px]">⇳</span>
+      <div className="w-20">
+        <Slider layout="bare" min={24} max={96} step={4} value={laneH} onChange={onLaneH} decimals={0} unit="px" />
+      </div>
+    </label>
   </div>
 );

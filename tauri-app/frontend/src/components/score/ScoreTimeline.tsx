@@ -9,6 +9,7 @@ import {
   GLOBALFX_LANE, MODULATION_LANE, CONDUCTOR_LANE, OSC_LANE, SPATIALFX_LANE, GLOBAL_LANES, clipLaneIds,
   type ScoreClipDoc, type ScoreKeyframe, type ScoreLaneMode, type ScoreMarker,
 } from '../../store/useScoreStore';
+import { NumField } from '../ui/NumField';
 import { CLIP_COLORS, estimateInstantTextWidth, fmtMs, layoutInstants, rulerTicks, snapTo, type InstantLayoutEntry } from './scoreUtils';
 import { effectiveTrackIds } from '../../utils/scoreResolve';
 import { ScoreClipBlock, type ClipDragMode } from './ScoreClipBlock';
@@ -49,6 +50,12 @@ export const ScoreTimeline: React.FC<{
   rowH: number;
   ms2px: (ms: number) => number;
   px2ms: (px: number) => number;
+  /// Zoom horizontal courant + setter — le contrôle vit dans la case
+  /// coin de la colonne des noms de lanes, au niveau de la règle qu'il
+  /// pilote (pattern NLE — Edius/Premiere : le zoom de la timeline est
+  /// contextuel à la timeline, pas relégué dans la barre de transport).
+  pxPerSec: number;
+  onZoomPx: (pxPerSec: number) => void;
   loopStartMs?: number;
   loopEndMs?: number;
   seekScore: (ms: number) => void;
@@ -101,7 +108,7 @@ export const ScoreTimeline: React.FC<{
   scrollRef?: React.RefObject<HTMLDivElement | null>;
 }> = ({
   grow, durationMs, displayCursor, cursorHeads, playing, laneH, rowH,
-  ms2px, px2ms, loopStartMs, loopEndMs, seekScore,
+  ms2px, px2ms, pxPerSec, onZoomPx, loopStartMs, loopEndMs, seekScore,
   onSetLoop, markers, onMoveMarker, snapMs, follow, scrollRef,
   lanes, laneLayout, laneModeOf, laneMutedOf,
   clips, globalFxCurves, modulationCurves, spatialFxCurves, objectCurves,
@@ -324,7 +331,23 @@ export const ScoreTimeline: React.FC<{
 return (
     <div className="flex overflow-hidden min-h-0" style={{ flexGrow: grow, flexBasis: 0 }}>
       <div ref={laneHeadRef} className="w-32 shrink-0 border-r border-gray-800 bg-gray-900/40 flex flex-col overflow-y-hidden">
-        <div className="h-6 shrink-0 border-b border-gray-800" />
+        {/* Case coin — au niveau exact de la règle temporelle : la
+            place naturelle du zoom HORIZONTAL (pattern NLE). Champ
+            scrubbable Blender — drag, Shift fin, Ctrl grossier,
+            molette, clic = saisie. */}
+        <div
+          className="h-6 shrink-0 border-b border-gray-800 flex items-center px-1.5"
+          title="Horizontal zoom — scrub, wheel, or click to type (ctrl+wheel on the timeline zooms too, anchored on the mouse)"
+        >
+          <NumField
+            value={pxPerSec}
+            onChange={(v) => v !== null && onZoomPx(Math.min(400, Math.max(10, v)))}
+            min={10} max={400} step={2}
+            unit="px/s" decimals={0}
+            hideValue
+            aria-label="horizontal zoom"
+          />
+        </div>
         {/* En-têtes des lanes GLOBALES — globalfx (transform du merge +
             markers) et modulation (valeurs SignalOsc). Sélection =
             contexte d'édition des courbes (zone haute). */}

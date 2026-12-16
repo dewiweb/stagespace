@@ -1209,21 +1209,10 @@ const ScoreView: React.FC = () => {
         durationMs={durationMs}
         loopStartMs={loopStartMs}
         loopEndMs={loopEndMs}
-        pxPerSec={pxPerSec}
         laneH={laneH}
         onPlayStop={() => doScoreTransportToggle('score-transport')}
         onSetDurationMs={setDurationMs}
         onSetLoop={setLoop}
-        onZoom={(dir) => {
-          const el = scoreScrollRef.current;
-          if (!el) {
-            setPxPerSec((z) => (dir > 0 ? Math.min(400, z * 1.4) : Math.max(10, z / 1.4)));
-            return;
-          }
-          const anchor = chooseZoomAnchor(displayCursor, el.scrollLeft, el.clientWidth, pxPerSec);
-          const z = pxPerSec;
-          applyZoomAnchored(dir > 0 ? Math.min(400, z * 1.4) : Math.max(10, z / 1.4), anchor.ms, anchor.viewportX);
-        }}
         onLaneH={setLaneH}
         onCaptureCue={() => {
           // Re-capture arrangement→cue : état de la partition au curseur
@@ -1287,6 +1276,13 @@ const ScoreView: React.FC = () => {
         laneH={laneH}
         rowH={rowH}
         ms2px={ms2px}
+        pxPerSec={pxPerSec}
+        onZoomPx={(v) => {
+          const el = scoreScrollRef.current;
+          if (!el) { setPxPerSec(v); return; }
+          const anchor = chooseZoomAnchor(displayCursor, el.scrollLeft, el.clientWidth, pxPerSec);
+          applyZoomAnchored(v, anchor.ms, anchor.viewportX);
+        }}
         px2ms={px2ms}
         loopStartMs={loopStartMs}
         loopEndMs={loopEndMs}
