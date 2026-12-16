@@ -33,6 +33,14 @@ export default {
           // modulation = paramètre piloté par un signal (audio-mod,
           // LFO, envelope) — indigo, distinct de tracking purple.
           modulation: '#818cf8',
+          // slot = le CONTENU du show (moves) — violet clair, distinct
+          // de tracking purple (plus bleu, plus lumineux). Valeur de la
+          // charte familles du score (CLIP_FAMILY_HEX, uiColors.ts).
+          slot: '#a78bfa',
+          // objectControl = interventions douces sur les objets (park,
+          // solo, attention, manualClear) — fuchsia, entre tracking et
+          // danger sans être l'un ni l'autre.
+          objectControl: '#e879f9',
         },
       },
       // Échelle de z-index nommée — fini les z-10/z-50/z-[9999] ad hoc.

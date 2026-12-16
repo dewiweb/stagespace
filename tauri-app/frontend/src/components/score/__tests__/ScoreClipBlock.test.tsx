@@ -48,17 +48,17 @@ describe('ScoreClipBlock — langage visuel ponctuel vs durée', () => {
     // Bord fin neutre — non sélectionné : gris clair.
     expect(el.className).toContain('border-gray-400/70');
     // Pas de fond plein de type — jamais l'illusion d'une fenêtre.
-    expect(el.className).not.toContain('bg-red-900');
+    expect(el.className).not.toContain('bg-stagespace-danger');
     // Le trait vertical franc existe dans un div découplé, teinté type.
     const ligne = el.querySelector('[class*="border-l-"]') as HTMLElement;
     expect(ligne).not.toBeNull();
     expect(ligne.className).toContain('border-l-[3px]');
-    expect(ligne.className).toContain('border-red-400');
+    expect(ligne.className).toContain('border-stagespace-danger');
   });
 
   it('clip à durée → bloc solide de type, pas de trait de ponctuel', () => {
     const el = renderClip(5000);
-    expect(el.className).toContain('bg-red-900');
+    expect(el.className).toContain('bg-stagespace-danger/40');
     expect(el.className).not.toContain('bg-transparent');
     expect(el.querySelector('[class*="border-l-"]')).toBeNull();
   });

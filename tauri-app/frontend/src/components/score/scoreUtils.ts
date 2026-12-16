@@ -106,6 +106,7 @@ export function layoutInstants(
 import type { ScoreClipDoc } from '../../store/useScoreStore';
 import type { MoveSlot } from '../../store/slices/moveSlotsTypes';
 import type { Cue } from '../../types/generated/Cue';
+import type { ClipFamily } from '../../utils/uiColors';
 
 export const fmtMs = (ms: number) => {
   const s = ms / 1000;
@@ -140,71 +141,106 @@ export function rulerTicks(pxPerSec: number): { minorMs: number; majorMs: number
 }
 
 /// Couleurs des types de clips — mapping par FAMILLES FONCTIONNELLES
-/// (design : docs/color-harmonization.md). Famille = teinte, intensité
-/// = sous-type. Les 24 types ne peuvent pas avoir 24 hues lisibles :
-///   conduite  (amber)   — transitions de show : cue/cueArm/cueGo
-///   danger    (red)     — stopAll/panic
-///   placement (teal)    — placer dans l'espace : pose/positions/throw/gesture
-///   objectCtl (fuchsia) — contrôle doux des objets : park/solo/attention…
-///   graphs    (indigo)  — pipelines de traitement, zones incluses
-///   system    (cyan)    — utilitaires : osc/soundcheck/view
-///   slot      (purple)  — le contenu (moves)
+/// (design : docs/color-harmonization.md). Famille = teinte de TOKEN,
+/// intensité = sous-type portée par l'opacité du fond (« une même
+/// fonction peut varier d'intensité — c'est la même couleur, pas une
+/// autre »). Les 24 types ne peuvent pas avoir 24 hues lisibles :
+///   conduite      — transitions de show : cue/cueArm/cueGo
+///   danger        — stopAll/panic
+///   placement     — placer dans l'espace : pose/positions/throw/gesture
+///   objectControl — contrôle doux des objets : park/solo/attention…
+///   graphs        — pipelines de traitement, zones incluses
+///   system        — utilitaires : osc/soundcheck/view
+///   slot          — le contenu (moves)
 /// Les projections de lanes (blast/spans) reprennent la teinte de la
 /// famille du clip parent — cf. ScoreTimeline.
+///
+/// CONTRAT DE FORMAT — chaque entrée est « bg-* border-* text-* » :
+/// ScoreClipBlock/ScoreTimeline splittent sur l'espace et réutilisent
+/// [0] (corps, tail de fade) et [1] (trait vertical des ponctuels).
+/// Le ratchet anti-dérive vit dans __tests__/clipFamilyColors.test.ts.
+
+/// Type → famille — la source explicite que ni les classes ni les hex
+/// ne portent seuls (bibliothèque, légendes, futurs canvas).
+export const CLIP_TYPE_FAMILY: Record<string, ClipFamily> = {
+  slot: 'slot',
+  cue: 'conduite', cueArm: 'conduite', cueGo: 'conduite',
+  stopAll: 'danger', panic: 'danger',
+  pose: 'placement', positions: 'placement', throw: 'placement', gesture: 'placement',
+  park: 'objectControl', unpark: 'objectControl', solo: 'objectControl',
+  unsolo: 'objectControl', attention: 'objectControl', manualClear: 'objectControl',
+  modGraph: 'graphs', postGraph: 'graphs', chanMods: 'graphs', zones: 'graphs',
+  osc: 'system', soundcheck: 'system', view: 'system',
+};
+
+/// Chip pleine par famille — bg/80 + border plein, classes LITTÉRALES
+/// (le JIT tailwind ne voit que ça). Consommé par les diamants
+/// d'événements du dopesheet — là où CLIP_COLORS décline l'intensité
+/// par sous-type, la chip ne porte que la famille.
+export const FAMILY_CHIP: Record<ClipFamily, string> = {
+  conduite: 'bg-stagespace-conduite/80 border-stagespace-conduite',
+  danger: 'bg-stagespace-danger/80 border-stagespace-danger',
+  placement: 'bg-stagespace-target/80 border-stagespace-target',
+  objectControl: 'bg-stagespace-objectControl/80 border-stagespace-objectControl',
+  graphs: 'bg-stagespace-modulation/80 border-stagespace-modulation',
+  system: 'bg-stagespace-osc/80 border-stagespace-osc',
+  slot: 'bg-stagespace-slot/80 border-stagespace-slot',
+};
+
 export const CLIP_COLORS: Record<string, string> = {
-  slot: 'bg-purple-600/80 border-purple-400 text-white',
-  cue: 'bg-amber-600/80 border-amber-400 text-gray-950',
-  cueArm: 'bg-amber-800/80 border-amber-500 text-white',
-  cueGo: 'bg-amber-700/80 border-amber-400 text-white',
-  stopAll: 'bg-red-700/80 border-red-500 text-white',
-  panic: 'bg-red-900/80 border-red-400 text-white',
-  pose: 'bg-teal-700/80 border-teal-400 text-white',
-  positions: 'bg-teal-700/80 border-teal-400 text-white',
-  throw: 'bg-teal-800/80 border-teal-500 text-white',
-  gesture: 'bg-teal-500/80 border-teal-300 text-gray-950',
-  park: 'bg-pink-800/80 border-pink-500 text-white',
-  unpark: 'bg-fuchsia-700/80 border-fuchsia-400 text-white',
-  solo: 'bg-fuchsia-600/80 border-fuchsia-400 text-white',
-  unsolo: 'bg-fuchsia-600/80 border-fuchsia-400 text-white',
-  attention: 'bg-pink-700/80 border-pink-400 text-white',
-  manualClear: 'bg-pink-900/80 border-pink-500 text-white',
-  modGraph: 'bg-indigo-700/80 border-indigo-400 text-white',
-  postGraph: 'bg-indigo-600/80 border-indigo-300 text-white',
-  chanMods: 'bg-indigo-600/80 border-indigo-300 text-white',
-  zones: 'bg-indigo-600/80 border-indigo-300 text-white',
-  osc: 'bg-cyan-700/80 border-cyan-400 text-white',
-  soundcheck: 'bg-cyan-500/80 border-cyan-300 text-gray-950',
-  view: 'bg-cyan-900/80 border-cyan-500 text-white',
+  slot: 'bg-stagespace-slot/80 border-stagespace-slot text-white',
+  cue: 'bg-stagespace-conduite/80 border-stagespace-conduite text-gray-950',
+  cueArm: 'bg-stagespace-conduite/40 border-stagespace-conduite text-white',
+  cueGo: 'bg-stagespace-conduite/55 border-stagespace-conduite text-white',
+  stopAll: 'bg-stagespace-danger/65 border-stagespace-danger text-white',
+  panic: 'bg-stagespace-danger/40 border-stagespace-danger text-white',
+  pose: 'bg-stagespace-target/55 border-stagespace-target text-white',
+  positions: 'bg-stagespace-target/55 border-stagespace-target text-white',
+  throw: 'bg-stagespace-target/40 border-stagespace-target text-white',
+  gesture: 'bg-stagespace-target/85 border-stagespace-target text-gray-950',
+  park: 'bg-stagespace-objectControl/45 border-stagespace-objectControl text-white',
+  unpark: 'bg-stagespace-objectControl/60 border-stagespace-objectControl text-white',
+  solo: 'bg-stagespace-objectControl/65 border-stagespace-objectControl text-white',
+  unsolo: 'bg-stagespace-objectControl/65 border-stagespace-objectControl text-white',
+  attention: 'bg-stagespace-objectControl/50 border-stagespace-objectControl text-white',
+  manualClear: 'bg-stagespace-objectControl/35 border-stagespace-objectControl text-white',
+  modGraph: 'bg-stagespace-modulation/60 border-stagespace-modulation text-white',
+  postGraph: 'bg-stagespace-modulation/50 border-stagespace-modulation text-white',
+  chanMods: 'bg-stagespace-modulation/50 border-stagespace-modulation text-white',
+  zones: 'bg-stagespace-modulation/50 border-stagespace-modulation text-white',
+  osc: 'bg-stagespace-osc/60 border-stagespace-osc text-white',
+  soundcheck: 'bg-stagespace-osc/85 border-stagespace-osc text-gray-950',
+  view: 'bg-stagespace-osc/40 border-stagespace-osc text-white',
 };
 
 
-/// Survol du picker — teinte de la FAMILLE du clip (miroir de
-/// CLIP_COLORS : re-teinter une famille = éditer les deux maps
-/// côte à côte). Consommé par ScoreClipPicker.
+/// Survol du picker — teinte de la FAMILLE du clip, une opacité
+/// uniforme par famille (la hiérarchie d'intensité ne se joue que
+/// sur les clips posés). Consommé par ScoreClipPicker.
 export const CLIP_HOVER: Record<string, string> = {
-  slot: 'hover:bg-purple-700/40',
-  cue: 'hover:bg-amber-700/40',
-  cueArm: 'hover:bg-amber-700/40',
-  cueGo: 'hover:bg-amber-700/40',
-  stopAll: 'hover:bg-red-800/40',
-  panic: 'hover:bg-red-900/40',
-  pose: 'hover:bg-teal-700/40',
-  positions: 'hover:bg-teal-700/40',
-  throw: 'hover:bg-teal-800/40',
-  gesture: 'hover:bg-teal-700/40',
-  park: 'hover:bg-pink-700/40',
-  unpark: 'hover:bg-pink-700/40',
-  solo: 'hover:bg-fuchsia-700/40',
-  unsolo: 'hover:bg-fuchsia-700/40',
-  attention: 'hover:bg-pink-600/40',
-  manualClear: 'hover:bg-pink-700/40',
-  modGraph: 'hover:bg-indigo-700/40',
-  postGraph: 'hover:bg-indigo-700/40',
-  chanMods: 'hover:bg-indigo-700/40',
-  zones: 'hover:bg-indigo-700/40',
-  osc: 'hover:bg-cyan-700/40',
-  soundcheck: 'hover:bg-cyan-700/40',
-  view: 'hover:bg-cyan-700/40',
+  slot: 'hover:bg-stagespace-slot/40',
+  cue: 'hover:bg-stagespace-conduite/40',
+  cueArm: 'hover:bg-stagespace-conduite/40',
+  cueGo: 'hover:bg-stagespace-conduite/40',
+  stopAll: 'hover:bg-stagespace-danger/40',
+  panic: 'hover:bg-stagespace-danger/40',
+  pose: 'hover:bg-stagespace-target/40',
+  positions: 'hover:bg-stagespace-target/40',
+  throw: 'hover:bg-stagespace-target/40',
+  gesture: 'hover:bg-stagespace-target/40',
+  park: 'hover:bg-stagespace-objectControl/40',
+  unpark: 'hover:bg-stagespace-objectControl/40',
+  solo: 'hover:bg-stagespace-objectControl/40',
+  unsolo: 'hover:bg-stagespace-objectControl/40',
+  attention: 'hover:bg-stagespace-objectControl/40',
+  manualClear: 'hover:bg-stagespace-objectControl/40',
+  modGraph: 'hover:bg-stagespace-modulation/40',
+  postGraph: 'hover:bg-stagespace-modulation/40',
+  chanMods: 'hover:bg-stagespace-modulation/40',
+  zones: 'hover:bg-stagespace-modulation/40',
+  osc: 'hover:bg-stagespace-osc/40',
+  soundcheck: 'hover:bg-stagespace-osc/40',
+  view: 'hover:bg-stagespace-osc/40',
 };
 
 /// Label affiché d'un clip — nom du slot/cue ou marqueur.

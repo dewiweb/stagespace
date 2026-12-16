@@ -12,6 +12,7 @@ import type { DopeRow } from '../../utils/scoreDopesheet';
 import { DOPE_ROW_H as ROW_H, DOPE_HEADER_H } from '../../utils/scoreDopesheet';
 import type { ParamDef } from './scoreParams';
 import type { ParamGroup } from './ScoreParamsPanel';
+import { CLIP_TYPE_FAMILY, FAMILY_CHIP } from './scoreUtils';
 import { useElementSize } from './useElementSize';
 import { snapTo } from './scoreUtils';
 /// `snapMs` (prop) — pas de la grille magnétique ; 0 = libre.
@@ -194,7 +195,9 @@ export const ScoreDopesheet: React.FC<{
                         key={i}
                         className={`absolute w-2 h-2 rotate-45 cursor-ew-resize border ${
                           r.kind === 'events'
-                            ? 'bg-stagespace-accent/80 border-stagespace-accent'
+                            ? (pt.clipType && CLIP_TYPE_FAMILY[pt.clipType]
+                                ? FAMILY_CHIP[CLIP_TYPE_FAMILY[pt.clipType]]
+                                : 'bg-stagespace-accent/80 border-stagespace-accent')
                             : 'bg-stagespace-modulation/80 border-stagespace-modulation'
                         }`}
                         style={{ left, top }}

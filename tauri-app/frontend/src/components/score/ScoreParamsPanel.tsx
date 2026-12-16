@@ -17,6 +17,10 @@ export interface ParamRow {
 }
 export interface ParamGroup {
   header?: string;
+  /// Teinte du titre de section (classe text-*) — la bibliothèque
+  /// colore ses sections de la famille de leur contenu (charte clips :
+  /// moves = slot, cues = conduite, poses = target). Défaut gris neutre.
+  headerClass?: string;
   rows: ParamRow[];
 }
 
@@ -122,7 +126,7 @@ export const ScoreParamsPanel: React.FC<{
         <React.Fragment key={gi}>
           {g.header && (
             <div
-              className="px-1 text-[9px] uppercase text-gray-600 flex items-end shrink-0"
+              className={`px-1 text-[9px] uppercase ${g.headerClass ?? 'text-gray-600'} flex items-end shrink-0`}
               style={headerHeight ? { height: headerHeight } : { paddingTop: 4 }}
             >{g.header}</div>
           )}

@@ -234,14 +234,14 @@ export const CurveEditor: React.FC<{
         onContextMenu={(e) => e.preventDefault()}
       >
         <rect x={x(0)} y={0} width={x(end) - x(0)} height={H} className="fill-stagespace-modulation/5" />
-        <line x1={x(0)} y1={y(p.def)} x2={x(end)} y2={y(p.def)} stroke="#6b7280" strokeDasharray="4 4" strokeOpacity={0.5} />
+        <line x1={x(0)} y1={y(p.def)} x2={x(end)} y2={y(p.def)} stroke={UI_HEX.dim} strokeDasharray="4 4" strokeOpacity={0.5} />
         <text x={x(0) + 2} y={y(p.def) - 2} className="fill-gray-500" fontSize={8}>
           {p.def}
         </text>
         {!kfs && (
           <line
             x1={x(0)} y1={y(p.def)} x2={x(end)} y2={y(p.def)}
-            stroke="#67e8f9" strokeOpacity={0.4} strokeWidth={1.5}
+            stroke={UI_HEX.modulation} strokeOpacity={0.4} strokeWidth={1.5}
             vectorEffect="non-scaling-stroke"
           />
         )}
@@ -251,7 +251,7 @@ export const CurveEditor: React.FC<{
                 résolu par bissection, pas une simple polyligne). */}
             <polyline
               points={curvePolyline(kfs, end, 120, x, y)}
-              fill="none" stroke="#67e8f9" strokeWidth={1.5} vectorEffect="non-scaling-stroke"
+              fill="none" stroke={UI_HEX.modulation} strokeWidth={1.5} vectorEffect="non-scaling-stroke"
             />
             {/* Poignées des points bezier sélectionnés — lignes + prises. */}
             {kfs.map((k, i) => {
@@ -295,7 +295,7 @@ export const CurveEditor: React.FC<{
               <circle
                 key={i} cx={x(k.t)} cy={y(k.v)} r={5}
                 className="stroke-gray-900 cursor-grab"
-                fill={selection.has(i) ? UI_HEX.conduite : '#818cf8'}
+                fill={selection.has(i) ? UI_HEX.conduite : UI_HEX.modulation}
                 strokeWidth={1.5}
                 onPointerDown={(e) => {
                   if (e.button !== 0) return;

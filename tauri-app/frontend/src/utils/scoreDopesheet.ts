@@ -45,6 +45,10 @@ export interface DopePoint {
   kfIdx?: number;
   /// Clip porteur (rangées events) — drag = moveClip.
   clipId?: string;
+  /// Type du clip porteur — le diamant prend la couleur de FAMILLE
+  /// du type (charte clips) : un événement se lit comme dans la
+  /// timeline, pas comme une pastille bleue uniforme.
+  clipType?: string;
 }
 
 export interface DopeRow {
@@ -101,7 +105,7 @@ export function collectDopesheetRows(
     if (c.ref.type === 'slot') continue;
     const lane = clipLaneIds(c, effectiveTrackIds(c))[0] ?? CONDUCTOR_LANE;
     const pts = events.get(lane) ?? [];
-    pts.push({ t: c.startMs, clipId: c.id });
+    pts.push({ t: c.startMs, clipId: c.id, clipType: c.ref.type });
     events.set(lane, pts);
   }
   for (const [lane, pts] of [...events.entries()].sort(

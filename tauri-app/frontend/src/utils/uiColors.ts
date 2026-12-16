@@ -24,6 +24,8 @@ export const UI_HEX = {
   modulation: '#818cf8',
   accent: '#3b82f6',
   info: '#60a5fa',
+  slot: '#a78bfa',
+  objectControl: '#e879f9',
 } as const;
 
 // ── Viz — visualisations spatiales (3D/radar) ───────────────────────
@@ -115,10 +117,10 @@ export const CLIP_FAMILY_HEX: Record<ClipFamily, string> = {
   conduite: UI_HEX.conduite,
   danger: UI_HEX.danger,
   placement: UI_HEX.target,
-  objectControl: '#e879f9', // fuchsia-400 — contrôle doux des objets
-  graphs: '#818cf8',        // indigo-400 — pipelines de traitement
+  objectControl: UI_HEX.objectControl, // fuchsia — contrôle doux des objets
+  graphs: UI_HEX.modulation,           // indigo — pipelines de traitement
   system: UI_HEX.osc,
-  slot: '#a78bfa',          // violet-400 — le contenu, neutre
+  slot: UI_HEX.slot,                   // violet — le contenu, neutre
 };
 
 // ── Chips — le vocabulaire tonal vit dans ui/StatusChip.tsx ─────────

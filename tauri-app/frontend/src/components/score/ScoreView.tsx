@@ -767,6 +767,7 @@ const ScoreView: React.FC = () => {
     ...(moveSlots.length
       ? [{
           header: 'library — moves',
+          headerClass: 'text-stagespace-slot',
           rows: moveSlots.map((s) => {
             const dur = s.graphJson ? extractDuration(s.graphJson.nodes) * 1000 : 30_000;
             return {
@@ -787,6 +788,7 @@ const ScoreView: React.FC = () => {
     ...(cues.length
       ? [{
           header: 'library — cues',
+          headerClass: 'text-stagespace-conduite',
           rows: cues.map((c, i) => ({
             id: `bib:cue:${c.id}`,
             active: explorerSel?.kind === 'cue' && explorerSel.id === String(c.id),
@@ -804,6 +806,7 @@ const ScoreView: React.FC = () => {
     ...(biblioPoseNames.length
       ? [{
           header: 'library — poses',
+          headerClass: 'text-stagespace-target',
           rows: biblioPoseNames.map((name) => ({
             id: `bib:pose:${name}`,
             active: explorerSel?.kind === 'pose' && explorerSel.id === name,
