@@ -62,6 +62,12 @@ export const ScoreTransport: React.FC<{
   onFollow: () => void;
   /// ⏮/⏭ — seek début / fin de partition.
   onSeek: (ms: number) => void;
+  /// ■ STOP — halt + retour à zéro (distinct de la pause du toggle,
+  /// qui conserve la position : play reprend les clips à cheval).
+  onStop: () => void;
+  /// |◁/▷| — saut à l'événement précédent/suivant (bornes des clips).
+  onPrevEvent: () => void;
+  onNextEvent: () => void;
   /// ⏺ recorder — capture busking → clips de la partition. Toggle :
   /// en enregistrement, le bouton devient « stop & materialize ».
   recording: boolean;
@@ -75,7 +81,7 @@ export const ScoreTransport: React.FC<{
   playing, playPending, displayCursor, durationMs, loopStartMs, loopEndMs,
   laneH, onPlayStop, onSetDurationMs, onSetLoop,
   onLaneH, onCaptureCue, onValidate, tcChase, onTcChase,
-  snapMs, onSnapMs, follow, onFollow, onSeek,
+  snapMs, onSnapMs, follow, onFollow, onSeek, onStop, onPrevEvent, onNextEvent,
   scoreCursors, onAddCursor, onRemoveCursor, onCursorRate,
   recording, onToggleRec,
 }) => (
@@ -87,13 +93,28 @@ export const ScoreTransport: React.FC<{
       title="Back to start (Home)"
     >⏮</button>
     <button
+      onClick={onPrevEvent}
+      className="px-1.5 py-1 text-xs rounded bg-gray-800 text-gray-400 hover:text-gray-200"
+      title="Previous event (↑) — nearest clip boundary before the cursor"
+    >|◁</button>
+    <button
       onClick={onPlayStop}
       disabled={playPending}
-      className={`px-3 py-1 text-xs font-bold rounded ${playing ? 'bg-stagespace-danger hover:opacity-90 text-white' : 'bg-stagespace-live hover:opacity-90 text-gray-950'} ${playPending ? 'opacity-60 animate-pulse cursor-wait' : ''}`}
-      title={playPending ? 'Starting — resolving the arrangement…' : undefined}
+      className={`px-3 py-1 text-xs font-bold rounded ${playing ? 'bg-stagespace-warning hover:opacity-90 text-gray-950' : 'bg-stagespace-live hover:opacity-90 text-gray-950'} ${playPending ? 'opacity-60 animate-pulse cursor-wait' : ''}`}
+      title={playPending ? 'Starting — resolving the arrangement…' : playing ? 'Pause (Space) — halts at position; play resumes the straddled clips at their exact offset' : 'Play (Space)'}
     >
-      {playPending ? '⏵ …' : playing ? '■ STOP' : '⏵ PLAY'}
+      {playPending ? '⏵ …' : playing ? '⏸ PAUSE' : '⏵ PLAY'}
     </button>
+    <button
+      onClick={onStop}
+      className="px-1.5 py-1 text-xs rounded bg-gray-800 text-gray-400 hover:text-gray-200"
+      title="Stop — halts and returns to zero (rewind-to-start when already stopped)"
+    >■</button>
+    <button
+      onClick={onNextEvent}
+      className="px-1.5 py-1 text-xs rounded bg-gray-800 text-gray-400 hover:text-gray-200"
+      title="Next event (↓) — nearest clip boundary after the cursor"
+    >▷|</button>
     <button
       onClick={() => onSeek(durationMs)}
       className="px-1.5 py-1 text-xs rounded bg-gray-800 text-gray-400 hover:text-gray-200"

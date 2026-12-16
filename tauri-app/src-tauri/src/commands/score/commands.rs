@@ -4,8 +4,8 @@
 //! `tl.active`) ; les états sont poussés via `score-timeline`.
 use super::scheduler::{kill_cursor_moves, kill_score_moves, spawn_one_cursor, spawn_score_thread};
 use super::types::{
-    cursor_now_ms, cursor_pos_ms, timeline_has_content, timeline_state, ScoreClip, ScoreCursor,
-    ScoreKeyframe, ScoreTimelineState, SCORE_MOVE_PREFIX,
+    cursor_now_ms, cursor_pos_ms, freeze_cursor, timeline_has_content, timeline_state, ScoreClip,
+    ScoreCursor, ScoreKeyframe, ScoreTimelineState, SCORE_MOVE_PREFIX,
 };
 use crate::commands::error::IpcError;
 use crate::commands::merge_commands::move_management::deactivate_move_arc;
@@ -229,9 +229,13 @@ pub async fn score_timeline_stop(state: State<'_, AppState>) -> Result<(), IpcEr
         // asynchrones — sans le bump, un replay rapide dans la fenêtre
         // de fade re-tirerait les mêmes ids que les instances encore
         // mourantes (même conflit que S5-e, cf. cycle_suffix_clips).
+        // Stop = pause honnête du transport : chaque curseur gèle à sa
+        // position exacte (rebase avant coupure d'horloge — sans quoi la
+        // position rapportée retombait au dernier locate et la reprise
+        // reculait au point de play). Le cycle avance dans freeze_cursor.
+        let duration_ms = tl.duration_ms;
         for c in tl.cursors.iter_mut() {
-            c.started_at = None;
-            c.cycle += 1;
+            freeze_cursor(c, duration_ms);
         }
         tl.master_mut().clock_rate = 1.0; // le slew meurt avec le transport
                                           // Stop = comme dans les autres modes : les moves que le score a

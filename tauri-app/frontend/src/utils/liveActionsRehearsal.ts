@@ -7,6 +7,7 @@ import { emit } from '@tauri-apps/api/event';
 import { rehearsalState, logAction, routeDetached } from './liveActionsShared';
 import { writeThroughBegin, writeThroughEnd } from './writeThroughTake';
 import { useScoreStore, liveMasterCursorMs } from '../store/useScoreStore';
+import { eventBoundaries, prevEventMs, nextEventMs } from '../components/score/scoreUtils';
 import { useRecorderStore } from '../store/useRecorderStore';
 
 /** /stagespace/record <start|stop> · /stagespace/rehearsal <play|clear> —
@@ -129,6 +130,35 @@ export function doScoreTransportToggle(from?: string) {
   } else {
     void ss.playScore();
   }
+}
+
+/** STOP du transport Score — distinct de la pause du toggle : halt +
+ *  retour à zéro, le geste « reset » de la répétition. La pause conserve
+ *  la position (le play reprend les clips à cheval avec leur offset) ;
+ *  le stop ramène en tête de partition — appuyé à l'arrêt il ne fait
+ *  que revenir à zéro, la sémantique magnétophone classique.
+ *  En cours de prise : le couplage magnétophone s'applique — la prise
+ *  se clôt avant tout (doRehearsal/stop arrête déjà le transport). */
+export function doScoreStop(from?: string) {
+  logAction('doScoreStop', from);
+  const ss = useScoreStore.getState();
+  if (rehearsalState.recording) doRehearsal('stop', from);
+  else ss.stopScore();
+  ss.seekScore(0);
+}
+
+/** Saut à l'événement précédent/suivant — navigation « edit point » des
+ *  NLE : les bornes sont les starts + fins de tous les clips de la
+ *  partition. En lecture c'est un scrub (le backend re-spanne les clips
+ *  à cheval au point d'arrivée) ; à l'arrêt un simple locate. Le curseur
+ *  lu est le curseur LIVE — le cursorMs du store est stale en lecture. */
+export function doScoreJumpEvent(dir: -1 | 1, from?: string) {
+  logAction('doScoreJumpEvent', from);
+  const ss = useScoreStore.getState();
+  const bounds = eventBoundaries(ss.clips);
+  const now = liveMasterCursorMs();
+  const target = dir < 0 ? prevEventMs(bounds, now) : nextEventMs(bounds, now);
+  if (target != null) ss.seekScore(target);
 }
 
 /** Position stream tape — enregistre les positions émises à ~30Hz et

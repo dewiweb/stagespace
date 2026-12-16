@@ -257,3 +257,36 @@ export function clipLabel(
     }
   }
 }
+
+/// Repères de navigation du transport — les « edit points » des NLE :
+/// starts de tous les clips + fins des clips à durée définie (un clip
+/// ouvert n'a pas de fin — il court jusqu'au stop). Triés, dédupliqués.
+export function eventBoundaries(clips: { startMs: number; durationMs?: number }[]): number[] {
+  const set = new Set<number>();
+  for (const c of clips) {
+    set.add(c.startMs);
+    if (c.durationMs != null) set.add(c.startMs + c.durationMs);
+  }
+  return [...set].sort((a, b) => a - b);
+}
+
+/// Saut à l'événement précédent/suivant — la borne STRICTEMENT avant/
+/// après le curseur : après un saut le curseur est exactement sur une
+/// borne, et un re-appui doit avancer au repère suivant, pas rester
+/// cloué. `null` = aucune borne dans cette direction (no-op — les
+/// extrêmes début/fin de partition restent aux boutons ⏮/⏭).
+export function prevEventMs(boundaries: number[], ms: number): number | null {
+  let best: number | null = null;
+  for (const b of boundaries) {
+    if (b >= ms) break;
+    best = b;
+  }
+  return best;
+}
+
+export function nextEventMs(boundaries: number[], ms: number): number | null {
+  for (const b of boundaries) {
+    if (b > ms) return b;
+  }
+  return null;
+}

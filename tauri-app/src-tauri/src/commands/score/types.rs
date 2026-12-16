@@ -437,6 +437,19 @@ pub(crate) fn cursor_now_ms(tl: &ScoreTimeline) -> u64 {
     cursor_pos_ms(tl.master())
 }
 
+/// Gèle un curseur à sa position exacte (stop/pause du transport) —
+/// rebase `seek_ms` AVANT de couper `started_at` : `cursor_pos_ms` ne
+/// vaut `seek_ms + elapsed×rate` que tant que l'horloge vit ; gelé sans
+/// rebase, le curseur rapporté retombait au DERNIER LOCATE (le point de
+/// play) — la pause reculait au lieu de tenir la position. Le compteur
+/// de cycle avance : un replay rapide dans la fenêtre de fade ne re-tire
+/// pas les ids des instances encore mourantes.
+pub(crate) fn freeze_cursor(c: &mut ScoreCursor, duration_ms: u64) {
+    c.seek_ms = cursor_pos_ms(c).min(duration_ms);
+    c.started_at = None;
+    c.cycle += 1;
+}
+
 /// Préfixe des ids de moves spawnés par le scheduler score
 /// (`sc-<clip_id>` — préfixe posé côté frontend dans `scoreResolve`).
 /// Sert au balayage des résidus au play et aux filtres "moves score".

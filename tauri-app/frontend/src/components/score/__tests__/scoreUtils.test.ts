@@ -1,6 +1,6 @@
 /// <reference types="vitest/globals" />
 import { describe, expect, it } from 'vitest';
-import { isTextEntryTarget, layoutInstants } from '../scoreUtils';
+import { isTextEntryTarget, layoutInstants, eventBoundaries, prevEventMs, nextEventMs } from '../scoreUtils';
 
 const input = (type: string) => {
   const i = document.createElement('input');
@@ -104,3 +104,53 @@ describe('layoutInstants — cascade deux rangées, repli ×N résiduel', () => 
   });
 });
 
+
+describe('eventBoundaries — repères de navigation du transport', () => {
+  it('collecte starts et fins, triés et dédupliqués', () => {
+    const clips = [
+      { startMs: 5000, durationMs: 2000 },  // 5000 + 7000
+      { startMs: 1000 },                     // ponctuel/ouvert — start seul
+      { startMs: 3000, durationMs: 2000 },  // fin exactement sur un start : 5000 dédupliqué
+    ];
+    expect(eventBoundaries(clips)).toEqual([1000, 3000, 5000, 7000]);
+  });
+
+  it('un clip sans durée ne produit pas de borne de fin', () => {
+    expect(eventBoundaries([{ startMs: 4000 }])).toEqual([4000]);
+  });
+
+  it('partition vide → aucune borne', () => {
+    expect(eventBoundaries([])).toEqual([]);
+  });
+});
+
+describe('prevEventMs / nextEventMs — sauts de transport', () => {
+  const bounds = [1000, 3000, 5000, 7000];
+
+  it('prev = la borne strictement avant le curseur', () => {
+    expect(prevEventMs(bounds, 4500)).toBe(3000);
+    expect(nextEventMs(bounds, 4500)).toBe(5000);
+  });
+
+  it('curseur exactement sur une borne : strictement avant/après (re-appui = avance)', () => {
+    expect(prevEventMs(bounds, 3000)).toBe(1000);
+    expect(nextEventMs(bounds, 3000)).toBe(5000);
+  });
+
+  it('aucune borne dans la direction → null (no-op, les extrêmes restent à ⏮/⏭)', () => {
+    expect(prevEventMs(bounds, 1000)).toBeNull();
+    expect(prevEventMs(bounds, 500)).toBeNull();
+    expect(nextEventMs(bounds, 7000)).toBeNull();
+    expect(nextEventMs(bounds, 9000)).toBeNull();
+  });
+
+  it('avant le premier événement : next rejoint le premier', () => {
+    expect(nextEventMs(bounds, 200)).toBe(1000);
+    expect(prevEventMs(bounds, 200)).toBeNull();
+  });
+
+  it('bornes vides → null dans les deux sens', () => {
+    expect(prevEventMs([], 1000)).toBeNull();
+    expect(nextEventMs([], 1000)).toBeNull();
+  });
+});

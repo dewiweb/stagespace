@@ -786,6 +786,65 @@ fn cursor_now_ms_respects_clock_rate() {
 }
 
 #[test]
+fn freeze_cursor_holds_exact_position() {
+    // Verrou de la sémantique pause : le stop gèle le curseur à sa
+    // position exacte, PAS au dernier locate. Sans le rebase de seek_ms
+    // avant la coupure d'horloge, cursor_pos_ms retombait au point de
+    // play — la pause reculait et la reprise repartait en arrière.
+    let mut tl = ScoreTimeline {
+        duration_ms: 60_000,
+        ..Default::default()
+    };
+    {
+        let m = tl.master_mut();
+        m.seek_ms = 1000;
+        m.started_at = Some(std::time::Instant::now());
+    }
+    std::thread::sleep(std::time::Duration::from_millis(80));
+    let rolling_pos = super::types::cursor_now_ms(&tl);
+    assert!(rolling_pos > 1050, "le curseur roule : {rolling_pos}");
+    let cycle_before = tl.master().cycle;
+    let dur = tl.duration_ms;
+    super::types::freeze_cursor(tl.master_mut(), dur);
+    let frozen = super::types::cursor_now_ms(&tl);
+    assert!(
+        frozen.abs_diff(rolling_pos) <= 2,
+        "la pause tient la position exacte : {rolling_pos} → {frozen}"
+    );
+    // Gelé, le curseur ne dérive plus — le temps mural passe, rien ne bouge.
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    assert_eq!(
+        super::types::cursor_now_ms(&tl),
+        frozen,
+        "position figée après le stop"
+    );
+    assert!(
+        tl.master().cycle > cycle_before,
+        "le cycle avance au gel (replay rapide sans conflit d'ids)"
+    );
+}
+
+#[test]
+fn freeze_cursor_clamps_to_duration() {
+    // Un curseur qui a dépassé la fin de partition (rolling long) gèle
+    // borné à duration — la position au-delà de la fin n'a pas de sens
+    // pour la reprise.
+    let mut tl = ScoreTimeline {
+        duration_ms: 5_000,
+        ..Default::default()
+    };
+    {
+        let m = tl.master_mut();
+        m.seek_ms = 4900;
+        m.started_at = Some(std::time::Instant::now());
+    }
+    std::thread::sleep(std::time::Duration::from_millis(250));
+    let dur = tl.duration_ms;
+    super::types::freeze_cursor(tl.master_mut(), dur);
+    assert_eq!(super::types::cursor_now_ms(&tl), 5000, "borné à duration");
+}
+
+#[test]
 fn rate_reanchor_preserves_cursor_exactly() {
     // L'invariant du rebase soft : le ré-ancrage (seek_ms = position
     // courante, started_at = now) ne déplace JAMAIS le curseur — pas

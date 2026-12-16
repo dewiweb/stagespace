@@ -108,6 +108,29 @@ clip repeat = the same *phrase* reiterated. A future "pattern clip"
 (nested clip group that tiles) generalizes this to multi-lane phrases
 (moves + cues + markers repeated together) — S3+ territory.
 
+### Transport — pause ≠ stop, navigation par événements
+
+Le transport distingue deux haltes, à la sémantique magnétophone/DAW
+classique :
+
+- **Pause** (toggle ⏵/⏸, Space) — halte à la position : chaque curseur
+  gèle à son point exact (`freeze_cursor` — rebase de `seek_ms` avant
+  coupure d'horloge ; sans ce rebase la position rapportée retombait au
+  dernier locate et la reprise reculait). Le play suivant re-spanne les
+  clips à cheval avec leur offset exact — la reprise est musicalement
+  continuée, pas recommencée.
+- **Stop** (■) — halte + retour à zéro : le geste « reset » de la
+  répétition. À l'arrêt, il ne fait que revenir en tête.
+
+Navigation « edit point » des NLE : **↑/↓** (ou les boutons |◁/▷|)
+sautent à la borne de clip la plus proche — starts + fins des clips à
+durée définie, toutes lanes confondues (`eventBoundaries` /
+`prevEventMs` / `nextEventMs` dans `scoreUtils.ts`). En lecture le saut
+est un scrub (le backend re-spanne au point d'arrivée) ; à l'arrêt un
+simple locate. Les familles de repères restent distinctes : ↑/↓ =
+événements, `,`/`.` = marqueurs, ←/→ = pas fin au snap, Home/End =
+extrêmes de partition.
+
 A third level landed in S2.y: **transport loop** (`loop_region` —
 the `loop` field above). The whole arrangement wraps `[start,end)`
 with hard-cut semantics: cycle moves are deactivated at `loop_end`,

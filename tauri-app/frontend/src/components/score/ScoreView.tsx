@@ -25,7 +25,7 @@ import {
 } from '../../store/useScoreStore';
 import { useGraphStore } from '../../store/useGraphStore';
 import { useRecorderStore } from '../../store/useRecorderStore';
-import { doRehearsal, doScoreTransportToggle } from '../../utils/liveActions';
+import { doRehearsal, doScoreTransportToggle, doScoreStop, doScoreJumpEvent } from '../../utils/liveActions';
 import { useCuelistStore } from '../../store/useCuelistStore';
 import { buildGraphForSlot, type MoveSlot } from '../../store/slices/moveSlotsTypes';
 import {
@@ -417,6 +417,13 @@ const ScoreView: React.FC = () => {
       const nudge = snapMs > 0 ? snapMs : 1000;
       if (e.key === 'Home') { e.preventDefault(); seekScore(0); }
       else if (e.key === 'End') { e.preventDefault(); seekScore(durationMs); }
+      else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        // Saut à l'événement précédent/suivant (bornes de clips) —
+        // convention NLE : ↑/↓ = edit points, ←/→ = pas fin. Distinct
+        // de ,/. qui navigue les MARQUEURS — deux familles de repères.
+        e.preventDefault();
+        doScoreJumpEvent(e.key === 'ArrowUp' ? -1 : 1, 'shortcut');
+      }
       else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         // Nudge au pas de snap (Shift ×10) — seek rebasé, marche en lecture.
         e.preventDefault();
@@ -1211,6 +1218,9 @@ const ScoreView: React.FC = () => {
         loopEndMs={loopEndMs}
         laneH={laneH}
         onPlayStop={() => doScoreTransportToggle('score-transport')}
+        onStop={() => doScoreStop('score-transport')}
+        onPrevEvent={() => doScoreJumpEvent(-1, 'score-transport')}
+        onNextEvent={() => doScoreJumpEvent(1, 'score-transport')}
         onSetDurationMs={setDurationMs}
         onSetLoop={setLoop}
         onLaneH={setLaneH}

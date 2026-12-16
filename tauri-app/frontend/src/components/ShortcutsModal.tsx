@@ -69,6 +69,8 @@ const SCORE_KEYS: { keys: string; action: string }[] = [
   { keys: 'I / O', action: 'Set loop in / out at the playhead' },
   { keys: 'S', action: 'Split the selected clip at the playhead' },
   { keys: 'Home / End', action: 'Jump to score start / end' },
+  { keys: '\u2191 / \u2193', action: 'Jump to previous / next event (clip boundaries) — \u2190/\u2192 nudge, ,/. jump markers' },
+  { keys: 'Space', action: 'Play / pause — pause holds the position, play resumes straddled clips at their exact offset' },
   { keys: '\u2190 / \u2192', action: 'Nudge the playhead by snap step (Shift \u00d710)' },
   { keys: 'Ctrl+C / Ctrl+V', action: 'Copy / paste clip(s) at the playhead — multi-select aware' },
   { keys: 'Ctrl+D', action: 'Duplicate the selected clip(s) — each copy lands after its source' },

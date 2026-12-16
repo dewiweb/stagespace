@@ -62,7 +62,8 @@ describe('ScoreTransport — le REC vit dans le transport', () => {
         onLaneH={() => {}} onCaptureCue={() => {}}
         onValidate={() => {}} tcChase={false} onTcChase={() => {}}
         snapMs={50} onSnapMs={() => {}} follow={false} onFollow={() => {}}
-        onSeek={() => {}} scoreCursors={[]} onAddCursor={() => {}}
+        onSeek={() => {}} onStop={() => {}} onPrevEvent={() => {}} onNextEvent={() => {}}
+        scoreCursors={[]} onAddCursor={() => {}}
         onRemoveCursor={() => {}} onCursorRate={() => {}}
         recording={false} onToggleRec={onToggleRec}
       />
@@ -82,7 +83,8 @@ describe('ScoreTransport — le REC vit dans le transport', () => {
         onLaneH={() => {}} onCaptureCue={() => {}}
         onValidate={() => {}} tcChase={false} onTcChase={() => {}}
         snapMs={50} onSnapMs={() => {}} follow={false} onFollow={() => {}}
-        onSeek={() => {}} scoreCursors={[]} onAddCursor={() => {}}
+        onSeek={() => {}} onStop={() => {}} onPrevEvent={() => {}} onNextEvent={() => {}}
+        scoreCursors={[]} onAddCursor={() => {}}
         onRemoveCursor={() => {}} onCursorRate={() => {}}
         recording={true} onToggleRec={() => {}}
       />
