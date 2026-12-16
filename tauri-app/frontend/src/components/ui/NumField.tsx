@@ -30,6 +30,10 @@ interface NumFieldProps {
   disabled?: boolean;
   /// Teinte de la valeur — hérite la sémantique live/conduite des surfaces.
   tone?: 'default' | 'conduite' | 'live' | 'modulation';
+  /// Slider muet — la valeur n'est pas affichée au repos (le fill
+  /// proportionnel porte l'information, ex. zoom de timeline à la NLE) ;
+  /// l'édition au clic la montre toujours.
+  hideValue?: boolean;
   'aria-label'?: string;
 }
 
@@ -43,6 +47,7 @@ export const NumField: React.FC<NumFieldProps> = ({
   decimals,
   nullable = false,
   disabled = false,
+  hideValue = false,
   tone = 'default',
   'aria-label': ariaLabel,
 }) => {
@@ -117,6 +122,31 @@ export const NumField: React.FC<NumFieldProps> = ({
     onChange(clamp(snap((value ?? 0) + dir * step)));
   };
 
+  // Molette — comportement Blender : scroll au survol du champ = ±step
+  // (Shift = fin ×0.1, Ctrl = grossier ×10). preventDefault exige un
+  // listener NATIF non-passif — React attache wheel en passif à la
+  // racine, et sans le blocage la page derrière scrollerait en même
+  // temps que la valeur change.
+  React.useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (disabled) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const scale = e.shiftKey ? 0.1 : e.ctrlKey || e.metaKey ? 10 : 1;
+      const dir = e.deltaY < 0 ? 1 : -1;
+      // Le snap suit la granularité du modifieur — snappé au step brut,
+      // l'incrément fin ×0.1 serait annulé par l'arrondi à la grille
+      // grossière (1.01 → 1.0), tuant le contrôle fin.
+      const effStep = step * scale;
+      const v = (value ?? 0) + dir * effStep;
+      onChange(clamp(Math.round(v / effStep) * effStep));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  });
+
   const toneCls =
     tone === 'conduite' ? 'text-stagespace-conduite'
     : tone === 'live' ? 'text-stagespace-live'
@@ -185,6 +215,8 @@ export const NumField: React.FC<NumFieldProps> = ({
           className="relative z-10 flex-1 min-w-0 bg-transparent text-center text-xs font-mono text-white focus:outline-none px-1"
           aria-label={ariaLabel}
         />
+      ) : hideValue ? (
+        <span className="relative z-10 flex-1 px-1" aria-hidden="true" />
       ) : (
         <span className={`relative z-10 flex-1 text-center text-xs font-mono truncate px-1 ${toneCls} ${value === null ? 'text-gray-600' : ''}`}>
           {display}

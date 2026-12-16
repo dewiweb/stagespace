@@ -52,6 +52,56 @@ describe('NumField — design Blender', () => {
     expect(onChange).toHaveBeenLastCalledWith(expect.closeTo(1.1, 5));
   });
 
+  it('wheel up increments by step — Blender hover-scroll', () => {
+    const onChange = vi.fn();
+    render(<NumField value={1.0} onChange={onChange} min={0} max={10} step={0.1} aria-label="test" />);
+    fireEvent.wheel(screen.getByRole('spinbutton'), { deltaY: -100 });
+    expect(onChange).toHaveBeenLastCalledWith(expect.closeTo(1.1, 5));
+  });
+
+  it('wheel down decrements by step', () => {
+    const onChange = vi.fn();
+    render(<NumField value={1.0} onChange={onChange} min={0} max={10} step={0.1} aria-label="test" />);
+    fireEvent.wheel(screen.getByRole('spinbutton'), { deltaY: 100 });
+    expect(onChange).toHaveBeenLastCalledWith(expect.closeTo(0.9, 5));
+  });
+
+  it('shift-wheel is fine control — 10× smaller', () => {
+    const onChange = vi.fn();
+    render(<NumField value={1.0} onChange={onChange} min={0} max={10} step={0.1} aria-label="test" />);
+    fireEvent.wheel(screen.getByRole('spinbutton'), { deltaY: -100, shiftKey: true });
+    expect(onChange).toHaveBeenLastCalledWith(expect.closeTo(1.01, 5));
+  });
+
+  it('ctrl-wheel is coarse — 10× step', () => {
+    const onChange = vi.fn();
+    render(<NumField value={1.0} onChange={onChange} min={0} max={10} step={0.1} aria-label="test" />);
+    fireEvent.wheel(screen.getByRole('spinbutton'), { deltaY: -100, ctrlKey: true });
+    expect(onChange).toHaveBeenLastCalledWith(expect.closeTo(2.0, 5));
+  });
+
+  it('wheel clamps to max', () => {
+    const onChange = vi.fn();
+    render(<NumField value={9.95} onChange={onChange} min={0} max={10} step={0.1} aria-label="test" />);
+    fireEvent.wheel(screen.getByRole('spinbutton'), { deltaY: -100 });
+    expect(onChange).toHaveBeenLastCalledWith(10);
+  });
+
+  it('wheel preventDefaults — the page behind must not scroll', () => {
+    const onChange = vi.fn();
+    render(<NumField value={1.0} onChange={onChange} min={0} max={10} step={0.1} aria-label="test" />);
+    // fireEvent retourne false quand l'event est defaultPrevented
+    const notPrevented = fireEvent.wheel(screen.getByRole('spinbutton'), { deltaY: -100 });
+    expect(notPrevented).toBe(false);
+  });
+
+  it('wheel does nothing when disabled', () => {
+    const onChange = vi.fn();
+    render(<NumField value={1.0} onChange={onChange} min={0} max={10} step={0.1} disabled aria-label="test" />);
+    fireEvent.wheel(screen.getByRole('spinbutton'), { deltaY: -100 });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('clamps to min — no value below the bound', () => {
     const onChange = vi.fn();
     render(<NumField value={0.5} onChange={onChange} min={0} max={10} step={0.1} aria-label="test" />);
