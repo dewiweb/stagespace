@@ -16,6 +16,41 @@ export function isTextEntryTarget(t: EventTarget | null): boolean {
     return !NON_TEXT_INPUT_TYPES.has((t as HTMLInputElement).type);
   return false;
 }
+/// Cascade des étiquettes d'événements ponctuels — deux rangées dans
+/// une lane globale (h-6 = 24 px : rangée 0 en haut, rangée 1 en bas).
+/// Les étiquettes ponctuelles ont une largeur imposée par leur texte,
+/// pas par le temps : deux événements proches se recouvrent quel que
+/// soit le zoom, et le corps transparent rend la superposition
+/// illisible. Balayage glouton par x croissant : rangée haute si
+/// libre, sinon basse, sinon la rangée qui se libère le plus tôt
+/// (3+ simultanés — rare, dégradé accepté). `gap` = respiration
+/// minimale entre étiquettes d'une même rangée.
+export function instantRowAssignments(
+  items: { id: string; x: number; w: number }[],
+  gap = 2,
+): Map<string, number> {
+  const rows = new Map<string, number>();
+  const end: [number, number] = [-Infinity, -Infinity];
+  for (const it of [...items].sort((a, b) => a.x - b.x)) {
+    let row: number;
+    if (it.x >= end[0] + gap) row = 0;
+    else if (it.x >= end[1] + gap) row = 1;
+    else row = end[0] <= end[1] ? 0 : 1;
+    rows.set(it.id, row);
+    end[row] = Math.max(end[row], it.x + it.w);
+  }
+  return rows;
+}
+
+/// Largeur estimée d'une étiquette ponctuelle compacte (texte 8px
+/// gras + padding + bordure) — la cascade en a besoin AVANT le rendu
+/// réel. Approximation assumée : une erreur de quelques px ne change
+/// qu'une rangée frontière, jamais l'exactitude temporelle (portée
+/// par le trait pleine hauteur, pas par l'étiquette).
+export function estimateInstantChipWidth(label: string): number {
+  return Math.round(label.length * 5.5 + 14);
+}
+
 import type { ScoreClipDoc } from '../../store/useScoreStore';
 import type { MoveSlot } from '../../store/slices/moveSlotsTypes';
 import type { Cue } from '../../types/generated/Cue';

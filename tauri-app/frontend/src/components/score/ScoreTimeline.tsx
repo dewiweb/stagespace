@@ -2,14 +2,14 @@
 /// zone timeline scrollable (ruler, lanes globales, lanes objets,
 /// clips, curseur). Le scrollTop des en-têtes est synchronisé avec
 /// la timeline (mêmes hauteurs de rangées).
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Fragment, useEffect, useRef, useState } from 'react';
 import { SCORE_DRAG_MIME, biblioDragRef } from '../../utils/scoreDopesheet';
 import {
   useScoreStore,
   GLOBALFX_LANE, MODULATION_LANE, CONDUCTOR_LANE, OSC_LANE, SPATIALFX_LANE, GLOBAL_LANES, clipLaneIds,
   type ScoreClipDoc, type ScoreKeyframe, type ScoreLaneMode, type ScoreMarker,
 } from '../../store/useScoreStore';
-import { CLIP_COLORS, fmtMs, rulerTicks, snapTo } from './scoreUtils';
+import { CLIP_COLORS, fmtMs, rulerTicks, snapTo, estimateInstantChipWidth, instantRowAssignments } from './scoreUtils';
 import { effectiveTrackIds } from '../../utils/scoreResolve';
 import { ScoreClipBlock, type ClipDragMode } from './ScoreClipBlock';
 import { marqueeClipIds } from './scoreMarquee';
@@ -516,34 +516,69 @@ export const ScoreTimeline: React.FC<{
                   onContextMenu({ kind: 'empty', laneId, ms: Math.max(0, px2ms(e.clientX - rect.left)) }, e.clientX, e.clientY);
                 }}
               >
-                {clips.filter((c) => clipLaneIds(c, effectiveTrackIds(c)).includes(laneId)).map((c) => (
-                  <div
-                    key={c.id}
-                    // Ponctuel (durationMs null — quasi tout ce qui vit
-                    // sur les lanes globales) : trait vertical franc DE
-                    // LA COULEUR DU TYPE à l'instant, corps transparent,
-                    // label lisible — jamais un bloc à bord droit franc
-                    // qui se lirait comme une durée (langage partagé
-                    // avec ScoreClipBlock).
-                    className={`absolute top-0.5 bottom-0.5 rounded border text-[9px] font-bold px-1 flex items-center cursor-grab ${c.durationMs == null ? 'whitespace-nowrap pr-1.5 bg-transparent text-gray-100 ' + (isSel(c.id) ? 'border-white' : 'border-gray-400/70') : CLIP_COLORS[c.ref.type]} ${c.durationMs != null && isSel(c.id) ? 'ring-2 ring-white' : ''}`}
-                    style={{ left: ms2px(c.startMs), minWidth: 14 }}
-                    title={clipLabel(c)}
-                    onPointerDown={(e) => onClipPointerDown(e, c, 'move')}
-                    onPointerMove={(e) => onClipPointerMove(e, c)}
-                    onPointerUp={onClipPointerUp}
-                    onClick={(e) => e.stopPropagation()}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onContextMenu({ kind: 'clip', clipId: c.id, laneId }, e.clientX, e.clientY);
-                    }}
-                  >
-                    {c.durationMs == null && (
-                      <div className={`absolute left-0 top-0 bottom-0 border-l-[3px] ${CLIP_COLORS[c.ref.type].split(' ')[1]} pointer-events-none`} />
-                    )}
-                    <span className="truncate pointer-events-none">{clipLabel(c)}</span>
-                  </div>
-                ))}
+                {(() => {
+                  const laneClips = clips.filter((c) => clipLaneIds(c, effectiveTrackIds(c)).includes(laneId));
+                  // Cascade des ponctuels — la largeur d'une étiquette
+                  // vient de son texte, pas du temps : deux événements
+                  // proches se recouvrent à tout zoom et le corps
+                  // transparent rend la superposition illisible. Le
+                  // trait pleine hauteur (2px, couleur de type, à
+                  // l'instant exact) porte le temps ; l'étiquette
+                  // compacte alterne rangée haute/basse. Rien ne
+                  // change pour un événement isolé, hormis la taille.
+                  const instants = laneClips.filter((c) => c.durationMs == null);
+                  const rows = instantRowAssignments(
+                    instants.map((c) => ({ id: c.id, x: ms2px(c.startMs), w: estimateInstantChipWidth(clipLabel(c)) })),
+                  );
+                  return laneClips.map((c) => {
+                    const instant = c.durationMs == null;
+                    const chipHandlers = {
+                      onPointerDown: (e: React.PointerEvent) => onClipPointerDown(e, c, 'move'),
+                      onPointerMove: (e: React.PointerEvent) => onClipPointerMove(e, c),
+                      onPointerUp: onClipPointerUp,
+                      onClick: (e: React.MouseEvent) => e.stopPropagation(),
+                      onContextMenu: (e: React.MouseEvent) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onContextMenu({ kind: 'clip', clipId: c.id, laneId }, e.clientX, e.clientY);
+                      },
+                    };
+                    if (instant) {
+                      const row = rows.get(c.id) ?? 0;
+                      return (
+                        <Fragment key={c.id}>
+                          {/* Trait pleine hauteur — porteur du temps et
+                              de la couleur de type, jamais affecté par
+                              la cascade (même langue que les marqueurs
+                              positions des lanes objets). */}
+                          <div
+                            className={`absolute top-0 bottom-0 border-l-[2px] ${CLIP_COLORS[c.ref.type].split(' ')[1]} pointer-events-none`}
+                            style={{ left: ms2px(c.startMs) }}
+                          />
+                          <div
+                            className={`absolute rounded border text-[8px] font-bold px-1 flex items-center cursor-grab whitespace-nowrap bg-transparent text-gray-100 ${isSel(c.id) ? 'border-white' : 'border-gray-400/70'}`}
+                            style={{ left: ms2px(c.startMs) + 3, top: row === 0 ? 1 : 12, height: 11 }}
+                            title={clipLabel(c)}
+                            {...chipHandlers}
+                          >
+                            <span className="pointer-events-none">{clipLabel(c)}</span>
+                          </div>
+                        </Fragment>
+                      );
+                    }
+                    return (
+                      <div
+                        key={c.id}
+                        className={`absolute top-0.5 bottom-0.5 rounded border text-[9px] font-bold px-1 flex items-center cursor-grab ${CLIP_COLORS[c.ref.type]} ${isSel(c.id) ? 'ring-2 ring-white' : ''}`}
+                        style={{ left: ms2px(c.startMs), minWidth: 14 }}
+                        title={clipLabel(c)}
+                        {...chipHandlers}
+                      >
+                        <span className="truncate pointer-events-none">{clipLabel(c)}</span>
+                      </div>
+                    );
+                  });
+                })()}
                 {Object.entries(laneCurves ?? {}).flatMap(([param, kfs], pi) =>
                   kfs.map((k, i) => (
                     <div
