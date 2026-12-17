@@ -148,15 +148,35 @@ export const markScoreKnown = () => {
 export const isScoreKnown = () => scoreKnown;
 
 /// Enveloppe à pousser — sans la section score tant que ce client n'en
-/// a jamais connue une. L'omission est sûre des deux côtés : l'apply
-/// ignore une clé absente (garde persistenceSlice) et le backend
-/// conserve la dernière section connue (merge set_show_snapshot).
+/// a jamais connue une, et sans les clés différées (tranche B : elles
+/// sont stale par construction tant que la déferral n'est pas résorbée).
+/// L'omission est sûre des deux côtés : l'apply ignore une clé absente
+/// (garde persistenceSlice) et le backend conserve la dernière version
+/// connue de toute clé omise (merge set_show_snapshot généralisé à
+/// toutes les sections en tranche B — top-level, sans fusion profonde).
 export function envelopeForSyncPush<T extends { score?: unknown }>(envelope: T, known: boolean): T {
-  if (known) return envelope;
-  if (!('score' in envelope)) return envelope;
-  const copy = { ...envelope };
-  delete copy.score;
-  return copy;
+  const strip = new Set(deferredKeys);
+  if (!known) strip.add('score');
+  if (strip.size === 0) return envelope;
+  const copy = { ...envelope } as Record<string, unknown>;
+  let touched = false;
+  for (const k of strip) {
+    if (k in copy) {
+      delete copy[k];
+      touched = true;
+    }
+  }
+  return (touched ? copy : envelope) as T;
+}
+
+/// Sérialisation canonique d'une valeur quelconque — même pipeline que
+/// l'enveloppe complète (clés triées, volatils exclus, ids renumérotés).
+/// Sert au diff par section de la sync section-aware (tranche B) :
+/// `undefined` sérialise en `undefined` — l'appelant normalise.
+export function canonValue(value: unknown): string | undefined {
+  const idMap = new Map<string, string>();
+  buildIdMap(value, idMap);
+  return JSON.stringify(canon(value, idMap));
 }
 
 /// Sérialisation canonique de la SEULE section score — même pipeline que
@@ -164,9 +184,7 @@ export function envelopeForSyncPush<T extends { score?: unknown }>(envelope: T, 
 /// staleness du read-before-write : la comparaison porte sur le contenu,
 /// pas sur les références ni l'ordre des clés.
 export function canonScore(score: unknown): string {
-  const idMap = new Map<string, string>();
-  buildIdMap(score, idMap);
-  return JSON.stringify(canon(score, idMap));
+  return canonValue(score) ?? 'null';
 }
 
 /// Read-before-write (bug « stop all écrase le score ») — la section score
@@ -197,3 +215,22 @@ export function runPassiveWrite<T>(fn: () => T): T {
     passiveDepth -= 1;
   }
 }
+
+/// Déferral de sync section-aware (tranche B) — en cours de jeu, les
+/// sections non live-safe modifiées sont différées au retour du silence
+/// plutôt que bloquer toute la convergence. Tant qu'une section est
+/// différée, la copie locale en est stale PAR CONSTRUCTION : elle est
+/// omise des pushes (même sémantique que l'omission score — absence
+/// d'opinion, le merge backend conserve l'autoritaire), sinon la
+/// tranche créerait son propre vecteur de poison.
+/// Module feuille — les clés d'enveloppe couvertes par section sont
+/// passées par l'appelant (syncSections connaît la table, pas ici).
+let deferredKeys = new Set<string>();
+export const markSectionsDeferred = (envelopeKeys: string[]) => {
+  for (const k of envelopeKeys) deferredKeys.add(k);
+};
+export const clearDeferredSections = () => {
+  deferredKeys = new Set();
+};
+export const hasDeferredSections = () => deferredKeys.size > 0;
+export const getDeferredKeys = () => new Set(deferredKeys);

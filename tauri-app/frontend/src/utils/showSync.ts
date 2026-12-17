@@ -20,12 +20,12 @@ import {
   markScoreSynced,
   getLastSyncedScore,
   isPassiveWrite,
+  hasDeferredSections,
 } from './showSyncState';
 
 const PUSH_DEBOUNCE_MS = 800;
 let initialized = false;
 let pushTimer: ReturnType<typeof setTimeout> | null = null;
-let pendingPull = false;
 let initialPullDone = false;
 
 async function pushNow() {
@@ -86,30 +86,21 @@ let pullRetryTimer: ReturnType<typeof setTimeout> | null = null;
 async function pullNow() {
   const { useGraphStore } = await import('../store/useGraphStore');
   const s = useGraphStore.getState();
-  // Garde live : vérité backend, pas le miroir movements (vide tant que
-  // le premier event n'est pas arrivé — un remote joignant mid-play).
-  const active = await invoke<unknown[]>('list_active_moves').catch(() => s.movements);
-  if (active.length > 0) {
-    // Apply impossible pendant le jeu — retry au retour à l'idle.
-    pendingPull = true;
-    // Filet de convergence : si l'event de fin de jeu est raté (miroir
-    // movements jamais monté à 1 → transition jamais vue), le retry
-    // garantit qu'on converge quand même.
-    if (!pullRetryTimer) {
-      pullRetryTimer = setTimeout(() => {
-        pullRetryTimer = null;
-        if (pendingPull) void pullNow();
-      }, PULL_RETRY_MS);
-    }
-    return;
-  }
-  pendingPull = false;
+  // Tranche B — plus de garde playback ici : pullShowFromHost applique
+  // section-aware en cours de jeu (live-safe immédiates, le reste différé)
+  // et sa propre vérité backend. Bloquer ici rendrait la tranche
+  // inatteignable depuis le chemin de sync.
   const ok = await s.pullShowFromHost({ quiet: true });
   initialPullDone = ok;
-  if (!ok && !pullRetryTimer) {
+  const convergencePending = !ok || hasDeferredSections();
+  if (convergencePending && !pullRetryTimer) {
+    // Filet de convergence : si l'event de fin de jeu est raté (miroir
+    // movements jamais monté à 1 → transition jamais vue), le retry
+    // garantit qu'on converge quand même. En jeu, les re-pulls sont
+    // cheap : le diff par section ne rejoue que ce qui a changé.
     pullRetryTimer = setTimeout(() => {
       pullRetryTimer = null;
-      void pullNow();
+      if (!ok || hasDeferredSections()) void pullNow();
     }, PULL_RETRY_MS);
   }
 }
@@ -195,9 +186,14 @@ export async function initShowSync() {
     }
   });
 
-  // Fin du jeu → rejouer un pull bloqué (apply refusé pendant playback).
+  // Fin du jeu → résorber la déferral (les sections non live-safe
+  // attendent le silence pour s'appliquer).
   useGraphStore.subscribe((s, p) => {
-    if (p.movements.length > 0 && s.movements.length === 0 && pendingPull) {
+    if (
+      p.movements.length > 0 &&
+      s.movements.length === 0 &&
+      hasDeferredSections()
+    ) {
       void pullNow();
     }
   });

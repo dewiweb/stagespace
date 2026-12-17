@@ -13,7 +13,16 @@ import {
   endApply,
   canonScore,
   markScoreSynced,
+  hasDeferredSections,
+  markSectionsDeferred,
+  clearDeferredSections,
 } from '../../utils/showSyncState';
+import {
+  diffSections,
+  partitionSections,
+  keysOfSections,
+  type SectionId,
+} from '../../utils/syncSections';
 import { toast } from '../../utils/toast-helpers';
 import type { MoveSlot } from './moveSlotsSlice';
 import { normalizeSlot, saveSlotsToStorage } from './moveSlotsSlice';
@@ -369,6 +378,77 @@ function modulationToParams(m: ChannelModulation): ModulationParams {
     id: m.id ?? null,
     name: m.name ?? null,
   };
+}
+
+/// Appliers sélectifs des sections live-safe en cours de jeu (tranche B —
+/// docs/design/sync-section-aware.md). Miroir strict de loadShowEnvelope
+/// section par section, avec les adaptations jeu-en-cours :
+///
+/// - cues : currentCueIndex n'est PAS touché — c'est l'état d'exécution
+///   de l'opérateur local (cue armée) ; le réinitialiser en plein show
+///   serait exactement le genre de disruption que la tranche proscrit ;
+/// - slots : pas de projection éditeur (setCurrent) — re-projeter en jeu
+///   arracherait le travail d'édition local ; les slots eux-mêmes sont
+///   de la pure donnée (les moves en cours portent leur copie de graphe,
+///   seuls les tirages futurs voient la nouvelle définition — comme une
+///   édition live) ; la projection converge au prochain apply idle ;
+/// - score : setScoreDoc SEUL — jamais stopScore (le transport continue),
+///   jamais restoreScoreCursors (arrangement poly-temporel, convergé au
+///   silence) ; le backend est DÉJÀ convergent — c'est le client éditeur
+///   qui hot-swap la timeline à l'édition, l'apply distant n'a besoin
+///   que du document pour la vue et la lecture future ;
+/// - poses : remplacement backend — les poses sont de la donnée passive,
+///   les goto en vol portent déjà leurs cibles ;
+/// - editor : état d'affichage atelier pur, zéro impact playback.
+///
+/// La migration Z2 n'est PAS re-jouée ici : elle concerne les fichiers
+/// legacy — une enveloppe de sync est produite par un pair qui tourne
+/// sous la même version de l'app, donc déjà migrée.
+async function applyLiveSafeSections(
+  set: (partial: Partial<PersistenceStore>) => void,
+  snap: ShowFileEnvelope,
+  sections: ReadonlySet<SectionId>,
+) {
+  const raw = snap;
+
+  if (sections.has('editor')) {
+    if (raw.nodes) set({ nodes: raw.nodes as GraphNode[], edges: (raw.edges ?? []) as Edge[] });
+  }
+
+  if (sections.has('slots') && raw.slots) {
+    const slots = backfillOscIndexes(raw.slots.map(normalizeSlot));
+    const setlistOrder = raw.setlistOrder ?? slots.map((sl) => sl.id);
+    set({
+      moveSlots: slots,
+      setlistOrder,
+      currentSetlistIndex: raw.currentSetlistIndex ?? -1,
+      editingSlotId: raw.editingSlotId ?? null,
+    });
+    saveSlotsToStorage(slots);
+    saveSetlistToStorage(setlistOrder);
+  }
+
+  if (sections.has('cues') && raw.cues) {
+    const { useCuelistStore } = await import('../useCuelistStore');
+    useCuelistStore.setState({ cues: raw.cues });
+    useCuelistStore.getState().saveToStorage();
+  }
+
+  if (sections.has('score') && 'score' in raw) {
+    const { useScoreStore } = await import('../useScoreStore');
+    useScoreStore.getState().setScoreDoc(raw.score);
+  }
+
+  if (sections.has('poses') && raw.poses !== undefined) {
+    try {
+      await invoke('pose_replace_all', { poses: raw.poses });
+      const { usePoseStore } = await import('../usePoseStore');
+      await usePoseStore.getState().refreshPoses();
+    } catch (e) {
+      console.error('Failed to restore poses (sync):', e);
+      toast.error(`Synced but poses restore failed: ${e}`);
+    }
+  }
 }
 
 export const createPersistenceSlice: StateCreator<PersistenceStore, [], [], PersistenceSlice> = (set, get) => ({
@@ -949,14 +1029,14 @@ export const createPersistenceSlice: StateCreator<PersistenceStore, [], [], Pers
   },
 
   pullShowFromHost: async (opts) => {
-    // Garde live : la vérité c'est le backend, pas le miroir local — un
-    // remote qui joint pendant le jeu a movements=[] avant le premier
-    // event et verrait la garde ouverte.
+    // Tranche B (docs/design/sync-section-aware.md) — la garde n'est plus
+    // monolithique : en cours de jeu, les sections live-safe convergent
+    // immédiatement (captures de cues, prises write-through, slots) et
+    // seules les sections non éprouvées en jeu sont différées au silence.
+    // La vérité du jeu c'est le backend, pas le miroir local — un remote
+    // qui joint pendant le jeu a movements=[] avant le premier event.
     const active = await invoke<unknown[]>('list_active_moves').catch(() => get().movements);
-    if (active.length > 0) {
-      if (!opts?.quiet) toast.warning('Cannot sync show during playback — stop all moves first.');
-      return false;
-    }
+    const playing = active.length > 0;
     try {
       const snap = await invoke<ShowFileEnvelope | null>('get_show_snapshot');
       if (!snap) {
@@ -964,10 +1044,14 @@ export const createPersistenceSlice: StateCreator<PersistenceStore, [], [], Pers
         return true;
       }
       const snapJson = envelopeComparable(snap);
-      if (isDuplicateSyncContent(snapJson)) return true; // déjà à jour
+      // Le dedup est contourné tant qu'une déferral est en cours : les
+      // sections différées n'ont jamais été appliquées — le même snapshot
+      // doit être re-traité au retour du silence.
+      if (isDuplicateSyncContent(snapJson) && !hasDeferredSections()) return true; // déjà à jour
       // Contenu identique au nôtre → pas d'apply (évite mutations + echo).
-      const local = envelopeComparable(await buildShowEnvelope(get()));
-      if (local === snapJson) {
+      const localEnvelope = await buildShowEnvelope(get());
+      const local = envelopeComparable(localEnvelope);
+      if (local === snapJson && !hasDeferredSections()) {
         markApplied(snapJson);
         // Déjà convergé — la baseline read-before-write doit quand même
         // refléter la vérité remote (sinon le prochain push se croirait
@@ -975,14 +1059,43 @@ export const createPersistenceSlice: StateCreator<PersistenceStore, [], [], Pers
         markScoreSynced('score' in snap ? canonScore((snap as { score?: unknown }).score) : null);
         return true;
       }
+      const changed = diffSections(
+        localEnvelope as unknown as Record<string, unknown>,
+        snap as unknown as Record<string, unknown>,
+      );
+      if (changed.size === 0 && !hasDeferredSections()) {
+        markApplied(snapJson);
+        markScoreSynced('score' in snap ? canonScore((snap as { score?: unknown }).score) : null);
+        return true;
+      }
+      const { applyNow, defer } = partitionSections(changed, playing);
       beginApply();
       try {
-        await get().loadShowEnvelope(snap, { skipSnapshotPush: true });
+        if (!playing) {
+          // Idle — chemin monolithique historique : complet, ordonné,
+          // projection éditeur incluse. La déferral éventuelle se résorbe.
+          await get().loadShowEnvelope(snap, { skipSnapshotPush: true });
+          clearDeferredSections();
+        } else {
+          await applyLiveSafeSections(set, snap, applyNow);
+          if (defer.size > 0) {
+            markSectionsDeferred(keysOfSections(defer));
+            // Signal non-quiet : un état partiellement convergé ne doit
+            // pas être invisible — l'opérateur doit savoir que des
+            // sections attendent le silence (design §mécanique 5).
+            toast.info(
+              `Show sync: ${[...defer].join(', ')} will apply when the music stops`,
+              4000,
+            );
+          } else {
+            clearDeferredSections();
+          }
+        }
         markApplied(snapJson);
         // La partition appliquée devient la baseline — un pair qui écrirait
         // ensuite serait détecté stale au prochain push, pas nous.
         markScoreSynced('score' in snap ? canonScore((snap as { score?: unknown }).score) : null);
-        if (!opts?.quiet) toast.success('Show synced from host');
+        if (!opts?.quiet && !playing) toast.success('Show synced from host');
       } finally {
         endApply();
       }

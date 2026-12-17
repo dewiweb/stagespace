@@ -2327,3 +2327,64 @@ clips ouverts, exactement selon le mécanisme diagnostiqué :
 La promesse « la timeline montre la prise qui se forme » est maintenant
 tenue. Reste en tête de file : E7 — le pad « joué par le score » (le pad
 s'éteint ~2 s après la frappe alors que la musique continue).
+
+## Acte 20 — sync section-aware : la fin de la staleness de spectacle (tranche B)
+
+La dette design prioritaire de l'acte 13 est soldée structurellement.
+Rappel du poison : le pull étant bloqué pendant tout le jeu, tout client
+joignant après le début de la musique était stale de facto — et tout push
+stale régressait TOUTES les sections non-score du snapshot (le
+read-before-write ne protégeait que le score). En spectacle, le jeu dure
+des heures : la staleness était la norme, pas l'exception.
+
+**L'arrêté (design complet : `docs/design/sync-section-aware.md`)** — la
+disruption à l'apply n'est pas uniforme, donc la garde ne l'est plus :
+le pull devient section-aware. En cours de jeu, les sections live-safe
+(cues, slots+setlist, editor, score, poses) convergent immédiatement —
+les captures de cues et les prises write-through, le contenu authored
+irremplaçable, ne sont plus otages du silence. Les sections non éprouvées
+en jeu (macros, graphes, spatialFx, oscMappings, referenceVenue) et les
+genuinement disruptives (tracks, osc — rebind de sockets) sont différées
+au retour du silence : comportement d'avant-tranche, aucune régression,
+convergence garantie par transition + retry filet.
+
+Mécaniques clés livrées :
+
+- **Diff canonique par section** (`syncSections.ts`) — les re-pulls ne
+  rejouent que ce qui a changé ; les sections inchangées ne re-compilent
+  rien (plus de push de graphes inutiles à la convergence).
+- **Omission des sections différées dans les pushes** — une copie locale
+  différée est stale par construction : elle ne repart pas écraser la
+  version du pair (même doctrine que l'omission score de l'acte 13).
+- **Merge backend généralisé** — point mécanique découvert à
+  l'implémentation : la préservation n'était score-only, donc omettre une
+  section la faisait DISPARAÎTRE du snapshot pour tout le monde. Toute
+  clé top-level omise est désormais préservée (clé présente, même vide =
+  effacement délibéré, jamais préservée).
+- **Score appliqué en vue seule en jeu** — jamais `stopScore` : le backend
+  est déjà convergent (le client éditeur hot-swap à l'édition) ; l'apply
+  distant n'est qu'un document pour la vue et la lecture future.
+- **Pas de disruption opérateur en jeu** — `currentCueIndex` intouché
+  (la cue armée est l'état d'exécution local), pas de projection éditeur
+  imposée par le focus d'un pair, positions manuelles jamais écrites.
+
+Verrous : 10 tests unitaires du module pur (`syncSections.test.ts`) + 7
+tests d'intégration (`showSyncSectionApply.test.ts` — convergence en jeu,
+différail, omission, résorption au silence, non-réapplication) + verrou
+backend du merge générique. Suite complète 1558/1558, zéro régression
+sur les garde-fous acte 13.
+
+**Validation live deux-clients** (bridge + deux navigateurs, nouveau code
+des deux côtés) : capture `PEER3` poussée en plein jeu — convergée sur
+les clients avec moves actifs ininterrompus ; config OSC correctement
+différée pendant le jeu puis résorbée au silence ; snapshot stable 10+
+secondes au stop — **le poison du stop est éliminé**. La reproduction
+initiale de l'écrasement s'expliquait par un onglet tournant le JS
+d'avant-tranche (client legacy, poisonous par construction — non
+représentatif d'un déploiement homogène).
+
+Suites possibles, indépendantes : promotions tranche 2 (macros, graphes,
+spatialFx — une ligne dans `LIVE_SAFE_SECTIONS` + validation chacune) ;
+tracks candidat avec validation dédiée (auto-gating backend déjà en
+place) ; corner case load-pendant-sync (flag force-include, option C de
+l'arbitrage) ; signal UX « vous éditez une copie stale ».

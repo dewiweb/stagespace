@@ -99,11 +99,14 @@ pub async fn load_graph_from_file(file_path: String) -> Result<serde_json::Value
 /// le backend émet `show-state-changed` pour que les *autres* clients
 /// appliquent (last-writer-wins). `client_id` identifie l'émetteur — les
 /// clients ignorent leur propre écho. État de session, pas de disque.
-/// S8 — merge de la section `score` : une enveloppe qui l'omet (client
-/// n'ayant jamais connu le document — le score ne persiste pas côté
-/// frontend) ne détruit pas la dernière version connue. Une clé présente,
-/// même vide, prime toujours : l'omission est une absence d'opinion,
-/// la clé vide un effacement délibéré.
+/// S8 — merge des sections omises : une enveloppe qui omet une clé
+/// (client n'ayant jamais connu le document score — le score ne persiste
+/// pas côté frontend — ou section différée stale par construction,
+/// tranche B sync section-aware) ne détruit pas la dernière version
+/// connue de cette clé. Une clé présente, même vide, prime toujours :
+/// l'omission est une absence d'opinion, la clé vide un effacement
+/// délibéré. La préservation est top-level uniquement — fusionner
+/// profondément mélangeraient deux vérités en une troisième invalide.
 pub(crate) fn merge_snapshot_preserving_score(
     existing: Option<serde_json::Value>,
     incoming: serde_json::Value,
@@ -111,17 +114,17 @@ pub(crate) fn merge_snapshot_preserving_score(
     let Some(existing) = existing else {
         return incoming;
     };
-    if incoming.get("score").is_some() {
-        return incoming;
-    }
-    let Some(score) = existing.get("score") else {
+    let (Some(existing_obj), Some(incoming_obj)) = (existing.as_object(), incoming.as_object())
+    else {
         return incoming;
     };
-    let mut merged = incoming;
-    if let Some(obj) = merged.as_object_mut() {
-        obj.insert("score".to_string(), score.clone());
+    let mut merged = incoming_obj.clone();
+    for (key, value) in existing_obj {
+        if !merged.contains_key(key) {
+            merged.insert(key.clone(), value.clone());
+        }
     }
-    merged
+    serde_json::Value::Object(merged)
 }
 
 #[tauri::command]
@@ -192,6 +195,34 @@ mod tests {
         // Pas d'existant → l'enveloppe passe tel quel.
         let merged3 = super::merge_snapshot_preserving_score(None, omitted.clone());
         assert_eq!(merged3, omitted);
+    }
+
+    /// Tranche B — la préservation est générique : TOUTE clé omise est
+    /// conservée (une section différée omise du push ne doit pas
+    /// disparaître du snapshot pour les autres clients), et reste
+    /// top-level — une clé présente, même vide, prime toujours.
+    #[test]
+    fn snapshot_merge_preserves_any_omitted_key() {
+        let full = serde_json::json!({
+            "format": "stagespace-show",
+            "osc": { "oscAddress": "10.0.0.1", "oscPort": 9000 },
+            "cues": [{ "id": "q1" }],
+            "score": { "clips": [] }
+        });
+        // Push sans les sections osc ni cues (différées côté client).
+        let partial = serde_json::json!({
+            "format": "stagespace-show",
+            "slots": [{ "id": "s1" }]
+        });
+        let merged = super::merge_snapshot_preserving_score(Some(full.clone()), partial.clone());
+        assert_eq!(merged["osc"], full["osc"], "osc omis = conservé");
+        assert_eq!(merged["cues"], full["cues"], "cues omises = conservées");
+        assert_eq!(merged["slots"], partial["slots"], "le contenu poussé prime");
+
+        // Clé présente et vide = effacement délibéré — jamais préservée.
+        let erased = serde_json::json!({ "cues": [] });
+        let merged2 = super::merge_snapshot_preserving_score(Some(full.clone()), erased);
+        assert_eq!(merged2["cues"], serde_json::json!([]));
     }
 
     #[test]
