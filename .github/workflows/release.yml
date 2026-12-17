@@ -42,11 +42,24 @@ jobs:
             bundles: deb,appimage
           # Windows/macOS unsigned fonctionnent mais affichent un
           # avertissement (SmartScreen / Gatekeeper).
-          - os: macos-15
+          # macos-latest — suit les migrations GitHub tout seul (macos-15
+          # aujourd'hui). ATTENTION disponibilité : le pool macos le plus
+          # récent est chroniquement saturé (jobs queued >1h vécus sur
+          # v1.4.0). Si la file persiste, le levier réel est macos-14 —
+          # pool distinct plus large, même arm64, artifacts identiques.
+          - os: macos-latest
             bundles: dmg,app
           - os: windows-latest
             bundles: msi,nsis
     runs-on: ${{ matrix.platform.os }}
+    # Best-effort macOS (décision v1.4.0) : un leg macOS qui échoue —
+    # runner mort, file saturée — ne coule plus la release ; la draft
+    # sort avec les artifacts des autres plateformes. Tradeoff assumé :
+    # une VRAIE cassure de compile macOS passerait aussi — la compile
+    # macOS n'est exercée nulle part ailleurs (ci.yml = Linux only), la
+    # présence des artifacts macOS doit être vérifiée à la publication.
+    # Linux/Windows restent bloquants et protégés par cleanup-on-failure.
+    continue-on-error: ${{ startsWith(matrix.platform.os, 'macos') }}
 
     steps:
       # Sur un push de tag : checkout du tag. Sur workflow_dispatch :
@@ -337,7 +350,14 @@ jobs:
   cleanup-on-failure:
     name: Delete draft release on failure
     needs: [build-release, build-arch]
-    if: ${{ failure() || cancelled() }}
+    # Piège GitHub Actions vécu sur v1.4.0 : `failure()` SEUL ne suffit
+    # pas — quand un job de `needs` échoue, le job est skippé AVANT
+    # l'évaluation du if, sauf si l'expression contient `always()`.
+    # Le cleanup a été skippé et la draft partielle (sans macOS ni
+    # tarball Arch) est restée en ligne — exactement ce que ce job
+    # devait empêcher. `always()` force l'évaluation ; les résultats
+    # explicites des needs tranchent (failure() ignore les skips).
+    if: ${{ always() && (needs.build-release.result == 'failure' || needs.build-arch.result == 'failure' || cancelled()) }}
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v6
