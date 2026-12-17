@@ -78,6 +78,10 @@ export const ScoreTimeline: React.FC<{
   modulationCurves?: Record<string, ScoreKeyframe[]>;
   /// Courbes de la lane spatialfx (ksmooth, zone:*, mod:*).
   spatialFxCurves?: Record<string, ScoreKeyframe[]>;
+  /// Automations OSC — `adresse → sous-piste` ; normalisées en
+  /// `adresse → keyframes` à la volée pour l'aperçu-points (même
+  /// rendu que les autres lanes).
+  oscCurves?: Record<string, { keyframes: ScoreKeyframe[] }>;
   /// Courbes depth/canaux des lanes objet (laneId → param → kfs).
   objectCurves?: Record<string, Record<string, ScoreKeyframe[]>>;
   selGlobal: string | null;
@@ -112,7 +116,7 @@ export const ScoreTimeline: React.FC<{
   ms2px, px2ms, pxPerSec, onZoomPx, loopStartMs, loopEndMs, seekScore,
   onSetLoop, markers, onMoveMarker, snapMs, follow, scrollRef,
   lanes, laneLayout, laneModeOf, laneMutedOf,
-  clips, globalFxCurves, modulationCurves, spatialFxCurves, objectCurves,
+  clips, globalFxCurves, modulationCurves, spatialFxCurves, objectCurves, oscCurves,
   selGlobal, selected, onSelectLane, onClearSelection, onOpenPicker,
   onToggleLaneMute, onSetLaneMode,
   clipOrphan, effFades, moveEndOf, clipLabel,
@@ -559,7 +563,11 @@ return (
                   ? spatialFxCurves
                   : isGfx
                     ? globalFxCurves
-                    : undefined;
+                    : laneId === OSC_LANE
+                      ? Object.fromEntries(
+                          Object.entries(oscCurves ?? {}).map(([a, l]) => [a, l.keyframes]),
+                        )
+                      : undefined;
             return (
               <div
                 key={laneId}

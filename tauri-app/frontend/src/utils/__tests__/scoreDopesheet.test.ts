@@ -72,6 +72,26 @@ describe('collectDopesheetRows', () => {
     expect(r[0].laneLabel).toBe('T1');
   });
 
+  it('automation OSC → rangées lane-curve `lc:osc:` par adresse', () => {
+    const r = rows(doc({
+      oscCurves: {
+        '/light/dimmer': { valueType: 'float', keyframes: [{ t: 0, v: 0 }, { t: 1000, v: 1 }] },
+        '/video/speed': { valueType: 'int', keyframes: [{ t: 500, v: 100 }] },
+      },
+    }));
+    expect(r.map((x) => x.key)).toEqual(['lc:osc:/light/dimmer', 'lc:osc:/video/speed']);
+    expect(r[0].laneId).toBe('osc');
+    expect(r[0].paramId).toBe('/light/dimmer');
+    expect(r[0].points.map((p) => p.kfIdx)).toEqual([0, 1]);
+  });
+
+  it('automation OSC sans keyframes → pas de rangée (rien à éditer au dopesheet)', () => {
+    const k = keys(doc({
+      oscCurves: { '/light/dimmer': { valueType: 'float', keyframes: [] } },
+    }));
+    expect(k).toEqual([]);
+  });
+
   it('courbes vides exclues', () => {
     const k = keys(doc({
       globalFxCurves: { speed: [], yaw: [{ t: 0, v: 0 }] },

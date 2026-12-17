@@ -150,6 +150,38 @@ pub enum OscArg {
     Bool(bool),
 }
 
+/// Typage OSC d'une sous-piste d'automation — choisi par lane,
+/// détermine le formatage du f64 samplé vers le type wire. `float` =
+/// continu canonique (f32) ; `int` = arrondi à l'émission en i32
+/// (grandMA/Resolume exigent des int stricts) ; `bool` = seuil à 0.5
+/// (sensé avec l'interpolation step). String/blob/timetag ne sont pas
+/// automatisables par nature — pas de continu — ils restent du
+/// domaine des événements ponctuels.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OscCurveType {
+    #[default]
+    Float,
+    Int,
+    Bool,
+}
+
+/// Sous-piste d'automation OSC — une adresse keyframée en temps
+/// absolu de partition, évaluée au tick du scheduler comme les autres
+/// scopes de courbes. La clé dans `osc_curves` est l'adresse seule —
+/// mono-arg — au format extensible `/addr#idx` : le jour du multi-arg
+/// l'assemblage par index se branche sans migration de données.
+#[derive(Debug, Clone, Deserialize)]
+pub struct OscAutoLane {
+    /// Cible explicite `host:port` — absent/vide = destination OSC du
+    /// show (même résolution que les clips ponctuels).
+    #[serde(default)]
+    pub target: Option<String>,
+    #[serde(default)]
+    pub value_type: OscCurveType,
+    pub keyframes: Vec<ScoreKeyframe>,
+}
+
 /// Interpolation d'un segment de courbe — définie sur le keyframe
 /// comme dans les DAW : le segment [ce point → suivant) utilise son
 /// `interp`. `linear` par défaut (rétrocompatible — les vieux docs
@@ -374,6 +406,13 @@ pub struct ScoreTimeline {
     /// d'une zone (calculée live par le merge) — elles réécrivent la
     /// DÉFINITION de la contrainte.
     pub spatial_fx_curves: HashMap<String, Vec<ScoreKeyframe>>,
+    /// Automations de la lane OSC — temps absolu, `adresse → lane`.
+    /// Évaluées au tick (~20 Hz) par le maître seul (doctrine S4) et
+    /// émises en OSC delta-filtré : un packet ne part que si la valeur
+    /// wire a changé (epsilon pour les floats — les plateaux de courbe
+    /// ne coûtent rien) ou si le heartbeat ~1 s est dû (un récepteur
+    /// redémarré retrouve l'état tenu). End-mode clé `osc:<adresse>`.
+    pub osc_curves: HashMap<String, OscAutoLane>,
     /// End-modes des courbes de lanes absolues — clé `<lane>:<param>`
     /// (lane = `globalfx`/`modulation`/`spatialfx`/`obj-<obj_index>`).
     /// Absent = Hold (rétrocompatible). Ne concerne PAS les courbes de
@@ -412,6 +451,7 @@ impl Default for ScoreTimeline {
             modulation_curves: HashMap::new(),
             object_curves: HashMap::new(),
             spatial_fx_curves: HashMap::new(),
+            osc_curves: HashMap::new(),
             curve_end_modes: HashMap::new(),
             active: HashMap::new(),
             generation: 0,
@@ -517,6 +557,7 @@ pub(crate) fn timeline_has_content(tl: &ScoreTimeline) -> bool {
     curves(&tl.global_fx_curves)
         || curves(&tl.modulation_curves)
         || curves(&tl.spatial_fx_curves)
+        || tl.osc_curves.values().any(|l| !l.keyframes.is_empty())
         || tl
             .object_curves
             .values()

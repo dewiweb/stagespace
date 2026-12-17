@@ -43,7 +43,8 @@ export function validateScore(): ScoreIssue[] {
   const hasContent =
     doc.clips.length > 0 ||
     [doc.globalFxCurves, doc.modulationCurves, doc.spatialFxCurves, doc.objectCurves]
-      .some((m) => Object.keys(m ?? {}).length > 0);
+      .some((m) => Object.keys(m ?? {}).length > 0) ||
+    Object.keys(doc.oscCurves ?? {}).length > 0;
   if (!hasContent) {
     err('Empty score — nothing will play');
     return issues;
@@ -191,6 +192,11 @@ export function validateScore(): ScoreIssue[] {
     warn(`SPATIALFX: unknown param "${p}" — curve ignored`);
   }
   // modulationCurves : clés libres par design (SignalOsc) — pas de vérif.
+  for (const [addr, lane] of Object.entries(doc.oscCurves ?? {})) {
+    if (!addr.startsWith('/')) warn(`OSC automation "${addr}": not an OSC address (must start with /)`);
+    else if (addr.startsWith('/stagespace/')) warn(`OSC automation "${addr}": reserved show-control prefix — loopback refused at emission`);
+    if (!lane.keyframes.length) warn(`OSC automation "${addr}": no keyframe — emits nothing`);
+  }
 
   return issues.sort((a, b) => (a.level === b.level ? 0 : a.level === 'error' ? -1 : 1));
 }

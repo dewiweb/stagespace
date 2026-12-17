@@ -138,6 +138,22 @@ export function collectDopesheetRows(
     }
   }
 
+  // ── Rangées automation OSC — une par adresse (la sous-piste EST sa
+  //    courbe) ; les vides n'ont rien à montrer au dopesheet — leur
+  //    édition démarre dans la zone haute, lane sélectionnée.
+  for (const [addr, lane] of Object.entries(doc.oscCurves ?? {}).sort()) {
+    if (!lane.keyframes.length) continue;
+    rows.push({
+      key: `lc:${OSC_LANE}:${addr}`,
+      kind: 'lane-curve',
+      laneLabel: laneLabelOf(OSC_LANE),
+      paramLabel: addr,
+      laneId: OSC_LANE,
+      paramId: addr,
+      points: lane.keyframes.map((k, i) => ({ t: k.t, v: k.v, kfIdx: i })),
+    });
+  }
+
   // ── Rangées courbes des lanes objets — obj-<tid> triées par track.
   const objLanes = Object.keys(doc.objectCurves ?? {})
     .filter((l) => l.startsWith('obj-'))

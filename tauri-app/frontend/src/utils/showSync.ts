@@ -168,7 +168,8 @@ export async function initShowSync() {
       s.globalFxCurves !== p.globalFxCurves ||
       s.modulationCurves !== p.modulationCurves ||
       s.objectCurves !== p.objectCurves ||
-      s.spatialFxCurves !== p.spatialFxCurves;
+      s.spatialFxCurves !== p.spatialFxCurves ||
+      s.oscCurves !== p.oscCurves;
     // Les loop points sont du contenu sauvegardé MAIS aussi mirrorés
     // par l'écho transport (`_setTransport` au premier poll : undefined
     // → null) — un transit d'écho n'est ni un load, ni un apply, ni une

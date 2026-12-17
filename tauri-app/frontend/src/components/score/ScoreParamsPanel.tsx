@@ -34,9 +34,17 @@ export const ScoreParamsPanel: React.FC<{
   mergeStrategy?: string;
   onMergeStrategy?: (s: string) => void;
   /// Contexte MODULATION — champ de nommage d'une nouvelle valeur.
+  /// Réutilisé par la lane OSC pour la création d'automation (le
+  /// champ est générique — placeholder et commit adaptés par le parent).
   modName?: string;
   onModNameChange?: (v: string) => void;
   onModNameCommit?: (name: string) => void;
+  /// Placeholder du champ de nommage — défaut modulation.
+  modNamePlaceholder?: string;
+  /// Accessoire rendu avant le champ (ex. sélecteur de typage OSC).
+  modNameExtra?: React.ReactNode;
+  /// Commit alternatif (création explicite) — défaut `onModNameCommit`.
+  onModNameCommitOverride?: (name: string) => void;
   onSelectParam: (id: string) => void;
   groups: ParamGroup[];
   /// Contenu affiché quand `groups` est vide (ex. rien sélectionné).
@@ -57,6 +65,7 @@ export const ScoreParamsPanel: React.FC<{
 }> = ({
   frac, contextLabel, showStrategy, mergeStrategy, onMergeStrategy,
   modName, onModNameChange, onModNameCommit,
+  modNamePlaceholder, modNameExtra, onModNameCommitOverride,
   onSelectParam, groups, emptyContent,
   rowHeight, headerHeight, scrollTop, onVScroll,
   tabs, activeTab, onTab,
@@ -105,15 +114,18 @@ export const ScoreParamsPanel: React.FC<{
       )}
     </div>
     {modName !== undefined && (
-      <input
-        value={modName}
-        onChange={(e) => onModNameChange?.(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && modName.trim()) onModNameCommit?.(modName.trim());
-        }}
-        placeholder="/score/energy — value name"
-        className="w-full bg-gray-800/60 border border-gray-700 rounded px-1.5 py-0.5 text-[10px] text-stagespace-warning placeholder:text-gray-600 outline-none focus:border-stagespace-accent"
-      />
+      <div className="flex items-center gap-1">
+        {modNameExtra}
+        <input
+          value={modName}
+          onChange={(e) => onModNameChange?.(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && modName.trim()) (onModNameCommitOverride ?? onModNameCommit)?.(modName.trim());
+          }}
+          placeholder={modNamePlaceholder ?? '/score/energy — value name'}
+          className="w-full bg-gray-800/60 border border-gray-700 rounded px-1.5 py-0.5 text-[10px] text-stagespace-warning placeholder:text-gray-600 outline-none focus:border-stagespace-accent"
+        />
+      </div>
     )}
     <div
       ref={listRef}

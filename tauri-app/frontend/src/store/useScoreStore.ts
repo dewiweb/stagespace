@@ -51,6 +51,23 @@ export const wireMs = (v: number): number => Math.max(0, Math.round(v));
 const roundCurveKfs = (curves: Record<string, { t: number; v: number }[]> | undefined) =>
   Object.fromEntries(Object.entries(curves ?? {}).map(([p, kfs]) => [p, kfs.map((k) => ({ ...k, t: wireMs(k.t) }))]));
 
+/// Wire des automations OSC — même conversion de temps que les autres
+/// scopes (ms entiers), typage et cible passés tels quels.
+const oscCurvesWire = (curves: ScoreDoc['oscCurves']) =>
+  Object.fromEntries(
+    Object.entries(curves ?? {}).map(([addr, lane]) => [
+      addr,
+      {
+        ...(lane.target ? { target: lane.target } : {}),
+        // snake_case comme tout le wire imbriqué (scoreResolve) — serde
+        // ignore silencieusement les clés inconnues : un camelCase ici
+        // retombait au typage float par défaut sans jamais protester.
+        value_type: lane.valueType,
+        keyframes: lane.keyframes.map((k) => ({ ...k, t: wireMs(k.t) })),
+      },
+    ]),
+  );
+
 export const CONDUCTOR_LANE = 'conductor';
 /// Lane OSC-OUT — le score orchestre le show entier : clips portant
 /// un message OSC arbitraire (lumières, vidéo, consoles externes)
@@ -239,6 +256,20 @@ export const clipLaneIds = (c: ScoreClipDoc, eff: number[] = c.trackIds ?? []): 
   }
 };
 
+/// Sous-piste d'automation OSC — une adresse keyframée + son typage
+/// d'émission + sa cible éventuelle (défaut : destination OSC du show).
+export interface OscAutoLaneDoc {
+  target?: string;
+  valueType: 'float' | 'int' | 'bool';
+  /// Plage d'édition de la courbe — purement éditoriale (l'émission
+  /// n'est jamais clampée, le clamp vit dans l'éditeur). Absent =
+  /// défaut par type : float/bool 0–1, int 0–255. Cas d'usage : un
+  /// volume en dB -60–+12, une fréquence 20–20000.
+  min?: number;
+  max?: number;
+  keyframes: ScoreKeyframe[];
+}
+
 export interface ScoreDoc {
   /// Overrides des lanes dérivées (`obj-<trackId>`/lanes globales → état).
   laneStates?: Record<string, ScoreLaneState>;
@@ -266,6 +297,17 @@ export interface ScoreDoc {
   /// la clé). Les courbes réécrivent la définition des contraintes —
   /// jamais l'influence positionnelle (calculée par le merge).
   spatialFxCurves?: Record<string, ScoreKeyframe[]>;
+  /// Automations de la lane OSC — temps absolu, `adresse → sous-piste`.
+  /// Chaque sous-piste est une courbe keyframée émise en continu au
+  /// tick du scheduler (~20 Hz), delta-filtrée (le plateau ne coûte
+  /// qu'un heartbeat) — les événements ponctuels de la lane restent
+  /// des clips. `valueType` (par sous-piste) détermine le formatage
+  /// wire : float = f32 continu canonique, int = i32 arrondi à
+  /// l'émission (protocoles stricts — grandMA/Resolume), bool = seuil
+  /// 0.5. String/blob/timetag non automatisables par nature. Clé
+  /// mono-arg aujourd'hui, format extensible `/addr#idx` le jour du
+  /// multi-arg. End-mode clé `osc:<adresse>`.
+  oscCurves?: Record<string, OscAutoLaneDoc>;
   /// End-modes des courbes de lanes — `<laneId>:<param>` → hold/release.
   /// Absent = hold (legacy). Release : passé le dernier keyframe la
   /// courbe se tait — le paramètre est relâché à la main opérateur.
@@ -323,6 +365,7 @@ export const emptyScoreDoc = (): ScoreDoc => ({
   modulationCurves: {},
   objectCurves: {},
   spatialFxCurves: {},
+  oscCurves: {},
   curveEndModes: {},
   markers: [],
 });
@@ -400,6 +443,18 @@ interface ScoreState extends ScoreDoc {
   /// End-mode d'une courbe de lane (hold/release) — voir CurveEnd côté
   /// backend. Clé `<laneId>:<param>` en namespace FRONTEND (obj-<trackId>).
   setCurveEndMode: (laneId: string, paramId: string, mode: 'hold' | 'release') => void;
+  /// Cycle de vie des sous-pistes d'automation OSC — la création porte
+  /// le typage (float/int/bool — formatage wire à l'émission) et la
+  /// cible éventuelle. L'édition des keyframes passe par setLaneCurve
+  /// (laneId OSC, paramId = adresse) comme toutes les lanes.
+  addOscAutomation: (addr: string, valueType: 'float' | 'int' | 'bool', target?: string) => void;
+  removeOscAutomation: (addr: string) => void;
+  setOscAutomationType: (addr: string, valueType: 'float' | 'int' | 'bool') => void;
+  setOscAutomationTarget: (addr: string, target: string | undefined) => void;
+  /// Plage d'édition de la sous-piste (clamp de l'éditeur de courbe —
+  /// l'émission n'est jamais clampée). `undefined` = retour au défaut
+  /// du type.
+  setOscAutomationRange: (addr: string, min: number | undefined, max: number | undefined) => void;
   removeClip: (id: string) => void;
   /// Copie matérielle du clip (distinct du repeat : un vrai clip
   /// indépendant, éditable séparément — sa couverture peut ensuite
@@ -559,11 +614,14 @@ function targetKey(t: CurveTarget): string {
   return t.kind === 'clip' ? `clip:${t.clipId}:${t.paramId}` : `lane:${t.laneId}:${t.paramId}`;
 }
 
-function readCurveAt(s: { clips: ScoreClipDoc[]; globalFxCurves?: Record<string, ScoreKeyframe[]>; modulationCurves?: Record<string, ScoreKeyframe[]>; spatialFxCurves?: Record<string, ScoreKeyframe[]>; objectCurves?: Record<string, Record<string, ScoreKeyframe[]>> }, t: CurveTarget): CurveKfs {
+function readCurveAt(s: { clips: ScoreClipDoc[]; globalFxCurves?: Record<string, ScoreKeyframe[]>; modulationCurves?: Record<string, ScoreKeyframe[]>; spatialFxCurves?: Record<string, ScoreKeyframe[]>; objectCurves?: Record<string, Record<string, ScoreKeyframe[]>>; oscCurves?: Record<string, OscAutoLaneDoc> }, t: CurveTarget): CurveKfs {
   if (t.kind === 'clip') {
     return s.clips.find((c) => c.id === t.clipId)?.curves?.[t.paramId];
   }
   if (t.laneId.startsWith('obj-')) return s.objectCurves?.[t.laneId]?.[t.paramId];
+  if (t.laneId === OSC_LANE) {
+    return (s as { oscCurves?: Record<string, OscAutoLaneDoc> }).oscCurves?.[t.paramId]?.keyframes;
+  }
   const field =
     t.laneId === GLOBALFX_LANE ? s.globalFxCurves
     : t.laneId === MODULATION_LANE ? s.modulationCurves
@@ -604,6 +662,16 @@ function writeLaneCurveRaw(
   paramId: string,
   keyframes: CurveKfs,
 ) {
+  if (laneId === OSC_LANE) {
+    const curves = { ...(s.oscCurves ?? {}) };
+    if (keyframes === undefined) delete curves[paramId];
+    else {
+      const prev = curves[paramId];
+      curves[paramId] = { ...prev, valueType: prev?.valueType ?? 'float', keyframes };
+    }
+    useScoreStore.setState({ oscCurves: curves });
+    return;
+  }
   if (laneId.startsWith('obj-')) {
     const lane = { ...(s.objectCurves?.[laneId] ?? {}) };
     if (keyframes === undefined) delete lane[paramId];
@@ -654,7 +722,7 @@ function curveEndModesWire(
 const UNDO_DOC_KEYS = new Set([
   'clips', 'laneStates', 'markers', 'durationMs',
   'globalFxCurves', 'modulationCurves', 'spatialFxCurves', 'objectCurves',
-  'curveEndModes', 'loopStartMs', 'loopEndMs', 'cursors',
+  'oscCurves', 'curveEndModes', 'loopStartMs', 'loopEndMs', 'cursors',
 ]);
 
 /// Fenêtre de coalescence — un drag émet une mutation par frame
@@ -900,6 +968,18 @@ export const useScoreStore = create<ScoreState>()((rawSet, get) => {
   setLaneCurve: (laneId, paramId, keyframes) =>
     set((s) => {
       pushCurveUndo(s, { kind: 'lane', laneId, paramId });
+      if (laneId === OSC_LANE) {
+        // Automation — la courbe EST la sous-piste : l'effacement la
+        // supprime entièrement, l'écriture préserve typage et cible.
+        const curves = { ...(s.oscCurves ?? {}) };
+        if (keyframes === undefined) delete curves[paramId];
+        else {
+          const prev = curves[paramId];
+          const sorted = [...keyframes].map((k) => ({ ...k, t: wireMs(k.t) })).sort((a, b) => a.t - b.t);
+          curves[paramId] = { ...prev, valueType: prev?.valueType ?? 'float', keyframes: sorted };
+        }
+        return { oscCurves: curves };
+      }
       if (laneId.startsWith('obj-')) {
         // Lane objet — map imbriquée laneId → param → keyframes.
         const lane = { ...(s.objectCurves?.[laneId] ?? {}) };
@@ -952,6 +1032,51 @@ export const useScoreStore = create<ScoreState>()((rawSet, get) => {
       if (mode === 'hold') delete modes[key]; // hold = défaut, pas d'entrée
       else modes[key] = mode;
       return { curveEndModes: modes };
+    }),
+  addOscAutomation: (addr, valueType, target) =>
+    set((s) => {
+      const a = addr.trim();
+      // Garde d'adresse — une sous-piste sans forme OSC n'émettrait
+      // jamais ; le doublon est un no-op (le typage existant prime).
+      if (!a.startsWith('/') || s.oscCurves?.[a]) return {};
+      const lane: OscAutoLaneDoc = { valueType, keyframes: [] };
+      if (target?.trim()) lane.target = target.trim();
+      return { oscCurves: { ...(s.oscCurves ?? {}), [a]: lane } };
+    }),
+  removeOscAutomation: (addr) =>
+    set((s) => {
+      if (!s.oscCurves?.[addr]) return {};
+      const curves = { ...s.oscCurves };
+      delete curves[addr];
+      return { oscCurves: curves };
+    }),
+  setOscAutomationType: (addr, valueType) =>
+    set((s) => {
+      const lane = s.oscCurves?.[addr];
+      if (!lane || lane.valueType === valueType) return {};
+      return { oscCurves: { ...(s.oscCurves ?? {}), [addr]: { ...lane, valueType } } };
+    }),
+  setOscAutomationTarget: (addr, target) =>
+    set((s) => {
+      const lane = s.oscCurves?.[addr];
+      if (!lane) return {};
+      const t = target?.trim() || undefined;
+      if (lane.target === t) return {};
+      const next = { ...lane };
+      if (t) next.target = t;
+      else delete next.target;
+      return { oscCurves: { ...(s.oscCurves ?? {}), [addr]: next } };
+    }),
+  setOscAutomationRange: (addr, min, max) =>
+    set((s) => {
+      const lane = s.oscCurves?.[addr];
+      if (!lane) return {};
+      const next = { ...lane };
+      if (min === undefined) delete next.min;
+      else next.min = min;
+      if (max === undefined) delete next.max;
+      else next.max = max;
+      return { oscCurves: { ...(s.oscCurves ?? {}), [addr]: next } };
     }),
   removeClip: (id) => set((s) => ({ clips: s.clips.filter((c) => c.id !== id) })),
   duplicateClip: (id) =>
@@ -1153,6 +1278,9 @@ export const useScoreStore = create<ScoreState>()((rawSet, get) => {
         globalFxCurves: s.laneStates?.[GLOBALFX_LANE]?.muted ? {} : roundCurveKfs(s.globalFxCurves),
         modulationCurves: s.laneStates?.[MODULATION_LANE]?.muted ? {} : roundCurveKfs(s.modulationCurves),
         spatialFxCurves: s.laneStates?.[SPATIALFX_LANE]?.muted ? {} : roundCurveKfs(s.spatialFxCurves),
+        // Lane OSC mutée → ponctuels filtrés à la résolution ET
+        // automations silencieuses — même geste, même couverture.
+        oscCurves: s.laneStates?.[OSC_LANE]?.muted ? {} : oscCurvesWire(s.oscCurves),
         objectCurves,
         curveEndModes: endModesWire,
       });
@@ -1197,6 +1325,7 @@ export const useScoreStore = create<ScoreState>()((rawSet, get) => {
         globalFxCurves: s.laneStates?.[GLOBALFX_LANE]?.muted ? {} : roundCurveKfs(s.globalFxCurves),
         modulationCurves: s.laneStates?.[MODULATION_LANE]?.muted ? {} : roundCurveKfs(s.modulationCurves),
         spatialFxCurves: s.laneStates?.[SPATIALFX_LANE]?.muted ? {} : roundCurveKfs(s.spatialFxCurves),
+        oscCurves: s.laneStates?.[OSC_LANE]?.muted ? {} : oscCurvesWire(s.oscCurves),
         objectCurves,
         curveEndModes: endModesWire,
         deadClipIds: dead,

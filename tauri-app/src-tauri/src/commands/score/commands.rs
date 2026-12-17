@@ -25,6 +25,7 @@ pub async fn score_timeline_load(
     modulation_curves: HashMap<String, Vec<ScoreKeyframe>>,
     object_curves: HashMap<usize, HashMap<String, Vec<ScoreKeyframe>>>,
     spatial_fx_curves: HashMap<String, Vec<ScoreKeyframe>>,
+    osc_curves: HashMap<String, crate::commands::score::types::OscAutoLane>,
     curve_end_modes: Option<HashMap<String, crate::commands::score::types::CurveEnd>>,
     state: State<'_, AppState>,
 ) -> Result<(), IpcError> {
@@ -67,11 +68,16 @@ pub async fn score_timeline_load(
     for kfs in sfx.values_mut() {
         kfs.sort_by_key(|k| k.t);
     }
+    let mut osc = osc_curves;
+    for lane in osc.values_mut() {
+        lane.keyframes.sort_by_key(|k| k.t);
+    }
     tl.clips = sorted;
     tl.global_fx_curves = gfx;
     tl.modulation_curves = mods;
     tl.object_curves = objs;
     tl.spatial_fx_curves = sfx;
+    tl.osc_curves = osc;
     tl.curve_end_modes = curve_end_modes.unwrap_or_default();
     tl.duration_ms = duration_ms;
     Ok(())
@@ -123,6 +129,7 @@ pub async fn score_timeline_update(
     modulation_curves: HashMap<String, Vec<ScoreKeyframe>>,
     object_curves: HashMap<usize, HashMap<String, Vec<ScoreKeyframe>>>,
     spatial_fx_curves: HashMap<String, Vec<ScoreKeyframe>>,
+    osc_curves: HashMap<String, crate::commands::score::types::OscAutoLane>,
     curve_end_modes: Option<HashMap<String, crate::commands::score::types::CurveEnd>>,
     dead_clip_ids: Vec<String>,
     state: State<'_, AppState>,
@@ -194,11 +201,16 @@ pub async fn score_timeline_update(
         for kfs in sfx.values_mut() {
             kfs.sort_by_key(|k| k.t);
         }
+        let mut osc = osc_curves;
+        for lane in osc.values_mut() {
+            lane.keyframes.sort_by_key(|k| k.t);
+        }
         tl.clips = sorted;
         tl.global_fx_curves = gfx;
         tl.modulation_curves = mods;
         tl.object_curves = objs;
         tl.spatial_fx_curves = sfx;
+        tl.osc_curves = osc;
         tl.curve_end_modes = curve_end_modes.unwrap_or_default();
         tl.duration_ms = duration_ms;
         playing
@@ -465,6 +477,7 @@ pub async fn score_cursor_add(
                 tl.modulation_curves.clone(),
                 tl.object_curves.clone(),
                 tl.spatial_fx_curves.clone(),
+                tl.osc_curves.clone(),
                 tl.curve_end_modes.clone(),
                 tl.active.clone(),
             ))
@@ -473,9 +486,9 @@ pub async fn score_cursor_add(
         };
         (id, spawn)
     };
-    if let Some((gen, id, clips, gfx, mods, objs, sfx, ends, active)) = spawn {
+    if let Some((gen, id, clips, gfx, mods, objs, sfx, osc, ends, active)) = spawn {
         spawn_one_cursor(
-            &sh, &tl_arc, gen, id, 0, &clips, &gfx, &mods, &objs, &sfx, &ends, &active,
+            &sh, &tl_arc, gen, id, 0, &clips, &gfx, &mods, &objs, &sfx, &osc, &ends, &active,
         );
     }
     let st = timeline_state(&lock_or_recover(&tl_arc));
@@ -592,6 +605,7 @@ pub async fn score_cursor_seek(
                 tl.modulation_curves.clone(),
                 tl.object_curves.clone(),
                 tl.spatial_fx_curves.clone(),
+                tl.osc_curves.clone(),
                 tl.curve_end_modes.clone(),
                 tl.active.clone(),
             ))
@@ -599,9 +613,9 @@ pub async fn score_cursor_seek(
             None
         }
     };
-    if let Some((gen, target, clips, gfx, mods, objs, sfx, ends, active)) = spawn {
+    if let Some((gen, target, clips, gfx, mods, objs, sfx, osc, ends, active)) = spawn {
         spawn_one_cursor(
-            &sh, &tl_arc, gen, id, target, &clips, &gfx, &mods, &objs, &sfx, &ends, &active,
+            &sh, &tl_arc, gen, id, target, &clips, &gfx, &mods, &objs, &sfx, &osc, &ends, &active,
         );
     }
     let st = timeline_state(&lock_or_recover(&tl_arc));
@@ -701,7 +715,7 @@ pub async fn score_cursors_replace(
     }
     // Spawns live des nouveaux — hors du lock, données relues fraîches.
     if !spawns.is_empty() {
-        let (gen, clips, gfx, mods, objs, sfx, ends, active) = {
+        let (gen, clips, gfx, mods, objs, sfx, osc, ends, active) = {
             let tl = lock_or_recover(&tl_arc);
             (
                 tl.generation,
@@ -710,13 +724,14 @@ pub async fn score_cursors_replace(
                 tl.modulation_curves.clone(),
                 tl.object_curves.clone(),
                 tl.spatial_fx_curves.clone(),
+                tl.osc_curves.clone(),
                 tl.curve_end_modes.clone(),
                 tl.active.clone(),
             )
         };
         for id in spawns {
             spawn_one_cursor(
-                &sh, &tl_arc, gen, id, 0, &clips, &gfx, &mods, &objs, &sfx, &ends, &active,
+                &sh, &tl_arc, gen, id, 0, &clips, &gfx, &mods, &objs, &sfx, &osc, &ends, &active,
             );
         }
     }

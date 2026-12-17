@@ -605,6 +605,7 @@ fn eval_curves_writes_per_move_and_global_scopes() {
             modulation: &modulation,
             object: &object_curves,
             spatial_fx: &spatial_fx_curves,
+            osc: &HashMap::new(),
             end_modes: &HashMap::new(),
         },
         &osc_source,
@@ -1382,11 +1383,12 @@ fn cursor_added_live_joins_the_performance() {
             tl.modulation_curves.clone(),
             tl.object_curves.clone(),
             tl.spatial_fx_curves.clone(),
+            tl.osc_curves.clone(),
             tl.curve_end_modes.clone(),
             tl.active.clone(),
         )
     };
-    let (gen, clips, gfx, mods, objs, sfx, ends, active) = spawn_data;
+    let (gen, clips, gfx, mods, objs, sfx, osc, ends, active) = spawn_data;
     spawn_one_cursor(
         &sh,
         &sh.score_timeline.clone(),
@@ -1398,6 +1400,7 @@ fn cursor_added_live_joins_the_performance() {
         &mods,
         &objs,
         &sfx,
+        &osc,
         &ends,
         &active,
     );
@@ -1452,11 +1455,12 @@ fn cursor_seek_leaves_the_master_untouched() {
             tl.modulation_curves.clone(),
             tl.object_curves.clone(),
             tl.spatial_fx_curves.clone(),
+            tl.osc_curves.clone(),
             tl.curve_end_modes.clone(),
             tl.active.clone(),
         )
     };
-    let (gen, clips, gfx, mods, objs, sfx, ends, active) = spawn_data;
+    let (gen, clips, gfx, mods, objs, sfx, osc, ends, active) = spawn_data;
     spawn_one_cursor(
         &sh,
         &sh.score_timeline.clone(),
@@ -1468,6 +1472,7 @@ fn cursor_seek_leaves_the_master_untouched() {
         &mods,
         &objs,
         &sfx,
+        &osc,
         &ends,
         &active,
     );
@@ -1960,5 +1965,267 @@ mod rolling_tests {
         let r = super::super::scheduler::spawn_score_thread(&sh, &sh.score_timeline.clone());
         kill_thread(&sh);
         assert!(r.is_err(), "vide sans rolling → refusé");
+    }
+}
+
+// ─── OSC automation — formatage typé + delta/heartbeat (purs) ───
+
+#[test]
+fn format_osc_wire_types() {
+    use super::scheduler::{format_osc_wire, OscWire};
+    // float — le continu canonique OSC part en f32.
+    assert_eq!(format_osc_wire(OscCurveType::Float, 0.5), OscWire::F(0.5));
+    // int — arrondi à l'émission (grandMA/Resolume exigent des int stricts).
+    assert_eq!(format_osc_wire(OscCurveType::Int, 127.4), OscWire::I(127));
+    assert_eq!(format_osc_wire(OscCurveType::Int, 127.5), OscWire::I(128));
+    assert_eq!(format_osc_wire(OscCurveType::Int, -3.5), OscWire::I(-4)); // half away from zero
+                                                                          // bool — seuil à 0.5 (l'interpolation step est le cas d'usage).
+    assert_eq!(format_osc_wire(OscCurveType::Bool, 0.49), OscWire::B(false));
+    assert_eq!(format_osc_wire(OscCurveType::Bool, 0.5), OscWire::B(true));
+}
+
+#[test]
+fn osc_auto_due_delta_and_heartbeat() {
+    use super::scheduler::{OscAutoState, OscWire};
+    use std::time::{Duration, Instant};
+    let mut st = OscAutoState::default();
+    let t0 = Instant::now();
+    // Première valeur — toujours émise (annonce initiale au play/seek :
+    // le récepteur doit retrouver l'état à la nouvelle position).
+    assert!(st.due("/a", OscWire::F(0.5), t0));
+    // Plateau exact — filtré (le continu statique ne spamme pas).
+    assert!(!st.due("/a", OscWire::F(0.5), t0 + Duration::from_millis(50)));
+    // Variation réelle — émise.
+    assert!(st.due("/a", OscWire::F(0.6), t0 + Duration::from_millis(100)));
+    // Bruit sub-epsilon — filtré (plateau bezier à la frontière de
+    // représentation f32 : la comparaison exacte y flapperait).
+    assert!(!st.due("/a", OscWire::F(0.6000001), t0 + Duration::from_millis(150)));
+    // Heartbeat — une valeur tenue se ré-annonce passé ~1 s : un
+    // récepteur qui redémarre retrouve l'état sans intervention.
+    assert!(st.due(
+        "/a",
+        OscWire::F(0.6000001),
+        t0 + Duration::from_millis(1200)
+    ));
+    // Les sous-pistes sont indépendantes — annonce initiale de /b.
+    assert!(st.due("/b", OscWire::F(0.5), t0 + Duration::from_millis(1250)));
+    // int/bool — comparaison exacte, pas d'epsilon.
+    assert!(st.due("/i", OscWire::I(3), t0));
+    assert!(!st.due("/i", OscWire::I(3), t0 + Duration::from_millis(50)));
+    assert!(st.due("/i", OscWire::I(4), t0 + Duration::from_millis(100)));
+}
+
+// ─── OSC automation — intégration scheduler → UDP ───
+
+#[cfg(test)]
+mod osc_automation_tests {
+    use super::super::types::*;
+    use crate::commands::state::{lock_or_recover, Shared};
+    use stagespace_engines::{AudioState, MergeRuntime, OscProfile, OscReceiver, OscSender};
+    use std::collections::HashMap;
+    use std::sync::atomic::{AtomicBool, AtomicU64};
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    fn test_shared() -> Shared {
+        let sender = OscSender::new(OscProfile::GenericCartesian, "127.0.0.1".to_string(), 7000);
+        let merge =
+            MergeRuntime::new("127.0.0.1".to_string(), 0, sender, 60.0).expect("merge bind");
+        Shared {
+            audio_state: Arc::new(Mutex::new(AudioState::new())),
+            event_sink: Arc::new(Mutex::new(None)),
+            movements: Arc::new(Mutex::new(HashMap::new())),
+            poses: Arc::new(Mutex::new(HashMap::new())),
+            pending_move_ids: Arc::new(Mutex::new(std::collections::HashSet::new())),
+            move_generation: Arc::new(AtomicU64::new(0)),
+            merge_runtime: Arc::new(Mutex::new(merge)),
+            recall_in_progress: Arc::new(AtomicBool::new(false)),
+            deactivate_gen: Arc::new(AtomicU64::new(0)),
+            score_timeline: Arc::new(Mutex::new(ScoreTimeline::default())),
+            osc_out_target: Arc::new(Mutex::new(("127.0.0.1".to_string(), 8000))),
+            osc_receiver: Arc::new(Mutex::new(OscReceiver::new(0))),
+            plugin_registry: None,
+            plugins_dir: None,
+        }
+    }
+
+    fn kf(t: u64, v: f64) -> ScoreKeyframe {
+        ScoreKeyframe {
+            t,
+            v,
+            interp: ScoreInterp::Linear,
+            tin: None,
+            tout: None,
+        }
+    }
+
+    fn lane(target: &str, value_type: OscCurveType, kfs: Vec<ScoreKeyframe>) -> OscAutoLane {
+        OscAutoLane {
+            target: Some(target.to_string()),
+            value_type,
+            keyframes: kfs,
+        }
+    }
+
+    /// Collecte les messages OSC entrants pendant `dur_ms` —
+    /// `addr → [(instant_ms relatif, premier arg)]`.
+    fn collect(
+        listener: &std::net::UdpSocket,
+        dur_ms: u64,
+    ) -> HashMap<String, Vec<(u64, rosc::OscType)>> {
+        let t0 = std::time::Instant::now();
+        let deadline = t0 + Duration::from_millis(dur_ms);
+        let mut out: HashMap<String, Vec<(u64, rosc::OscType)>> = HashMap::new();
+        while std::time::Instant::now() < deadline {
+            let mut buf = [0u8; 512];
+            match listener.recv_from(&mut buf) {
+                Ok((n, _)) => {
+                    if let Ok((_, rosc::OscPacket::Message(msg))) =
+                        rosc::decoder::decode_udp(&buf[..n])
+                    {
+                        if let Some(arg) = msg.args.first() {
+                            out.entry(msg.addr.clone())
+                                .or_default()
+                                .push((t0.elapsed().as_millis() as u64, arg.clone()));
+                        }
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        out
+    }
+
+    fn kill(sh: &Shared) {
+        lock_or_recover(&sh.score_timeline).generation += 1;
+    }
+
+    #[test]
+    fn ramp_streams_at_tick_rate_and_plateau_is_delta_filtered() {
+        // Doctrine delta-send : la rampe (valeur mouvante) émet au
+        // tick ~20 Hz ; le plateau (valeur tenue) ne parle qu'à
+        // l'annonce initiale — le heartbeat 1 s n'est pas encore dû
+        // dans la fenêtre de 600 ms. C'est LE garde-fou anti-flood :
+        // une partition tenue ne doit pas coûter 20 msg/s/adresse.
+        let sh = test_shared();
+        let listener = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        listener
+            .set_read_timeout(Some(Duration::from_millis(120)))
+            .unwrap();
+        let desk = listener.local_addr().unwrap().to_string();
+        {
+            let mut tl = lock_or_recover(&sh.score_timeline);
+            tl.duration_ms = 3000;
+            tl.osc_curves.insert(
+                "/test/ramp".to_string(),
+                lane(&desk, OscCurveType::Float, vec![kf(0, 0.0), kf(3000, 1.0)]),
+            );
+            tl.osc_curves.insert(
+                "/test/plateau".to_string(),
+                lane(&desk, OscCurveType::Float, vec![kf(0, 0.5)]),
+            );
+        }
+        super::super::scheduler::spawn_score_thread(&sh, &sh.score_timeline.clone())
+            .expect("spawn");
+
+        let got = collect(&listener, 600);
+        kill(&sh);
+
+        let ramp = got.get("/test/ramp").expect("la rampe doit parler");
+        assert!(
+            ramp.len() >= 6,
+            "rampe mouvante → flux au tick (~12 attendus en 600 ms, reçu {})",
+            ramp.len()
+        );
+        // Les valeurs montent avec la courbe — typées Float (f32).
+        let vals: Vec<f32> = ramp
+            .iter()
+            .map(|(_, a)| match a {
+                rosc::OscType::Float(f) => *f,
+                other => panic!("la rampe doit être typée f32, reçu {other:?}"),
+            })
+            .collect();
+        assert!(
+            vals.windows(2).all(|w| w[1] >= w[0]),
+            "valeurs croissantes avec la rampe : {vals:?}"
+        );
+        assert!(
+            vals.last().unwrap() - vals.first().unwrap() > 0.05,
+            "la courbe a réellement progressé dans la fenêtre"
+        );
+
+        let plateau_count = got.get("/test/plateau").map_or(0, |v| v.len());
+        assert!(
+            plateau_count <= 2,
+            "plateau delta-filtré — annonce initiale seule (reçu {plateau_count})"
+        );
+        assert!(
+            plateau_count >= 1,
+            "le plateau s'annonce au moins une fois au play"
+        );
+    }
+
+    #[test]
+    fn int_lane_emits_rounded_i32() {
+        // Typage par sous-piste — la rampe 0→100 arrondit à l'émission :
+        // wire strictement Int32, jamais de float (protocoles stricts).
+        let sh = test_shared();
+        let listener = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        listener
+            .set_read_timeout(Some(Duration::from_millis(120)))
+            .unwrap();
+        let desk = listener.local_addr().unwrap().to_string();
+        {
+            let mut tl = lock_or_recover(&sh.score_timeline);
+            tl.duration_ms = 3000;
+            tl.osc_curves.insert(
+                "/test/int".to_string(),
+                lane(&desk, OscCurveType::Int, vec![kf(0, 0.0), kf(3000, 100.0)]),
+            );
+        }
+        super::super::scheduler::spawn_score_thread(&sh, &sh.score_timeline.clone())
+            .expect("spawn");
+
+        let got = collect(&listener, 500);
+        kill(&sh);
+
+        let msgs = got.get("/test/int").expect("la lane int doit parler");
+        assert!(!msgs.is_empty(), "au moins un message int");
+        for (_, a) in msgs {
+            match a {
+                rosc::OscType::Int(_) => {}
+                other => panic!("la lane int doit émettre des i32, reçu {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn disarmed_automation_is_silent() {
+        // Garde dry-run — `osc_armed` faux = rien ne part, la partition
+        // continue de tourner en silence (répétition sans renderer).
+        let sh = test_shared();
+        lock_or_recover(&sh.merge_runtime).set_osc_armed(false);
+        let listener = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        listener
+            .set_read_timeout(Some(Duration::from_millis(120)))
+            .unwrap();
+        let desk = listener.local_addr().unwrap().to_string();
+        {
+            let mut tl = lock_or_recover(&sh.score_timeline);
+            tl.duration_ms = 3000;
+            tl.osc_curves.insert(
+                "/test/ramp".to_string(),
+                lane(&desk, OscCurveType::Float, vec![kf(0, 0.0), kf(3000, 1.0)]),
+            );
+        }
+        super::super::scheduler::spawn_score_thread(&sh, &sh.score_timeline.clone())
+            .expect("spawn");
+
+        let got = collect(&listener, 400);
+        kill(&sh);
+        assert!(
+            got.get("/test/ramp").map_or(0, |v| v.len()) == 0,
+            "désarmé — silence total côté automation"
+        );
     }
 }

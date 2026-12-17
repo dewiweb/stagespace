@@ -6,7 +6,8 @@
 /// détruiraient la poignée SVG en plein drag (pointer capture).
 import React, { useRef, useState } from 'react';
 import type { ScoreClipDoc, ScoreKeyframe } from '../../store/useScoreStore';
-import { GLOBALFX_LANE, MODULATION_LANE, SPATIALFX_LANE } from '../../store/useScoreStore';
+import { GLOBALFX_LANE, MODULATION_LANE, OSC_LANE, SPATIALFX_LANE } from '../../store/useScoreStore';
+import type { OscAutoLaneDoc } from '../../store/useScoreStore';
 import { CurveEditor } from './CurveEditor';
 import { useElementSize } from './useElementSize';
 import { ScoreParamsPanel, type ParamGroup } from './ScoreParamsPanel';
@@ -125,6 +126,17 @@ export const ScoreCurvePane: React.FC<{
   selLaneIsSpatialFx: boolean;
   spatialFxDefs: ParamDef[];
   spatialFxCurves?: Record<string, ScoreKeyframe[]>;
+  /// Lane OSC sélectionnée — sous-pistes d'automation par adresse.
+  selLaneIsOsc?: boolean;
+  oscCurves?: Record<string, OscAutoLaneDoc>;
+  /// Mutations des métadonnées de sous-piste (typage, cible, plage,
+  /// suppression) — relais direct des actions du store.
+  oscAutomationActions?: {
+    setType: (addr: string, t: 'float' | 'int' | 'bool') => void;
+    setTarget: (addr: string, target: string | undefined) => void;
+    setRange: (addr: string, min: number | undefined, max: number | undefined) => void;
+    remove: (addr: string) => void;
+  };
   /// Lane objet sélectionnée (`obj-<trackId>`) — courbes depth/canaux.
   selObjLane: string | null;
   objectCurves?: Record<string, Record<string, ScoreKeyframe[]>>;
@@ -149,6 +161,11 @@ export const ScoreCurvePane: React.FC<{
   paramEmptyContent?: React.ReactNode;
   modName: string;
   setModName: (v: string) => void;
+  /// Accessoires du champ de nommage (création automation OSC) —
+  /// pass-through vers ScoreParamsPanel.
+  modNamePlaceholder?: string;
+  modNameExtra?: React.ReactNode;
+  onModNameCommitOverride?: (name: string) => void;
   setCurveParam: (id: string) => void;
   /// Override du click rangée (dopesheet : l'id est une `DopeRow.key`,
   /// pas un paramId) — défaut `setCurveParam`.
@@ -181,10 +198,12 @@ export const ScoreCurvePane: React.FC<{
 }> = ({
   topFrac, selGlobal, selClip, selLaneIsGlobalFx, selLaneIsMod,
   selLaneIsSpatialFx, spatialFxDefs, spatialFxCurves,
+  selLaneIsOsc, oscCurves, oscAutomationActions,
   selObjLane, objectCurves,
   effParam, durationMs, globalFxDefs, globalFxCurves, modDefs,
   modulationCurves, nodeDefs, clipDefs, selFades, onFades, selClipLabel,
   paramGroups, paramEmptyContent, modName, setModName, setCurveParam,
+  modNamePlaceholder, modNameExtra, onModNameCommitOverride,
   mergeStrategy, setMergeStrategy, setLaneCurve, setClipCurve,
   onSelectParam, dopeSync, explorerInfo, dopesheet, clipParams, footer,
   view, paramTabs, activeParamTab, onParamTab,
@@ -251,6 +270,85 @@ export const ScoreCurvePane: React.FC<{
         />
       );
     }
+    if (selLaneIsOsc) {
+      const lane = effParam ? oscCurves?.[effParam] : undefined;
+      if (!lane)
+        return (
+          <span className="text-[11px] text-gray-600 italic">
+            Name an address above (e.g. /light/dimmer) — Enter creates the automation sub-lane. Punctual events stay clips on the lane; automations are the continuous counterpart.
+          </span>
+        );
+      const def = {
+        id: effParam,
+        min: lane.min ?? 0,
+        max: lane.max ?? (lane.valueType === 'int' ? 255 : 1),
+        def: 0,
+      };
+      return (
+        <>
+          {/* Strip de métadonnées — le typage formate l'émission wire,
+              la plage borne l'éditeur (jamais l'émission), la cible
+              remplace la destination du show pour cette sous-piste. */}
+          <div className="flex items-center gap-2 shrink-0 text-[10px] text-gray-500">
+            <select
+              value={lane.valueType}
+              onChange={(e) => oscAutomationActions?.setType(effParam, e.target.value as 'float' | 'int' | 'bool')}
+              title="OSC wire type — float32 continuous (canonical), int32 rounded at emission (strict consoles — grandMA/Resolume), bool threshold 0.5 (step interpolation)"
+              className="bg-gray-800 border border-gray-700 rounded px-1 py-0.5 text-stagespace-osc"
+            >
+              <option value="float">float</option>
+              <option value="int">int</option>
+              <option value="bool">bool</option>
+            </select>
+            <label className="flex items-center gap-1" title="Editor range — clamps keyframe editing only, never the emission (default by type: 0–1, int 0–255)">
+              range
+              <input
+                key={`min-${effParam}-${lane.min ?? 'd'}`}
+                defaultValue={lane.min ?? 0}
+                onBlur={(e) => {
+                  const v = parseFloat(e.target.value);
+                  if (!Number.isNaN(v)) oscAutomationActions?.setRange(effParam, v, lane.max);
+                }}
+                onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                className="w-12 bg-gray-800 border border-gray-700 rounded px-1 py-0.5 text-gray-300"
+              />
+              –
+              <input
+                key={`max-${effParam}-${lane.max ?? 'd'}`}
+                defaultValue={lane.max ?? (lane.valueType === 'int' ? 255 : 1)}
+                onBlur={(e) => {
+                  const v = parseFloat(e.target.value);
+                  if (!Number.isNaN(v)) oscAutomationActions?.setRange(effParam, lane.min, v);
+                }}
+                onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                className="w-12 bg-gray-800 border border-gray-700 rounded px-1 py-0.5 text-gray-300"
+              />
+            </label>
+            <input
+              key={`tgt-${effParam}`}
+              defaultValue={lane.target ?? ''}
+              onBlur={(e) => oscAutomationActions?.setTarget(effParam, e.target.value || undefined)}
+              onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+              placeholder="host:port — default: show OSC out"
+              title="Explicit target for this sub-lane — empty = the show's OSC out destination"
+              className="flex-1 min-w-0 bg-gray-800/60 border border-gray-700 rounded px-1.5 py-0.5 text-gray-300 placeholder:text-gray-600"
+            />
+            <button
+              onClick={() => oscAutomationActions?.remove(effParam)}
+              title="Delete this automation sub-lane (undoable)"
+              className="text-gray-600 hover:text-stagespace-warning px-1"
+            >×</button>
+          </div>
+          <CurveEditor
+            kfs={lane.keyframes}
+            undoTarget={{ kind: 'lane', laneId: OSC_LANE, paramId: effParam }}
+            endMs={durationMs}
+            param={def}
+            onCurve={(kfs) => setLaneCurve(OSC_LANE, effParam, kfs)}
+          />
+        </>
+      );
+    }
     if (selObjLane) {
       const p = OBJECT_LANE_DEFS.find((d) => d.id === effParam) ?? OBJECT_LANE_DEFS[0];
       return (
@@ -313,6 +411,9 @@ export const ScoreCurvePane: React.FC<{
             {view === 'context' && selLaneIsSpatialFx && (
               <span className="text-[10px] text-gray-400">SPATIALFX — constraint scalars (zones/rules installed by clips)</span>
             )}
+            {view === 'context' && selLaneIsOsc && (
+              <span className="text-[10px] text-stagespace-osc">OSC — continuous automations (punctual events live on the lane)</span>
+            )}
             {view === 'context' && selObjLane && (
               <span className="text-[10px] text-gray-400">{selObjLane} — spatial channels + depth</span>
             )}
@@ -324,9 +425,12 @@ export const ScoreCurvePane: React.FC<{
         showStrategy={selLaneIsGlobalFx}
         mergeStrategy={mergeStrategy}
         onMergeStrategy={setMergeStrategy}
-        modName={selLaneIsMod ? modName : undefined}
+        modName={selLaneIsMod || selLaneIsOsc ? modName : undefined}
         onModNameChange={setModName}
         onModNameCommit={setCurveParam}
+        modNamePlaceholder={modNamePlaceholder}
+        modNameExtra={modNameExtra}
+        onModNameCommitOverride={onModNameCommitOverride}
         onSelectParam={onSelectParam ?? setCurveParam}
         rowHeight={dopeSync ? DOPE_ROW_H : undefined}
         headerHeight={dopeSync ? DOPE_HEADER_H : undefined}
@@ -361,8 +465,9 @@ export const ScoreCurvePane: React.FC<{
       >
         <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">
           Editor — {view === 'dopesheet' ? 'dopesheet' : view === 'biblio' ? 'library'
-            : !selClip && !selLaneIsGlobalFx && !selLaneIsMod && !selLaneIsSpatialFx && !selObjLane
+            : !selClip && !selLaneIsGlobalFx && !selLaneIsMod && !selLaneIsSpatialFx && !selLaneIsOsc && !selObjLane
             ? (!selGlobal && explorerInfo ? 'library' : 'dopesheet')
+            : selLaneIsOsc ? effParam || 'osc automation'
             : selGlobal || (effParam === 'clip' || !isSlot ? selClipLabel ?? 'clip' : effParam)}
         </span>
         {inner}

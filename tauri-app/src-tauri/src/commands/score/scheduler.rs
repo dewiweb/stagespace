@@ -3,10 +3,12 @@
 //! (`fire_clip`) via les mêmes primitives que les modes opérateur,
 //! évaluation des courbes au tick, miroir `tl.active` publié pour le
 //! hot-swap et les kills (`kill_score_moves`), hard-wrap du loop.
-use super::curves::{eval_curves, resolve_param_targets, AbsCurves, CurveTarget};
+use super::curves::{
+    end_of, eval_curves, resolve_param_targets, sample_curve_ended, AbsCurves, CurveTarget,
+};
 use super::types::{
-    cursor_pos_ms, timeline_has_content, timeline_state, ActiveMove, ScoreClip, ScoreClipPayload,
-    ScoreKeyframe, ScoreTimeline, SCORE_MOVE_PREFIX,
+    cursor_pos_ms, timeline_has_content, timeline_state, ActiveMove, OscAutoLane, OscCurveType,
+    ScoreClip, ScoreClipPayload, ScoreKeyframe, ScoreTimeline, SCORE_MOVE_PREFIX,
 };
 use crate::commands::cue_commands::recall_cue_inner;
 use crate::commands::error::IpcError;
@@ -238,6 +240,7 @@ pub(crate) fn spawn_score_thread(
         modulation_curves,
         object_curves,
         spatial_fx_curves,
+        osc_curves,
         curve_end_modes,
         cursors,
         active_snapshot,
@@ -272,6 +275,7 @@ pub(crate) fn spawn_score_thread(
             tl.modulation_curves.clone(),
             tl.object_curves.clone(),
             tl.spatial_fx_curves.clone(),
+            tl.osc_curves.clone(),
             tl.curve_end_modes.clone(),
             cursors,
             tl.active.clone(),
@@ -290,6 +294,7 @@ pub(crate) fn spawn_score_thread(
             &modulation_curves,
             &object_curves,
             &spatial_fx_curves,
+            &osc_curves,
             &curve_end_modes,
             &active_snapshot,
         );
@@ -315,6 +320,7 @@ pub(crate) fn spawn_one_cursor(
     modulation_curves: &HashMap<String, Vec<ScoreKeyframe>>,
     object_curves: &HashMap<usize, HashMap<String, Vec<ScoreKeyframe>>>,
     spatial_fx_curves: &HashMap<String, Vec<ScoreKeyframe>>,
+    osc_curves: &HashMap<String, OscAutoLane>,
     curve_end_modes: &HashMap<String, super::types::CurveEnd>,
     active_snapshot: &HashMap<String, ActiveMove>,
 ) {
@@ -364,6 +370,7 @@ pub(crate) fn spawn_one_cursor(
         modulation_curves.clone(),
         object_curves.clone(),
         spatial_fx_curves.clone(),
+        osc_curves.clone(),
         curve_end_modes.clone(),
         lane_active,
         curve_targets,
@@ -390,6 +397,7 @@ fn spawn_cursor_thread(
     modulation_curves: HashMap<String, Vec<ScoreKeyframe>>,
     object_curves: HashMap<usize, HashMap<String, Vec<ScoreKeyframe>>>,
     spatial_fx_curves: HashMap<String, Vec<ScoreKeyframe>>,
+    osc_curves: HashMap<String, OscAutoLane>,
     curve_end_modes: HashMap<String, super::types::CurveEnd>,
     lane_active: HashMap<String, Vec<(String, f64, String)>>,
     curve_targets: HashMap<String, CurveTarget>,
@@ -440,12 +448,14 @@ fn spawn_cursor_thread(
             let empty_gfx: HashMap<String, Vec<ScoreKeyframe>> = HashMap::new();
             let empty_obj: HashMap<usize, HashMap<String, Vec<ScoreKeyframe>>> = HashMap::new();
             let empty_end: HashMap<String, super::types::CurveEnd> = HashMap::new();
+            let empty_osc: HashMap<String, OscAutoLane> = HashMap::new();
             let abs_curves = if is_master {
                 AbsCurves {
                     global_fx: &global_fx_curves,
                     modulation: &modulation_curves,
                     object: &object_curves,
                     spatial_fx: &spatial_fx_curves,
+                    osc: &osc_curves,
                     end_modes: &curve_end_modes,
                 }
             } else {
@@ -454,9 +464,15 @@ fn spawn_cursor_thread(
                     modulation: &empty_gfx,
                     object: &empty_obj,
                     spatial_fx: &empty_gfx,
+                    osc: &empty_osc,
                     end_modes: &empty_end,
                 }
             };
+            // Filtre delta/heartbeat de l'automation OSC — thread-local :
+            // un seek/play recrée le thread donc le filtre, et tout se
+            // ré-annonce — la sémantique voulue (le récepteur retrouve
+            // l'état à la nouvelle position de lecture).
+            let mut osc_auto_state = OscAutoState::default();
             // Fin de contenu des courbes temps-absolu : dernier
             // keyframe, toutes lanes confondues. Après le dernier
             // événement le scheduler attend ce point en continuant
@@ -472,6 +488,11 @@ fn spawn_cursor_thread(
                 kf_end(&global_fx_curves),
                 kf_end(&modulation_curves),
                 kf_end(&spatial_fx_curves),
+                osc_curves
+                    .values()
+                    .flat_map(|l| l.keyframes.iter().map(|k| k.t))
+                    .max()
+                    .unwrap_or(0),
                 object_curves
                     .values()
                     .flat_map(|m| m.values())
@@ -547,6 +568,13 @@ fn spawn_cursor_thread(
                             &abs_curves,
                             &osc_source,
                         );
+                        eval_osc_automation(
+                            &sh,
+                            abs_curves.osc,
+                            &mut osc_auto_state,
+                            cursor(),
+                            abs_curves.end_modes,
+                        );
                         if is_master {
                             emit_score_tc(&sh, cursor());
                         }
@@ -603,14 +631,15 @@ fn spawn_cursor_thread(
                         &curve_targets,
                         &sh.merge_runtime,
                         &master_macros,
-                        &AbsCurves {
-                            global_fx: &global_fx_curves,
-                            modulation: &modulation_curves,
-                            object: &object_curves,
-                            spatial_fx: &spatial_fx_curves,
-                            end_modes: &curve_end_modes,
-                        },
+                        &abs_curves,
                         &osc_source,
+                    );
+                    eval_osc_automation(
+                        &sh,
+                        abs_curves.osc,
+                        &mut osc_auto_state,
+                        cursor(),
+                        abs_curves.end_modes,
                     );
                     if is_master {
                         emit_score_tc(&sh, cursor());
@@ -639,6 +668,13 @@ fn spawn_cursor_thread(
                                 &master_macros,
                                 &abs_curves,
                                 &osc_source,
+                            );
+                            eval_osc_automation(
+                                &sh,
+                                abs_curves.osc,
+                                &mut osc_auto_state,
+                                cursor(),
+                                abs_curves.end_modes,
                             );
                             if is_master {
                                 emit_score_tc(&sh, cursor());
@@ -730,6 +766,13 @@ fn spawn_cursor_thread(
                                 &master_macros,
                                 &abs_curves,
                                 &osc_source,
+                            );
+                            eval_osc_automation(
+                                &sh,
+                                abs_curves.osc,
+                                &mut osc_auto_state,
+                                cursor(),
+                                abs_curves.end_modes,
                             );
                             if is_master {
                                 emit_score_tc(&sh, cursor());
@@ -1249,6 +1292,25 @@ pub(crate) fn fire_clip(
 /// propre port d'entrée (un clip qui re-déclencherait le show-control
 /// bouclerait — footgun, pas feature).
 fn fire_osc_out(sh: &Shared, target: &Option<String>, addr: &str, args: &[super::types::OscArg]) {
+    let wire: Vec<rosc::OscType> = args
+        .iter()
+        .map(|a| match a {
+            super::types::OscArg::Int(v) => rosc::OscType::Long(*v),
+            super::types::OscArg::Float(v) => rosc::OscType::Double(*v),
+            super::types::OscArg::Str(v) => rosc::OscType::String(v.clone()),
+            super::types::OscArg::Bool(v) => rosc::OscType::Bool(*v),
+        })
+        .collect();
+    send_osc_wire(sh, target, addr, wire);
+}
+
+/// Primitive d'émission partagée ponctuel/automation — gardes
+/// `osc_armed` (dry-run = rien ne part) et loopback `/stagespace/*`
+/// vers notre propre port d'entrée (un message qui re-déclencherait
+/// le show-control bouclerait — footgun, pas feature), résolution de
+/// cible (`host:port` explicite sinon destination du show), fire-and-
+/// forget UDP.
+fn send_osc_wire(sh: &Shared, target: &Option<String>, addr: &str, args: Vec<rosc::OscType>) {
     {
         let rt = lock_or_recover(&sh.merge_runtime);
         if !rt.osc_armed() {
@@ -1277,15 +1339,7 @@ fn fire_osc_out(sh: &Shared, target: &Option<String>, addr: &str, args: &[super:
     }
     let msg = rosc::OscMessage {
         addr: addr.to_string(),
-        args: args
-            .iter()
-            .map(|a| match a {
-                super::types::OscArg::Int(v) => rosc::OscType::Long(*v),
-                super::types::OscArg::Float(v) => rosc::OscType::Double(*v),
-                super::types::OscArg::Str(v) => rosc::OscType::String(v.clone()),
-                super::types::OscArg::Bool(v) => rosc::OscType::Bool(*v),
-            })
-            .collect(),
+        args,
     };
     match rosc::encoder::encode(&rosc::OscPacket::Message(msg)) {
         Ok(bytes) => match std::net::UdpSocket::bind("0.0.0.0:0") {
@@ -1297,5 +1351,121 @@ fn fire_osc_out(sh: &Shared, target: &Option<String>, addr: &str, args: &[super:
             Err(e) => eprintln!("[SCORE] OscOut {addr} → {dest}: socket {e}"),
         },
         Err(e) => eprintln!("[SCORE] OscOut {addr}: encode {e:?}"),
+    }
+}
+
+// ─── Automation OSC — lanes keyframées émises en continu au tick ───
+
+/// Valeur wire formatée d'une automation — les types canoniques du
+/// contrôle continu OSC (f32/i32/bool — les récepteurs stricts type
+/// grandMA/touchosc n'implémentent souvent pas f64/i64 ; le ponctuel
+/// historique garde ses types à lui, les deux mondes cohabitent car
+/// les adresses diffèrent).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum OscWire {
+    F(f32),
+    I(i32),
+    B(bool),
+}
+
+impl OscWire {
+    fn into_rosc(self) -> rosc::OscType {
+        match self {
+            OscWire::F(v) => rosc::OscType::Float(v),
+            OscWire::I(v) => rosc::OscType::Int(v),
+            OscWire::B(v) => rosc::OscType::Bool(v),
+        }
+    }
+
+    /// Égalité de filtrage — exacte pour int/bool, epsilon relatif
+    /// pour float : un plateau bezier peut produire un bruit ~1e-16
+    /// (lerp d'extrémités égales n'est pas bit-exact en flottant) qui
+    /// survit parfois à la conversion f32 aux frontières de
+    /// représentation — un filtre exact y flapperait. L'epsilon reste
+    /// très en dessous de la résolution des contrôles réels (14 bits
+    /// ≈ 6e-5) : toute variation musicalement pertinente passe.
+    fn same_as(self, other: OscWire) -> bool {
+        match (self, other) {
+            (OscWire::F(a), OscWire::F(b)) => (a - b).abs() <= 1e-6 * a.abs().max(b.abs()).max(1.0),
+            _ => self == other,
+        }
+    }
+}
+
+/// Formatage du f64 samplé vers le type wire de la sous-piste —
+/// float direct, int arrondi (saturant aux bornes i32 via `as`),
+/// bool au seuil 0.5.
+pub(crate) fn format_osc_wire(t: OscCurveType, v: f64) -> OscWire {
+    match t {
+        OscCurveType::Float => OscWire::F(v as f32),
+        OscCurveType::Int => OscWire::I(v.round() as i32),
+        OscCurveType::Bool => OscWire::B(v >= 0.5),
+    }
+}
+
+/// Heartbeat automation — même cadence que le re-send positions : un
+/// récepteur redémarré retrouve l'état tenu sans intervention.
+const OSC_AUTO_HEARTBEAT: Duration = Duration::from_millis(1000);
+
+/// État delta/heartbeat de l'automation — dernier wire émis par
+/// sous-piste + instant d'émission. Thread-local au scheduler : un
+/// seek/play recrée le thread donc le filtre — la ré-annonce initiale
+/// est voulue (le récepteur retrouve l'état à la nouvelle position).
+#[derive(Default)]
+pub(crate) struct OscAutoState {
+    sent: HashMap<String, (OscWire, Instant)>,
+}
+
+impl OscAutoState {
+    /// Décision d'émission — pure, l'instant est paramètre : nouveau
+    /// wire différent du dernier émis, ou heartbeat dû. L'annonce
+    /// initiale (clé absente) émet toujours.
+    pub(crate) fn due(&mut self, key: &str, wire: OscWire, now: Instant) -> bool {
+        match self.sent.get(key) {
+            Some((last, at))
+                if last.same_as(wire)
+                    && now.saturating_duration_since(*at) < OSC_AUTO_HEARTBEAT =>
+            {
+                false
+            }
+            _ => {
+                self.sent.insert(key.to_string(), (wire, now));
+                true
+            }
+        }
+    }
+}
+
+/// Évalue les automations OSC au curseur — appelé à chaque tick du
+/// scheduler juste après `eval_curves`, sur la même vue filtrée des
+/// lanes (vide pour les non-maîtres — doctrine S4 héritée
+/// structurellement). Échantillonne chaque sous-piste, formate selon
+/// son typage et émet en delta-filtré : le continu statique ne coûte
+/// qu'un heartbeat, le mouvant suit au tick ~20 Hz.
+fn eval_osc_automation(
+    sh: &Shared,
+    lanes: &HashMap<String, OscAutoLane>,
+    state: &mut OscAutoState,
+    cursor_ms: u64,
+    end_modes: &HashMap<String, super::types::CurveEnd>,
+) {
+    if lanes.is_empty() {
+        return;
+    }
+    // Garde armée unique par tick — dry-run = silence total pendant
+    // que la partition continue de tourner (répétition sans renderer).
+    if !lock_or_recover(&sh.merge_runtime).osc_armed() {
+        return;
+    }
+    let now = Instant::now();
+    for (addr, lane) in lanes {
+        let end = end_of(end_modes, "osc", addr);
+        let Some(v) = sample_curve_ended(&lane.keyframes, cursor_ms, end) else {
+            continue;
+        };
+        let wire = format_osc_wire(lane.value_type, v);
+        if state.due(addr, wire, now) {
+            send_osc_wire(sh, &lane.target, addr, vec![wire.into_rosc()]);
+        }
     }
 }

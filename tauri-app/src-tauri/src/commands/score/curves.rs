@@ -215,6 +215,11 @@ pub(crate) struct AbsCurves<'a> {
     pub(crate) object: &'a HashMap<usize, HashMap<String, Vec<ScoreKeyframe>>>,
     /// Lane SPATIALFX — `ksmooth`, `zone:<i>:<field>`, `mod:<key>:<field>`.
     pub(crate) spatial_fx: &'a HashMap<String, Vec<ScoreKeyframe>>,
+    /// Lane OSC — automations `adresse → lane` (typage + keyframes).
+    /// L'émission est hors de `eval_curves` (effet réseau, pas merge) —
+    /// le scheduler l'évalue juste après, sur la MÊME vue filtrée
+    /// maître/non-maître (doctrine S4 héritée structurellement).
+    pub(crate) osc: &'a HashMap<String, super::types::OscAutoLane>,
     /// End-modes `<lane>:<param>` — absent = Hold (legacy).
     pub(crate) end_modes: &'a HashMap<String, crate::commands::score::types::CurveEnd>,
 }
@@ -328,7 +333,7 @@ fn eval_spatial_fx_param(rt: &stagespace_engines::MergeRuntime, param: &str, v: 
 }
 
 /// End-mode d'une courbe de lane — clé `<lane>:<param>`, Hold si absent.
-fn end_of(
+pub(crate) fn end_of(
     modes: &HashMap<String, crate::commands::score::types::CurveEnd>,
     lane: &str,
     param: &str,

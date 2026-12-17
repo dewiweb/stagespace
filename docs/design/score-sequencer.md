@@ -341,6 +341,65 @@ re-déclencherait le show-control bouclerait (footgun, pas feature).
 Adresse vide → clip sauté (`validateScore` le signale en erreur,
 adresse sans `/` ou cible malformée en avertissement).
 
+#### Automation OSC — les sous-pistes continues (implémenté 2026-12, branche dev)
+
+Les ponctuels ne disent que des impulsions. L'automation est le
+versant **continu** de la lane : des **sous-pistes keyframées**, une
+par adresse, évaluées au tick du scheduler (~20 Hz) comme tous les
+autres scopes de courbes et émises en OSC **delta-filtré** — un
+paquet ne part que si la valeur wire a changé ou si le heartbeat ~1 s
+est dû (un récepteur redémarré retrouve l'état tenu — même doctrine
+que le delta-send positions). Un plateau de courbe ne coûte donc
+rien ; une rampe suit au tick. Le delta est comparé **après
+formatage** : une rampe lente en `int` ne répète pas les valeurs
+inchangées par l'arrondi.
+
+**Modèle** — `oscCurves : adresse → { target?, valueType, min?, max?,
+keyframes }` dans le document. La clé est l'adresse seule (mono-arg)
+au format extensible `/addr#idx` : le jour du multi-arg, l'assemblage
+par index se branche sans migration. La courbe EST la sous-piste —
+l'effacer supprime la sous-piste entière. End-mode clé `osc:<adresse>`
+(hold/release comme les autres lanes).
+
+**Typage par sous-piste** — choisi à la création, éditable ; il
+détermine le formatage wire du f64 samplé :
+
+| `valueType` | wire | mécanique |
+|---|---|---|
+| `float` (défaut) | f32 | continu canonique — les récepteurs stricts n'implémentent souvent pas f64 |
+| `int` | i32 | arrondi à l'émission — grandMA/Resolume exigent des int stricts |
+| `bool` | bool | seuil à 0.5 — sensé avec l'interpolation step |
+
+String/blob/timetag ne sont **pas automatisables par nature** — pas
+de continu — ils restent du domaine ponctuel. Note de cohabitation :
+les ponctuels gardent leurs types historiques (f64/i64) — les deux
+mondos vivent sur des adresses distinctes.
+
+**Plage d'édition** — `min`/`max` bornent l'éditeur de courbe (le
+clamp est éditorial, l'émission n'est jamais clampée) : défaut 0–1,
+int 0–255 ; un volume en dB −60/+12 ou une fréquence se règlent par
+sous-piste.
+
+**Création et édition** — lane OSC sélectionnée : champ de saisie de
+l'adresse (+ sélecteur de typage) dans la colonne paramètres, Enter
+crée la sous-piste. Rangée par adresse ; strip de métadonnées au-
+dessus de l'éditeur (typage, plage, cible `host:port` — vide = sortie
+OSC du show, suppression). L'éditeur de courbe est celui de toutes
+les lanes — keyframes, bezier, snapping, marquee, end-mode. Le
+dopesheet collecte les rangées `lc:osc:<adresse>` ; la lane timeline
+montre l'aperçu-points. Undo granulaire courbe + undo document des
+métadonnées, couverts comme partout.
+
+**Gardes et doctrine** — mêmes règles que le ponctuel : `osc_armed`
+(dry-run = silence total, la partition tourne), refus du loopback
+`/stagespace/*` vers notre port d'entrée. Maître seul (doctrine S4) ;
+le filtre delta est thread-local — un seek/play recrée le thread et
+tout se ré-annonce, ce qui est la sémantique voulue (le récepteur
+retrouve l'état à la nouvelle position). Lane mutée → automations et
+ponctuels silencieux au même geste. Pas de rec : aucun verbe live
+n'émet d'OSC — l'automation est de l'authoring pur, comme toutes les
+courbes.
+
 ### Lane CONDUCTOR — événements gestuels & contrôle
 
 À côté des barrières (`cue`, `stopAll`, `panic`), la lane conductor

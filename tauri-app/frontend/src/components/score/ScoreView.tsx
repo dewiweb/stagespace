@@ -75,8 +75,9 @@ const ScoreView: React.FC = () => {
   const modulationCurves = useScoreStore((s) => s.modulationCurves);
   const spatialFxCurves = useScoreStore((s) => s.spatialFxCurves);
   const objectCurves = useScoreStore((s) => s.objectCurves);
+  const oscCurves = useScoreStore((s) => s.oscCurves);
   const pendingSlotIds = useScoreStore((s) => s.pendingSlotIds);
-  const { addClip, moveClip, resizeClip, removeClip, duplicateClip, splitClip, glueClips, copyClips, pasteClips, toggleClipMulti, setDurationMs, setClipRepeat, setClipFades, setClipCurve, setClipTrackIds, setLaneCurve, setLoop, seekScore, toggleLaneMute, setLaneMode, selectClip, selectGlobalLane, clearScoreSelection, retargetClip, addMarker, moveMarker, renameMarker, removeMarker, setSnapMs } =
+  const { addClip, moveClip, resizeClip, removeClip, duplicateClip, splitClip, glueClips, copyClips, pasteClips, toggleClipMulti, setDurationMs, setClipRepeat, setClipFades, setClipCurve, setClipTrackIds, setLaneCurve, setLoop, seekScore, addOscAutomation, setOscAutomationType, setOscAutomationTarget, setOscAutomationRange, removeOscAutomation, toggleLaneMute, setLaneMode, selectClip, selectGlobalLane, clearScoreSelection, retargetClip, addMarker, moveMarker, renameMarker, removeMarker, setSnapMs } =
     useScoreStore.getState();
   const markers = useScoreStore((s) => s.markers);
   const snapMs = useScoreStore((s) => s.snapMs);
@@ -146,6 +147,11 @@ const ScoreView: React.FC = () => {
   /// Nom fraîchement saisi pour une nouvelle courbe modulation
   /// (clé libre — `/score/energy`, `/mod/x`… lue par les SignalOsc).
   const [modName, setModName] = useState('');
+  /// Adresse fraîchement saisie pour une nouvelle sous-piste
+  /// d'automation OSC + typage de création (éditable ensuite — le
+  /// choix au commit suit la décision « typage à la création »).
+  const [oscAddrInput, setOscAddrInput] = useState('');
+  const [oscCreateType, setOscCreateType] = useState<'float' | 'int' | 'bool'>('float');
   const [picker, setPicker] = useState<ScorePickerState | null>(null);
   const [ctxMenu, setCtxMenu] = useState<{ target: ScoreMenuTarget; x: number; y: number } | null>(null);
   /// Rapport preflight (validateScore) — null = modale fermée.
@@ -629,6 +635,21 @@ const ScoreView: React.FC = () => {
   const selLaneIsOsc = selGlobal === OSC_LANE;
   const modNames = Object.keys(modulationCurves ?? {}).sort();
   const modDefs: ParamDef[] = modNames.map((n) => ({ id: n, min: -1, max: 1, def: 0, label: n }));
+  // Lane OSC — automation : une sous-piste par adresse. La plage de
+  // l'éditeur vient de la sous-piste (min/max éditoriaux), sinon le
+  // défaut du typage : int 0–255 (DMX-like, le strict-int le plus
+  // courant), float/bool 0–1 (continu canonique).
+  const oscAutoAddrs = Object.keys(oscCurves ?? {}).sort();
+  const oscAutoDefs: ParamDef[] = oscAutoAddrs.map((addr) => {
+    const lane = oscCurves![addr];
+    return {
+      id: addr,
+      min: lane.min ?? 0,
+      max: lane.max ?? (lane.valueType === 'int' ? 255 : 1),
+      def: 0,
+      label: addr,
+    };
+  });
   const isSlot = selClip?.ref.type === 'slot';
   const ctxParams = selLaneIsGlobalFx
     ? globalFxDefs
@@ -639,7 +660,7 @@ const ScoreView: React.FC = () => {
         : selObjLane
           ? OBJECT_LANE_DEFS
           : selLaneIsOsc
-            ? []
+            ? oscAutoDefs
             : [...nodeDefs, ...clipDefs, ...MERGE_BLEND_DEFS];
   const ctxFirst = selLaneIsGlobalFx
     ? globalFxDefs[0].id
@@ -650,7 +671,7 @@ const ScoreView: React.FC = () => {
         : selObjLane
           ? OBJECT_LANE_DEFS[0].id
           : selLaneIsOsc
-            ? ''
+            ? (oscAutoAddrs[0] ?? '')
             : selClip
               ? 'clip'
               : 'envelope';
@@ -664,7 +685,9 @@ const ScoreView: React.FC = () => {
       ? curveParam
       : selLaneIsMod && modName && curveParam === modName
         ? curveParam
-        : ctxFirst;
+        : selLaneIsOsc && curveParam && oscCurves?.[curveParam]
+          ? curveParam
+          : ctxFirst;
 
   // ── Dopesheet (rien de sélectionné) — vue d'ensemble éditable de
   //    toute l'automation. Rangées collectées depuis le doc courant.
@@ -686,6 +709,7 @@ const ScoreView: React.FC = () => {
       if (row.laneId === GLOBALFX_LANE) return globalFxDefs.find((d) => d.id === row.paramId);
       if (row.laneId === SPATIALFX_LANE) return spatialFxDefs.find((d) => d.id === row.paramId);
       if (row.laneId === MODULATION_LANE) return modDefs.find((d) => d.id === row.paramId);
+      if (row.laneId === OSC_LANE) return oscAutoDefs.find((d) => d.id === row.paramId);
       return OBJECT_LANE_DEFS.find((d) => d.id === row.paramId);
     }
     const clip = clips.find((c) => c.id === row.clipId);
@@ -696,7 +720,7 @@ const ScoreView: React.FC = () => {
       slot?.graphJson?.nodes ??
         (slot ? buildGraphForSlot(slot.templateId, Math.max(1, slot.trackIds?.length ?? 1))?.nodes : undefined),
     ), ...clipParamDefsOf(slot), ...MERGE_BLEND_DEFS].find((d) => d.id === row.paramId);
-  }, [clips, moveSlots, globalFxDefs, spatialFxDefs, modDefs]);
+  }, [clips, moveSlots, globalFxDefs, spatialFxDefs, modDefs, oscAutoDefs]);
   /// Sélection d'une rangée → bascule vers son contexte d'édition.
   const onDopeSelectRow = useCallback((row: DopeRow) => {
     if (row.kind === 'clip-curve' && row.clipId) {
@@ -714,13 +738,14 @@ const ScoreView: React.FC = () => {
       : row.laneId === GLOBALFX_LANE ? globalFxCurves?.[row.paramId ?? '']
         : row.laneId === SPATIALFX_LANE ? spatialFxCurves?.[row.paramId ?? '']
           : row.laneId === MODULATION_LANE ? modulationCurves?.[row.paramId ?? '']
+            : row.laneId === OSC_LANE ? oscCurves?.[row.paramId ?? '']?.keyframes
             : objectCurves?.[row.laneId ?? '']?.[row.paramId ?? ''];
     const kfs = read();
     if (!kfs || !row.paramId) return;
     const next = kfs.map((k, i) => (i === kfIdx ? { ...k, t, v: v ?? k.v } : k));
     if (row.kind === 'clip-curve' && row.clipId) setClipCurve(row.clipId, row.paramId, next);
     else if (row.laneId) setLaneCurve(row.laneId, row.paramId, next);
-  }, [clips, globalFxCurves, spatialFxCurves, modulationCurves, objectCurves, setClipCurve, setLaneCurve]);
+  }, [clips, globalFxCurves, spatialFxCurves, modulationCurves, objectCurves, oscCurves, setClipCurve, setLaneCurve]);
 
   /// Rangées du dopesheet exposées dans la colonne PARAMÈTRES —
   /// `ParamRow.id` = `DopeRow.key` → onSelectParam. Partagées avec le
@@ -839,7 +864,7 @@ const ScoreView: React.FC = () => {
     if (paneView !== 'auto') setPaneView('auto');
   }
   const contextAvailable =
-    !!selClip || selLaneIsGlobalFx || selLaneIsMod || selLaneIsSpatialFx || !!selObjLane;
+    !!selClip || selLaneIsGlobalFx || selLaneIsMod || selLaneIsSpatialFx || selLaneIsOsc || !!selObjLane;
   const resolvedView: 'context' | 'dopesheet' | 'biblio' =
     paneView !== 'auto' ? paneView
       : contextAvailable ? 'context'
@@ -932,6 +957,18 @@ const ScoreView: React.FC = () => {
               title: `Curve ${p.label ?? p.id} — rewrites the definition in the current table (influence is still evaluated by the merge)`,
               display: p.label,
             })),
+          }]
+        : selLaneIsOsc
+        ? [{
+            rows: oscAutoAddrs.map((addr) => {
+              const lane = oscCurves![addr];
+              return {
+                id: addr,
+                active: effParam === addr,
+                hasData: lane.keyframes.length > 0,
+                title: `Automation ${addr} — ${lane.valueType}${lane.target ? ` → ${lane.target}` : ''} — continuous curve emitted as OSC (delta-filtered)`,
+              };
+            }),
           }]
         : selObjLane
         ? [{
@@ -1027,6 +1064,14 @@ const ScoreView: React.FC = () => {
         selLaneIsSpatialFx={selLaneIsSpatialFx}
         spatialFxDefs={spatialFxDefs}
         spatialFxCurves={spatialFxCurves}
+        selLaneIsOsc={selLaneIsOsc}
+        oscCurves={oscCurves}
+        oscAutomationActions={{
+          setType: setOscAutomationType,
+          setTarget: setOscAutomationTarget,
+          setRange: setOscAutomationRange,
+          remove: removeOscAutomation,
+        }}
         selObjLane={selObjLane}
         objectCurves={objectCurves}
         effParam={effParam}
@@ -1046,8 +1091,29 @@ const ScoreView: React.FC = () => {
             Select a clip or global lane to edit its curves.
           </span>
         }
-        modName={modName}
-        setModName={setModName}
+        modName={selLaneIsOsc ? oscAddrInput : modName}
+        setModName={selLaneIsOsc ? setOscAddrInput : setModName}
+        modNamePlaceholder={selLaneIsOsc ? '/light/dimmer — new automation address' : undefined}
+        modNameExtra={selLaneIsOsc ? (
+          <select
+            value={oscCreateType}
+            onChange={(e) => setOscCreateType(e.target.value as 'float' | 'int' | 'bool')}
+            title="OSC wire type of the new automation — float32 continuous, int32 rounded (strict consoles), bool threshold"
+            className="bg-gray-800 border border-gray-700 rounded px-1 py-0.5 text-[10px] text-stagespace-osc"
+          >
+            <option value="float">float</option>
+            <option value="int">int</option>
+            <option value="bool">bool</option>
+          </select>
+        ) : undefined}
+        onModNameCommitOverride={selLaneIsOsc ? (addr) => {
+          // Création explicite — la sous-piste porte un typage
+          // obligatoire, contrairement aux valeurs modulation qui se
+          // matérialisent à la première keyframe écrite.
+          addOscAutomation(addr, oscCreateType);
+          setCurveParam(addr);
+          setOscAddrInput('');
+        } : undefined}
         setCurveParam={setCurveParam}
         onSelectParam={onSelectParamRow}
         dopeSync={resolvedView === 'dopesheet' ? { scrollTop: dopeVScroll, onVScroll: setDopeVScroll } : undefined}
@@ -1252,6 +1318,7 @@ const ScoreView: React.FC = () => {
         modulationCurves={modulationCurves}
         spatialFxCurves={spatialFxCurves}
         objectCurves={objectCurves}
+        oscCurves={oscCurves}
         selGlobal={selGlobal}
         selected={selected}
         onSelectLane={(laneId) => { selectGlobalLane(laneId); setPicker(null); }}
