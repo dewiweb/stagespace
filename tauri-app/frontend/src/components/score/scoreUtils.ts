@@ -326,3 +326,38 @@ export function nextEventMs(boundaries: number[], ms: number): number | null {
   }
   return null;
 }
+
+/// Décision de follow du playhead — extraction pure de l'effet
+/// ScoreTimeline (friction acte 14 : « la vue ne suit pas les seeks à
+/// l'arrêt »). Deux régimes DISTINCTS :
+///
+/// - **en lecture** : le page-flip ne s'applique que si le toggle follow
+///   est armé — la préférence est explicitement scopée « suivi du
+///   playhead en lecture » (ScoreView) ;
+/// - **à l'arrêt** : tout changement de curseur est une navigation
+///   EXPLICITE (seek ruler, saut d'événement, stop→zéro, chase TC) —
+///   un curseur sauté hors du champ sans réaction de la fenêtre se vit
+///   comme « j'ai appuyé et rien ne s'est passé » : la vue re-ancre
+///   toujours, indépendamment du toggle. La navigation manuelle de la
+///   fenêtre (scroll) n'est jamais combattue — l'effet ne se déclenche
+///   que sur changement de curseur, pas sur scroll.
+///
+/// Retourne le scrollLeft cible (curseur à ~20% du bord gauche, même
+/// logique que le page-flip historique) ou null si le curseur est dans
+/// le champ.
+export function followScrollTarget(opts: {
+  x: number;
+  scrollLeft: number;
+  clientWidth: number;
+  playing: boolean;
+  follow: boolean;
+  margin?: number;
+}): number | null {
+  const { x, scrollLeft, clientWidth, playing, follow } = opts;
+  if (playing && !follow) return null;
+  const m = opts.margin ?? 60;
+  if (x < scrollLeft + m || x > scrollLeft + clientWidth - m) {
+    return Math.max(0, x - clientWidth * 0.2);
+  }
+  return null;
+}

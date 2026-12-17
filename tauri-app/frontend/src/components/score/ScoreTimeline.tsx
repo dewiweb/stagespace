@@ -10,7 +10,7 @@ import {
   type ScoreClipDoc, type ScoreKeyframe, type ScoreLaneMode, type ScoreMarker,
 } from '../../store/useScoreStore';
 import { NumField } from '../ui/NumField';
-import { CLIP_COLORS, estimateInstantTextWidth, fmtMs, layoutInstants, rulerTicks, snapTo, type InstantLayoutEntry } from './scoreUtils';
+import { CLIP_COLORS, estimateInstantTextWidth, fmtMs, layoutInstants, rulerTicks, snapTo, type InstantLayoutEntry, followScrollTarget } from './scoreUtils';
 import { effectiveTrackIds } from '../../utils/scoreResolve';
 import { writeThroughOpenClipIds } from '../../utils/writeThroughTake';
 import { ScoreClipBlock, type ClipDragMode } from './ScoreClipBlock';
@@ -274,16 +274,23 @@ export const ScoreTimeline: React.FC<{
   };
 
   /// Follow — le playhead reste dans le champ pendant la lecture
-  /// (page-flip : ré-ancre à ~20% du bord gauche quand il sort).
+  /// (page-flip : ré-ancre à ~20% du bord gauche quand il sort), et la
+  /// vue suit les seeks À L'ARRÊT (friction acte 14 : un curseur sauté
+  /// hors du champ sans réaction de la fenêtre se vit comme « j'ai
+  /// appuyé et rien ne s'est passé »). Le toggle follow est scopé
+  /// lecture — la navigation explicite amène toujours le curseur dans
+  /// le champ. Décision pure dans scoreUtils.followScrollTarget.
   useEffect(() => {
-    if (!playing || !follow) return;
     const el = tlScrollRef.current;
     if (!el) return;
-    const x = ms2px(displayCursor);
-    const m = 60;
-    if (x < el.scrollLeft + m || x > el.scrollLeft + el.clientWidth - m) {
-      el.scrollLeft = Math.max(0, x - el.clientWidth * 0.2);
-    }
+    const target = followScrollTarget({
+      x: ms2px(displayCursor),
+      scrollLeft: el.scrollLeft,
+      clientWidth: el.clientWidth,
+      playing,
+      follow,
+    });
+    if (target != null) el.scrollLeft = target;
   }, [displayCursor, playing, follow, ms2px, tlScrollRef]);
 
   /// Graduation adaptative — majeure labellisée ~80-160px + mineures.

@@ -1211,7 +1211,28 @@ export const useScoreStore = create<ScoreState>()((rawSet, get) => {
   },
   seekScore: (ms) => {
     const msInt = wireMs(ms);
-    invoke('score_timeline_seek', { ms: msInt }).then(() => set({ cursorMs: msInt })).catch(silentCatch);
+    // Seek optimiste (friction acte 14 — « deux clics rapides et le
+    // second ne fait rien ») : le curseur est posé IMMÉDIATEMENT, sans
+    // attendre le roundtrip IPC — la navigation par événements enchaîne
+    // sur la cible du saut précédent, et l'affichage réagit dans la
+    // frame. En lecture, l'ancre d'estimation suit aussi — sinon la
+    // position affichée reviendrait en arrière jusqu'au prochain event
+    // transport. Le backend applique les commandes dans l'ordre : la
+    // confirmation d'event arrive à quelques ms près identique. En cas
+    // d'échec IPC réel (rare — backend mort), revert exact ; le flux
+    // d'events re-synchronise de toute façon.
+    const prevMs = get().cursorMs;
+    const prevAnchorMs = cursorAnchorMs;
+    const prevAnchorWall = cursorAnchorWall;
+    cursorAnchorMs = msInt;
+    cursorAnchorWall = performance.now();
+    set({ cursorMs: msInt, transportRev: get().transportRev + 1 });
+    invoke('score_timeline_seek', { ms: msInt }).catch((e) => {
+      cursorAnchorMs = prevAnchorMs;
+      cursorAnchorWall = prevAnchorWall;
+      set({ cursorMs: prevMs, transportRev: get().transportRev + 1 });
+      silentCatch(e);
+    });
   },
   tcChase: safeParseStoredJson<boolean>(SCORE_TC_CHASE_KEY, false),
   setTcChase: (on) => {

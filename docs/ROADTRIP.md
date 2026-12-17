@@ -2388,3 +2388,41 @@ spatialFx — une ligne dans `LIVE_SAFE_SECTIONS` + validation chacune) ;
 tracks candidat avec validation dédiée (auto-gating backend déjà en
 place) ; corner case load-pendant-sync (flag force-include, option C de
 l'arbitrage) ; signal UX « vous éditez une copie stale ».
+
+## Acte 20-bis — frictions transport résorbées : la vue suit les seeks, la nav enchaîne
+
+Les deux frictions résiduelles mesurées en acte 14 sont traitées dans
+la foulée de la tranche B :
+
+1. **La vue suit les seeks à l'arrêt.** Avant : navigation par
+   événements ou ⏭/⏮ à l'arrêt → le curseur sautait, la fenêtre restait
+   où elle était — « j'ai appuyé et rien ne s'est passé ». Désormais
+   tout changement de curseur à l'arrêt (une navigation EXPLICITE par
+   construction — seek ruler, saut d'événement, stop→zéro, chase TC)
+   ré-ancre la fenêtre si le curseur sort du champ, même logique de
+   page-flip qu'en lecture. Le toggle follow garde sa sémantique
+   exacte — scopée « suivi du playhead en lecture » — la navigation
+   explicite n'est jamais combattue, et le scroll manuel non plus
+   (l'effet ne se déclenche que sur changement de curseur). Décision
+   extraite en fonction pure `followScrollTarget` (scoreUtils) —
+   l'effet timeline n'est plus qu'un câblage.
+2. **La navigation par événements enchaîne immédiatement.** Avant :
+   le curseur n'était posé qu'au retour du roundtrip IPC — deux clics
+   rapides lisaient le même curseur stale et le second ne faisait rien.
+   Désormais `seekScore` est optimiste : cursorMs (et les ancres
+   d'estimation en lecture) sont posés dans la frame du geste, la
+   confirmation d'event transport arrive à quelques ms près identique,
+   revert exact si l'IPC échoue vraiment. Bénéfice collatéral : le
+   curseur affiché réagit dans la frame au lieu d'un roundtrip plus
+   tard, en lecture comme à l'arrêt.
+
+Verrous : 7 tests (`scoreFollowSeek.test.ts`) — page-flip en lecture
+inchangé, suivi à l'arrêt indépendant du toggle, non-combat du curseur
+dans le champ, ré-ancrage à 20%, chaînage avant ET arrière de sauts
+rapides. Suite complète 1565/1565.
+
+**Validation live** (bridge + browser, full-feature-show) : ⏭ à l'arrêt
+— curseur à 01:30 et la fenêtre montre la fin de partition ; ⏮ — retour
+à zéro, la fenêtre revient ; trois clics next-event DANS LE MÊME TICK
+depuis zéro → 00:06.00 (traversée de plusieurs bornes — impossible sans
+chaînage) ; pas à pas 6→12→18→20→22 propre.
