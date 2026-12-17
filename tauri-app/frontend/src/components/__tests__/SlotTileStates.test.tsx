@@ -73,3 +73,44 @@ describe('SlotTile — sélection de texte interdite (retour UX-020)', () => {
     expect(container.firstElementChild!.className).toContain('select-none');
   });
 });
+
+describe('SlotTile — « joué par le score » (E7)', () => {
+  // La partition pilote le contenu du slot sans instance manuelle : le
+  // pad doit continuer de briller — en violet slot, pas en vert live —
+  // sinon la passation d'adoption éteint le pad pendant que la musique
+  // roule. Le vert reste la lecture du tir opérateur : s'il y a les
+  // deux, la main de l'opérateur gagne la lecture.
+  it('score-driven sans instance manuelle → violet slot, mention SCORE, pas de vert live', () => {
+    const { container, getByText } = render(
+      <SlotTile {...base} scoreDriven />,
+    );
+    const pad = container.querySelector('[role="button"]')!;
+    expect(pad.className).toContain('bg-stagespace-slot/25');
+    expect(pad.className).toContain('border-stagespace-slot/60');
+    expect(pad.className).not.toContain('bg-stagespace-live/25');
+    expect(getByText(/· SCORE/)).toBeTruthy();
+  });
+
+  it('instance manuelle vivante + score-driven → le vert live prime (override opérateur)', () => {
+    const { container } = render(
+      <SlotTile {...base} isPlaying scoreDriven />,
+    );
+    const pad = container.querySelector('[role="button"]')!;
+    expect(pad.className).toContain('bg-stagespace-live/25');
+    expect(pad.className).not.toContain('bg-stagespace-slot/25');
+  });
+
+  it('ni manuel ni score → pad sombre comme avant', () => {
+    const { container } = render(<SlotTile {...base} />);
+    const pad = container.querySelector('[role="button"]')!;
+    expect(pad.className).toContain('bg-gray-800/80');
+    expect(pad.className).not.toContain('bg-stagespace-slot/25');
+  });
+
+  it('le tap reste le tir manuel — onPlay inchangé en état score-driven', () => {
+    const onPlay = vi.fn();
+    const { container } = render(<SlotTile {...base} scoreDriven onPlay={onPlay} />);
+    (container.querySelector('[role="button"]') as HTMLElement).click();
+    expect(onPlay).toHaveBeenCalled();
+  });
+});

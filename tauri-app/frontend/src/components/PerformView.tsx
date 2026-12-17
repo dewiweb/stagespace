@@ -13,6 +13,8 @@ import { LiveDrawer } from './perform/LiveDrawer';
 import { useShowStatusStore, startShowStatusPolling } from '../store/useShowStatusStore';
 import { cueLabel, tcStr } from '../utils/showFormat';
 import { useGraphStore } from '../store/useGraphStore';
+import { useScoreStore } from '../store/useScoreStore';
+import { scoreDrivenSlotIds } from '../utils/scoreClipAdoption';
 import { toast } from '../utils/toast-helpers';
 import { useCuelistStore } from '../store/useCuelistStore';
 import { usePoseStore } from '../store/usePoseStore';
@@ -72,6 +74,11 @@ export const PerformView: React.FC = () => {
   const manualOscIds = useGraphStore((s) => s.manualOscIds);
   const soloSavedIds = useGraphStore((s) => s.soloSavedIds);
   const movements = useGraphStore((s) => s.movements);
+  const scoreClips = useScoreStore((s) => s.clips);
+  /// « Joué par le score » (E7) — les slots dont une instance clip
+  /// roule en ce moment. Dérivé des movements pollés : la cadence est
+  /// celle du refresh existant, pas un canal de plus.
+  const scoreDriven = scoreDrivenSlotIds(movements, scoreClips);
   // Panneau central : pads (l'instrument, défaut) ou canvas 3D.
   const [centerView, setCenterView] = React.useState<'pads' | 'poses' | '3d'>('pads');
   // Colonne gauche en tabs : setlist ET cues tenaient mal dans le même
@@ -287,6 +294,7 @@ export const PerformView: React.FC = () => {
         density="pad"
         big={big}
         isPlaying={isPlaying}
+        scoreDriven={scoreDriven.has(slot.id)}
         isSolo={soloId === slot.id}
         canSolo={playingCount > 1}
         parkedTracks={parkedTracks}

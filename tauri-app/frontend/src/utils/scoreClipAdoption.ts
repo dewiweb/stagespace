@@ -103,6 +103,27 @@ export function clipInstancesOfSlot(
   return out;
 }
 
+/// Quels slots le score joue EN CE MOMENT — la lecture pad (E7) :
+/// une instance clip active (sc-/sc~) signifie que la partition pilote
+/// le contenu du slot, même si le slot n'a plus d'instance manuelle.
+/// Sans cette dérivation le pad s'éteint à l'adoption — alors que la
+/// musique continue, passée du geste à la partition. La présence du
+/// move dans la liste suffit : un fade-out en cours joue encore.
+export function scoreDrivenSlotIds(
+  movements: MovementInfo[],
+  clips: ClipLike[],
+): Set<string> {
+  const out = new Set<string>();
+  for (const m of movements) {
+    if (!isClipInstanceMove(m.id)) continue;
+    const clipId = resolveClipId(m.id, clips);
+    if (!clipId) continue;
+    const clip = clips.find((c) => c.id === clipId);
+    if (clip?.ref.type === 'slot' && clip.ref.slotId) out.add(clip.ref.slotId);
+  }
+  return out;
+}
+
 /// Le tir manuel supplante les instances clip du slot — appelé depuis le
 /// chemin opérateur unifié (doSlotById) au moment du spawn.
 export function manualSpawnAdoptsClipInstances(deps: {

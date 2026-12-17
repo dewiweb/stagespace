@@ -35,6 +35,11 @@ interface SlotTileProps {
   onSolo?: () => void;
   onSelect?: () => void;
   onAddToSetlist?: () => void;
+  /// « Joué par le score » (E7) — une instance clip pilote le contenu
+  /// du slot sans instance manuelle. Le pad brille en violet slot
+  /// (le contenu, pas la main) au lieu de s'éteindre à l'adoption ;
+  /// le vert live reste la lecture du tir opérateur et prime.
+  scoreDriven?: boolean;
   /// Badges jeu (density pad) — source-de-contrôle par track du slot.
   parkedTracks?: number[];
   heldTracks?: number[];
@@ -117,6 +122,8 @@ export const SlotTile: React.FC<SlotTileProps> = (p) => {
         className={`relative flex flex-col justify-between p-3 rounded-xl ${big ? 'min-h-[150px] p-4' : 'min-h-[88px]'} select-none cursor-pointer transition-colors active:scale-95 border ${
           isPlaying
             ? 'bg-stagespace-live/25 border-stagespace-live/60 text-stagespace-live'
+            : p.scoreDriven
+            ? 'bg-stagespace-slot/25 border-stagespace-slot/60 text-stagespace-slot'
             : 'bg-gray-800/80 border-gray-700 text-gray-200 hover:bg-gray-700/80'
         } ${fading ? (p.fadeState!.dir === 'in' ? 'animate-pulse border-stagespace-live' : 'animate-pulse border-stagespace-warning') : ''} ${p.isSelected ? 'ring-2 ring-inset ring-stagespace-accent/80' : ''}`}
         onContextMenu={p.onContextMenu}
@@ -125,7 +132,7 @@ export const SlotTile: React.FC<SlotTileProps> = (p) => {
         title={`OSC: /stagespace/slot ${oscNum} · slot/stop ${oscNum} · solo ${oscNum}`}
       >
         <div className="flex items-center gap-1">
-          <span className={`${big ? 'text-2xl' : 'text-sm'} font-black font-mono ${isPlaying ? 'text-stagespace-live' : 'text-gray-500'}`}>
+          <span className={`${big ? 'text-2xl' : 'text-sm'} font-black font-mono ${isPlaying ? 'text-stagespace-live' : p.scoreDriven ? 'text-stagespace-slot' : 'text-gray-500'}`}>
             #{oscNum}
           </span>
           {p.isSolo && (
@@ -155,11 +162,11 @@ export const SlotTile: React.FC<SlotTileProps> = (p) => {
         )}
         <div className="min-w-0 pr-10">
           <div
-            className={`text-[10px] mt-0.5 ${isPlaying ? 'text-stagespace-live/80' : 'text-gray-500'}`}
-            title={`Tracks : ${slot.trackIds.join(', ')}${isPlaying ? '' : ' — tap = play, hold ≥350ms = momentary'}`}
+            className={`text-[10px] mt-0.5 ${isPlaying ? 'text-stagespace-live/80' : p.scoreDriven ? 'text-stagespace-slot/80' : 'text-gray-500'}`}
+            title={`Tracks : ${slot.trackIds.join(', ')}${isPlaying ? '' : p.scoreDriven ? ' — played by the score · tap = manual override' : ' — tap = play, hold ≥350ms = momentary'}`}
           >
             {formatTrackIds(slot.trackIds, p.parkedTracks ?? [])}
-            {fading ? (p.fadeState!.dir === 'in' ? ' · fade in' : ' · fade out') : isPlaying ? ' · LIVE' : ' · hold=bump'}
+            {fading ? (p.fadeState!.dir === 'in' ? ' · fade in' : ' · fade out') : isPlaying ? ' · LIVE' : p.scoreDriven ? ' · SCORE' : ' · hold=bump'}
           </div>
         </div>
         {/* Strip nom — zone de SÉLECTION visuellement distincte du corps
