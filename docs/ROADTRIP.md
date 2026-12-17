@@ -2426,3 +2426,25 @@ rapides. Suite complète 1565/1565.
 à zéro, la fenêtre revient ; trois clics next-event DANS LE MÊME TICK
 depuis zéro → 00:06.00 (traversée de plusieurs bornes — impossible sans
 chaînage) ; pas à pas 6→12→18→20→22 propre.
+
+### Épilogue 2 — la relecture du cycle de vie révèle une course mourante (même jour)
+
+Le point 4 de la liste (le cycle de vie après unisson « mérite une
+relecture ») était formulé comme de la documentation. La relecture a
+révélé un **bug latent** dans la mécanique d'adoption : l'instance clip
+reverse-adoptée reste dans `list_active_moves` pendant tout son fade
+(0.4s) — et la réconciliation forward, qui ne discriminait pas les voix
+mourantes, pouvait « adopter » le tir manuel qui venait de supplanter
+l'instance : **l'override console mort-né** dès que le poll tombait
+dans la fenêtre. La survie observée en validation E7 était un artefact
+du temps d'activation, pas une garantie.
+
+Réparé : les victimes d'adoption reverse et les voix clip stoppées
+opérateur sont marquées (`markFading` — le mécanisme né pour les
+orphelins), la direction forward ignore les voix mourantes — une voix
+en fade-out n'a pas d'autorité. Verrous tests + validation live :
+frappe pendant clip → le mv survit à +150ms/+400ms/+1s/+3s ; wrap sans
+re-fire → pas de sur-kill ; instance clip fraîche → adoption légitime
+intacte. Le cycle de vie complet est documenté dans le design
+(`score-sequencer.md` §Cycle de vie des instances) — transience de
+l'override incluse, qui elle EST la doctrine.

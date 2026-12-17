@@ -58,13 +58,20 @@ export const isClipInstanceMove = (moveId: string): boolean =>
 
 /// Direction forward — à chaque reconciliation des movements : toute
 /// instance clip dont le slot a une instance manuelle vivante la fade out.
+/// `fadingMoveIds` discrimine les voix mourantes : une instance clip en
+/// fade-out reste dans list_active_moves jusqu'à la fin de son fade —
+/// sans la discrimination elle adopterait le tir manuel qui vient de la
+/// supplanter (course mort-née mesurée en acte 14 : l'override console
+/// ne survivait que par artefact de timing d'activation). Une voix
+/// mourante n'a pas d'autorité — seule une instance clip fraîche adopte.
 export function clipInstancesAdoptManuals(deps: {
   movements: MovementInfo[];
   clips: ClipLike[];
   moveSlots: SlotLike[];
   stopMovementWithFade: (movementId: string, fade: number) => Promise<void>;
+  fadingMoveIds?: ReadonlySet<string>;
 }): void {
-  const { movements, clips, moveSlots, stopMovementWithFade } = deps;
+  const { movements, clips, moveSlots, stopMovementWithFade, fadingMoveIds } = deps;
   // Purge du tracking — les ids disparus de la liste ne doivent pas
   // bloquer une adoption future du même slot rejoué plus tard.
   const activeIds = new Set(movements.map((m) => m.id));
@@ -73,6 +80,7 @@ export function clipInstancesAdoptManuals(deps: {
   }
   for (const m of movements) {
     if (!isClipInstanceMove(m.id)) continue;
+    if (fadingMoveIds?.has(m.id)) continue;
     const clipId = resolveClipId(m.id, clips);
     if (!clipId) continue;
     const clip = clips.find((c) => c.id === clipId);
@@ -131,9 +139,14 @@ export function manualSpawnAdoptsClipInstances(deps: {
   movements: MovementInfo[];
   clips: ClipLike[];
   stopMovementWithFade: (movementId: string, fade: number) => Promise<void>;
+  /// Marquage des victimes — elles restent visibles du runtime pendant
+  /// leur fade ; sans identité « mourante » la direction forward ne
+  /// peut pas les discriminer des instances fraîches.
+  markFading?: (movementId: string, fade: number) => void;
 }): void {
-  const { slotId, movements, clips, stopMovementWithFade } = deps;
+  const { slotId, movements, clips, stopMovementWithFade, markFading } = deps;
   for (const moveId of clipInstancesOfSlot(slotId, movements, clips)) {
+    markFading?.(moveId, ADOPTION_FADE_S);
     void stopMovementWithFade(moveId, ADOPTION_FADE_S).catch(() => {});
   }
 }

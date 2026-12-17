@@ -72,7 +72,11 @@ function fadeClipInstancesOfSlot(
     useScoreStore.getState().clips,
   );
   for (const moveId of ids) {
-    void get().stopMovementWithFade(moveId, Math.max(fadeDuration, 0.3)).catch(() => {});
+    const fade = Math.max(fadeDuration, 0.3);
+    // Marquage — une voix clip en fade-out ne doit pas adopter un
+    // re-tir manuel dans la fenêtre (même course que l'adoption reverse).
+    markFading(moveId, fade);
+    void get().stopMovementWithFade(moveId, fade).catch(() => {});
   }
 }
 
@@ -472,6 +476,9 @@ export const createSlotPlaybackMethods = (set: CreatorArgs[0], get: CreatorArgs[
       clips: useScoreStore.getState().clips,
       moveSlots: get().moveSlots,
       stopMovementWithFade: get().stopMovementWithFade,
+      // Discriminant des voix mourantes — une instance clip en fade-out
+      // (reverse-adoptée ou stoppée opérateur) n'a pas d'autorité d'adoption.
+      fadingMoveIds: _fadingMoveIds,
     });
   },
 });

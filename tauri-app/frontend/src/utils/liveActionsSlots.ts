@@ -4,6 +4,7 @@ import { useGraphStore } from '../store/useGraphStore';
 import { useCuelistStore } from '../store/useCuelistStore';
 import { useScoreStore } from '../store/useScoreStore';
 import { manualSpawnAdoptsClipInstances } from './scoreClipAdoption';
+import { markFading } from '../store/slices/moveSlotsTypes';
 import { toast } from './toast-helpers';
 import { safeInvoke as invoke } from './tauri';
 import {
@@ -156,6 +157,7 @@ export function doSlotById(slotId: string, from?: string) {
       movements: gs.movements,
       clips: useScoreStore.getState().clips,
       stopMovementWithFade: gs.stopMovementWithFade,
+      markFading,
     });
   }
 }

@@ -1,7 +1,7 @@
 /// <reference types="vitest/globals" />
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import {
-  clipInstancesAdoptManuals, clipInstancesOfSlot, resetAdoptionTracking, scoreDrivenSlotIds,
+  clipInstancesAdoptManuals, clipInstancesOfSlot, manualSpawnAdoptsClipInstances, resetAdoptionTracking, scoreDrivenSlotIds,
 } from '../scoreClipAdoption';
 import type { MovementInfo } from '../../types/generated/MovementInfo';
 
@@ -99,6 +99,37 @@ describe('adoption — les instances clip supplantent le manuel du même slot', 
     expect(stop).toHaveBeenCalledTimes(1);
     expect(stop).toHaveBeenCalledWith('mv-100', expect.any(Number));
   });
+
+  it("une instance clip EN FADE-OUT n'adopte pas — une voix mourante n'a pas d'autorité", () => {
+    // Le tir manuel reverse-adopte l'instance clip (fade 0.4s) — mais elle
+    // reste dans list_active_moves jusqu'à la fin du fade. Si le poll de
+    // réconciliation tombe dans la fenêtre (activation rapide), la voix
+    // mourante tuerait le tir manuel à la naissance — l'override console
+    // serait mort-né. Régression structurelle mesurée en acte 14.
+    const stop = vi.fn().mockResolvedValue(undefined);
+    clipInstancesAdoptManuals({
+      movements: [mv('mv-100'), mv('sc-clip1')],
+      clips: [slotClip('clip1', 's1')],
+      moveSlots: [slot('s1', 'mv-100')],
+      stopMovementWithFade: stop,
+      fadingMoveIds: new Set(['sc-clip1']),
+    });
+    expect(stop).not.toHaveBeenCalled();
+  });
+
+  it('une instance clip fraîche adopte même si une autre voix du slot fade', () => {
+    const stop = vi.fn().mockResolvedValue(undefined);
+    clipInstancesAdoptManuals({
+      movements: [mv('mv-100'), mv('sc-clip1'), mv('sc-clip2')],
+      clips: [slotClip('clip1', 's1'), slotClip('clip2', 's1')],
+      moveSlots: [slot('s1', 'mv-100')],
+      stopMovementWithFade: stop,
+      fadingMoveIds: new Set(['sc-clip1']),
+    });
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(stop).toHaveBeenCalledWith('mv-100', expect.any(Number));
+  });
+
 });
 
 describe('adoption réciproque — le tir manuel supplante les instances clip', () => {
@@ -108,6 +139,22 @@ describe('adoption réciproque — le tir manuel supplante les instances clip', 
     const found = clipInstancesOfSlot('s1', movements, clips);
     expect(found.sort()).toEqual(['sc-clip1', 'sc-clip1-1']);
   });
+
+  it('le tir manuel MARQUE les instances clip supplantées comme fading', () => {
+    const stop = vi.fn().mockResolvedValue(undefined);
+    const markFading = vi.fn();
+    manualSpawnAdoptsClipInstances({
+      slotId: 's1',
+      movements: [mv('sc-clip1'), mv('sc-clip2'), mv('mv-999')],
+      clips: [slotClip('clip1', 's1'), slotClip('clip2', 's1')],
+      stopMovementWithFade: stop,
+      markFading,
+    });
+    expect(stop).toHaveBeenCalledTimes(2);
+    expect(markFading).toHaveBeenCalledWith('sc-clip1', expect.any(Number));
+    expect(markFading).toHaveBeenCalledWith('sc-clip2', expect.any(Number));
+  });
+
 });
 
 describe('scoreDrivenSlotIds — quels slots le score joue en ce moment', () => {

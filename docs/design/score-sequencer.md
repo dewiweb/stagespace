@@ -877,6 +877,52 @@ performance.
    au bord de wrap (tir manuel <1s avant le fire) peut élire le
    mauvais gagnant — acceptable en v1.
 
+#### Cycle de vie des instances — la transience de l'override manuel (acte 14, documenté)
+
+La séquence observée en overdub — « frappe à l'unisson → la musique
+continue → au bout du clip existant, silence complet » — est la lecture
+exacte de la mécanique, pas une anomalie. Le cycle complet, pas à pas :
+
+1. **Le score joue** — instance `sc-<clip>` du slot S en vol.
+2. **La frappe manuelle** (`doSlotById`) — deux effets synchrones :
+   `playSlot` pose `slot.movementId` et spawn `mv-*` ;
+   `manualSpawnAdoptsClipInstances` fade la voix clip en vol (0.4s).
+   **La console est l'override — immédiatement, en plein vol, pas au
+   prochain passage** : la voix clip ne finit pas sa phrase.
+3. **La règle d'unisson côté écriture** — si la frappe tombe dans la
+   tolérance (~200ms) du clip existant, rien ne s'écrit : renforcement,
+   pas duplication. Le document reste ce qu'il était.
+4. **L'override vit** — l'instance manuelle porte la musique. En
+   console pure elle jouerait jusqu'au stop ; ici elle vit dans un
+   monde où la partition tourne.
+5. **La partition reprend ses voix** — au prochain fire du clip
+   (passage de boucle) ou à la réévaluation du hot-swap, une instance
+   clip fraîche paraît ; la réconciliation forward fade l'instance
+   manuelle. **L'override est transient par construction — borné par
+   le prochain fire du clip.** Le geste de renforcement était un
+   moment, pas une addition permanente ; s'il doit durer, il doit être
+   écrit dans la partition — or la règle d'unisson n'écrit rien
+   (c'est son rôle : jouer AVEC la boucle sans l'épaissir).
+6. **Le silence observé** — si le clip ne reboucle pas (fin de
+   timeline, clip one-shot), la voix clip adoptée meurt à la fin du
+   clip et l'instance manuelle a déjà été absorbée : plus rien.
+   Cohérent avec la doctrine — le document est la composition, la
+   console ne dépose rien en permanence contre lui.
+
+**La course mourante — réparée (acte 14)**. La relecture a révélé un
+bug latent dans cette mécanique : l'instance clip reverse-adoptée reste
+dans `list_active_moves` pendant tout son fade-out (le retrait backend
+n'a lieu qu'à la fin du fade). Sans discrimination, la réconciliation
+forward la voyait encore — et elle « adoptait » le tir manuel qui
+venait de la supplanter : l'override console mourait à la naissance
+dès que le poll tombait dans la fenêtre de 0.4s (la survie observée en
+validation était un artefact du temps d'activation, pas une garantie).
+Désormais les victimes d'adoption et les voix clip stoppées opérateur
+sont marquées (`markFading` — le mécanisme existant né pour les
+orphelins) et la direction forward ignore les voix mourantes : **une
+voix en fade-out n'a pas d'autorité d'adoption**. Verrous :
+`scoreClipAdoption.test.ts` (voix mourante ignorée, voix fraîche
+adoptante, marquage des victimes).
 
 ## The engine — backend-evaluated
 
