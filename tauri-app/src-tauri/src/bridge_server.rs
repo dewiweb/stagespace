@@ -106,15 +106,22 @@ struct Job {
     reply: Sender<Result<Value, Value>>,
 }
 
+/// Une requête HTTP/1.x minimale : méthode, chemin, corps, et le souhait
+/// de fermeture explicite du client (`Connection: close` — la présence du
+/// token dans la liste, la valeur pouvant être composite).
 fn parse_request(
-    reader: &mut BufReader<&std::net::TcpStream>,
-) -> Option<(String, String, Vec<u8>)> {
+    reader: &mut BufReader<std::net::TcpStream>,
+) -> Option<(String, String, Vec<u8>, bool)> {
     let mut line = String::new();
-    reader.read_line(&mut line).ok()?;
+    let n = reader.read_line(&mut line).ok()?;
+    if n == 0 {
+        return None; // client parti — EOF propre
+    }
     let mut parts = line.split_whitespace();
     let method = parts.next()?.to_string();
     let path = parts.next()?.to_string();
     let mut len = 0usize;
+    let mut close = false;
     loop {
         let mut h = String::new();
         reader.read_line(&mut h).ok()?;
@@ -126,15 +133,28 @@ fn parse_request(
             if k.trim().eq_ignore_ascii_case("content-length") {
                 len = v.trim().parse().unwrap_or(0);
             }
+            if k.trim().eq_ignore_ascii_case("connection")
+                && v.to_ascii_lowercase()
+                    .split(',')
+                    .any(|t| t.trim() == "close")
+            {
+                close = true;
+            }
         }
     }
     let mut body = vec![0u8; len];
     reader.read_exact(&mut body).ok()?;
-    Some((method, path, body))
+    Some((method, path, body, close))
 }
 
-fn respond(stream: &mut std::net::TcpStream, status: &str, content_type: &str, body: &[u8]) {
-    respond_cache(stream, status, content_type, body, "no-cache");
+fn respond(
+    stream: &mut std::net::TcpStream,
+    status: &str,
+    content_type: &str,
+    body: &[u8],
+    close: bool,
+) {
+    respond_cache(stream, status, content_type, body, "no-cache", close);
 }
 
 fn respond_cache(
@@ -143,6 +163,7 @@ fn respond_cache(
     content_type: &str,
     body: &[u8],
     cache: &str,
+    close: bool,
 ) {
     // Cache-Control systématique — sans lui le navigateur cache en
     // heuristique : après un rebuild du frontend, les clients déjà
@@ -151,8 +172,15 @@ fn respond_cache(
     // vues lazy bloquées sur le fallback Suspense). Les assets vite sont
     // content-hashés — immutables par construction ; tout le reste est
     // revalidé à chaque hit (bridge de dev : la fraîcheur prime).
+    // `Connection: close` seulement quand la connexion va effectivement
+    // fermer — jamais sur une réponse keep-alive (le client la réutilise,
+    // c'est le contrat). L'ancienne version one-shot fermait après chaque
+    // réponse sans le dire : socket morte réutilisée par le navigateur,
+    // RST en pleine écriture, pas de retry POST — « Failed to fetch »,
+    // l'IPC n'atteignait jamais le backend.
+    let conn = if close { "Connection: close\r\n" } else { "" };
     let head = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: {cache}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: content-type\r\n\r\n",
+        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: {cache}\r\n{conn}Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: content-type\r\n\r\n",
         body.len()
     );
     let _ = stream.write_all(head.as_bytes());
@@ -206,6 +234,15 @@ pub fn serve(
     while !shutdown.load(Ordering::SeqCst) {
         match listener.accept() {
             Ok((mut stream, _)) => {
+                // Le listener est non-bloquant (l'accept-loop poll pour
+                // honorer shutdown) — et Winsock PROPAGE ce mode aux
+                // sockets acceptés, contrairement à Unix. Sans ce reset,
+                // les reads du serveur retournent WouldBlock dès qu'une
+                // requête arrive segmentée : parse avortée, connexion
+                // morte, IPC jamais traité — le « Failed to fetch »
+                // mesuré en rafale (et les writes non-bloquants tronquent
+                // silencieusement les réponses quand le kernel est plein).
+                let _ = stream.set_nonblocking(false);
                 let dispatch = dispatch.clone();
                 let subscribers = subscribers.clone();
                 let sd = shutdown.clone();
@@ -223,6 +260,12 @@ pub fn serve(
     Ok(())
 }
 
+/// Une connexion = une boucle de requêtes (keep-alive HTTP/1.1 réel).
+/// L'ancienne version one-shot fermait après chaque réponse : courses
+/// RST-on-close sous rafale et sockets mortes réutilisées par le pool
+/// navigateur — des IPCs perdus en vol (~1-5% mesuré, hydratation de
+/// show silencieusement incomplète). Le keep-alive élimine le churn de
+/// connexions structurellement ; un timeout idle borne les threads.
 fn handle_conn(
     stream: &mut TcpStream,
     dispatch: Dispatch,
@@ -230,110 +273,137 @@ fn handle_conn(
     shutdown: Arc<AtomicBool>,
     statics: &Option<StaticFiles>,
 ) {
-    let mut reader = BufReader::new(&*stream);
-    let req = match parse_request(&mut reader) {
-        Some(r) => r,
-        None => return,
+    // Idle timeout — sans lui un client mort sans teardown laisserait le
+    // thread bloqué en read pour toujours. 120s : le pool navigateur
+    // réutilise ses connexions en secondes, jamais en minutes.
+    // Le reader possède un CLONE du stream (même socket, handle
+    // dupliqué) — sinon la longévité du reader à travers la boucle
+    // interdirait les écritures de réponse (emprunts croisés).
+    let read_stream = match stream.try_clone() {
+        Ok(s) => s,
+        Err(_) => return,
     };
-    let (method, path, body) = req;
-    // La query string ne fait pas partie du routage (un `/?bridge=…`
-    // dans l'URL d'ouverture doit quand même servir index.html).
-    let path = path.split('?').next().unwrap_or("/").to_string();
-    if method == "OPTIONS" {
-        respond(stream, "204 No Content", "text/plain", &[]);
-        return;
-    }
-    if method == "GET" && path == "/events" {
-        // SSE — le writer vit tant que le client lit, ou jusqu'à shutdown.
-        // Le subscriber est enregistré AVANT les headers : un event
-        // broadcast entre la réponse et le push serait perdu sinon.
-        let (tx, rx): (Sender<Value>, Receiver<Value>) = channel();
-        subscribers
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .push(tx);
-        let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nAccess-Control-Allow-Origin: *\r\n\r\n";
-        if stream.write_all(head.as_bytes()).is_err() {
+    let _ = read_stream.set_read_timeout(Some(Duration::from_secs(120)));
+    let mut reader = BufReader::new(read_stream);
+    loop {
+        let req = match parse_request(&mut reader) {
+            Some(r) => r,
+            // EOF (client parti), idle timeout ou requête malformée —
+            // dans tous les cas la connexion se termine ici.
+            None => return,
+        };
+        let (method, path, body, client_close) = req;
+        // La query string ne fait pas partie du routage (un `/?bridge=…`
+        // dans l'URL d'ouverture doit quand même servir index.html).
+        let path = path.split('?').next().unwrap_or("/").to_string();
+        if method == "OPTIONS" {
+            respond(stream, "204 No Content", "text/plain", &[], client_close);
+        } else if method == "GET" && path == "/events" {
+            // SSE — le writer vit tant que le client lit, ou jusqu'à shutdown.
+            // Le subscriber est enregistré AVANT les headers : un event
+            // broadcast entre la réponse et le push serait perdu sinon.
+            // État terminal de la connexion — pas de retour à la boucle.
+            let (tx, rx): (Sender<Value>, Receiver<Value>) = channel();
+            subscribers
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push(tx);
+            let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nAccess-Control-Allow-Origin: *\r\n\r\n";
+            if stream.write_all(head.as_bytes()).is_err() {
+                return;
+            }
+            loop {
+                match rx.recv_timeout(Duration::from_millis(500)) {
+                    Ok(ev) => {
+                        let frame = format!("data: {ev}\n\n");
+                        if stream.write_all(frame.as_bytes()).is_err() {
+                            break;
+                        }
+                        let _ = stream.flush();
+                    }
+                    Err(RecvTimeoutError::Timeout) => {
+                        if shutdown.load(Ordering::SeqCst) {
+                            break;
+                        }
+                    }
+                    Err(RecvTimeoutError::Disconnected) => break,
+                }
+            }
+            return;
+        } else if method == "POST" && path == "/invoke" {
+            let parsed: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+            let cmd = parsed["cmd"].as_str().unwrap_or("").to_string();
+            let args = parsed["args"].clone();
+            let out = match dispatch(cmd, args) {
+                Ok(v) => serde_json::json!({ "ok": v }),
+                Err(e) => serde_json::json!({ "err": e }),
+            };
+            respond(
+                stream,
+                "200 OK",
+                "application/json",
+                out.to_string().as_bytes(),
+                client_close,
+            );
+        } else {
+            // Frontend statique servi sur le même port : GET / → index.html
+            // (marqueur selfhost injecté), GET /assets/… → fichiers du dist,
+            // chemin sans extension → fallback SPA index.html.
+            let mut served = false;
+            if method == "GET" {
+                if let Some(statics) = statics {
+                    let p = path.trim_start_matches('/');
+                    let p = if p.is_empty() { "index.html" } else { p };
+                    if !p.contains("..") {
+                        let found = statics(p).or_else(|| {
+                            if p.contains('.') {
+                                None
+                            } else {
+                                statics("index.html")
+                            }
+                        });
+                        if let Some((bytes, mime)) = found {
+                            served = true;
+                            let is_index = mime.starts_with("text/html");
+                            let body = if is_index {
+                                inject_selfhost_marker(bytes)
+                            } else {
+                                bytes
+                            };
+                            // Tout ce qui vit sous assets/ est émis par vite avec
+                            // un hash de contenu dans le nom — l'URL change quand
+                            // le contenu change, donc immutable. index.html et le
+                            // reste : no-cache (hérité du défaut de `respond`).
+                            if p.starts_with("assets/") {
+                                respond_cache(
+                                    stream,
+                                    "200 OK",
+                                    &mime,
+                                    &body,
+                                    "public, max-age=31536000, immutable",
+                                    client_close,
+                                );
+                            } else {
+                                respond(stream, "200 OK", &mime, &body, client_close);
+                            }
+                        }
+                    }
+                }
+            }
+            if !served {
+                respond(
+                    stream,
+                    "404 Not Found",
+                    "text/plain",
+                    b"not found",
+                    client_close,
+                );
+            }
+        }
+        if client_close {
             return;
         }
-        loop {
-            match rx.recv_timeout(Duration::from_millis(500)) {
-                Ok(ev) => {
-                    let frame = format!("data: {ev}\n\n");
-                    if stream.write_all(frame.as_bytes()).is_err() {
-                        break;
-                    }
-                    let _ = stream.flush();
-                }
-                Err(RecvTimeoutError::Timeout) => {
-                    if shutdown.load(Ordering::SeqCst) {
-                        break;
-                    }
-                }
-                Err(RecvTimeoutError::Disconnected) => break,
-            }
-        }
-        return;
     }
-    if method == "POST" && path == "/invoke" {
-        let parsed: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
-        let cmd = parsed["cmd"].as_str().unwrap_or("").to_string();
-        let args = parsed["args"].clone();
-        let out = match dispatch(cmd, args) {
-            Ok(v) => serde_json::json!({ "ok": v }),
-            Err(e) => serde_json::json!({ "err": e }),
-        };
-        respond(
-            stream,
-            "200 OK",
-            "application/json",
-            out.to_string().as_bytes(),
-        );
-        return;
-    }
-    // Frontend statique servi sur le même port : GET / → index.html
-    // (marqueur selfhost injecté), GET /assets/… → fichiers du dist,
-    // chemin sans extension → fallback SPA index.html.
-    if method == "GET" {
-        if let Some(statics) = statics {
-            let p = path.trim_start_matches('/');
-            let p = if p.is_empty() { "index.html" } else { p };
-            if !p.contains("..") {
-                let found = statics(p).or_else(|| {
-                    if p.contains('.') {
-                        None
-                    } else {
-                        statics("index.html")
-                    }
-                });
-                if let Some((bytes, mime)) = found {
-                    let is_index = mime.starts_with("text/html");
-                    let body = if is_index {
-                        inject_selfhost_marker(bytes)
-                    } else {
-                        bytes
-                    };
-                    // Tout ce qui vit sous assets/ est émis par vite avec
-                    // un hash de contenu dans le nom — l'URL change quand
-                    // le contenu change, donc immutable. index.html et le
-                    // reste : no-cache (hérité du défaut de `respond`).
-                    if p.starts_with("assets/") {
-                        respond_cache(
-                            stream,
-                            "200 OK",
-                            &mime,
-                            &body,
-                            "public, max-age=31536000, immutable",
-                        );
-                    } else {
-                        respond(stream, "200 OK", &mime, &body);
-                    }
-                    return;
-                }
-            }
-        }
-    }
-    respond(stream, "404 Not Found", "text/plain", b"not found");
 }
 
 /// Dispatch IPC sérialisé via `webview.on_message` — le point d'entrée
@@ -765,6 +835,110 @@ mod tests {
             }
         }
         assert!(ended, "SSE writer should exit after shutdown");
+    }
+
+    /// Keep-alive réel — le serveur doit honorer plusieurs requêtes
+    /// séquentielles sur la même connexion. La version one-shot fermait
+    /// après chaque réponse : le navigateur réutilisait la socket morte
+    /// (RST en pleine écriture, « Failed to fetch » — l'IPC n'atteignait
+    /// jamais le backend), et même les clients à connexions fraîches
+    /// subissaient la course RST-on-close sous rafale (~1-5% d'IPCs
+    /// perdus — hydratation de show silencieusement incomplète).
+    #[test]
+    fn keep_alive_serves_sequential_requests_on_one_connection() {
+        let listener_probe = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener_probe.local_addr().unwrap().port();
+        drop(listener_probe);
+
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let (_tx, rx) = channel::<Value>();
+        let dispatch: Dispatch = Arc::new(|_cmd, _args| Ok(Value::Array(vec![])));
+        let sd = shutdown.clone();
+        let listener = TcpListener::bind(format!("127.0.0.1:{port}")).unwrap();
+        std::thread::spawn(move || {
+            let _ = serve(listener, dispatch, rx, sd, None);
+        });
+        std::thread::sleep(Duration::from_millis(150));
+
+        let mut stream = TcpStream::connect(format!("127.0.0.1:{port}")).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_millis(3000)))
+            .unwrap();
+        let body = br#"{"cmd":"list_active_moves","args":{}}"#;
+        let req = |extra: &str| {
+            format!(
+                "POST /invoke HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: {}\r\n{}\r\n",
+                body.len(),
+                extra
+            )
+        };
+        // Deux requêtes keep-alive consécutives sur la même connexion —
+        // les deux doivent recevoir une réponse complète.
+        for round in 0..2 {
+            stream.write_all(req("").as_bytes()).unwrap();
+            stream.write_all(body).unwrap();
+            let resp = read_until(&mut stream, "\"ok\"", Duration::from_secs(3));
+            assert!(
+                resp.contains("\"ok\""),
+                "round {round}: pas de réponse keep-alive — {resp}"
+            );
+        }
+        // Le client demandant la fermeture est honoré : réponse puis FIN.
+        stream
+            .write_all(req("Connection: close\r\n").as_bytes())
+            .unwrap();
+        stream.write_all(body).unwrap();
+        let mut buf = Vec::new();
+        let _ = stream.read_to_end(&mut buf);
+        let resp = String::from_utf8_lossy(&buf).into_owned();
+        assert!(resp.contains("\"ok\""), "close round: {resp}");
+
+        shutdown.store(true, Ordering::SeqCst);
+    }
+
+    /// Une requête arrivant EN SEGMENTS doit être servie — le socket
+    /// accepté est repassé en mode bloquant (Winsock propage le
+    /// non-bloquant du listener ; sans le reset, un read tombant entre
+    /// deux segments retournait WouldBlock et la connexion mourait —
+    /// mode de panne exact des IPCs perdus en production).
+    #[test]
+    fn segmented_request_is_served() {
+        let listener_probe = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener_probe.local_addr().unwrap().port();
+        drop(listener_probe);
+
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let (_tx, rx) = channel::<Value>();
+        let dispatch: Dispatch = Arc::new(|_cmd, _args| Ok(Value::Array(vec![])));
+        let sd = shutdown.clone();
+        let listener = TcpListener::bind(format!("127.0.0.1:{port}")).unwrap();
+        std::thread::spawn(move || {
+            let _ = serve(listener, dispatch, rx, sd, None);
+        });
+        std::thread::sleep(Duration::from_millis(150));
+
+        let mut stream = TcpStream::connect(format!("127.0.0.1:{port}")).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_millis(3000)))
+            .unwrap();
+        let body = br#"{"cmd":"list_active_moves","args":{}}"#;
+        let req = format!(
+            "POST /invoke HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
+            body.len()
+        );
+        // Envoi octet par octet avec pauses — segmentation maximale.
+        for b in req.as_bytes() {
+            stream.write_all(&[*b]).unwrap();
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        for b in body {
+            stream.write_all(&[*b]).unwrap();
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        let resp = read_until(&mut stream, "\"ok\"", Duration::from_secs(5));
+        assert!(resp.contains("\"ok\""), "segmented: {resp}");
+
+        shutdown.store(true, Ordering::SeqCst);
     }
 
     /// RemoteUi headless : pas de webview → `start` refuse poliment au

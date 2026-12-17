@@ -386,6 +386,12 @@ Cue fields (`Cue`): `mode` (Full|Tracking), `scope` (8 category flags),
   Recompiling `dev_bridge` is safe again (it's a tests/ binary, also covered).
 - **Frontend dist**: the bridge serves `tauri-app/frontend/dist` from disk —
   rebuild (`npm run build`) after any frontend change or captures show a stale UI.
+- **Winsock propagates non-blocking mode**: sockets accepted from a
+  non-blocking listener INHERIT non-blocking mode on Windows (unlike Unix).
+  The dev bridge resets accepted sockets to blocking — without it, reads on
+  segmented requests return WouldBlock mid-parse and the connection dies
+  (the "Failed to fetch" IPC-loss bug, fixed 2026-12-18 — keep-alive is
+  now real in `bridge_server.rs`, one loop per connection).
 - **Screenshot captures**: `node scripts/capture-screenshots.mjs [regex]` from
   repo root with the bridge running; `window.__live`/`?score-demo` are DEV-only
   (absent from the prod dist) — seed via `set_show_snapshot` IPC instead.

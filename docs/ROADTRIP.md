@@ -2448,3 +2448,43 @@ re-fire → pas de sur-kill ; instance clip fraîche → adoption légitime
 intacte. Le cycle de vie complet est documenté dans le design
 (`score-sequencer.md` §Cycle de vie des instances) — transience de
 l'override incluse, qui elle EST la doctrine.
+
+## Acte 21 — le trou d'hydratation colmaté : keep-alive réel et la quirk Winsock (2026-12-18)
+
+L'investigation partait du « Global graph push failed — TypeError:
+Failed to fetch » observé en validation E7 : des IPCs mouraient en vol
+pendant l'hydratation d'un show — en remote multi-opérateur, un show
+chargé à distance pouvait être silencieusement incomplet.
+
+**Mesure avant fix** : ~0.5-1% d'IPCs perdus en rafale légère depuis
+le navigateur (1/200), jusqu'à 21% sous concurrence forte (python,
+parallèle 20). Zéro échec en séquentiel — la panne est une creature
+de la concurrence.
+
+**La mécanique avait DEUX couches, dépilées en séquence** :
+
+1. *One-shot sans le dire* — le serveur traitait une requête par
+   connexion puis fermait, sans header `Connection: close`. HTTP/1.1
+   signifie keep-alive par défaut : le navigateur remettait la socket
+   morte dans son pool et y réécrivait le prochain IPC — RST en pleine
+   écriture, pas de retry POST.
+2. *La cause racine plus profonde* — Winsock PROPAGE le mode
+   non-bloquant du listener aux sockets acceptés (contrairement à
+   Unix). Le listener est non-bloquant (poll shutdown) → les sockets
+   acceptés aussi → un read tombant entre deux segments d'une requête
+   retournait WouldBlock, le parse avortait, la connexion mourait —
+   même sans aucune réutilisation. En loopback la requête complète est
+   souvent déjà bufférée au premier read, d'où la flakiness : ça ne
+   mordait que sous charge.
+
+**Le fix** : keep-alive RÉEL — boucle de requêtes par connexion, reset
+`set_nonblocking(false)` à l'accept, `Connection: close` honoré dans
+les deux sens, idle timeout 120s pour les threads. Le churn de
+connexions disparaît structurellement — les deux classes de panne avec.
+
+**Verrous** : requêtes séquentielles sur une connexion (le contrat),
+requête segmentée octet par octet servie (la cause racine), 7 tests
+bridge. **Validation live mesurée** : python pool 200/200, python sans
+pool 100/100, navigateur réel 400/400 — et l'hydratation complète du
+full-feature-show : `globalGraph` présent (la section exacte dont le
+push mourait), 7 cues / 38 slots / 22 clips intacts.
